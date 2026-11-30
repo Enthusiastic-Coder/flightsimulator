@@ -1084,6 +1084,18 @@ void QtSimulatorWindow::onUpdate()
             const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
             parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
             parameters.verticalSpeedFeetPerMinute = vel * pos.Unit() * 3.2808 * 60.0;
+            if (pRigidBody->getMass() > 0.0 && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
+            {
+                constexpr double standardGravity = 9.80665;
+                const auto specificForce = pRigidBody->getForce() / pRigidBody->getMass() + pos.Unit() * standardGravity;
+                const double slip = -pRigidBody->toLocalFrame(specificForce).x / standardGravity;
+                if (std::isfinite(slip))
+                {
+                    const double target = std::clamp(slip, -0.3, 0.3);
+                    const double previous = _pfdBody == pRigidBody ? _pfdParameters.slipSkidG : 0.0;
+                    parameters.slipSkidG = previous + (target - previous) * -std::expm1(-std::max(dt, 0.0f) / 0.18);
+                }
+            }
 
             const Vector3D groundVelocity = QVRotate(~pRigidBody->getQGps(), vel);
             const double groundSpeed = groundVelocity.MagnitudeXZ() * 3600.0 / 1852.0;

@@ -28,6 +28,7 @@ struct PfdParameters
     double headingDegrees = 0.0;
     double verticalSpeedFeetPerMinute = 0.0;
     double accelerationKnotsPerSecond = 0.0;
+    double slipSkidG = 0.0;
     IlsGuidance ils;
     FlightDirectorIndication flightDirector;
 
@@ -49,7 +50,7 @@ private:
     static constexpr int horiz_radius = 136;
 
     static void drawBankAngleMarkers(QPainter &painter);
-    static void drawInnerBankAngleMarkers(QPainter &painter, QRect boundingRect);
+    static void drawInnerBankAngleMarkers(QPainter &painter, QRect boundingRect, double slipSkidG);
     static void drawAttitudeIndicator(QPainter &painter, const PfdParameters &parameters);
     static void drawAirspeedTape(QPainter &painter, const PfdParameters &parameters);
     static void drawAltimeterTape(QPainter &painter, const PfdParameters &parameters);

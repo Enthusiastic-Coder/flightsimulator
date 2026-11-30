@@ -63,6 +63,7 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && headingDegrees == other.headingDegrees
         && verticalSpeedFeetPerMinute == other.verticalSpeedFeetPerMinute
         && accelerationKnotsPerSecond == other.accelerationKnotsPerSecond
+        && slipSkidG == other.slipSkidG
         && ils == other.ils
         && flightDirector == other.flightDirector;
 }
@@ -97,7 +98,7 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
     painter.restore();
 }
 
-void PfdRenderer::drawInnerBankAngleMarkers(QPainter &painter, QRect boundingRect)
+void PfdRenderer::drawInnerBankAngleMarkers(QPainter &painter, QRect boundingRect, double slipSkidG)
 {
     QPen pen(Qt::yellow);
     pen.setWidth(2);
@@ -119,7 +120,7 @@ void PfdRenderer::drawInnerBankAngleMarkers(QPainter &painter, QRect boundingRec
     }
 
     {
-        int offSet = 0;
+        const int offSet = qRound(std::clamp(slipSkidG, -0.3, 0.3) * (24.0 / 0.3));
         QPolygon poly;
         poly << QPoint(centerX-12+offSet, centerY-radius+2+18);
         poly << QPoint(centerX+12+offSet, centerY-radius+2+18);
@@ -259,7 +260,8 @@ void PfdRenderer::drawAttitudeIndicator(QPainter &painter, const PfdParameters &
     painter.setBrush(QBrush(QColor(66, 177, 242))); // Sky blue color
     painter.drawRect(-200, -200, 400, 100);
 
-    drawInnerBankAngleMarkers(painter,QRect(-horiz_radius, -horiz_radius, horiz_radius*2, horiz_radius*2) );
+    drawInnerBankAngleMarkers(painter, QRect(-horiz_radius, -horiz_radius, horiz_radius*2, horiz_radius*2),
+                              parameters.slipSkidG);
 
     if(parameters.altitudeFeet < 2500)
     {
