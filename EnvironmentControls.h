@@ -5,6 +5,7 @@
 #include "EnvironmentWeather.h"
 
 #include <QPointF>
+#include <QRectF>
 #include <QSizeF>
 
 class QPainter;
@@ -13,13 +14,14 @@ class QWindow;
 class EnvironmentControls
 {
 public:
-    enum class Action { None, ResetPosition, ResetApproach, ToggleInfo, Brakes, Record, Playback, PreviousCamera, NextCamera, ToggleMouse };
+    enum class Action { None, ResetPosition, ResetApproach, ToggleInfo, Brakes, Record, Playback, PreviousCamera, NextCamera };
 
     const EnvironmentalClock& clock() const { return _clock; }
     bool runwayLightsVisible() const { return _runwayLightsVisible; }
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
-    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info, bool mouseFlying) const;
+    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info) const;
+    void paintMouseToggle(QPainter& painter, const QRectF& rect, bool enabled, bool highlighted) const;
     bool press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action);
     bool move(QPointF point, QSizeF outsideView);
     bool release(QPointF point, QSizeF outsideView, Action& action);

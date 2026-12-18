@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include <QCursor>
 #include "ShaderFiles.h"
 #include "TextureLoader.h"
 #include <QFile>
@@ -61,6 +62,17 @@ const QRectF throttleDesignViewport(flightDisplaysWidth, 0, ThrottleQuadrantRend
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _mouseTogglePressed)
+    {
+        _mouseTogglePressed = false;
+        if (mouseToggleRect().contains(e->position()))
+        {
+            auto* focus = _WorldSystem.focusedRigidBody();
+            _pendingMouseToggle = _pendingMouseToggle == focus ? nullptr : focus;
+        }
+        update();
+        return;
+    }
     auto action = EnvironmentControls::Action::None;
     if (e->button() == Qt::LeftButton && _environment.release(e->position(), environmentViewport(), action))
     {
@@ -96,6 +108,17 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (!isRunning())
+        update();
+    if (_mouseTogglePressed)
+    {
+        if (e->buttons().testFlag(Qt::LeftButton))
+        {
+            update();
+            return;
+        }
+        _mouseTogglePressed = false;
+    }
     if (_environment.move(e->position(), environmentViewport()))
     {
         update();
@@ -135,11 +158,6 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         _WorldSystem.nextView();
         return;
     }
-    if (action == Action::ToggleMouse)
-    {
-        _WorldSystem.rigidBodyToggleUsingMouse();
-        return;
-    }
 
     if (action == Action::Brakes)
         _brakesSelected = !_brakesSelected;
@@ -171,13 +189,19 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     case Action::ToggleInfo:
     case Action::PreviousCamera:
     case Action::NextCamera:
-    case Action::ToggleMouse:
         break;
     }
 }
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && mouseToggleRect().contains(e->position())
+        && _WorldSystem.focusedRigidBody())
+    {
+        _mouseTogglePressed = true;
+        update();
+        return;
+    }
     Airport requestedAirport = _airport;
     auto action = EnvironmentControls::Action::None;
     if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this, requestedAirport, action))
@@ -634,6 +658,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _ilsRunway = IlsRunway::Off;
     _nUVOffset = 0.0f;
     _brakesSelected = false;
+    _mouseTogglePressed = false;
+    _pendingMouseToggle = nullptr;
 
     const bool gibraltar = airport == Airport::LXGB;
     _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB", airport));
@@ -955,8 +981,20 @@ void QtSimulatorWindow::onUpdate()
 
     if( isRunning() )
     {
+        auto* focus = _WorldSystem.focusedRigidBody();
+        if (_pendingMouseToggle != focus)
+            _pendingMouseToggle = nullptr;
+        const bool toggleMouse = _pendingMouseToggle != nullptr;
+        const bool disableMouse = toggleMouse && focus->isUsingMouse();
+        if (toggleMouse && !disableMouse)
+            focus->setUsingMouse(true);
+
+        // Keep the mouse input centred for a full update before disabling it.
         _WorldSystem.onAsyncKeyPress(this, dt);
         _WorldSystem.update(dt);
+        if (disableMouse)
+            focus->setUsingMouse(false);
+        _pendingMouseToggle = nullptr;
         _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
         _camera.onUpdate(dt);
         ensureCameraAboveGround();
@@ -1405,8 +1443,17 @@ void QtSimulatorWindow::onRender()
     QPainter painter(&paintDevice);
     if (!_cockpitView)
         _powerSliderControl.paint(painter, devicePixelRatio());
-    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected,
-                       global_info, _WorldSystem.isUsingMouse());
+    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info);
+
+    const QPointF cursor = mapFromGlobal(QCursor::pos());
+    const auto* focus = _WorldSystem.focusedRigidBody();
+    if (focus && (_mouseTogglePressed || mouseToggleRegionContains(cursor)))
+    {
+        const QRectF rect = mouseToggleRect();
+        const bool enabled = _WorldSystem.isUsingMouse() != (_pendingMouseToggle == focus);
+        _environment.paintMouseToggle(painter, rect, enabled,
+                                      _mouseTogglePressed || rect.contains(cursor));
+    }
 }
 
 void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
@@ -2117,6 +2164,23 @@ void QtSimulatorWindow::OnInitPolyMode()
     else
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL );
 #endif
+}
+
+QRectF QtSimulatorWindow::mouseToggleRect() const
+{
+    return QRectF(width() * 0.5 - 44, height() * 0.5 - 30, 88, 23);
+}
+
+bool QtSimulatorWindow::mouseToggleRegionContains(QPointF point) const
+{
+    const QRectF region(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72);
+    return region.contains(point);
+}
+
+bool QtSimulatorWindow::mouseControlNeutral() const
+{
+    return _mouseTogglePressed || _pendingMouseToggle
+        || mouseToggleRegionContains(mapFromGlobal(QCursor::pos()));
 }
 
 QSizeF QtSimulatorWindow::environmentViewport() const

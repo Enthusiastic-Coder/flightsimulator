@@ -21,6 +21,7 @@ public:
     void postQuit();
     bool isKeyDown(Qt::Key key) const;
 
+    virtual bool mouseControlNeutral() const { return false; }
     void GetMousePos(int& x, int& y) const override;
     void GetScreenDims(int& w, int& h) const override;
     void GetScreenPos(int& x, int& y) const override;

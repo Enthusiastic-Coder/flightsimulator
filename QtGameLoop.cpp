@@ -193,6 +193,14 @@ qint64 QtGameLoop::elapsedMilliseconds() const
 
 void QtGameLoop::GetMousePos(int& x, int& y) const
 {
+    if (mouseControlNeutral())
+    {
+        GetScreenDims(x, y);
+        x /= 2;
+        y /= 2;
+        return;
+    }
+
     const QPoint point = framebufferPoint(mapFromGlobal(QCursor::pos()));
     x = point.x();
     y = point.y();

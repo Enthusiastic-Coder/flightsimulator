@@ -5,6 +5,7 @@
 
 #include <QCursor>
 #include <QGuiApplication>
+#include "QtGameLoop.h"
 #include <QWindow>
 #include <algorithm>
 #include <cmath>
@@ -330,7 +331,10 @@ void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
     bool mouseDrive = false;
     if (const auto* window = QGuiApplication::focusWindow(); window && _body.isUsingMouse())
     {
-        const auto mouse = window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
+        const auto* simulator = dynamic_cast<const QtGameLoop*>(window);
+        const QPoint mouse = simulator && simulator->mouseControlNeutral()
+            ? QPoint()
+            : window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
         acceleration = std::clamp(-mouse.y() / 40.0, -18.0, 18.0);
         mouseDrive = true;
         setMode(std::abs(mouse.y()) < 5 ? SpringModel::DrivingState::NEUTRAL : SpringModel::DrivingState::POWERED);

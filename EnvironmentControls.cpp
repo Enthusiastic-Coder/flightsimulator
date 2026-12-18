@@ -43,7 +43,7 @@ constexpr qreal actionButtonWidth = 84;
 constexpr qreal actionButtonStep = actionButtonWidth + 4;
 constexpr int actionButtonCount = sizeof(actionButtons) / sizeof(actionButtons[0]);
 
-constexpr Action navigationActions[] = {Action::ToggleMouse, Action::PreviousCamera, Action::NextCamera};
+constexpr Action navigationActions[] = {Action::PreviousCamera, Action::NextCamera};
 constexpr int navigationCount = sizeof(navigationActions) / sizeof(navigationActions[0]);
 constexpr qreal navigationWidth = 58;
 constexpr qreal navigationStep = navigationWidth + 4;
@@ -106,6 +106,15 @@ struct ControlsLayout
     QLineF track;
 };
 
+void setBadgeStyle(QPainter& painter)
+{
+    painter.setRenderHint(QPainter::Antialiasing);
+    QFont font = painter.font();
+    font.setPixelSize(12);
+    font.setWeight(QFont::DemiBold);
+    painter.setFont(font);
+}
+
 // Rounded radar badge treatment adapted from Tracker's drawRadarBadge.
 void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool selected = false)
 {
@@ -117,24 +126,18 @@ void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool 
 }
 }
 
-void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info, bool mouseFlying) const
+void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
-    painter.setRenderHint(QPainter::Antialiasing);
-    QFont font = painter.font();
-    font.setPixelSize(12);
-    font.setWeight(QFont::DemiBold);
-    painter.setFont(font);
+    setBadgeStyle(painter);
 
     painter.save();
     painter.translate(layout.actionOrigin);
     painter.scale(layout.actionScale, layout.actionScale);
-    drawBadge(painter, layout.navigationRect(0), QStringLiteral("MOUSE"),
-              mouseFlying || _navigationPressed == Action::ToggleMouse);
-    drawBadge(painter, layout.navigationRect(1), QStringLiteral("\u2039 CAM"),
+    drawBadge(painter, layout.navigationRect(0), QStringLiteral("\u2039 CAM"),
               _navigationPressed == Action::PreviousCamera);
-    drawBadge(painter, layout.navigationRect(2), QStringLiteral("CAM \u203a"),
+    drawBadge(painter, layout.navigationRect(1), QStringLiteral("CAM \u203a"),
               _navigationPressed == Action::NextCamera);
     for (int i = 0; i < actionButtonCount; ++i)
     {
@@ -177,6 +180,15 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
             painter.drawEllipse(layout.track.pointAt(utc.time().msecsSinceStartOfDay() / 86400000.0), 5, 5);
         }
     }
+    painter.restore();
+}
+
+void EnvironmentControls::paintMouseToggle(QPainter& painter, const QRectF& rect, bool enabled, bool highlighted) const
+{
+    painter.save();
+    setBadgeStyle(painter);
+    drawBadge(painter, rect, enabled ? QStringLiteral("MOUSE ON") : QStringLiteral("MOUSE OFF"),
+              enabled || highlighted);
     painter.restore();
 }
 

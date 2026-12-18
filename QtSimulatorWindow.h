@@ -44,6 +44,7 @@ public:
 
     QtSimulatorWindow();
     ~QtSimulatorWindow();
+    bool mouseControlNeutral() const override;
 
 protected:
     bool onInitialise() override;
@@ -74,6 +75,8 @@ protected:
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
+    QRectF mouseToggleRect() const;
+    bool mouseToggleRegionContains(QPointF point) const;
     void handleSimulatorAction(EnvironmentControls::Action action);
     void updateEnvironment(const QDateTime& utc);
     void ensureCameraAboveGround();
@@ -188,6 +191,8 @@ private:
     OpenGLFontTexture _myFontTexture;
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
+    bool _mouseTogglePressed = false;
+    JSONRigidBody* _pendingMouseToggle = nullptr;
 
     OpenGLSliderControl _powerSliderControl;
 
