@@ -1,15 +1,11 @@
 #include "stdafx.h"
 #include "TrackerAircraftExterior.h"
+#include "AircraftObjMesh.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLShaderProgram.h"
-#include "OpenGLTexture2D.h"
 #include "OpenGLVertexBuffer.h"
 
-#include <assimp/Importer.hpp>
-#include <assimp/config.h>
-#include <assimp/postprocess.h>
-#include <assimp/scene.h>
 #include <QDir>
 #include <QFileInfo>
 #include <QtLogging>
@@ -17,7 +13,6 @@
 #include <chrono>
 #include <cmath>
 #include <future>
-#include <map>
 #include <string_view>
 #include <vector>
 
@@ -54,145 +49,20 @@ QString resolveTexture(const QDir& root, const QString& livery, const QString& n
     return {};
 }
 
-struct Part
-{
-    Vector3F diffuse{1, 1, 1};
-    Vector3F specular{0, 0, 0};
-    float shininess = 1;
-    QString texturePath;
-    OpenGLTexture2D* texture = nullptr;
-    int first = 0;
-    int count = 0;
-    std::string name;
-    Vector3F low;
-    Vector3F high;
-};
-
-struct Geometry
-{
-    std::vector<float> vertices, normals, uv;
-    std::vector<Part> parts;
-};
+using AircraftObj::Geometry;
+using AircraftObj::Model;
+using AircraftObj::Part;
+using AircraftObj::Textures;
 
 std::unique_ptr<Geometry> importLod(const QDir& root, const AircraftAsset& asset, int livery, int lod)
 {
-    Assimp::Importer importer;
-    importer.SetPropertyInteger(AI_CONFIG_PP_PTV_KEEP_HIERARCHY, 1);
     const auto stem = QString::fromLatin1(asset.stem);
     const auto filename = stem + (lod == 0 ? QStringLiteral(".obj") : QStringLiteral("_%1.obj").arg(lod));
-    // The simulator texture loader already flips image rows for OpenGL.
-    const auto* scene = importer.ReadFile(root.filePath(filename).toStdString(),
-        aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_PreTransformVertices |
-        aiProcess_ValidateDataStructure);
-    if (!scene || !scene->HasMeshes())
-    {
-        qWarning("Tracker %s LOD %d import failed: %s", asset.stem, lod, importer.GetErrorString());
-        return nullptr;
-    }
-
-    auto geometry = std::make_unique<Geometry>();
-    std::vector<std::string> names(scene->mNumMeshes);
-    const auto registerNames = [&names](const auto& visit, const aiNode* node) -> void {
-        for (unsigned int i = 0; i < node->mNumMeshes; ++i)
-            names[node->mMeshes[i]] = node->mName.C_Str();
-        for (unsigned int i = 0; i < node->mNumChildren; ++i)
-            visit(visit, node->mChildren[i]);
+    const auto resolve = [&](const QString& name) {
+        return resolveTexture(root, QString::fromLatin1(asset.liveries[livery]), name);
     };
-    registerNames(registerNames, scene->mRootNode);
-    for (unsigned int index = 0; index < scene->mNumMeshes; ++index)
-    {
-        const auto& mesh = *scene->mMeshes[index];
-        const auto& material = *scene->mMaterials[mesh.mMaterialIndex];
-        Part part;
-        part.name = names[index];
-        if (part.name.compare(0, 6, "STROBE") == 0)
-            continue; // Render the canonical LOD 0 emitter positions in the light pass.
-        aiColor3D color;
-        if (material.Get(AI_MATKEY_COLOR_DIFFUSE, color) == AI_SUCCESS)
-            part.diffuse = Vector3F(color.r, color.g, color.b);
-        if (material.Get(AI_MATKEY_COLOR_SPECULAR, color) == AI_SUCCESS)
-            part.specular = Vector3F(color.r, color.g, color.b);
-        material.Get(AI_MATKEY_SHININESS, part.shininess);
-
-        aiString filename;
-        if (material.GetTexture(aiTextureType_DIFFUSE, 0, &filename) == AI_SUCCESS)
-        {
-            part.texturePath = resolveTexture(root, QString::fromLatin1(asset.liveries[livery]),
-                                              QString::fromUtf8(filename.C_Str()));
-            if (part.texturePath.isEmpty())
-            {
-                qWarning("Tracker %s LOD %d material texture missing: %s", asset.stem, lod, filename.C_Str());
-                return nullptr;
-            }
-        }
-
-        part.first = static_cast<int>(geometry->vertices.size() / 3);
-        const auto& first = mesh.mVertices[0];
-        part.low = part.high = Vector3F(first.x, first.y, first.z);
-        for (unsigned int faceIndex = 0; faceIndex < mesh.mNumFaces; ++faceIndex)
-        {
-            const auto& face = mesh.mFaces[faceIndex];
-            if (face.mNumIndices != 3)
-                continue;
-            for (unsigned int corner = 0; corner < 3; ++corner)
-            {
-                const auto vertexIndex = face.mIndices[corner];
-                const auto& v = mesh.mVertices[vertexIndex];
-                const auto& n = mesh.mNormals[vertexIndex];
-                const auto t = mesh.HasTextureCoords(0) ? mesh.mTextureCoords[0][vertexIndex] : aiVector3D();
-                geometry->vertices.insert(geometry->vertices.end(),
-                    {v.x + asset.alignment.x, v.y + asset.alignment.y, v.z + asset.alignment.z});
-                part.low = Vector3F(std::min(part.low.x, v.x), std::min(part.low.y, v.y), std::min(part.low.z, v.z));
-                part.high = Vector3F(std::max(part.high.x, v.x), std::max(part.high.y, v.y), std::max(part.high.z, v.z));
-                geometry->normals.insert(geometry->normals.end(), {n.x, n.y, n.z});
-                geometry->uv.insert(geometry->uv.end(), {t.x, t.y});
-            }
-        }
-        part.count = static_cast<int>(geometry->vertices.size() / 3) - part.first;
-        if (part.count > 0)
-            geometry->parts.push_back(std::move(part));
-    }
-    return geometry;
+    return AircraftObj::import(root.filePath(filename), asset.alignment, resolve, true);
 }
-
-using Textures = std::map<QString, std::unique_ptr<OpenGLTexture2D>>;
-
-struct Model
-{
-    OpenGLVertexBuffer positions, normals, texCoords;
-    std::vector<Part> parts;
-
-    bool upload(Geometry& geometry, Textures& textures)
-    {
-        for (auto& part : geometry.parts)
-        {
-            if (part.texturePath.isEmpty())
-                continue;
-            auto& cached = textures[part.texturePath];
-            if (!cached)
-            {
-                auto texture = std::make_unique<OpenGLTexture2D>();
-                texture->setMinification(GL_LINEAR_MIPMAP_LINEAR);
-                if (!texture->Load(part.texturePath.toStdString()))
-                    return false;
-                cached = std::move(texture);
-            }
-            part.texture = cached.get();
-        }
-
-        const auto uploadBuffer = [](OpenGLVertexBuffer& buffer, const std::vector<float>& values) {
-            return buffer.generateArrayBuffer() &&
-                buffer.bufferData(static_cast<int>(values.size() * sizeof(float)), values.data(), GL_STATIC_DRAW);
-        };
-        const bool ready = !geometry.parts.empty() && uploadBuffer(positions, geometry.vertices) &&
-            uploadBuffer(normals, geometry.normals) && uploadBuffer(texCoords, geometry.uv);
-        OpenGLVertexBuffer::unBindArray();
-        OpenGLTexture2D::unBind();
-        if (ready)
-            parts = std::move(geometry.parts);
-        return ready;
-    }
-};
 
 struct LodKey
 {
@@ -411,13 +281,7 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
     if (!model)
         return false;
 
-    renderer.bindVertex(Renderer::Vertex, 3, &model->positions);
-    renderer.bindVertex(Renderer::Normal, 3, &model->normals);
-    renderer.bindVertex(Renderer::TexCoord, 2, &model->texCoords);
-    renderer.setUseIndex(false);
-    renderer.setPrimitiveType(GL_TRIANGLES);
-    auto& pipeline = OpenGLPipeline::Get(renderer.camID);
-    auto& modelMatrix = pipeline.GetModel();
+    model->bind(renderer);
     for (auto& part : model->parts)
     {
         const auto motion = motionFor(part, _state->type, pose);
@@ -427,35 +291,12 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
             !(motion.wheelRotation == Vector3F::Null()) || motion.suspension != 0;
         if (moving)
         {
-            modelMatrix.Push();
-            applyMotion(modelMatrix, motion, _state->asset.alignment);
-            pipeline.bindMatrices(renderer.progId());
-            for (unsigned int offset = 1; offset <= shadowMaps; ++offset)
-            {
-                auto& shadow = OpenGLPipeline::Get(renderer.camID + offset);
-                shadow.GetModel().Push();
-                applyMotion(shadow.GetModel(), motion, _state->asset.alignment);
-                shadow.ApplyLightBPMV(renderer.progId());
-            }
+            model->draw(renderer, part, shadowMaps, [&](unsigned int cam) {
+                applyMotion(OpenGLPipeline::Get(cam).GetModel(), motion, _state->asset.alignment);
+            });
         }
-        renderer.bindMaterial(part.diffuse, part.specular, part.shininess);
-        renderer.bindTexture(part.texture);
-        const int textured = part.texture ? 1 : 0;
-        renderer.progId().sendUniform("useTex", textured);
-        renderer.progId().sendUniform("useTexID", textured);
-        renderer.setVertexCountOffset(part.count, part.first);
-        renderer.Render();
-        if (moving)
-        {
-            modelMatrix.Pop();
-            pipeline.bindMatrices(renderer.progId());
-            for (unsigned int offset = 1; offset <= shadowMaps; ++offset)
-            {
-                auto& shadow = OpenGLPipeline::Get(renderer.camID + offset);
-                shadow.GetModel().Pop();
-                shadow.ApplyLightBPMV(renderer.progId());
-            }
-        }
+        else
+            model->draw(renderer, part, shadowMaps);
     }
     renderer.unBindBuffers();
     renderer.unBindTexture();

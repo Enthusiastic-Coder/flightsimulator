@@ -46,6 +46,7 @@ set(FLIGHTSIM_SOURCES
 	AircraftEngineForceGenerator.cpp
 	AircraftEngineNozzleBleeder.cpp
 	AircraftEngineNozzleFeeder.cpp
+	AircraftObjMesh.cpp
 	AirProperties.cpp
 	AoaClData.cpp
 	BA320RigidBody.cpp
