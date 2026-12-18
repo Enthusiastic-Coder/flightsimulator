@@ -1,6 +1,6 @@
 #pragma once
 
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 #include <map>
 
 class OpenGLTexture2D;

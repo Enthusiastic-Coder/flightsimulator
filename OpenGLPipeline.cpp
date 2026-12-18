@@ -233,9 +233,9 @@ void OpenGLPipeline::bindLegacyMatrices()
         MVP.ExtractPlane(frustum, i);
 
     glMatrixMode(GL_PROJECTION);
-    glLoadTransposeMatrixd(GetProjection().Top().ptr());
+    glLoadMatrixd(GetProjection().Top().Transpose().ptr());
     glMatrixMode(GL_MODELVIEW);
-    glLoadTransposeMatrixd(MV.ptr());
+    glLoadMatrixd(MV.Transpose().ptr());
 }
 #endif
 

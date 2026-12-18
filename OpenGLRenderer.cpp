@@ -73,38 +73,38 @@ void Renderer::bindGenericBuffer(bool bLocal, int attribType, int attribSize, co
     if( attribId == -1)
         return;
 
-    glEnableVertexAttribArray(attribId);
+    glFunctions().glEnableVertexAttribArray(attribId);
     const float* ptr = 0;
     if( bLocal)
         ptr = buffer;
     else
         ((OpenGLVertexBuffer*)buffer)->bind();
 
-    glVertexAttribPointer(attribId, attribSize, GL_FLOAT, GL_FALSE, 0, ptr);
+    glFunctions().glVertexAttribPointer(attribId, attribSize, GL_FLOAT, GL_FALSE, 0, ptr);
 }
 
 void Renderer::unBindBuffers()
 {  
     if( _vertexAttribId != -1 )
     {
-        glDisableVertexAttribArray(_vertexAttribId);
+        glFunctions().glDisableVertexAttribArray(_vertexAttribId);
         _vertexAttribId = -1;
     }
 
     if( _colorAttribId != -1 )
     {
-        glDisableVertexAttribArray(_colorAttribId);
+        glFunctions().glDisableVertexAttribArray(_colorAttribId);
         _colorAttribId = -1;
     }
 
     if( _normalAttribId != -1 )
     {
-        glDisableVertexAttribArray(_normalAttribId);
+        glFunctions().glDisableVertexAttribArray(_normalAttribId);
         _normalAttribId = -1;
     }
     if( _texCoordAttribId != -1 )
     {
-        glDisableVertexAttribArray(_texCoordAttribId);
+        glFunctions().glDisableVertexAttribArray(_texCoordAttribId);
         _texCoordAttribId = -1;
     }
 

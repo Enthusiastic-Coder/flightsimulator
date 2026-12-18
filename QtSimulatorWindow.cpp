@@ -689,11 +689,11 @@ void QtSimulatorWindow::OnUnitSound()
 
     alSourceStop(_soundEngineSource );
     alDeleteSources(1, &_soundEngineSource );
-    glDeleteBuffers( 1, &_soundInternalEngineBuffer );
-    glDeleteBuffers( 1, &_soundExternalEngineBuffer );
+    glFunctions().glDeleteBuffers( 1, &_soundInternalEngineBuffer );
+    glFunctions().glDeleteBuffers( 1, &_soundExternalEngineBuffer );
 
     for( auto& it : _soundHeightCallOutBuffers )
-        glDeleteBuffers(1, &it.second);
+        glFunctions().glDeleteBuffers(1, &it.second);
 
     alDeleteSources( 1, &_soundHeightCallOutSource );
 
@@ -1204,7 +1204,7 @@ void QtSimulatorWindow::RenderReflection()
     }
 
     GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    glDrawBuffers(1, drawbuffers);
+    glFunctions().glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, _reflectionTexture.width(), _reflectionTexture.height());
 
@@ -1277,7 +1277,7 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glDrawBuffers(1, drawbuffers);
+    //glFunctions().glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, shadowMap.width(), shadowMap.height());
     glEnable(GL_DEPTH_TEST);
@@ -1344,27 +1344,27 @@ void QtSimulatorWindow::RenderScene()
     GetScreenDims(width, height);
 
     int slot = 2;
-    glActiveTexture(GL_TEXTURE0 + slot);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot);
     glBindTexture(GL_TEXTURE_2D, _shadowDepthMap1);
 
 #ifndef LOCATED_AT_LONDON
-    glActiveTexture(GL_TEXTURE0 + slot + 1);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 1);
     glBindTexture(GL_TEXTURE_2D, _shadowMap2);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 2);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 2);
     glBindTexture(GL_TEXTURE_2D, _shadowMap3);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 3);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 3);
     glBindTexture(GL_TEXTURE_2D, _reflectionTexture);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 4);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 4);
     glBindTexture(GL_TEXTURE_2D, _normalMap);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 5);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
     glBindTexture(GL_TEXTURE_2D, _dUdVMap);
 #endif
 
-    glActiveTexture(GL_TEXTURE0);
+    glFunctions().glActiveTexture(GL_TEXTURE0);
 
     _renderer->dt = frameTime();
     _renderer->camID = 0;
@@ -1420,7 +1420,7 @@ void QtSimulatorWindow::RenderScene()
     for (int i = slot+2; i >=0; --i)
 #endif
     {
-        glActiveTexture(GL_TEXTURE0 + i);
+        glFunctions().glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
@@ -1499,7 +1499,7 @@ void QtSimulatorWindow::onRender()
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &sourceAlpha);
     glGetIntegerv(GL_BLEND_DST_ALPHA, &destinationAlpha);
     glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
+    glFunctions().glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -1532,7 +1532,7 @@ void QtSimulatorWindow::onRender()
         model.Pop();
     }
     _environmentClouds.render(*_renderer);
-    glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
+    glFunctions().glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
     OnInitPolyMode();
     glDepthMask(writeDepth);
     if (!testingDepth)

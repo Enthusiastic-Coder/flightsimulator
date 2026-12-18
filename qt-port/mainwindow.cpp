@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "OpenGLFunctions.h"
 
 #include <iostream>
 #include <algorithm>
@@ -528,11 +529,11 @@ void MainWindow::OnUnitSound()
 
     alSourceStop(_soundEngineSource );
     alDeleteSources(1, &_soundEngineSource );
-    glDeleteBuffers( 1, &_soundInternalEngineBuffer );
-    glDeleteBuffers( 1, &_soundExternalEngineBuffer );
+    glFunctions().glDeleteBuffers( 1, &_soundInternalEngineBuffer );
+    glFunctions().glDeleteBuffers( 1, &_soundExternalEngineBuffer );
 
     for( auto& it : _soundHeightCallOutBuffers )
-        glDeleteBuffers(1, &it.second);
+        glFunctions().glDeleteBuffers(1, &it.second);
 
     alDeleteSources( 1, &_soundHeightCallOutSource );
 
@@ -1089,7 +1090,7 @@ void MainWindow::RenderReflection()
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glDrawBuffers(1, drawbuffers);
+    //glFunctions().glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, _reflectionTexture.width(), _reflectionTexture.height());
 
@@ -1104,10 +1105,10 @@ void MainWindow::RenderReflection()
     OpenGLPipeline::Get(0).setViewZoom(_camera._zoom);
     setupCameraOrientation();
     setupCameraPosition(true);
-    glUseProgram(_reflectionShaderProgram);
+    glFunctions().glUseProgram(_reflectionShaderProgram);
     _WorldSystem.RenderTerrain(true, false , _reflectionShaderProgram, 0, 0, _camera._location, frameTime());
     _WorldSystem.RenderModels(false, _reflectionShaderProgram, 0, 0, _camera._location, frameTime());
-    glUseProgram(0);
+    glFunctions().glUseProgram(0);
 
     view.Pop();
 
@@ -1158,7 +1159,7 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glDrawBuffers(1, drawbuffers);
+    //glFunctions().glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, shadowMap.width(), shadowMap.height());
     glEnable(GL_DEPTH_TEST);
@@ -1168,7 +1169,7 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT);
 
-    glUseProgram(_simpleShaderProgram);
+    glFunctions().glUseProgram(_simpleShaderProgram);
     _WorldSystem.RenderTerrain(true, false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
     _WorldSystem.RenderModels(false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
     _WorldSystem.RenderTerrain(false, false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
@@ -1180,20 +1181,20 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
 
     _openGLFrameBuffer.unbind();
 
-    glUseProgram(0);
+    glFunctions().glUseProgram(0);
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
 void MainWindow::sendDataToShader(GLuint shader, int slot, int width, int height)
 {
-    glUniform2f(glGetUniformLocation(shader, "dims"), 1.0f / width, 1.0f / height);
-    glUniform1i(glGetUniformLocation(shader, "shadowMap1"), slot);
-    glUniform1i(glGetUniformLocation(shader, "shadowMap2"), slot + 1);
-    glUniform1i(glGetUniformLocation(shader, "shadowMap3"), slot + 2);
-    glUniform1i(glGetUniformLocation(shader, "reflectionMap"), slot + 3);
-    GLint eyeSlot = glGetUniformLocation(shader, "eyeLightDirection");
+    glFunctions().glUniform2f(glFunctions().glGetUniformLocation(shader, "dims"), 1.0f / width, 1.0f / height);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap1"), slot);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap2"), slot + 1);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap3"), slot + 2);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "reflectionMap"), slot + 3);
+    GLint eyeSlot = glFunctions().glGetUniformLocation(shader, "eyeLightDirection");
     Vector4F eyeLightDirection = _WorldSystem.getEyeLightDirection();
-    glUniform3f(eyeSlot, eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
+    glFunctions().glUniform3f(eyeSlot, eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
 }
 
 void MainWindow::RenderScene()
@@ -1215,27 +1216,27 @@ void MainWindow::RenderScene()
     //std::cout << "RS (B) : " << t.restart() << std::endl;
 
     int slot = 2;
-    glActiveTexture(GL_TEXTURE0 + slot);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot);
     glBindTexture(GL_TEXTURE_2D, _shadowMap1);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 1);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 1);
     glBindTexture(GL_TEXTURE_2D, _shadowMap2);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 2);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 2);
     glBindTexture(GL_TEXTURE_2D, _shadowMap3);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 3);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 3);
     glBindTexture(GL_TEXTURE_2D, _reflectionTexture);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 4);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 4);
     glBindTexture(GL_TEXTURE_2D, _normalMap);
 
-    glActiveTexture(GL_TEXTURE0 + slot + 5);
+    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
     glBindTexture(GL_TEXTURE_2D, _dUdVMap);
 
-    glActiveTexture(GL_TEXTURE0);
+    glFunctions().glActiveTexture(GL_TEXTURE0);
 
-    glUseProgram(_shadowShaderProgram);
+    glFunctions().glUseProgram(_shadowShaderProgram);
     sendDataToShader(_shadowShaderProgram, slot, sz.width(), sz.height());
 
     //std::cout << "RS (C) : " << t.restart() << std::endl;
@@ -1250,13 +1251,13 @@ void MainWindow::RenderScene()
     //std::cout << "RS (E) : " << t.restart() << std::endl;
 
     glDisable(GL_BLEND);
-    glUseProgram(_waterShaderProgram);
+    glFunctions().glUseProgram(_waterShaderProgram);
     sendDataToShader(_waterShaderProgram, slot, sz.width(), sz.height());
 
     // To do water shader parameters.
-    glUniform1f(glGetUniformLocation(_waterShaderProgram, "nUVOffset"), _nUVOffset);
-    glUniform1i(glGetUniformLocation(_waterShaderProgram, "normalMap"), slot + 4);
-    glUniform1i(glGetUniformLocation(_waterShaderProgram, "dudvMap"), slot + 5);
+    glFunctions().glUniform1f(glFunctions().glGetUniformLocation(_waterShaderProgram, "nUVOffset"), _nUVOffset);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(_waterShaderProgram, "normalMap"), slot + 4);
+    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(_waterShaderProgram, "dudvMap"), slot + 5);
 
     _WorldSystem.RenderTerrain( false, false, _waterShaderProgram, 0, 3, _camera._location, frameTime());
 
@@ -1266,12 +1267,12 @@ void MainWindow::RenderScene()
     glEnable(GL_BLEND);
     for (int i = slot; i <= slot + 5; ++i)
     {
-        glActiveTexture(GL_TEXTURE0 + i);
+        glFunctions().glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
-    glActiveTexture(GL_TEXTURE0);
-    glUseProgram(0);
+    glFunctions().glActiveTexture(GL_TEXTURE0);
+    glFunctions().glUseProgram(0);
     _WorldSystem.RenderModelForceGenerators(frameTime());
     //std::cout << "RS (G) : " << t.restart() << std::endl;
 

@@ -2,7 +2,7 @@
 #define QT_SIMULATOR_WINDOW_H
 
 
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 #include "QtGameLoop.h"
 
 #ifdef WIN32

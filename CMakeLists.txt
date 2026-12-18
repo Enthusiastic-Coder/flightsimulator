@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(FlightSimulator LANGUAGES C CXX)
+project(FlightSimulator LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC)
 	message(FATAL_ERROR "FlightSimulator currently requires Windows and the MSVC toolchain.")
@@ -138,7 +138,6 @@ set(FLIGHTSIM_SOURCES
 	WheelSpringForceGenerator.cpp
 	WindTunnelForceGenerator.cpp
 	WorldSystem.cpp
-	sdk/include/GLee.c
 )
 
 set(FLIGHTSIM_REQUIRED_LIBRARIES

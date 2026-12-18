@@ -345,12 +345,12 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         _engine[2]._thrust_percent = _engine[0]._thrust_percent;
         _engine[3]._thrust_percent = _engine[0]._thrust_percent;
 
-        DWORD dwWord = joy->buttonFlagPressed();
+        const int buttons = joy->buttonFlagPressed();
 
         //128(down) - 32 (up)
-        if( dwWord == 8 || dwWord == 4 )
+        if( buttons == 8 || buttons == 4 )
         {
-            float diff = (dwWord==4? 1 : -1) * 0.5f;
+            float diff = (buttons==4? 1 : -1) * 0.5f;
             float MAX_DEFL = 15;
             //float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
             //if( deflection_l < -MAX_DEFL )	deflection_l = -MAX_DEFL;
@@ -363,7 +363,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             //hydraulics().setDeflection( _right_tail_wing.controlSurface0(), deflection_r+diff );
         }
 
-        if( dwWord & 2 ) //Regular Braking.
+        if( buttons & 2 ) //Regular Braking.
         {
             if( _front_wheel.spring().getWheelSpeed()  > 0 )
                 _front_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _front_wheel.spring().getWheelSpeed() ) );

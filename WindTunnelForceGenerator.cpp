@@ -5,9 +5,7 @@
 #include "AeroForceGenerator.h"
 #include "WorldSystem.h"
 
-#ifdef WIN32
-typedef unsigned char uint;
-#endif
+using ColorChannel = unsigned char;
 
 #ifdef RGB
 #undef RGB
@@ -16,37 +14,37 @@ typedef unsigned char uint;
 struct RGB
 {
     RGB():R(0),G(0),B(0) {}
-    RGB(uint r, uint g, uint b): R(r), G(g), B(b){}
+    RGB(ColorChannel r, ColorChannel g, ColorChannel b): R(r), G(g), B(b){}
 
-    uint R;
-    uint G;
-    uint B;
+    ColorChannel R;
+    ColorChannel G;
+    ColorChannel B;
 };
 
 // This is a subfunction of HSLtoRGB
-void HSLtoRGB_Subfunction(uint& c, const double& temp1, const double& temp2, const double& temp3)
+void HSLtoRGB_Subfunction(ColorChannel& c, const double& temp1, const double& temp2, const double& temp3)
 {
     if((temp3 * 6) < 1)
-        c = (uint)((temp2 + (temp1 - temp2)*6*temp3)*100);
+        c = (ColorChannel)((temp2 + (temp1 - temp2)*6*temp3)*100);
     else
     if((temp3 * 2) < 1)
-        c = (uint)(temp1*100);
+        c = (ColorChannel)(temp1*100);
     else
     if((temp3 * 3) < 2)
-        c = (uint)((temp2 + (temp1 - temp2)*(.66666 - temp3)*6)*100);
+        c = (ColorChannel)((temp2 + (temp1 - temp2)*(.66666 - temp3)*6)*100);
     else
-        c = (uint)(temp2*100);
+        c = (ColorChannel)(temp2*100);
     return;
 }
 
 
 // This function converts the "color" object to the equivalent RGB values of
 // the hue, saturation, and luminance passed as h, s, and l respectively
-RGB HSLtoRGB(const uint& h, const uint& s, const uint& l)
+RGB HSLtoRGB(const ColorChannel& h, const ColorChannel& s, const ColorChannel& l)
 {
-    uint r = 0;
-    uint g = 0;
-    uint b = 0;
+    ColorChannel r = 0;
+    ColorChannel g = 0;
+    ColorChannel b = 0;
 
     double L = ((double)l)/100;
     double S = ((double)s)/100;
@@ -106,9 +104,9 @@ RGB HSLtoRGB(const uint& h, const uint& s, const uint& l)
             }
         }
     }
-    r = (uint)((((double)r)/100)*255);
-    g = (uint)((((double)g)/100)*255);
-    b = (uint)((((double)b)/100)*255);
+    r = (ColorChannel)((((double)r)/100)*255);
+    g = (ColorChannel)((((double)g)/100)*255);
+    b = (ColorChannel)((((double)b)/100)*255);
     return RGB(r,g,b);
 }
 

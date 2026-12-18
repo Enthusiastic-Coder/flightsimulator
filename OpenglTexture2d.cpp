@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 #include <iostream>
 #include "OpenGLTexture2D.h"
 #include "TextureLoader.h"
@@ -56,7 +56,7 @@ unsigned int OpenGLTexture2D::loadTexture(std::string filename,int minTex, int m
     unsigned int num = -1;
     num = TextureLoader::loadTexture(filename, minTex, maxTex, wrap, width, height);
     if( minTex != GL_LINEAR && minTex != GL_NEAREST)
-        glGenerateMipmap(GL_TEXTURE_2D);
+        glFunctions().glGenerateMipmap(GL_TEXTURE_2D);
     return num;
 }
 

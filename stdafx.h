@@ -10,7 +10,7 @@
 
 #include <jibbs/math/MathSupport.h>
 
-#include <include_gl.h>
+#include "OpenGLFunctions.h"
 #include <jibbs/math/MassChannel.h>
 
 

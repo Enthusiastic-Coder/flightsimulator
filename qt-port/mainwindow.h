@@ -4,7 +4,7 @@
 #include <QOpenGLWindow>
 #include <QTimer>
 #include <QElapsedTimer>
-#include "include_gl.h"
+#include <QtGui/qopengl.h>
 //
 //#include "RunwayLites.h"
 //#include "LondonGroundTile.h"

@@ -2,7 +2,7 @@
 #define OPENGLTEXTURE2D_H
 
 #include <Serializable.h>
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 
 class OpenGLTexture2D : public ISerializable
 {

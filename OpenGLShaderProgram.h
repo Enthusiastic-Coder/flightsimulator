@@ -1,7 +1,7 @@
 #pragma once
 
 #include <map>
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 #include <jibbs/vector/vector3.h>
 #include <jibbs/vector/vector4.h>
 #include <jibbs/matrix/Matrix3x3.h>

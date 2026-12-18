@@ -203,17 +203,17 @@ void EnvironmentClouds::render(Renderer& renderer)
     renderer.useProgram(_shader);
     const auto bind = [&](const char* name, int count, size_t offset) {
         const auto attribute = _shader.getAttribLocation(name);
-        glEnableVertexAttribArray(attribute);
-        glVertexAttribPointer(attribute, count, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
+        glFunctions().glEnableVertexAttribArray(attribute);
+        glFunctions().glVertexAttribPointer(attribute, count, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
         return attribute;
     };
     const auto position = bind("vertexIn", 4, offsetof(Vertex, clip));
     const auto colour = bind("colorIn", 4, offsetof(Vertex, colour));
     const auto uv = bind("textureIn", 2, offsetof(Vertex, u));
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glFunctions().glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, int(_vertices.size()));
-    glDisableVertexAttribArray(position);
-    glDisableVertexAttribArray(colour);
-    glDisableVertexAttribArray(uv);
+    glFunctions().glDisableVertexAttribArray(position);
+    glFunctions().glDisableVertexAttribArray(colour);
+    glFunctions().glDisableVertexAttribArray(uv);
     OpenGLVertexBuffer::unBindArray();
 }

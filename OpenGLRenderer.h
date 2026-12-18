@@ -1,7 +1,7 @@
 #ifndef OPENGLRENDERER_H
 #define OPENGLRENDERER_H
 
-#include <include_gl.h>
+#include <QtGui/qopengl.h>
 #include <jibbs/vector/vector3.h>
 
 class OpenGLTexture2D;

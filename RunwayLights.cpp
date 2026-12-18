@@ -193,8 +193,8 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
     _buffer->bind();
     const auto bind = [&](const char* name, int count, std::size_t offset) {
         const auto location = shader.getAttribLocation(name);
-        glEnableVertexAttribArray(location);
-        glVertexAttribPointer(location, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+        glFunctions().glEnableVertexAttribArray(location);
+        glFunctions().glVertexAttribPointer(location, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                               reinterpret_cast<const void*>(offset));
         return location;
     };
@@ -203,10 +203,10 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
     const auto corner = bind("textureIn", 2, offsetof(Vertex, u));
     const auto style = bind("lampSpec", 4, offsetof(Vertex, size));
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_vertices.size()));
-    glDisableVertexAttribArray(position);
-    glDisableVertexAttribArray(colour);
-    glDisableVertexAttribArray(corner);
-    glDisableVertexAttribArray(style);
+    glFunctions().glDisableVertexAttribArray(position);
+    glFunctions().glDisableVertexAttribArray(colour);
+    glFunctions().glDisableVertexAttribArray(corner);
+    glFunctions().glDisableVertexAttribArray(style);
     OpenGLVertexBuffer::unBindArray();
     pipeline.GetModel().Pop();
 }

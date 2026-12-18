@@ -123,9 +123,9 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
         shader.getUniformLocation("groundDetailEnabled") >= 0;
     if (renderGroundDetail)
     {
-        glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
+        glFunctions().glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
         _groundDetail.bind();
-        glActiveTexture(GL_TEXTURE0);
+        glFunctions().glActiveTexture(GL_TEXTURE0);
         shader.sendUniform("groundDetailEnabled", 1);
         shader.sendUniform("groundDetailTexture", groundDetailUnit);
         shader.sendUniform("groundDetailOrigin", _groundDetailOrigin.x, _groundDetailOrigin.z);
@@ -162,9 +162,9 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
     if (renderGroundDetail)
     {
         shader.sendUniform("groundDetailEnabled", 0);
-        glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
+        glFunctions().glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
         OpenGLTexture2D::unBind();
-        glActiveTexture(GL_TEXTURE0);
+        glFunctions().glActiveTexture(GL_TEXTURE0);
     }
 }
 

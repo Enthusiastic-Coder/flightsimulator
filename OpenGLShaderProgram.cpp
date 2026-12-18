@@ -2,7 +2,7 @@
 #include "OpenGLShaderProgram.h"
 #include <string>
 #include <fstream>
-#include "include_gl.h"
+#include <QtGui/qopengl.h>
 
 bool readAll(std::string sFilename, std::string &text)
 {
@@ -35,13 +35,16 @@ OpenGLShaderProgram::~OpenGLShaderProgram()
 
 void OpenGLShaderProgram::clear()
 {
-    glDeleteShader(_vertexShaderID);
+    if (QOpenGLContext::currentContext())
+    {
+        glFunctions().glDeleteShader(_vertexShaderID);
+    }
 	_vertexShaderID = 0;
 
-    glDeleteShader(_fragmentShaderID);
+    glFunctions().glDeleteShader(_fragmentShaderID);
 	_fragmentShaderID = 0;
 
-    glDeleteProgram(_programShaderID);
+    glFunctions().glDeleteProgram(_programShaderID);
 	_programShaderID = 0;
 
 	_error = "";
@@ -49,16 +52,16 @@ void OpenGLShaderProgram::clear()
 
 void OpenGLShaderProgram::use() const
 {
-    glUseProgram(_programShaderID);
+    glFunctions().glUseProgram(_programShaderID);
 }
 
 GLuint OpenGLShaderProgram::createShader(GLenum type, const char* charSource)
 {
     char errBuffer[256] = {};
-    GLuint shaderID = glCreateShader(type);
-    glShaderSource(shaderID, 1, &charSource, 0);
-    glCompileShader(shaderID);
-    glGetShaderInfoLog(shaderID, sizeof(errBuffer), 0, errBuffer);
+    GLuint shaderID = glFunctions().glCreateShader(type);
+    glFunctions().glShaderSource(shaderID, 1, &charSource, 0);
+    glFunctions().glCompileShader(shaderID);
+    glFunctions().glGetShaderInfoLog(shaderID, sizeof(errBuffer), 0, errBuffer);
 	_error.append(errBuffer);
     if( _error.length())  _error = std::string(charSource) + " : " + _error;
 	return shaderID;
@@ -85,18 +88,18 @@ bool OpenGLShaderProgram::loadSrc(std::string vertex, std::string fragment)
 {
 	_vertexShaderID = createShader(GL_VERTEX_SHADER, vertex.c_str());
 	_fragmentShaderID = createShader(GL_FRAGMENT_SHADER, fragment.c_str());
-	_programShaderID = glCreateProgram();
+	_programShaderID = glFunctions().glCreateProgram();
 
-	glAttachShader(_programShaderID, _vertexShaderID);
-	glAttachShader(_programShaderID, _fragmentShaderID);
-	glLinkProgram(_programShaderID);
+	glFunctions().glAttachShader(_programShaderID, _vertexShaderID);
+	glFunctions().glAttachShader(_programShaderID, _fragmentShaderID);
+	glFunctions().glLinkProgram(_programShaderID);
 
 	GLint link_ok = true;
-	glGetProgramiv(_programShaderID, GL_LINK_STATUS, &link_ok);
+	glFunctions().glGetProgramiv(_programShaderID, GL_LINK_STATUS, &link_ok);
 	if (!link_ok)
 	{
 		char errBuffer[256] = {};
-		glGetProgramInfoLog(_programShaderID, sizeof(errBuffer), 0, errBuffer);
+		glFunctions().glGetProgramInfoLog(_programShaderID, sizeof(errBuffer), 0, errBuffer);
 		_error.append(errBuffer);
 	}
 
@@ -105,54 +108,54 @@ bool OpenGLShaderProgram::loadSrc(std::string vertex, std::string fragment)
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, int value)
 {
-    glUniform1i(getUniformLocation(name), value);
+    glFunctions().glUniform1i(getUniformLocation(name), value);
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, float value)
 {
-    glUniform1f(getUniformLocation(name), value);
+    glFunctions().glUniform1f(getUniformLocation(name), value);
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, float x, float y)
 {
-    glUniform2f(getUniformLocation(name), x, y);
+    glFunctions().glUniform2f(getUniformLocation(name), x, y);
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, float x, float y, float z)
 {
-    glUniform3f(getUniformLocation(name), x, y, z);
+    glFunctions().glUniform3f(getUniformLocation(name), x, y, z);
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, float x, float y, float z, float w)
 {
-    glUniform4f(getUniformLocation(name), x, y, z, w);
+    glFunctions().glUniform4f(getUniformLocation(name), x, y, z, w);
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, const Vector3F &v)
 {
-    glUniform3fv(getUniformLocation(name), 1, v.ptr());
+    glFunctions().glUniform3fv(getUniformLocation(name), 1, v.ptr());
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, const Vector4F &v)
 {
-    glUniform4fv(getUniformLocation(name), 1, v.ptr());
+    glFunctions().glUniform4fv(getUniformLocation(name), 1, v.ptr());
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, const Matrix3x3F &m)
 {
 #ifdef WIN32
-    glUniformMatrix3fv(getUniformLocation(name),1, GL_TRUE, m.ptr());
+    glFunctions().glUniformMatrix3fv(getUniformLocation(name),1, GL_TRUE, m.ptr());
 #else
-    glUniformMatrix3fv(getUniformLocation(name),1, GL_FALSE, m.Transpose().ptr());
+    glFunctions().glUniformMatrix3fv(getUniformLocation(name),1, GL_FALSE, m.Transpose().ptr());
 #endif
 }
 
 void OpenGLShaderProgram::sendUniform(const std::string& name, const Matrix4x4F &m)
 {
 #ifdef WIN32
-    glUniformMatrix4fv(getUniformLocation(name), 1, GL_TRUE, m.ptr());
+    glFunctions().glUniformMatrix4fv(getUniformLocation(name), 1, GL_TRUE, m.ptr());
 #else
-    glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, m.Transpose().ptr());
+    glFunctions().glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, m.Transpose().ptr());
 #endif
 }
 
@@ -163,7 +166,7 @@ GLint OpenGLShaderProgram::getUniformLocation(const std::string& name)
     GLint id = -1;
     if( it == _uniforms.end())
     {
-        id = glGetUniformLocation(_programShaderID, name.c_str());
+        id = glFunctions().glGetUniformLocation(_programShaderID, name.c_str());
         _uniforms[name] = id;
     }
     else
@@ -179,7 +182,7 @@ GLint OpenGLShaderProgram::getAttribLocation(const std::string& name)
     GLint id = -1;
     if( it == _attribs.end())
     {
-        id = glGetAttribLocation(_programShaderID, name.c_str());
+        id = glFunctions().glGetAttribLocation(_programShaderID, name.c_str());
         _attribs[name] = id;
     }
     else
@@ -210,7 +213,7 @@ unsigned int OpenGLShaderProgram::getFragmentShaderID()
 
 void OpenGLShaderProgram::useDefault()
 {
-    glUseProgram(0);
+    glFunctions().glUseProgram(0);
 }
 
 std::string OpenGLShaderProgram::getError() const

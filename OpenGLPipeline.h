@@ -1,5 +1,5 @@
 #pragma once
-#include "include_gl.h"
+#include <QtGui/qopengl.h>
 #include "OpenGLShaderProgram.h"
 #include <jibbs/matrix/Matrix4x4.h>
 #include <jibbs/vector/vector3.h>
