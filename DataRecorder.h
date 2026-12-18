@@ -142,7 +142,7 @@ public:
 	}
 
 	int addDataRef(DataValue data);
-    void addOptionalDataRef(DataValue data, bool discrete = false);
+    void addOptionalDataRef(DataValue data, bool discrete = false, unsigned int sinceVersion = 1);
     bool hasRecording() const { return !_records.empty(); }
 	void record(double dt);
 	virtual bool moveFirst();
@@ -166,12 +166,14 @@ private:
     {
         DataValue value;
         bool discrete = false;
+        unsigned int sinceVersion = 1;
     };
 
     void apply(const Record& record);
     void interpolate(const Record& start, const Record& end);
     bool validPayload(const std::vector<unsigned char>& payload) const;
-    QByteArray schemaDigest() const;
+    QByteArray schemaDigest(unsigned int version) const;
+    size_t payloadSizeForVersion(unsigned int version) const;
 
     double _time = 0.0;
     std::vector<Record> _records;

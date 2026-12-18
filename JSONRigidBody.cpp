@@ -92,7 +92,12 @@ void JSONRigidBody::setState(STATE state)
 		_flightRecorder.reset();
 
     if (_state == STATE::PLAYBACK)
+    {
         _flightRecorder.moveFirst();
+        onPlayRecording(0.0);
+    }
+    else
+        _recordedMouseJoystick = {};
 }
 
 JSONRigidBody::STATE JSONRigidBody::getState()
@@ -138,6 +143,18 @@ void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 
 	_flightRecorder.hookEuler(_euler);
 	setRecorderHook(_flightRecorder);
+    _flightRecorder.hookMouseJoystick(_recordedMouseJoystick);
+}
+
+void JSONRigidBody::sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed)
+{
+    _recordedMouseJoystick = {x, y, 0.0f, 0.0f, enabled, buttonPressed, 1};
+}
+
+void JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
+{
+    roll = airGetAileron();
+    pitch = airGetPitch();
 }
 
 void JSONRigidBody::setRecorderHook(FlightRecorder& a)
@@ -248,7 +265,10 @@ void JSONRigidBody::onUpdate(double dt)
 	if( _state == STATE::RECORDING )
 	{
 		_euler = getEuler();
+        if (_recordedMouseJoystick.available)
+            readRollPitchCommands(_recordedMouseJoystick.rollCommand, _recordedMouseJoystick.pitchCommand);
 		_flightRecorder.record( dt );
+        _recordedMouseJoystick = {};
 	}
 }
 

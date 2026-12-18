@@ -720,6 +720,12 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     return true;
 }
 
+void BAAirbus320JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
+{
+    roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
+    pitch = hydraulics().getDeflection(_left_tail_wing.element(0)->controlSurfaceN(0));
+}
+
 void BAAirbus320JSONRigidBody::updateCameraView()
 {
     JSONRigidBody::updateCameraView();

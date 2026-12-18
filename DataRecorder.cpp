@@ -21,10 +21,9 @@
 namespace
 {
 const QByteArray magic("FSIMREC\0", 8);
-// Version 1 stores record size, count and a schema digest before the records,
-// then a SHA-256 digest of the header and every record. Bump the version for
-// incompatible field meaning or ordering changes that keep the same types.
-constexpr quint32 formatVersion = 1;
+// Version 2 appends joystick channels to the version 1 payload. Both versions
+// authenticate the header and disk records before filling any missing channels.
+constexpr quint32 formatVersion = 2;
 constexpr int digestSize = 32;
 constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
 
@@ -69,10 +68,11 @@ int DataRecorder::addDataRef(DataValue data)
     return static_cast<int>(offset);
 }
 
-void DataRecorder::addOptionalDataRef(DataValue data, bool discrete)
+void DataRecorder::addOptionalDataRef(DataValue data, bool discrete, unsigned int sinceVersion)
 {
     addDataRef(data);
     _schema.back().discrete = discrete;
+    _schema.back().sinceVersion = sinceVersion;
     _legacyDefaults.insert(_legacyDefaults.end(), data.data(), data.data() + data.size());
 }
 
@@ -206,16 +206,29 @@ bool DataRecorder::validPayload(const std::vector<unsigned char>& payload) const
     return true;
 }
 
-QByteArray DataRecorder::schemaDigest() const
+QByteArray DataRecorder::schemaDigest(unsigned int version) const
 {
     QByteArray schema;
     for (const auto& field : _schema)
     {
+        if (field.sinceVersion > version)
+            continue;
         schema.append(static_cast<char>(field.value.Type));
         schema.append(static_cast<char>(field.value.size()));
         schema.append(static_cast<char>(field.discrete));
     }
     return QCryptographicHash::hash(schema, QCryptographicHash::Sha256);
+}
+
+size_t DataRecorder::payloadSizeForVersion(unsigned int version) const
+{
+    size_t size = 0;
+    for (const auto& field : _schema)
+    {
+        if (field.sinceVersion <= version)
+            size += field.value.size();
+    }
+    return size;
 }
 
 bool DataRecorder::save(std::string filename)
@@ -240,7 +253,7 @@ bool DataRecorder::save(std::string filename)
     appendLittleEndian(header, formatVersion);
     appendLittleEndian(header, quint32(_blockSize + sizeof(double)));
     appendLittleEndian(header, quint64(_records.size()));
-    header.append(schemaDigest());
+    header.append(schemaDigest(formatVersion));
     if (!write(header))
         return false;
 
@@ -271,12 +284,17 @@ bool DataRecorder::load(std::string filename) try
     if (versioned)
     {
         const QByteArray header = file.read(headerSize);
-        if (header.size() != headerSize || qFromLittleEndian<quint32>(header.constData() + 8) != formatVersion
-            || qFromLittleEndian<quint32>(header.constData() + 12) != _blockSize + sizeof(double)
-            || header.mid(24) != schemaDigest())
+        if (header.size() != headerSize)
+            return false;
+        const auto version = qFromLittleEndian<quint32>(header.constData() + 8);
+        if (version != 1 && version != formatVersion)
+            return false;
+        payloadSize = payloadSizeForVersion(version);
+        if (qFromLittleEndian<quint32>(header.constData() + 12) != payloadSize + sizeof(double)
+            || header.mid(24) != schemaDigest(version))
             return false;
         count = qFromLittleEndian<quint64>(header.constData() + 16);
-        if (!matchesFileSize(file.size() - headerSize - digestSize, count, _blockSize + sizeof(double)))
+        if (!matchesFileSize(file.size() - headerSize - digestSize, count, payloadSize + sizeof(double)))
             return false;
         hash.addData(header);
     }
@@ -323,8 +341,10 @@ bool DataRecorder::load(std::string filename) try
         Record record{time, std::vector<unsigned char>(raw + timeSize, raw + bytes.size())};
         if (versioned)
             hash.addData(bytes);
-        else
-            record.payload.insert(record.payload.end(), _legacyDefaults.begin(), _legacyDefaults.end());
+        // Optional fields are appended in version order. Preserve the exact
+        // authenticated prefix, then mark channels absent from old files.
+        record.payload.insert(record.payload.end(), _legacyDefaults.end() - (_blockSize - payloadSize),
+                              _legacyDefaults.end());
         if (!validPayload(record.payload))
             return false;
         loaded.push_back(std::move(record));

@@ -45,6 +45,7 @@ public:
     QtSimulatorWindow();
     ~QtSimulatorWindow();
     bool mouseControlNeutral() const override;
+    void GetMousePos(int& x, int& y) const override;
 
 protected:
     bool onInitialise() override;
@@ -63,7 +64,7 @@ protected:
     void RenderScene();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
-    void paintMouseJoystick(QPainter& painter);
+    void paintMouseJoystick(QPainter& painter, const RecordedMouseJoystick* replay = nullptr);
     void RenderPlaybackRecordingGrafix();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
@@ -195,6 +196,7 @@ private:
     OpenGLFontTexture _myFontTexture;
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
+    mutable std::optional<QPoint> _sampledMousePosition;
     bool _mouseTogglePressed = false;
     TrackerAirbusRigidBody* _gearLeverPressed = nullptr;
     JSONRigidBody* _pendingMouseToggle = nullptr;

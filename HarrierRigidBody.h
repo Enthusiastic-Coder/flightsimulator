@@ -68,6 +68,7 @@ public:
     bool onSyncKeyPress() override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
     void updateCameraView() override;
+    void readRollPitchCommands(float& roll, float& pitch) override;
 
 	float getPower(int engine) override;
     void setPower(float value) override;

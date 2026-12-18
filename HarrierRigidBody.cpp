@@ -750,6 +750,12 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     return true;
 }
 
+void HarrierJSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
+{
+    roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
+    pitch = hydraulics().getDeflection(_left_tail_wing.controlSurface0());
+}
+
 void HarrierJSONRigidBody::updateCameraView()
 {
     JSONRigidBody::updateCameraView();

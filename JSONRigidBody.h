@@ -96,6 +96,8 @@ public:
 	void setRecorderHook(FlightRecorder& a) override;
 
 	FlightRecorder& getFlightRecorder();
+    const RecordedMouseJoystick& recordedMouseJoystick() const { return _recordedMouseJoystick; }
+    void sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed);
 	void onPlayRecording(double dt);
 	void onForceGeneratorCheckActive();
 	void onBeforeUpdate(double dt);
@@ -158,6 +160,7 @@ public:
     void persistWriteState(QJsonObject& doc) override;
 
 protected:
+    virtual void readRollPitchCommands(float& roll, float& pitch);
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;
     virtual std::optional<BoundingBox> renderBounds() const;
@@ -193,6 +196,7 @@ private:
 	std::map<int, std::vector<GSForceGenerator*>> _cookedMapList;
     std::stack<std::pair<Vector3D,Vector3D>> _stkForceTorque;
 	FlightRecorder _flightRecorder;
+    RecordedMouseJoystick _recordedMouseJoystick;
     Vector3D _euler;
 	GPSLocation _lastGPSPosition;
     CameraViewProvider _cameraPositionProvider;

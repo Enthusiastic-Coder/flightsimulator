@@ -8,6 +8,18 @@ void FlightRecorder::hookEuler(const Vector3D& euler)
     _bankOffset = addDataRef(euler.z);
 }
 
+void FlightRecorder::hookMouseJoystick(RecordedMouseJoystick& state)
+{
+    constexpr unsigned int joystickVersion = 2;
+    addOptionalDataRef(state.x, false, joystickVersion);
+    addOptionalDataRef(state.y, false, joystickVersion);
+    addOptionalDataRef(state.rollCommand, false, joystickVersion);
+    addOptionalDataRef(state.pitchCommand, false, joystickVersion);
+    addOptionalDataRef(state.enabled, true, joystickVersion);
+    addOptionalDataRef(state.buttonPressed, true, joystickVersion);
+    addOptionalDataRef(state.available, true, joystickVersion);
+}
+
 double FlightRecorder::interpolateDouble(int offset, double start, double end, double fraction) const
 {
     if (offset == _headingOffset)
