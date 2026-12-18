@@ -52,7 +52,10 @@ void JSONRigidBodyCollection::unLoadAll()
 
 void JSONRigidBodyCollection::onUnInitialise()
 {
-    //unLoadAll();
+    for (auto* body : _bodyList)
+        body->releaseGraphics();
+    for (auto* body : _staticBodyList)
+        body->releaseGraphics();
 }
 
 void JSONRigidBodyCollection::addJSONBody( WorldSystem* pWorldSystem, JSONRigidBody* pRigidBody )

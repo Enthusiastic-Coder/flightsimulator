@@ -1,0 +1,79 @@
+#include "stdafx.h"
+#include "ObjMeshRigidBody.h"
+#include "OpenGLRenderer.h"
+#include "OpenGLShaderProgram.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QtLogging>
+#include <utility>
+
+ObjMeshRigidBody::ObjMeshRigidBody(std::string name, QString objFile, LegacyGeometry geometry, Type type)
+    : JSONRigidBody(std::move(name), type), _objFile(std::move(objFile)), _geometry(std::move(geometry))
+{
+}
+
+void ObjMeshRigidBody::initialiseGeometry()
+{
+    // The original mass properties apply independently of the visual asset.
+    setCG(_geometry.centreOfGravity.toDouble());
+    setInertiaMatrix(physicalInertia().toDouble());
+
+    const QDir root(QString::fromStdString(getPath()));
+    const auto resolveTexture = [&root](const QString& name) {
+        const QString path = root.absoluteFilePath(name);
+        return QFileInfo(path).isFile() ? path : QString();
+    };
+    const auto geometry = AircraftObj::import(root.filePath(_objFile), {}, resolveTexture);
+    if (!geometry)
+        return;
+
+    auto model = std::make_unique<AircraftObj::Model>();
+    if (!model->upload(*geometry, _textures))
+    {
+        qWarning("Could not upload OBJ mesh %s", qPrintable(_objFile));
+        return;
+    }
+
+    _partPivots.clear();
+    for (const auto& part : model->parts)
+        _partPivots.push_back(pivots()[part.name]);
+    _model = std::move(model);
+}
+
+void ObjMeshRigidBody::releaseGraphics()
+{
+    _model.reset();
+    _textures.clear();
+    _partPivots.clear();
+}
+
+Matrix3x3F ObjMeshRigidBody::physicalInertia() const
+{
+    return _geometry.inertia;
+}
+
+std::optional<BoundingBox> ObjMeshRigidBody::renderBounds() const
+{
+    return _geometry.bounds;
+}
+
+void ObjMeshRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMaps)
+{
+    if (!_model)
+        return;
+
+    _model->bind(*renderer);
+    for (std::size_t i = 0; i < _model->parts.size(); ++i)
+    {
+        auto& part = _model->parts[i];
+        if (auto* pivot = _partPivots[i])
+            _model->draw(*renderer, part, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
+        else
+            _model->draw(*renderer, part, shadowMaps);
+    }
+    renderer->progId().sendUniform("useTex", 0);
+    renderer->progId().sendUniform("useTexID", 0);
+    renderer->unBindBuffers();
+    renderer->unBindTexture();
+}

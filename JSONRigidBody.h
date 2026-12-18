@@ -56,6 +56,7 @@ public:
     std::string getPath();
 
     virtual void initialiseGeometry();
+    virtual void releaseGraphics() {}
 	void setMeshModel(MeshModel* model);
 	MeshModel* getMeshModel();
 	const MeshModel* getMeshModel() const;

@@ -59,6 +59,7 @@ set(FLIGHTSIM_SOURCES
 	CircularRunwayRigidBody.cpp
 	ConstrainedSpringForceGenerator.cpp
 	CPPSourceCodeMeshModel.cpp
+	ObjMeshRigidBody.cpp
 	DataRecorder.cpp
 	FlightRecorder.cpp
 	ForceGenerator.cpp
