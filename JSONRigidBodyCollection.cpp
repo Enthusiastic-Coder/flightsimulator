@@ -151,10 +151,11 @@ void JSONRigidBodyCollection::update( double dt )
 		it->onAfterUpdate(dt);
 }
 
-void JSONRigidBodyCollection::Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt)
+void JSONRigidBodyCollection::Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt,
+                                     const JSONRigidBody* cockpitAircraft)
 {
     for (JSONRigidBody* it : _bodyList)
-		if (it->getShowState())
+        if (it != cockpitAircraft && it->getShowState())
             it->Render(args, bReflection, shadowMapCount);
 
     for (JSONRigidBody* it : _staticBodyList)

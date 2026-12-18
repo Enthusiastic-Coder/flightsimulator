@@ -1385,7 +1385,9 @@ void QtSimulatorWindow::RenderScene()
                            #else
                                1,
                            #endif
-                               frameTime());
+                               frameTime(), _cockpitView
+                                   ? dynamic_cast<const TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody())
+                                   : nullptr);
 
     glDisable(GL_BLEND);
 
@@ -1502,6 +1504,8 @@ void QtSimulatorWindow::onRender()
                                     _skyConditions.daylight);
     for (auto* body : _trackerAircraft)
     {
+        if (_cockpitView && body == _WorldSystem.focusedRigidBody())
+            continue;
         auto& model = pipeline.GetModel();
         model.Push();
         model.TranslateLocation(body->getGPSLocation());

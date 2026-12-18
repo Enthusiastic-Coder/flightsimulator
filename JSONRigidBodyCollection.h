@@ -33,7 +33,8 @@ public:
 	size_t staticBodyCount();
 
 	void update( double dt );
-    void Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt);
+    void Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt,
+                const JSONRigidBody* cockpitAircraft = nullptr);
     void RenderForceGenerators(Renderer *r);
 
     const JSONRigidBody* activeRigidBody() const;

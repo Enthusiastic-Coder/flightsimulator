@@ -695,11 +695,12 @@ void WorldSystem::RenderTerrain(Renderer* r, bool bLand, bool bReflection, unsig
     }
 }
 
-void WorldSystem::RenderModels(Renderer* r, bool bReflection, unsigned int shadowMapCount, double dt)
+void WorldSystem::RenderModels(Renderer* r, bool bReflection, unsigned int shadowMapCount, double dt,
+                              const JSONRigidBody* cockpitAircraft)
 {
     r->fLightingFraction = _fLightingFraction;
 
-    _rigidBodyCollection.Render(r, bReflection, shadowMapCount, dt);
+    _rigidBodyCollection.Render(r, bReflection, shadowMapCount, dt, cockpitAircraft);
 }
 
 void WorldSystem::RenderModelForceGenerators(Renderer* r)
