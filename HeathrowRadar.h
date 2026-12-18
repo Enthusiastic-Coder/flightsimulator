@@ -1,12 +1,12 @@
 #pragma once
 
-#include "JSONRigidBody.h"
+#include "ObjMeshRigidBody.h"
 #include "JSONRigidBodyBuilder.h"
 #include "AircraftEngineForceGenerator.h"
 #include <iostream>
 
 
-class HeathrowRadarRigidBody : public JSONRigidBody
+class HeathrowRadarRigidBody : public ObjMeshRigidBody
 {
 public:
     HeathrowRadarRigidBody();

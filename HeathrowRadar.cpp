@@ -2,7 +2,12 @@
 #include "HeathrowRadar.h"
 
 HeathrowRadarRigidBody::HeathrowRadarRigidBody()
-    : JSONRigidBody("HeathrowRadar")
+    : ObjMeshRigidBody("HeathrowRadar", QStringLiteral("heathrowradar.obj"),
+        {{0.000923128042f, 26.6821175f, 1.16622353f},
+         {79398.625f, 25.733532f, 5.83253384f,
+          25.733532f, 15509.5586f, -5481.33643f,
+          5.83253384f, -5481.33643f, 74984.2031f},
+         {{-8.75477028f, 0.0f, -7.29214001f}, {8.74964046f, 52.8627014f, 9.40573025f}}})
 {
     setMass(100);
     Matrix3x3D m;

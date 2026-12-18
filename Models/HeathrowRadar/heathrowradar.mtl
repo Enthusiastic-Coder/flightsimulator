@@ -1,0 +1,10 @@
+# Diffuse, specular, shininess and texture values from the original visual mesh.
+
+newmtl material_001
+Ka 1.00000 1.00000 1.00000
+Kd 1.00000 1.00000 1.00000
+Ks 0.900000 0.900000 0.900000
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/radar1.png
