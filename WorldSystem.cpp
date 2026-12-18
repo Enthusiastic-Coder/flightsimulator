@@ -41,7 +41,6 @@
 
 #include "Win32JoystickSystem.h"
 
-#include "SimpleCloud.h"
 
 namespace
 {
@@ -54,7 +53,6 @@ WorldSystem::WorldSystem() :
     _fLightYTanAngle(0.0f),
     _sceneryManager(this),
     _Joy(0),
-    _simpleCloud(0),
     _cameraProvider(ViewPosition::ViewPositionEnd-1)
 {
     _cameraProvider.nextView();//GO to first view
@@ -76,12 +74,6 @@ void WorldSystem::update( double dt )
     _Joy->joyUpdate();
     _rigidBodyCollection.update( dt );
 
-    GPSLocation loc = _cameraProvider.getCameraView()->getPosition();
-
-    if (_simpleCloud != 0)
-        _simpleCloud->setPosition(loc + Vector3F(0,-loc._height,0));
-    //_weather.update( dt );
-
     updateCameraView();
 }
 
@@ -97,7 +89,6 @@ void WorldSystem::onInitialise()
     _Joy = new Win32JoystickSystem;
     _Joy->joyInit(0);
 
-    addStaticJSONBody(_simpleCloud=new SimpleCloud("cloud_A"));
 }
 
 void WorldSystem::onUnintialise()

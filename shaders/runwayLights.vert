@@ -6,6 +6,7 @@ uniform vec2 viewportSize;
 uniform float lampDiameter;
 
 varying vec2 lampCorner;
+varying float lampRange;
 
 void main()
 {
@@ -15,4 +16,5 @@ void main()
     vec2 offset = textureIn * diameter / viewportSize * centre.w;
     gl_Position = centre + vec4(offset, 0.0, 0.0);
     lampCorner = textureIn;
+    lampRange = centre.w;
 }

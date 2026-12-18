@@ -4,6 +4,11 @@
 
 #include <QAction>
 #include <QDateEdit>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QTimer>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLineF>
@@ -19,16 +24,17 @@ const QRectF visibility(8, 8, 46, 23);
 const QRectF skyButton(58, 8, 43, 23);
 const QRectF timeButton(105, 8, 47, 23);
 const QRectF liveButton(156, 8, 45, 23);
+const QRectF weatherButton(205, 8, 44, 23);
 struct ControlsLayout
 {
     explicit ControlsLayout(QSizeF outsideView)
     {
         // The simulator's existing camera buttons begin at 40% of the window.
         const qreal availableWidth = outsideView.width() * 0.4;
-        const bool compact = availableWidth < 391;
-        scale = std::max(0.01, std::min({1.0, availableWidth / 209, outsideView.height() / (compact ? 117 : 91)}));
-        date = compact ? QRectF(8, 34, 193, 23) : QRectF(205, 8, 178, 23);
-        timeline = QRectF(8, compact ? 60 : 34, std::min(375.0, availableWidth / scale - 16), 50);
+        const bool compact = availableWidth < 439;
+        scale = std::max(0.01, std::min({1.0, availableWidth / 257, outsideView.height() / (compact ? 117 : 91)}));
+        date = compact ? QRectF(8, 34, 193, 23) : QRectF(253, 8, 178, 23);
+        timeline = QRectF(8, compact ? 60 : 34, std::min(423.0, availableWidth / scale - 16), 50);
         track = QLineF(timeline.left() + 14, timeline.top() + 19, timeline.right() - 14, timeline.top() + 19);
     }
 
@@ -66,6 +72,7 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
         drawBadge(painter, skyButton, QStringLiteral("SKY"), _preset != QStringLiteral("SkyLive"));
         drawBadge(painter, timeButton, QStringLiteral("TIME"), _timeline);
         drawBadge(painter, liveButton, QStringLiteral("LIVE"), _clock.isLive());
+        drawBadge(painter, weatherButton, QStringLiteral("WX"), _weather.live);
         drawBadge(painter, layout.date, utc.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'")));
         if (_timeline)
         {
@@ -118,6 +125,11 @@ bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& wind
     else if (liveButton.contains(point))
     {
         _clock.selectLive();
+    }
+    else if (weatherButton.contains(point))
+    {
+        chooseWeather(window);
+        return true;
     }
     else if (layout.date.contains(point))
     {
@@ -194,10 +206,82 @@ void EnvironmentControls::chooseUtc(QWindow& window)
         _clock.selectUtc(date->date(), time->time());
 }
 
+void EnvironmentControls::chooseWeather(QWindow& window)
+{
+    QDialog dialog;
+    dialog.setWindowTitle(QStringLiteral("Weather"));
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* form = new QFormLayout;
+    layout->addLayout(form);
+    auto* source = new QComboBox(&dialog);
+    source->addItems({QStringLiteral("Manual"), QStringLiteral("Live METAR")});
+    source->setCurrentIndex(_weather.live ? 1 : 0);
+    form->addRow(QStringLiteral("Source"), source);
+
+    auto* report = new QLabel(_weather.reportSummary(), &dialog);
+    report->setTextFormat(Qt::PlainText);
+    report->setWordWrap(true);
+    report->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    report->setMinimumWidth(320);
+    form->addRow(report);
+
+    auto* manual = new QWidget(&dialog);
+    auto* fields = new QFormLayout(manual);
+    fields->setContentsMargins(0,0,0,0);
+    form->addRow(manual);
+    auto* profile = new QComboBox(manual);
+    profile->addItems({QStringLiteral("Clear"), QStringLiteral("Scattered"), QStringLiteral("Broken"), QStringLiteral("Overcast")});
+    profile->setCurrentIndex(static_cast<int>(_weather.profile));
+    fields->addRow(QStringLiteral("Profile"), profile);
+    const auto spin = [&dialog](QFormLayout* form, const QString& label, const QString& units,
+                               double min, double max, double value, int decimals) {
+        auto* box = new QDoubleSpinBox(&dialog);
+        box->setDecimals(decimals);
+        box->setRange(min, max);
+        box->setValue(value);
+        box->setSuffix(units);
+        form->addRow(label, box);
+        return box;
+    };
+    auto* height = spin(fields, "Cloud base (MSL)", " ft", 0, 45000, _weather.heightFeet, 0);
+    auto* coverage = spin(fields, "Cloud coverage", " %", 0, 100, _weather.coverage * 100, 0);
+    auto* wind = spin(fields, "Wind speed", " kt", 0, 250, _weather.windKnots, 0);
+    auto* direction = spin(fields, "Wind from (true)", " deg", 0, 360, _weather.windFrom, 0);
+    auto* visibility = spin(fields, "Visibility", " km", 0.05, 100, _weather.visibilityKm, 2);
+    auto* opacity = spin(form, "Cloud opacity", " %", 0, 100, _weather.opacity * 100, 0);
+    QObject::connect(profile, &QComboBox::currentIndexChanged, coverage, [coverage](int index) {
+        coverage->setValue(100 * EnvironmentWeather::coverageFor(static_cast<EnvironmentWeather::Profile>(index)));
+    });
+    const auto refresh = [this, source, manual, report] {
+        const bool live = source->currentIndex() == 1;
+        manual->setVisible(!live);
+        report->setVisible(live);
+        if (live)
+            report->setText(_weather.reportSummary());
+    };
+    QObject::connect(source, &QComboBox::currentIndexChanged, &dialog, refresh);
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, &dialog, refresh);
+    timer.start(1000);
+    refresh();
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.winId();
+    dialog.windowHandle()->setTransientParent(&window);
+    if (dialog.exec() == QDialog::Accepted)
+        _weather.configure(source->currentIndex() == 1, static_cast<EnvironmentWeather::Profile>(profile->currentIndex()),
+                           height->value(), coverage->value() / 100, opacity->value() / 100,
+                           wind->value(), direction->value(), visibility->value());
+}
+
 QJsonObject EnvironmentControls::save() const
 {
     auto state = _clock.save();
     state.insert(QStringLiteral("Sky"), _preset);
+    state.insert(QStringLiteral("Weather"), _weather.save());
     state.insert(QStringLiteral("Visible"), _visible);
     state.insert(QStringLiteral("Timeline"), _timeline);
     return state;
@@ -206,6 +290,7 @@ QJsonObject EnvironmentControls::save() const
 void EnvironmentControls::restore(const QJsonObject& state)
 {
     _clock.restore(state);
+    _weather.restore(state.value(QStringLiteral("Weather")).toObject());
     const auto preset = state.value(QStringLiteral("Sky")).toString();
     if (EnvironmentSky::presets().contains(preset))
         _preset = preset;

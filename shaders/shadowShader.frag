@@ -12,6 +12,10 @@ uniform highp vec2 groundDetailV;
 uniform mediump vec3 eyeLightDirection;
 uniform mediump float sunStrength;
 uniform mediump vec3 environmentTint;
+uniform highp float weatherVisibility;
+uniform mediump float weatherFog;
+uniform mediump float weatherHaze;
+uniform mediump vec3 weatherMist;
 
 struct MATERIAL
 {	
@@ -143,6 +147,13 @@ void main()
         gl_FragColor = material.ambient * textureColor * vec4(environmentTint, 1.0);
         gl_FragColor += sunStrength * shadowValue * material.diffuse * NdotL * textureColor;
         gl_FragColor += (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
+        highp float distanceMetres = length(outPosition);
+        mediump float nearFog = smoothstep(0.18, 0.8, weatherFog);
+        mediump float haze = weatherHaze * smoothstep(mix(10000.0, 400.0, nearFog),
+                                                     mix(32000.0, 6000.0, nearFog), distanceMetres);
+        mediump float extinction = weatherVisibility > 0.0
+            ? 1.0 - exp(-3.0 * distanceMetres / weatherVisibility) : 0.0;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, weatherMist, max(haze, extinction));
         gl_FragColor.a = textureColor.a;
     }
     else

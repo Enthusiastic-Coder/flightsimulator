@@ -9,10 +9,12 @@ attribute vec2 textureIn;
 
 varying lowp vec4 glowColor;
 varying mediump vec2 glowOffset;
+varying highp float glowRange;
 
 void main()
 {
     gl_Position = vertexIn;
     glowColor = colorIn;
     glowOffset = textureIn;
+    glowRange = vertexIn.w;
 }

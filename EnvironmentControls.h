@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EnvironmentalClock.h"
+#include "EnvironmentWeather.h"
 
 #include <QPointF>
 #include <QSizeF>
@@ -12,6 +13,7 @@ class EnvironmentControls
 {
 public:
     const EnvironmentalClock& clock() const { return _clock; }
+    EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
     void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc) const;
     bool press(QPointF point, QSizeF outsideView, QWindow& window);
@@ -25,8 +27,10 @@ private:
     void scrub(qreal fraction);
     void chooseSky(QWindow& window, QPointF position);
     void chooseUtc(QWindow& window);
+    void chooseWeather(QWindow& window);
 
     EnvironmentalClock _clock;
+    EnvironmentWeather _weather;
     QString _preset = QStringLiteral("SkyLive");
     bool _visible = true;
     bool _timeline = false;

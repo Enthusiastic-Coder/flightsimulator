@@ -12,6 +12,7 @@
 class Renderer;
 class OpenGLPipeline;
 struct SkyConditions;
+struct WeatherVisibility;
 
 class EnvironmentSky
 {
@@ -19,7 +20,7 @@ public:
     static QStringList presets();
     bool initialise();
     void release();
-    void render(Renderer& renderer, OpenGLPipeline& pipeline, const QString& preset, const SkyConditions& sky);
+    void render(Renderer& renderer, OpenGLPipeline& pipeline, const QString& preset, const SkyConditions& sky, const WeatherVisibility& visibility);
 
 private:
     bool loadPreset(const QString& preset);

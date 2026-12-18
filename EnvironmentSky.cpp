@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "EnvironmentSky.h"
 #include "EnvironmentalClock.h"
+#include "EnvironmentClouds.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
 
@@ -84,12 +85,16 @@ bool EnvironmentSky::loadPreset(const QString& preset)
 }
 
 void EnvironmentSky::render(Renderer& renderer, OpenGLPipeline& pipeline,
-                            const QString& preset, const SkyConditions& sky)
+                            const QString& preset, const SkyConditions& sky, const WeatherVisibility& visibility)
 {
     const bool live = preset == QStringLiteral("SkyLive") || !loadPreset(preset);
     renderer.useProgram(live ? _liveProgram : _staticProgram);
     auto& shader = renderer.progId();
     pipeline.bindMatrices(shader);
+    shader.sendUniform("weatherFog", visibility.fog);
+    shader.sendUniform("weatherMist", visibility.tint);
+    shader.sendUniform("weatherCloudMist", visibility.cloudMist);
+    shader.sendUniform("weatherOvercast", visibility.overcast);
 
     if (live)
     {
@@ -97,15 +102,7 @@ void EnvironmentSky::render(Renderer& renderer, OpenGLPipeline& pipeline,
         shader.sendUniform("moonDirection", sky.moonDirection);
         shader.sendUniform("daylight", sky.daylight);
         shader.sendUniform("twilight", sky.twilight);
-        // Keep Tracker's seasonal sky layers. Live weather inputs are disabled.
-        constexpr float coverage[] = {0.52f, 0.31f, 0.66f, 0.77f, 0.50f};
-        constexpr float stretch[] = {1.0f, 0.78f, 1.85f, 1.28f, 1.0f};
-        shader.sendUniform("cloudCoverage", coverage[sky.season]);
-        shader.sendUniform("cloudStretch", stretch[sky.season]);
-        shader.sendUniform("weatherClouds", -1.0f, -1.0f, -1.0f);
-        shader.sendUniform("weatherFog", 0.0f);
-        shader.sendUniform("weatherTotalCover", 0.0f);
-        shader.sendUniform("cloudOpacity", 1.0f);
+
     }
     else
     {

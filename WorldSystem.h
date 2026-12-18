@@ -19,7 +19,6 @@ struct RunwayMeshObject
 	SimpleRunwayMeshModel meshModel;
 };
 
-class SimpleCloud;
 
 class WorldSystem :
         public IFilePersist,
@@ -145,7 +144,6 @@ private:
     std::array<std::optional<IlsApproach>, static_cast<int>(IlsRunway::Count)> _ilsApproaches;
     std::vector<std::unique_ptr<MeshModel>> _airportSurfaceMeshes;
 	GPSLocation _simplePlaneLocation;
-	SimpleCloud* _simpleCloud;
 
     CameraViewProvider _cameraProvider;
 };

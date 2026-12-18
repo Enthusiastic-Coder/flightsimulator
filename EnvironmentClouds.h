@@ -1,0 +1,43 @@
+#pragma once
+
+#include "EnvironmentalClock.h"
+#include "EnvironmentWeather.h"
+#include "OpenGLShaderProgram.h"
+#include "OpenGLVertexBuffer.h"
+#include <jibbs/vector/vector4.h>
+
+class OpenGLPipeline;
+class Renderer;
+
+struct WeatherVisibility
+{
+    float rangeMetres = 100000;
+    float fog = 0;
+    float haze = 0;
+    Vector3F tint;
+    float cloudMist = 0;
+    float overcast = 0;
+};
+
+class EnvironmentClouds
+{
+public:
+    bool initialise();
+    void release();
+    WeatherVisibility prepare(OpenGLPipeline& pipeline, const GPSLocation& camera, const GPSLocation& aircraft,
+                              const WeatherConditions& weather, const SkyConditions& sky, float opacity, double dt);
+    void render(Renderer& renderer);
+
+private:
+    struct Vertex
+    {
+        Vector4F clip, colour;
+        float u, v;
+    };
+    OpenGLShaderProgram _shader;
+    OpenGLVertexBuffer _buffer;
+    std::vector<Vertex> _vertices;
+    Vector3F _wind;
+    double _latitudeOffset = 0;
+    double _longitudeOffset = 0;
+};

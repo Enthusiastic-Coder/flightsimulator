@@ -21,6 +21,7 @@
 #include "EngineDisplayRenderer.h"
 #include "EnvironmentControls.h"
 #include "EnvironmentSky.h"
+#include "EnvironmentClouds.h"
 #include "OpenGLRenderer.h"
 #include <QImage>
 #include <optional>
@@ -126,7 +127,6 @@ private:
     //RunwayLites _runwaylites2;
     //LondonTile _londonTile;
     //WaterTile _waterTile;
-    //SimpleCloud _simpleCloud;
     //FlatLifter _flatLifter;
     //AudiA8 _audiA8;
     //CrossRoads _crossRoads;
@@ -201,6 +201,9 @@ private:
     EnvironmentControls _environment;
     EnvironmentSky _environmentSky;
     SkyConditions _skyConditions;
+    EnvironmentClouds _environmentClouds;
+    WeatherVisibility _weatherVisibility;
+    QElapsedTimer _cloudClock;
 
     Renderer* _renderer = new OpenGLRenderer;
 

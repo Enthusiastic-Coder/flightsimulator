@@ -18,7 +18,6 @@
 //#include "RunwayLites.h"
 //#include "LondonGroundTile.h"
 //#include "WaterTile.h"
-//#include "SimpleCloud.h"
 //#include "PerlinNoise.h"
 //#include "FlatLifterRigidBody.h"
 //#include "RingRoad.h"
@@ -32,7 +31,6 @@
 #include "HeathrowTower.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
-#include "SimpleCloud.h"
 #include "HarrierRigidBody.h"
 #include "AircraftCarrierRigidBody.h"
 #include "HeathrowRadar.h"
@@ -194,10 +192,11 @@ QtSimulatorWindow::QtSimulatorWindow() :
     memset( _framerate, 0, sizeof(_framerate) );
     auto* environmentTimer = new QTimer(this);
     connect(environmentTimer, &QTimer::timeout, this, [this] {
-        if (!isRunning() && _environment.clock().isLive())
+        auto& weather = _environment.weather();
+        if (!isRunning() && (_environment.clock().isLive() || weather.live || (weather.coverage > 0 && weather.windKnots > 0)))
             update();
     });
-    environmentTimer->start(1000);
+    environmentTimer->start(100);
 }
 
 QtSimulatorWindow::~QtSimulatorWindow()
@@ -380,7 +379,7 @@ bool QtSimulatorWindow::onInitialise()
 {
     try
     {
-        if (!createFrameBufferAndShaders() || !_environmentSky.initialise())
+        if (!createFrameBufferAndShaders() || !_environmentSky.initialise() || !_environmentClouds.initialise())
             return false;
 
         //_myFontTexture.loadfile("fonts/MS Shell Dlg 2-16.png");
@@ -453,7 +452,6 @@ bool QtSimulatorWindow::onInitialise()
         _runwaylites2.setPosition(_runwaylites.getGPSLocation() + VectorD(2600,0,0));
         _runwaylites2.setOrientation(0,270,0);
         _londonTile.setPosition(_runwayscene.getGPSLocation() + VectorD(1000,0,-1000)  );
-        _simpleCloud.setPosition(_runwayscene.getGPSLocation() +VectorD(0,100,0)  );
         _waterTile.setPosition( GPSLocation(51.46158,-0.459402) + VectorD(0,0,500 ));
     */
 
@@ -494,7 +492,6 @@ bool QtSimulatorWindow::onInitialise()
         //_runwayscene.Attach( &_WorldSystem );
     #endif
         //_heathrowTower.Attach( &_WorldSystem );
-        //_simpleCloud.Attach( &_WorldSystem );
         //_runwaylites.Attach( &_WorldSystem );
         //_runwaylites2.Attach( &_WorldSystem );
         //_aircraftCarrier.Attach( &_WorldSystem );
@@ -725,6 +722,7 @@ void QtSimulatorWindow::onUnInitialise()
         aircraft->exterior().release();
     _trackerAircraft.clear();
     _environmentSky.release();
+    _environmentClouds.release();
     persistSettings(true);
     _WorldSystem.onUnintialise();
     OnUnitSound();
@@ -1319,8 +1317,12 @@ void QtSimulatorWindow::sendDataToShader(OpenGLShaderProgram& progID, int slot, 
 #endif
     Vector4F eyeLightDirection = _WorldSystem.getEyeLightDirection();
     progID.sendUniform("eyeLightDirection", eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
-    progID.sendUniform("sunStrength", _skyConditions.sunStrength);
+    progID.sendUniform("sunStrength", _skyConditions.sunStrength * (1.0f - 0.75f * _weatherVisibility.overcast));
     progID.sendUniform("environmentTint", _skyConditions.brightness / 205.0f);
+    progID.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
+    progID.sendUniform("weatherFog", _weatherVisibility.fog);
+    progID.sendUniform("weatherHaze", _weatherVisibility.haze);
+    progID.sendUniform("weatherMist", _weatherVisibility.tint);
 }
 
 void QtSimulatorWindow::RenderScene()
@@ -1499,9 +1501,12 @@ void QtSimulatorWindow::onRender()
     glDepthMask(GL_FALSE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     _renderer->useProgram(_runwayLightsShader);
+    _runwayLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
     _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
     _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
                                     _skyConditions.daylight);
+    _renderer->useProgram(_aircraftLightsShader);
+    _aircraftLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
     for (auto* body : _trackerAircraft)
     {
         if (_cockpitView && body == _WorldSystem.focusedRigidBody())
@@ -1520,6 +1525,7 @@ void QtSimulatorWindow::onRender()
                               body->toLocalFrame(body->position().Unit()));
         model.Pop();
     }
+    _environmentClouds.render(*_renderer);
     glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
     OnInitPolyMode();
     glDepthMask(writeDepth);
@@ -2302,6 +2308,12 @@ void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
         aircraft = _trackerAircraft.front();
     const auto position = aircraft ? aircraft->getGPSLocation() : GPSLocation(51.47, -0.4543);
     _skyConditions = calculateSky(utc, position._lat, position._lng);
+    auto& weather = _environment.weather();
+    weather.update(position);
+    const auto elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
+    _cloudClock.start();
+    _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _camera.localView()->getPosition(),
+                                                    position, weather.conditions(), _skyConditions, weather.opacity, elapsed);
 
     // Astronomy is evaluated at the aircraft. Express its directions in the
     // camera's tangent basis for both the sky shader and the shadow camera.
@@ -2325,7 +2337,7 @@ void QtSimulatorWindow::OnRenderSkyBox()
     const bool culling = glIsEnabled(GL_CULL_FACE);
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
-    _environmentSky.render(*_renderer, OpenGLPipeline::Get(0), _environment.preset(), _skyConditions);
+    _environmentSky.render(*_renderer, OpenGLPipeline::Get(0), _environment.preset(), _skyConditions, _weatherVisibility);
     glDepthMask(GL_TRUE);
     if (culling)
         glEnable(GL_CULL_FACE);
