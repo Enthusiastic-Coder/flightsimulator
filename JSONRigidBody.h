@@ -14,6 +14,8 @@
 #include <set>
 #include <map>
 #include <vector>
+#include <optional>
+#include <jibbs/boundary/BoundingBox.h>
 
 class MeshModel;
 
@@ -53,10 +55,11 @@ public:
 	std::string getName();
     std::string getPath();
 
+    virtual void initialiseGeometry();
 	void setMeshModel(MeshModel* model);
 	MeshModel* getMeshModel();
 	const MeshModel* getMeshModel() const;
-	const MassChannel& getMassChannel() const;
+    virtual Matrix3x3F physicalInertia() const;
 
 	void clear();
 	void addForceGenerator(std::string sName, GSForceGenerator* pGenerator, int timeresolution = 0);
@@ -154,6 +157,7 @@ public:
 protected:
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;
+    virtual std::optional<BoundingBox> renderBounds() const;
 	MeshModel* loadMeshModel(std::string sMeshName, MassChannel &mc);
 
 	void onUpdateFinal(double dt);

@@ -57,9 +57,7 @@ void JSONRigidBodyCollection::onUnInitialise()
 
 void JSONRigidBodyCollection::addJSONBody( WorldSystem* pWorldSystem, JSONRigidBody* pRigidBody )
 {
-	MeshModel* m = pRigidBody->getMeshModel();
-	if( m == nullptr)
-		pRigidBody->setMeshModel(m);
+    pRigidBody->initialiseGeometry();
     
 	pRigidBody->onInitialise(pWorldSystem);
 	_bodyList.push_back( pRigidBody );
@@ -72,9 +70,9 @@ void JSONRigidBodyCollection::addJSONBody( WorldSystem* pWorldSystem, JSONRigidB
 void JSONRigidBodyCollection::addStaticJSONBody(WorldSystem *pWorldSystem, JSONRigidBody* pRigidBody, MeshModel* model)
 {
 	_staticBodyList.push_back( pRigidBody );
-	MeshModel* m = _staticBodyList.back()->getMeshModel();
-	if( m == nullptr)
-		_staticBodyList.back()->setMeshModel(model);
+    if (model && !pRigidBody->getMeshModel())
+        pRigidBody->setMeshModel(model);
+    pRigidBody->initialiseGeometry();
 
     _staticBodyList.back()->onInitialise(pWorldSystem);
 }

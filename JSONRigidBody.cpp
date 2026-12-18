@@ -34,6 +34,12 @@ JSONRigidBody::JSONRigidBody(std::string sName, JSONRigidBody::Type typeFlags) :
     }
 }
 
+void JSONRigidBody::initialiseGeometry()
+{
+    if (!getMeshModel())
+        setMeshModel(nullptr);
+}
+
 void JSONRigidBody::setMeshModel(MeshModel * model)
 {
 	_massChannel.setMass(getMass());
@@ -73,9 +79,9 @@ const MeshModel * JSONRigidBody::getMeshModel() const
 	return _pMeshModel;
 }
 
-const MassChannel & JSONRigidBody::getMassChannel() const
+Matrix3x3F JSONRigidBody::physicalInertia() const
 {
-	return _massChannel;
+    return _massChannel.MOI();
 }
 
 void JSONRigidBody::setState(STATE state)
@@ -325,10 +331,18 @@ void JSONRigidBody::pop()
 	_stkForceTorque.pop();
 }
 
+std::optional<BoundingBox> JSONRigidBody::renderBounds() const
+{
+    if (const auto* mesh = getMeshModel())
+        return mesh->getBoundingBox();
+    return std::nullopt;
+}
+
 void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMapCount)
 {
+    const auto bounds = renderBounds();
 #ifdef WIN32
-	if (getMeshModel() == 0)
+	if (!bounds)
 	{
         OpenGLShaderProgram& progID = r->progId();
         r->useProgram(Renderer::nullShader);
@@ -345,6 +359,8 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
         return;
 	}
 #endif
+    if (!bounds)
+        return;
 
     OpenGLPipeline& mat = OpenGLPipeline::Get(r->camID);
 	mat.Push();
@@ -354,7 +370,7 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
 	applyModelMatrix(mat.GetModel());
     mat.bindMatrices(r->progId());
 
-	if( getMeshModel()->InFrustum( mat.GetFrustum() ) )
+	if (bounds->InFrustum(mat.GetFrustum()))
 	{
         for (unsigned int shadowID = r->camID + 1; shadowID <= r->camID + shadowMapCount; ++shadowID)
 		{
@@ -384,8 +400,9 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
 
 void JSONRigidBody::renderForceGenerators(Renderer* r)
 {
-	if (getMeshModel() == 0)
-		return;
+    const auto bounds = renderBounds();
+    if (!bounds)
+        return;
 
     OpenGLPipeline& mat = OpenGLPipeline::Get(r->camID);
 	mat.Push();
@@ -393,7 +410,7 @@ void JSONRigidBody::renderForceGenerators(Renderer* r)
 	applyModelMatrix(mat.GetModel());
     mat.bindMatrices(r->progId());
 
-	if (getMeshModel()->InFrustum(mat.GetFrustum()))
+	if (bounds->InFrustum(mat.GetFrustum()))
 	{
 		if (global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force_and_wind_tunnel
 			|| global_force_lines_debug == __global_force_lines_debug::force_lines_aero_wind_tunnel)

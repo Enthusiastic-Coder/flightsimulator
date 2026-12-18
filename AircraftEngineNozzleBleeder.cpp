@@ -60,7 +60,7 @@ void AircraftEngineNozzleBleeder::onApplyForce(Particle* p, double dt)
 		{
 			Vector3F r = getContactPointCG(pBody->cg()).toFloat();
 			float rMag = r.Magnitude();
-			Vector3F f = pBody->getMassChannel().MOI() / (rMag * rMag) * (_dW ^ r) / float(dt);
+			Vector3F f = pBody->physicalInertia() / (rMag * rMag) * (_dW ^ r) / float(dt);
 
 			forceApplied = _pNozzleFeeder->requestThrust(fFraction * f * _currentDirection);
 		}
