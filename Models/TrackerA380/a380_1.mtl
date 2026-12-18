@@ -1,0 +1,231 @@
+#
+# Wavefront material file: C:\Project\GIT\qml-qtatcx\adsbmodels\a380\a380_1.mtl
+#
+# Converted by the PolyTrans geometry converter from Okino Computer Graphics, Inc.
+# Date/time of export: 09/22/2022 16:41:12
+#
+# Bounding box of geometry = (-40.8443,-0.001279,-36.8373) to (40.8989,24.6253,36.4535).
+
+newmtl default
+	Ns 32
+	d 1
+	illum 2
+	Kd 0.4 0.4 0.4
+	Ks 0.7 0.7 0.7
+	Ka 0.3 0.3 0.3
+
+newmtl Material__20
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.2 0.2 0.2
+	Ks 0.578125 0.578125 0.578125
+	Ka 0.2 0.2 0.2
+	map_Kd wheela380.png
+
+newmtl Material__25
+	Ns 8
+	d 1
+	illum 2
+	Kd 0.823529 0.823529 0.823529
+	Ks 0.0823529 0.0823529 0.0823529
+	Ka 0.0823529 0.0823529 0.0823529
+	map_Kd a380_wing_grey.png
+
+newmtl Material__3
+	Ns 8
+	d 1
+	illum 2
+	Kd 0.917647 0.917647 0.917647
+	Ks 0.0917647 0.0917647 0.0917647
+	Ka 0.0917647 0.0917647 0.0917647
+
+newmtl Material__337__2
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.384314 0.384314 0.384314
+	Ks 0.9 0.9 0.9
+	Ka 0.384314 0.384314 0.384314
+	map_Kd engine_cowl.png
+
+newmtl Material__338
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.301961 0.301961 0.301961
+	Ks 0.9 0.9 0.9
+	Ka 0.317647 0.317647 0.317647
+	map_Kd a380tail_rh.png
+
+newmtl Material__339
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.34902 0.34902 0.34902
+	Ks 0.9 0.9 0.9
+	Ka 0.333333 0.333333 0.333333
+	map_Kd a380tail_lh.png
+
+newmtl Material__340
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.384314 0.384314 0.384314
+	Ks 0.5 0.5 0.5
+	Ka 0.368627 0.368627 0.368627
+	map_Kd bodytext_a380_rh.png
+
+newmtl Material__341
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.384314 0.384314 0.384314
+	Ks 0.5 0.5 0.5
+	Ka 0.34902 0.34902 0.34902
+	map_Kd bodytext_a380_lh.png
+
+newmtl Material__342
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.235294 0.235294 0.235294
+	Ks 0.9 0.9 0.9
+	Ka 0.235294 0.235294 0.235294
+	map_Kd a380black.png
+
+newmtl Material__343
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.25098 0.25098 0.25098
+	Ks 0.5 0.5 0.5
+	Ka 0.25098 0.25098 0.25098
+	map_Kd undercarge_grey.png
+
+newmtl Material__344
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd undercarge_strut.png
+
+newmtl Material__383__2
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.317647 0.317647 0.317647
+	Ks 0.9 0.9 0.9
+	Ka 0.317647 0.317647 0.317647
+	map_Kd engine_inlet.png
+
+newmtl Material__401__2
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.282353 0.282353 0.282353
+	Ks 0.9 0.9 0.9
+	Ka 0.282353 0.282353 0.282353
+	map_Kd exhaust.png
+
+newmtl Material__420
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd a380white.png
+
+newmtl Material__421
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd nose_door_lh.png
+
+newmtl Material__422
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd nose_door_rh.png
+
+newmtl Material__423
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd fin.png
+
+newmtl Material__424
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.34902 0.34902 0.34902
+	Ks 0.9 0.9 0.9
+	Ka 0.34902 0.34902 0.34902
+	map_Kd a380_wing_grey.png
+
+newmtl Material__443
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd a380red.png
+
+newmtl Material__46
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.384314 0.384314 0.384314
+	Ks 0.9 0.9 0.9
+	Ka 0.384314 0.384314 0.384314
+	map_Kd a380_lgrey.png
+
+newmtl Material__462__2
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.25098 0.25098 0.25098
+	Ks 0.9 0.9 0.9
+	Ka 0.282353 0.282353 0.282353
+	map_Kd engine_cowl_rh.png
+
+newmtl Material__481
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588 0.588 0.588
+	Ks 0.9 0.9 0.9
+	Ka 0.588 0.588 0.588
+	map_Kd pylon.png
+
+newmtl Material__57__2
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.282353 0.282353 0.282353
+	Ks 0.9 0.9 0.9
+	Ka 0.301961 0.301961 0.301961
+	map_Kd engine_fan.png
+
+newmtl default__2
+	Ns 32
+	d 1
+	illum 2
+	Kd 1 1 1
+	Ks 0.7 0.7 0.7
+	Ka 1 1 1
+	map_Kd white.png
+
