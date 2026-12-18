@@ -4,6 +4,7 @@
 #include "BA320RigidBody.h"
 #include "JSONRigidBodyBuilder.h"
 #include "WorldSystem.h"
+#include "TrackerAircraftExterior.h"
 
 #include <iostream>
 BAAirbus320CustomForceGenerator::BAAirbus320CustomForceGenerator() {}
@@ -62,7 +63,7 @@ void BAAirbus320CustomForceGenerator::onApplyForce(Particle *p, double dt)
 
 
 BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name) :
-    JSONRigidBody(name),
+    TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A320),
     //_windTunnel(_left_wing,_right_wing),
     _vertical_tail(&_rudderAoaData),
     _left_wing(&_wingAoaData,true),
@@ -255,6 +256,34 @@ bool BAAirbus320JSONRigidBody::onMouseWheel(int wheelDelta)
     _left_engine._thrust_percent += wheelDelta;
     _right_engine._thrust_percent += wheelDelta;
     return true;
+}
+
+bool BAAirbus320JSONRigidBody::toggleLandingGear()
+{
+    return getState() != STATE::PLAYBACK && _landingGear.toggle(*this);
+}
+
+AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
+{
+    auto pose = _landingGear.pose();
+    if (getState() == STATE::PLAYBACK)
+        pose.gear = 1;
+    pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
+    return pose;
+}
+
+void BAAirbus320JSONRigidBody::update(double dt)
+{
+    JSONRigidBody::update(dt);
+    _landingGear.update(dt);
+}
+
+void BAAirbus320JSONRigidBody::reset()
+{
+    JSONRigidBody::reset();
+    _landingGear.reset();
 }
 
 float BAAirbus320JSONRigidBody::getPower(int engine)

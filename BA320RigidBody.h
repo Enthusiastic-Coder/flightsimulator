@@ -6,6 +6,8 @@
 #include "SpringForceGenerator.h"
 #include "GravityForceGenerator.h"
 #include "ConstrainedSpringForceGenerator.h"
+#include "AircraftLandingGear.h"
+#include "TrackerAirbusRigidBody.h"
 
 class BAAirbus320CustomForceGenerator : public GSForceGenerator
 {
@@ -18,10 +20,14 @@ public:
 
 /////////////////////////////////////////////////////////
 
-class BAAirbus320JSONRigidBody : public JSONRigidBody, public WheelConstrainedSpring<0,BAAirbus320JSONRigidBody>
+class BAAirbus320JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus320JSONRigidBody>
 {
 public:
 	BAAirbus320JSONRigidBody(std::string name);
+    bool toggleLandingGear() override;
+    AircraftExteriorPose exteriorPose() override;
+    void update(double dt) override;
+    void reset() override;
 
 	struct EngineSpeeds
 	{
@@ -79,6 +85,7 @@ public:
     void applyBrakes(float dt, bool bShift);
  
 private:
+    AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
 	void initSpeedAndPos();
 	void addForceGenerators();
 

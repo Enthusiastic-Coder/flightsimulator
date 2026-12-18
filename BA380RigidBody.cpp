@@ -58,7 +58,7 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
 
 
 BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
-	JSONRigidBody(name),
+	TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A380),
 //    _windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
 	_left_wing(&_wingAoaData,true),
@@ -680,6 +680,49 @@ float BAAirbus380JSONRigidBody::getPower(int engine)
 		return 0.0f;
 
 	return _engine[engine]._thrust_percent;
+}
+
+bool BAAirbus380JSONRigidBody::toggleLandingGear()
+{
+    return getState() != STATE::PLAYBACK && _landingGear.toggle(*this);
+}
+
+AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
+{
+    auto pose = _landingGear.pose();
+    if (getState() == STATE::PLAYBACK)
+        pose.gear = 1;
+    pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.flapLeft = pose.flapRight = _visualFlapAngle;
+    return pose;
+}
+
+void BAAirbus380JSONRigidBody::update(double dt)
+{
+    JSONRigidBody::update(dt);
+    _landingGear.update(dt);
+    // The A380's current aerodynamic model has no flap deflection channel.
+    const float step = static_cast<float>(12.0 * dt);
+    const float target = _visualFlapDetent * 10.0f;
+    _visualFlapAngle += std::clamp(target - _visualFlapAngle, -step, step);
+}
+
+void BAAirbus380JSONRigidBody::reset()
+{
+    JSONRigidBody::reset();
+    _landingGear.reset();
+    _visualFlapDetent = 0;
+    _visualFlapAngle = 0;
+}
+
+void BAAirbus380JSONRigidBody::airFlapIncr(int increment)
+{
+    if (getState() != STATE::PLAYBACK)
+        _visualFlapDetent = std::clamp(_visualFlapDetent + increment, 0, 4);
 }
 
 float BAAirbus380JSONRigidBody::getPowerOutput(int engine)

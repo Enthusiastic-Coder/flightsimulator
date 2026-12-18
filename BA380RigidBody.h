@@ -8,6 +8,8 @@
 #include "AeroForceGenerator.h"
 #include "AeroWheelSpringForceGenerator.h"
 #include "AircraftEngineForceGenerator.h"
+#include "AircraftLandingGear.h"
+#include "TrackerAirbusRigidBody.h"
 
 class BAAirbus380CustomForceGenerator : public GSForceGenerator
 {
@@ -20,10 +22,15 @@ public:
 
 /////////////////////////////////////////////////////////
 
-class BAAirbus380JSONRigidBody : public JSONRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
+class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
 {
 public:
 	BAAirbus380JSONRigidBody(std::string name);
+    bool toggleLandingGear() override;
+    AircraftExteriorPose exteriorPose() override;
+    void update(double dt) override;
+    void reset() override;
+    void airFlapIncr(int increment) override;
 
 	BAAirbus380CustomForceGenerator _custom_fg;
 
@@ -68,6 +75,10 @@ public:
     void setPower(float value) override;
  
 private:
+    AircraftLandingGear _landingGear{&_front_wheel, &_left_front_wheel, &_right_front_wheel,
+                                    &_left_back_wheel, &_right_back_wheel};
+    int _visualFlapDetent = 0;
+    float _visualFlapAngle = 0;
 	void initSpeedAndPos();
 	void addForceGenerators();
 

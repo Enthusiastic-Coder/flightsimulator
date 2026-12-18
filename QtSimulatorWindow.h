@@ -31,6 +31,10 @@
 #include "OpenGLButtonTexture.h"
 #include "OpenGLSliderControl.h"
 
+#include <vector>
+
+class TrackerAirbusRigidBody;
+
 #define Time_log(msg)
 //#define Time_log(msg) \
   //      fprintf(_fTimeLog, msg##" - %.6f\n", timer.ElapsedMilliSeconds());
@@ -65,6 +69,7 @@ protected:
     void RenderPlaybackRecordingGrafix();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
+    void renderAircraftLodDiagnostic();
     void RenderInfo();
     void RenderTexture(OpenGLTexture2D &texID, float U, float V, float heightFraction = 0.75f);
     void renderTextureInRect(OpenGLTexture2D& texture, const QRect& bounds, float opacity);
@@ -108,6 +113,7 @@ private:
     JSONRigidBody* _throttleDragBody = nullptr;
     bool _cockpitView = false;
     QImage _cockpitPanelImage;
+    std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
     WorldSystem _WorldSystem;
     SimpleSpringModel _towTruckSpring;
     //TowTruck _towTruck;
@@ -161,6 +167,7 @@ private:
     OpenGLShaderProgram _simplePrimitiveShaderProgram;
     OpenGLShaderProgram _simpleColorPrimitiveShaderProgram;
     OpenGLShaderProgram _runwayLightsShader;
+    OpenGLShaderProgram _aircraftLightsShader;
     OpenGLShaderProgram _fontShaderProgram;
     OpenGLShaderProgram _textureShaderProgram;
     OpenGLFrameBuffer _openGLFrameBuffer;

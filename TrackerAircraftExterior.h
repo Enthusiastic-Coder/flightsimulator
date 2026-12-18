@@ -1,0 +1,48 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <array>
+#include <jibbs/vector/vector3.h>
+
+class Renderer;
+class OpenGLShaderProgram;
+class JSONRigidBody;
+
+struct AircraftExteriorPose
+{
+    double gear = 1;
+    double time = 0;
+    // Nose, left wing, right wing, left body, right body.
+    std::array<float, 5> suspension{};
+    std::array<float, 5> wheelAngle{};
+    float steering = 0;
+    float aileronLeft = 0, aileronRight = 0;
+    float elevatorLeft = 0, elevatorRight = 0;
+    float rudder = 0;
+    float flapLeft = 0, flapRight = 0;
+};
+
+class TrackerAircraftExterior
+{
+public:
+    enum class Type { A320, A380 };
+    explicit TrackerAircraftExterior(Type type = Type::A320);
+    ~TrackerAircraftExterior();
+
+    void cycleLivery();
+    void cycleForcedLod();
+    void prepare(double projectedPixels);
+    bool render(Renderer& renderer, const AircraftExteriorPose& pose = {}, unsigned int shadowMaps = 0);
+    void renderLights(Renderer& renderer, OpenGLShaderProgram& shader, const AircraftExteriorPose& pose,
+                      int width, int height, float daylight, double heightAboveGround,
+                      const Vector3D& groundUp) const;
+    bool isLoading() const;
+    void release();
+    std::string diagnosticLabel() const;
+    double projectionDiameter() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> _state;
+};

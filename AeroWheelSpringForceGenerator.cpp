@@ -5,6 +5,9 @@
 
 void AeroWheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
 {
+    if (!_gearContactEnabled)
+        return;
+
 	GSRigidBody* pBody = static_cast<GSRigidBody*>(p);
 	WheelSpringForceGenerator::onApplyForce(p, dt);
 
@@ -20,4 +23,15 @@ void AeroWheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
 
 	pBody->setBodyFrame();
 	applyForce(p, fDrag * dragUnit);
+}
+
+void AeroWheelSpringForceGenerator::setGearContactEnabled(bool enabled)
+{
+    if (enabled != _gearContactEnabled)
+    {
+        const auto drivingState = spring().getDrivingState();
+        spring().reset();
+        spring().setDrivingState(drivingState);
+        _gearContactEnabled = enabled;
+    }
 }

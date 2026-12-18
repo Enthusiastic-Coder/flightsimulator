@@ -235,6 +235,11 @@ bool QtSimulatorWindow::createFrameBufferAndShaders()
         qWarning("Runway light shader failed: %s", _runwayLightsShader.getError().c_str());
         return false;
     }
+    if (!_aircraftLightsShader.loadFiles("shaders/aircraftLightGlow.vert", "shaders/aircraftLightGlow.frag"))
+    {
+        qWarning("Aircraft light shader failed: %s", _aircraftLightsShader.getError().c_str());
+        return false;
+    }
 
     if( !_fontShaderProgram.loadFiles("shaders/fontShader.vert", "shaders/fontShader.frag"))
     {
@@ -367,13 +372,13 @@ bool QtSimulatorWindow::onInitialise()
 
         _WorldSystem.onInitialise();
 
-        _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("BAA320:A320_A_GIB"));
-#ifndef ANDROID
-		_WorldSystem.addJSONBody(new BAAirbus380JSONRigidBody("BAA380:A380_A_GIB"));
+        _trackerAircraft.push_back(new BAAirbus320JSONRigidBody("BAA320:A320_A_GIB"));
+#if !defined(ANDROID) || !defined(LOCATED_AT_LONDON)
+        _trackerAircraft.push_back(new BAAirbus380JSONRigidBody("BAA380:A380_A_GIB"));
 #endif
+        for (auto* aircraft : _trackerAircraft)
+            _WorldSystem.addJSONBody(aircraft);
 #ifndef LOCATED_AT_LONDON
-        // _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("AirArabia:A320_B_GIB"));
-        _WorldSystem.addJSONBody(new BAAirbus380JSONRigidBody("BAA380:A380_A_GIB"));
         _WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier_A_GIB"));
         _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB"));
 #endif
@@ -699,6 +704,9 @@ void QtSimulatorWindow::ensureCameraAboveGround()
 
 void QtSimulatorWindow::onUnInitialise()
 {
+    for (auto* aircraft : _trackerAircraft)
+        aircraft->exterior().release();
+    _trackerAircraft.clear();
     persistSettings(true);
     _WorldSystem.onUnintialise();
     OnUnitSound();
@@ -708,6 +716,30 @@ void QtSimulatorWindow::onUnInitialise()
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (key == Qt::Key_G)
+    {
+        if (e->isAutoRepeat())
+            return;
+        auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+        if (aircraft && !aircraft->toggleLandingGear())
+            qInfo("Gear command unavailable on ground or during replay");
+        update();
+        return;
+    }
+    if (key == Qt::Key_F10)
+    {
+        auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+        if (!e->isAutoRepeat() && aircraft)
+        {
+            auto& exterior = aircraft->exterior();
+            if (e->modifiers().testFlag(Qt::ShiftModifier))
+                exterior.cycleForcedLod();
+            else
+                exterior.cycleLivery();
+            update();
+        }
+        return;
+    }
     if (key == Qt::Key_F9)
     {
         if (!e->isAutoRepeat())
@@ -1422,6 +1454,23 @@ void QtSimulatorWindow::onRender()
     OnInitPolyMode();
     setupCameraPosition();
 
+    bool loadingAircraft = false;
+    for (auto* body : _trackerAircraft)
+    {
+        auto& exterior = body->exterior();
+        auto& model = pipeline.GetModel();
+        model.Push();
+        model.TranslateLocation(body->getGPSLocation());
+        const auto clip = pipeline.GetMVP() * Vector4D(0, 0, 0, 1);
+        model.Pop();
+        // Project the aircraft's conservative diameter at the main camera's eye depth.
+        const double focalPixels = 0.5 * outsideHeight * pipeline.GetProjection().Top().m22;
+        exterior.prepare(exterior.projectionDiameter() * focalPixels / std::max(1.0, std::abs(clip.w)));
+        loadingAircraft |= exterior.isLoading();
+    }
+    if (!isRunning() && loadingAircraft)
+        QTimer::singleShot(16, this, [this] { update(); });
+
     RenderScene();
 
     GLboolean writeDepth;
@@ -1441,6 +1490,22 @@ void QtSimulatorWindow::onRender()
     _renderer->useProgram(_runwayLightsShader);
     _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
     _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds());
+    for (auto* body : _trackerAircraft)
+    {
+        auto& model = pipeline.GetModel();
+        model.Push();
+        model.TranslateLocation(body->getGPSLocation());
+        model.Translate(body->cg());
+        model.Rotate(body->getEuler());
+        model.Translate(-body->cg());
+        HeightData terrain;
+        const double agl = _WorldSystem.getHeightFromPosition(body->getGPSLocation(), terrain)
+            ? terrain.Height() : -1.0;
+        body->exterior().renderLights(*_renderer, _aircraftLightsShader, body->exteriorPose(), cx, outsideHeight,
+                              std::clamp(_WorldSystem.getLightFraction(), 0.0f, 1.0f), agl,
+                              body->toLocalFrame(body->position().Unit()));
+        model.Pop();
+    }
     glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
     OnInitPolyMode();
     glDepthMask(writeDepth);
@@ -1465,6 +1530,7 @@ void QtSimulatorWindow::onRender()
         RenderInfo();
     else
         RenderFPS();
+    renderAircraftLodDiagnostic();
     if( global_fg_debug )
     {
         //RenderTexture(_reflectionTexture, 0);
@@ -1835,6 +1901,33 @@ void QtSimulatorWindow::RenderFPS()
     _font.endRender();
     p.Pop();
     glDisable(GL_BLEND);
+}
+
+void QtSimulatorWindow::renderAircraftLodDiagnostic()
+{
+    auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+    if (!aircraft)
+        return;
+    const auto label = aircraft->exterior().diagnosticLabel();
+    if (label.empty())
+        return;
+
+    int width, height;
+    GetScreenDims(width, height);
+    auto& pipeline = OpenGLPipeline::Get(0);
+    pipeline.Push();
+    OpenGLPipeline::applyScreenProjection(pipeline, 0, 0, width, height);
+    _renderer->camID = 0;
+    _font.selectFont(&_myFontTexture);
+    _font.setColor(Vector4F(1, 1, 1, 1));
+    const bool wasBlending = glIsEnabled(GL_BLEND);
+    glEnable(GL_BLEND);
+    _font.beginRender();
+    _font.renderText(15, 54, label.c_str());
+    _font.endRender();
+    if (!wasBlending)
+        glDisable(GL_BLEND);
+    pipeline.Pop();
 }
 
 void QtSimulatorWindow::RenderInfo()

@@ -49,6 +49,8 @@ set(FLIGHTSIM_SOURCES
 	AirProperties.cpp
 	AoaClData.cpp
 	BA320RigidBody.cpp
+	TrackerAircraftExterior.cpp
+	TrackerAirbusRigidBody.cpp
 	BA380RigidBody.cpp
 	Camera.cpp
 	CameraView.cpp
