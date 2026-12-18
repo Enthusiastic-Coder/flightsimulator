@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL Network)
 find_package(glm 1.0 CONFIG QUIET)
 if(NOT TARGET glm::glm)
 	include(FetchContent)
@@ -87,6 +87,7 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentalClock.cpp
 	EnvironmentSky.cpp
 	EnvironmentControls.cpp
+	EnvironmentWeather.cpp
 	OpenGLButtonTexture.cpp
 	OpenGLButtonTextureManager.cpp
 	OpenGLFontMeshBuilder.cpp
@@ -115,8 +116,8 @@ set(FLIGHTSIM_SOURCES
 	Win32JoystickSystem.cpp
 	QtSimulatorWindow.cpp
 	QtMain.cpp
-	SimpleCloud.cpp
 	SimpleSpringModel.cpp
+	SimpleCloud.cpp
 	SkyDome.cpp
 	SpringForceGenerator.cpp
 	SpringModel.cpp
@@ -171,6 +172,7 @@ target_include_directories(FlightSimulator PRIVATE
 target_link_libraries(FlightSimulator PRIVATE
 	Qt6::Widgets
 	Qt6::OpenGL
+	Qt6::Network
 	glm::glm
 	"${FLIGHTSIM_OPENAL_DIR}/OpenAL32.lib"
 	"$<$<CONFIG:Debug>:${FLIGHTSIM_ASSIMP_DIR}/Debug/Assimp32.lib>"
