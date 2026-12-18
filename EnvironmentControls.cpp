@@ -31,14 +31,16 @@ struct ControlsLayout
     {
         // The simulator's existing camera buttons begin at 40% of the window.
         const qreal availableWidth = outsideView.width() * 0.4;
-        const bool compact = availableWidth < 439;
+        const bool compact = availableWidth < 489;
         scale = std::max(0.01, std::min({1.0, availableWidth / 257, outsideView.height() / (compact ? 117 : 91)}));
-        date = compact ? QRectF(8, 34, 193, 23) : QRectF(253, 8, 178, 23);
-        timeline = QRectF(8, compact ? 60 : 34, std::min(423.0, availableWidth / scale - 16), 50);
+        runway = compact ? QRectF(8, 34, 46, 23) : QRectF(253, 8, 46, 23);
+        date = compact ? QRectF(58, 34, 191, 23) : QRectF(303, 8, 178, 23);
+        timeline = QRectF(8, compact ? 60 : 34, std::min(473.0, availableWidth / scale - 16), 50);
         track = QLineF(timeline.left() + 14, timeline.top() + 19, timeline.right() - 14, timeline.top() + 19);
     }
 
     qreal scale;
+    QRectF runway;
     QRectF date;
     QRectF timeline;
     QLineF track;
@@ -73,6 +75,7 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
         drawBadge(painter, timeButton, QStringLiteral("TIME"), _timeline);
         drawBadge(painter, liveButton, QStringLiteral("LIVE"), _clock.isLive());
         drawBadge(painter, weatherButton, QStringLiteral("WX"), _weather.live);
+        drawBadge(painter, layout.runway, QStringLiteral("RWY"), _runwayLightsVisible);
         drawBadge(painter, layout.date, utc.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'")));
         if (_timeline)
         {
@@ -130,6 +133,10 @@ bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& wind
     {
         chooseWeather(window);
         return true;
+    }
+    else if (layout.runway.contains(point))
+    {
+        _runwayLightsVisible = !_runwayLightsVisible;
     }
     else if (layout.date.contains(point))
     {
@@ -283,6 +290,7 @@ QJsonObject EnvironmentControls::save() const
     state.insert(QStringLiteral("Sky"), _preset);
     state.insert(QStringLiteral("Weather"), _weather.save());
     state.insert(QStringLiteral("Visible"), _visible);
+    state.insert(QStringLiteral("RunwayLights"), _runwayLightsVisible);
     state.insert(QStringLiteral("Timeline"), _timeline);
     return state;
 }
@@ -295,5 +303,6 @@ void EnvironmentControls::restore(const QJsonObject& state)
     if (EnvironmentSky::presets().contains(preset))
         _preset = preset;
     _visible = state.value(QStringLiteral("Visible")).toBool(true);
+    _runwayLightsVisible = state.value(QStringLiteral("RunwayLights")).toBool(true);
     _timeline = state.value(QStringLiteral("Timeline")).toBool(false);
 }

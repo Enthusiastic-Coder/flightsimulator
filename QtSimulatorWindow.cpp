@@ -1500,11 +1500,14 @@ void QtSimulatorWindow::onRender()
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    _renderer->useProgram(_runwayLightsShader);
-    _runwayLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
-    _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
-    _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
-                                    _skyConditions.daylight);
+    if (_environment.runwayLightsVisible())
+    {
+        _renderer->useProgram(_runwayLightsShader);
+        _runwayLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
+        _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
+        _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
+                                        _skyConditions.daylight);
+    }
     _renderer->useProgram(_aircraftLightsShader);
     _aircraftLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
     for (auto* body : _trackerAircraft)

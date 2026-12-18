@@ -13,6 +13,7 @@ class EnvironmentControls
 {
 public:
     const EnvironmentalClock& clock() const { return _clock; }
+    bool runwayLightsVisible() const { return _runwayLightsVisible; }
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
     void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc) const;
@@ -33,6 +34,7 @@ private:
     EnvironmentWeather _weather;
     QString _preset = QStringLiteral("SkyLive");
     bool _visible = true;
+    bool _runwayLightsVisible = true;
     bool _timeline = false;
     bool _dragging = false;
     bool _pressed = false;
