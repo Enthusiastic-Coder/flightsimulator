@@ -6,6 +6,12 @@
 #include "OpenGLShaderProgram.h"
 #include "MeshModelArgs.h"
 
+MeshSurfaceObject::~MeshSurfaceObject()
+{
+    for (auto* entry : _meshSubObjects)
+        delete entry;
+}
+
 MeshSurfaceObject::MeshSurfaceObject()
 {}
 

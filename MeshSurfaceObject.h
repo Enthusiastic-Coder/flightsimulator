@@ -22,6 +22,9 @@ public:
     };
 
     MeshSurfaceObject();
+    ~MeshSurfaceObject();
+    MeshSurfaceObject(const MeshSurfaceObject&) = delete;
+    MeshSurfaceObject& operator=(const MeshSurfaceObject&) = delete;
 
 	SERIALIZE_WRITE_BEGIN(1, 0)
 		SERIALIZE_WRITE_ENTRY((int&)_ColorFlags)

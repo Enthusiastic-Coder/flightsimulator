@@ -7,6 +7,11 @@ CameraViewProvider::CameraViewProvider(int count)
     _maxViewCount = count;
 }
 
+CameraViewProvider::~CameraViewProvider()
+{
+    CameraView::Manager::get()->releaseView(this);
+}
+
 CameraView *CameraViewProvider::getCameraView(unsigned int idx)
 {
     return CameraView::Manager::get()->getView(this, idx);

@@ -154,6 +154,12 @@ WorldSystem* GSForceGenerator::getWorld()
 	return _pWorldSystem;
 }
 
+GSForceGenerator::~GSForceGenerator()
+{
+    for (auto* pivot : _pivotObjects)
+        delete pivot;
+}
+
 void GSForceGenerator::addPivotObject(PivotObject* po)
 {
     _pivotObjects.push_back(po);

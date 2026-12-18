@@ -18,6 +18,7 @@ class AeroSectionForceGenerator :
 public:
 	FORCEGENERATOR_TYPE( Type_AeroSection )
 	AeroSectionForceGenerator(AeroForceGenerator *p);
+    ~AeroSectionForceGenerator() override;
 
     void drawForceGenerator(GSRigidBody *b, Renderer *r) override;
 	void setRecorderHook(FlightRecorder& a) override;

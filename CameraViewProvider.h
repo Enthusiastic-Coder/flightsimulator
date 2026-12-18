@@ -11,6 +11,7 @@ class CameraViewProvider :
 {
 public:
     CameraViewProvider(int count);
+    ~CameraViewProvider();
 
     CameraView* getCameraView(unsigned int idx);
 

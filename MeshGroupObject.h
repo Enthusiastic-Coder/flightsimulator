@@ -15,7 +15,9 @@ class MeshGroupObject : public ISceneryEnvironment, public ISerializable
 {
 public:
     MeshGroupObject(std::string sName = "##NO_NAME##", std::string sParentName="##NO_PARENT##");
-    virtual ~MeshGroupObject() { }
+    virtual ~MeshGroupObject();
+    MeshGroupObject(const MeshGroupObject&) = delete;
+    MeshGroupObject& operator=(const MeshGroupObject&) = delete;
 
 	SERIALIZE_WRITE_BEGIN(1, 0)
 		SERIALIZE_WRITE_ENTRY((int&)_BufferFlags)

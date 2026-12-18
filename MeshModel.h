@@ -14,7 +14,9 @@ class MeshModel : public ISerializable
 public:
 	MeshModel(std::string sName = "##noname##");
 
-    virtual ~MeshModel() {}
+    virtual ~MeshModel();
+    MeshModel(const MeshModel&) = delete;
+    MeshModel& operator=(const MeshModel&) = delete;
 
 	SERIALIZE_WRITE_BEGIN(1, 0)
 		SERIALIZE_WRITE_ENTRY(_sName)

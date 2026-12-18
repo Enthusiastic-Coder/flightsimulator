@@ -52,6 +52,7 @@ class GSForceGenerator :
 {
 public:
     GSForceGenerator(WorldSystem* pWorldSystem = 0, float dForceLineLength = 100.0f);
+    virtual ~GSForceGenerator();
 
 	virtual void onInitialise(WorldSystem* pWorldSystem);
 	virtual bool onCheckActive(Particle *p);
@@ -73,6 +74,7 @@ public:
 	public:
 		PivotObject();
 		PivotObject(PivotObject* pParent);
+        virtual ~PivotObject() = default;
 
 		PivotObject* getParent();
 		virtual void applyTransform(unsigned int camID) = 0;

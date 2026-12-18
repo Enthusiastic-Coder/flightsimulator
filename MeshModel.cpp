@@ -6,6 +6,13 @@
 
 #include "MeshHelper.h"
 
+MeshModel::~MeshModel()
+{
+    for (auto* entry : _objects)
+        delete entry;
+    clearTextures();
+}
+
 MeshModel::MeshModel(std::string sName) :
     _sName(sName)
 {

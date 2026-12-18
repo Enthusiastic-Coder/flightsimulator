@@ -72,6 +72,7 @@ public:
 	float getPowerOutput(int engine) override;
     void onInitialise(WorldSystem*pWorldSystem) override;
     void releaseExterior();
+    void releaseGraphics() override { releaseExterior(); }
 
 protected:
 	void setNozzleAngle(float fNozzleAngle);

@@ -8,6 +8,12 @@
 
 #include "MeshHelper.h"
 
+MeshGroupObject::~MeshGroupObject()
+{
+    for (auto* entry : _meshObjects)
+        delete entry;
+}
+
 MeshGroupObject::MeshGroupObject(std::string sName, std::string sParentName) :
     _BufferFlags(BufferFlags_None),
     _sParentName(sParentName),

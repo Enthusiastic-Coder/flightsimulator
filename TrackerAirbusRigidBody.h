@@ -15,6 +15,7 @@ protected:
 
 private:
     void initialiseGeometry() override;
+    void releaseGraphics() override { _exterior.release(); }
     Matrix3x3F physicalInertia() const override;
     std::optional<BoundingBox> renderBounds() const override;
     void renderMesh(Renderer* renderer, unsigned int shadowMapCount) override;

@@ -15,6 +15,12 @@ AeroSectionForceGenerator::AeroSectionForceGenerator(AeroForceGenerator *p) :
     _efficiency(0.745)
 {}
 
+AeroSectionForceGenerator::~AeroSectionForceGenerator()
+{
+    for (auto* surface : _controlSurfaces)
+        delete surface;
+}
+
 double AeroSectionForceGenerator::getEfficiency()
 {
     return _efficiency;

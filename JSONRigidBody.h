@@ -50,6 +50,8 @@ public:
 	
 	JSONRigidBody(std::string sName, JSONRigidBody::Type typeFlags = JSONRigidBody::Type::NORMAL );
 
+	virtual ~JSONRigidBody() = default;
+
 	bool typeMask(Type t);
 	std::string getID();
 	std::string getName();

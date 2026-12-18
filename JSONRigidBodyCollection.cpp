@@ -41,6 +41,7 @@ void JSONRigidBodyCollection::unLoadAll()
         delete it;
 
     _bodyList.clear();
+    _focusRigidBody = _bodyList.end();
 
     for( JSONRigidBody* it : _staticBodyList )
         delete it;
@@ -56,6 +57,7 @@ void JSONRigidBodyCollection::onUnInitialise()
         body->releaseGraphics();
     for (auto* body : _staticBodyList)
         body->releaseGraphics();
+    unLoadAll();
 }
 
 void JSONRigidBodyCollection::addJSONBody( WorldSystem* pWorldSystem, JSONRigidBody* pRigidBody )
@@ -371,7 +373,7 @@ JSONRigidBody *JSONRigidBodyCollection::focusedRigidBody()
 
 const JSONRigidBody *JSONRigidBodyCollection::focusedRigidBody() const
 {
-    return *_focusRigidBody;
+    return _focusRigidBody == _bodyList.end() ? nullptr : *_focusRigidBody;
 }
 
 void JSONRigidBodyCollection::nextFocusedRigidBody()
