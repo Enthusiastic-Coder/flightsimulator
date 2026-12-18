@@ -120,14 +120,20 @@ bool DataRecorder::moveNext(double dt)
     if (_atEnd && dt > 0.0)
         moveFirst();
 
-    _time = std::min(_time + dt, totalTime());
+    return seek(_time + std::min(dt, totalTime() - _time));
+}
+
+bool DataRecorder::seek(double seconds)
+{
+    if (!hasRecording() || !std::isfinite(seconds))
+        return false;
+
+    _time = std::clamp(seconds, 0.0, totalTime());
+    _atEnd = _time >= totalTime();
     const auto end = std::upper_bound(_records.begin(), _records.end(), _time,
                                       [](double time, const Record& record) { return time < record.time; });
     if (end == _records.end())
-    {
         apply(_records.back());
-        _atEnd = true;
-    }
     else if (end == _records.begin())
         apply(*end);
     else if (std::prev(end)->time == _time)

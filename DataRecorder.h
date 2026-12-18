@@ -147,6 +147,7 @@ public:
 	void record(double dt);
 	virtual bool moveFirst();
 	virtual bool moveNext(double dt);
+    bool seek(double seconds);
 	double timeSoFar() const { return _time; }
     double totalTime() const;
 	void reset();

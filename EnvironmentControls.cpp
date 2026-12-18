@@ -126,6 +126,17 @@ void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool 
 }
 }
 
+qreal EnvironmentControls::bottomEdge(QSizeF outsideView) const
+{
+    const ControlsLayout layout(outsideView);
+    const qreal environmentBottom = _visible
+        ? (_timeline ? layout.timeline.bottom() : layout.date.bottom())
+        : visibility.bottom();
+    const qreal actionBottom = layout.actionOrigin.y()
+        + layout.actionRect(actionButtonCount - 1).bottom() * layout.actionScale;
+    return std::max(environmentBottom * layout.scale, actionBottom);
+}
+
 void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info) const
 {
     painter.save();

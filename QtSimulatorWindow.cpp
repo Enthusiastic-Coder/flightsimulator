@@ -2,6 +2,7 @@
 #include "QtSimulatorWindow.h"
 #include <QCursor>
 #include "ShaderFiles.h"
+#include "PlaybackPanel.h"
 #include "TextureLoader.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -13,6 +14,8 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QMessageBox>
+#include <QMenu>
+#include <QAction>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -73,6 +76,13 @@ QRectF landingGearLeverAt(const QRectF& panel)
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _playbackPanelBody)
+    {
+        scrubPlayback(e->position());
+        releasePlaybackPanel();
+        update();
+        return;
+    }
     if (e->button() == Qt::LeftButton && _gearLeverPressed)
     {
         const auto* aircraft = _gearLeverPressed;
@@ -130,6 +140,15 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (_playbackPanelBody)
+    {
+        if (e->buttons().testFlag(Qt::LeftButton))
+        {
+            scrubPlayback(e->position());
+            return;
+        }
+        releasePlaybackPanel();
+    }
     if (!isRunning())
         update();
     if (_gearLeverPressed)
@@ -223,6 +242,8 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && pressPlaybackPanel(e->position()))
+        return;
     if (e->button() == Qt::LeftButton && _cockpitView
         && landingGearLeverAt(landingGearPanelRect()).contains(e->position()))
     {
@@ -668,6 +689,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
         return false;
 
+    releasePlaybackPanel();
     _camera.setRemoteViewPtr(nullptr);
     _renderer->unBindTexture();
     if (!_WorldSystem.onInitialise(airport))
@@ -1058,6 +1080,9 @@ void QtSimulatorWindow::onUpdate()
         _framecount = 0;
 
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
+    if (_playbackPanelBody && (_playbackPanelBody != focus || focus->getState() != JSONRigidBody::STATE::PLAYBACK
+        || !QGuiApplication::mouseButtons().testFlag(Qt::LeftButton)))
+        releasePlaybackPanel();
     if (focus)
     {
         if( focus->getState() == JSONRigidBody::STATE::PLAYBACK)
@@ -1573,8 +1598,6 @@ void QtSimulatorWindow::onRender()
         }
     }
 
-    RenderPlaybackRecordingGrafix();
-
     pipeline.Pop();
 
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
@@ -1593,6 +1616,7 @@ void QtSimulatorWindow::onRender()
     if (!focus)
         return;
 
+    paintPlaybackControls(painter, *focus);
     const QRectF rect = mouseToggleRect();
     if (focus->getState() == JSONRigidBody::STATE::PLAYBACK)
     {
@@ -1626,84 +1650,143 @@ void QtSimulatorWindow::onRender()
     }
 }
 
-void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
+PlaybackPanel QtSimulatorWindow::playbackPanel() const
 {
-    JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
+    const QSizeF viewport = environmentViewport();
+    return PlaybackPanel(viewport, _environment.bottomEdge(viewport) + 8);
+}
 
-    if( pBody != 0 && pBody->getState() != JSONRigidBody::STATE::NORMAL )
+void QtSimulatorWindow::paintPlaybackControls(QPainter& painter, JSONRigidBody& body) const
+{
+    const auto& recorder = body.getFlightRecorder();
+    if (body.getState() == JSONRigidBody::STATE::PLAYBACK)
     {
-        const qint64 currentTicks = elapsedMilliseconds();
-        const qint64 diff = currentTicks - _playRecordFlashLastTickTime;
-
-        if(diff > _playRecordFlashTickTime )
-        {
-            _playRecordFlashLastTickTime = currentTicks;
-            _bPlayBackFlashOn = !_bPlayBackFlashOn;
-        }
-
-        OpenGLPainter painter(_renderer);
-        painter.setFontRenderer(&_font);
-        painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
-        OpenGLPipeline& pipeline = OpenGLPipeline::Get(_renderer->camID);
-        pipeline.Push();
-        OpenGLPipeline::applyScreenProjection(pipeline, 0, 0, _currentDims.first, _currentDims.second);
-        painter.beginPrimitive();
-        float fAspectRatio = _currentDims.first*1.0f/_currentDims.second;
-
-
-        if( pBody->getState() == JSONRigidBody::STATE::PLAYBACK)
-        {
-            painter.setPrimitiveColor(Vector4F(1,1,1,0.25f));
-
-            float pts[] = {  0.25f, 0.15f, 0.0f, 0.0f, 0.03f, 0.0f };
-            pts[3] = 1.0f - 2 * pts[0];
-
-            const double duration = pBody->getFlightRecorder().totalTime();
-            const float fProgressFraction = duration > 0.0
-                ? static_cast<float>(pBody->getFlightRecorder().timeSoFar() / duration)
-                : 1.0f;
-
-			float pts2[5] = {};
-            pts2[0] = pts[0] + fProgressFraction * pts[3];
-            pts2[1] = pts[1];
-            pts2[3] = 0.01f;
-            pts2[4] = pts[4];
-
-            UVsToScreen(pts,sizeof(pts)/sizeof(pts[0]) );
-            painter.drawRect(pts[0], pts[1], pts[3], pts[4]);
-
-            UVsToScreen(pts2,sizeof(pts2)/sizeof(pts2[0]) );
-            painter.fillRect(pts2[0], pts2[1], pts2[3], pts2[4]);
-        }
-
-        if( _bPlayBackFlashOn )
-        {
-            if( pBody->getState() == JSONRigidBody::STATE::PLAYBACK)
-            {
-                painter.setPrimitiveColor(Vector4F(0,1,0,1));
-
-                float pts[] = { 0.8f, 0.25f, 0.0f,
-                                0.85f, 0.2f, 0.0f,
-                                0.8f, 0.15f, 0.0f, };
-
-                UVsToScreen(pts,sizeof(pts)/sizeof(pts[0]) );
-                painter.fillTriangles(pts, 3);
-            }
-            else
-            {
-                float width = 0.04f;
-                float pts[] = {0.825f, 0.2f, 0.0f, width/fAspectRatio, width, 0.0f};
-
-                UVsToScreen(pts,sizeof(pts)/sizeof(pts[0]) );
-
-                painter.setPrimitiveColor(Vector4F(1,0,0,1));
-                painter.fillElipse(pts[0], pts[1], pts[3], pts[4]);
-            }
-
-        }
-        painter.endPrimitive();
-        pipeline.Pop();
+        playbackPanel().paint(painter, recorder.timeSoFar(), recorder.totalTime(),
+                              !isRunning() || body.playbackPaused(), body.playbackSpeed());
     }
+    else if (body.getState() == JSONRigidBody::STATE::RECORDING)
+    {
+        const QSizeF viewport = environmentViewport();
+        const QRectF badge(viewport.width() / 2 - 27, _environment.bottomEdge(viewport) + 8, 54, 23);
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        QFont font = painter.font();
+        font.setPixelSize(12);
+        font.setWeight(QFont::DemiBold);
+        painter.setFont(font);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(22, 32, 44, 232));
+        painter.drawRoundedRect(badge, 6, 6);
+        painter.setPen(QColor(255, 113, 117));
+        painter.drawText(badge, Qt::AlignCenter, QStringLiteral("REC"));
+        painter.restore();
+    }
+}
+
+bool QtSimulatorWindow::pressPlaybackPanel(QPointF point)
+{
+    auto* body = _WorldSystem.focusedRigidBody();
+    if (!body || body->getState() != JSONRigidBody::STATE::PLAYBACK)
+        return false;
+
+    const auto panel = playbackPanel();
+    if (!panel.contains(point))
+        return false;
+
+    releasePlaybackPanel();
+    _playbackPanelBody = body;
+    const auto& recorder = body->getFlightRecorder();
+    using Control = PlaybackPanel::Control;
+    switch (panel.controlAt(point))
+    {
+    case Control::Timeline:
+        _playbackPanelScrubbing = true;
+        body->setPlaybackScrubbing(true);
+        scrubPlayback(point);
+        break;
+    case Control::Start:
+        seekPlayback(*body, 0.0);
+        break;
+    case Control::Back:
+        seekPlayback(*body, recorder.timeSoFar() - 5.0);
+        break;
+    case Control::PlayPause:
+        if (!isRunning())
+        {
+            body->setPlaybackPaused(false);
+            setRunning(true);
+        }
+        else
+        {
+            body->setPlaybackPaused(!body->playbackPaused());
+            resetTimer();
+        }
+        break;
+    case Control::Forward:
+        seekPlayback(*body, recorder.timeSoFar() + 5.0);
+        break;
+    case Control::End:
+        body->setPlaybackPaused(true);
+        seekPlayback(*body, recorder.totalTime());
+        break;
+    case Control::Speed:
+    {
+        QMenu menu;
+        menu.setStyleSheet(QStringLiteral(
+            "QMenu { background-color: #16202c; color: #ebf3fb; border: 1px solid #354b60; padding: 4px; }"
+            "QMenu::item:selected { background-color: #1d3970; }"));
+        constexpr double speeds[] = {0.25, 0.5, 1.0, 2.0, 4.0};
+        for (double speed : speeds)
+        {
+            auto* item = menu.addAction(QString::number(speed) + QStringLiteral("\u00d7"));
+            item->setData(speed);
+            item->setCheckable(true);
+            item->setChecked(speed == body->playbackSpeed());
+        }
+        menu.winId();
+        menu.windowHandle()->setTransientParent(this);
+        const auto* selected = menu.exec(mapToGlobal(panel.speedMenuAnchor().toPoint()));
+        if (selected && body == _WorldSystem.focusedRigidBody() && body->getState() == JSONRigidBody::STATE::PLAYBACK)
+            body->setPlaybackSpeed(selected->data().toDouble());
+        releasePlaybackPanel();
+        resetTimer();
+        break;
+    }
+    case Control::None:
+        break;
+    }
+    update();
+    return true;
+}
+
+void QtSimulatorWindow::seekPlayback(JSONRigidBody& body, double seconds)
+{
+    if (!body.seekPlayback(seconds))
+        return;
+
+    _WorldSystem.updateCameraView();
+    _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
+    _camera.fastForwardLocalView();
+    ensureCameraAboveGround();
+    resetTimer();
+    update();
+}
+
+void QtSimulatorWindow::scrubPlayback(QPointF point)
+{
+    if (!_playbackPanelScrubbing || _playbackPanelBody != _WorldSystem.focusedRigidBody())
+        return;
+
+    const auto panel = playbackPanel();
+    seekPlayback(*_playbackPanelBody, panel.fractionAt(point) * _playbackPanelBody->getFlightRecorder().totalTime());
+}
+
+void QtSimulatorWindow::releasePlaybackPanel()
+{
+    if (_playbackPanelBody && _playbackPanelScrubbing)
+        _playbackPanelBody->setPlaybackScrubbing(false);
+    _playbackPanelBody = nullptr;
+    _playbackPanelScrubbing = false;
 }
 
 void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy, float R, float G, float B, float A)
@@ -2323,21 +2406,6 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
 }
 
-std::pair<float, float> QtSimulatorWindow::UVtoScreen(float U, float V)
-{
-    return { _currentDims.first *U , _currentDims.second * V};
-}
-
-void QtSimulatorWindow::UVsToScreen(float *pts, int count)
-{
-    for(int i = 0; i < count; i+=3)
-    {
-        auto screenPt = UVtoScreen(pts[i], pts[i+1]);
-        pts[i] = screenPt.first;
-        pts[i+1] = screenPt.second;
-    }
-}
-
 void QtSimulatorWindow::OnInitPolyMode()
 {
 #ifdef WIN32
@@ -2371,7 +2439,7 @@ void QtSimulatorWindow::GetMousePos(int& x, int& y) const
 
 bool QtSimulatorWindow::mouseControlNeutral() const
 {
-    return _mouseTogglePressed || _pendingMouseToggle
+    return _playbackPanelBody || _mouseTogglePressed || _pendingMouseToggle
         || mouseNeutralRegionContains(mapFromGlobal(QCursor::pos()));
 }
 

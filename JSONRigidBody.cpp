@@ -87,15 +87,14 @@ void JSONRigidBody::setState(STATE state)
     if (state == STATE::PLAYBACK && !_flightRecorder.hasRecording())
         state = STATE::NORMAL;
 	_state = state;
+    _playbackPaused = false;
+    _playbackScrubbing = false;
 	
 	if( _state == STATE::RECORDING )
 		_flightRecorder.reset();
 
     if (_state == STATE::PLAYBACK)
-    {
-        _flightRecorder.moveFirst();
-        onPlayRecording(0.0);
-    }
+        seekPlayback(0.0);
     else
         _recordedMouseJoystick = {};
 }
@@ -117,8 +116,18 @@ bool JSONRigidBody::getShowState() const
 
 void JSONRigidBody::onPlayRecording(double dt)
 {
-	_flightRecorder.moveNext( dt );
-	setEuler(_euler.x,_euler.y,_euler.z);
+    const double delta = _playbackPaused || _playbackScrubbing ? 0.0 : dt * _playbackSpeed;
+    if (_flightRecorder.moveNext(delta))
+        setEuler(_euler.x, _euler.y, _euler.z);
+}
+
+bool JSONRigidBody::seekPlayback(double seconds)
+{
+    if (_state != STATE::PLAYBACK || !_flightRecorder.seek(seconds))
+        return false;
+
+    setEuler(_euler.x, _euler.y, _euler.z);
+    return true;
 }
 
 void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)

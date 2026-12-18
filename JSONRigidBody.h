@@ -99,6 +99,12 @@ public:
     const RecordedMouseJoystick& recordedMouseJoystick() const { return _recordedMouseJoystick; }
     void sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed);
 	void onPlayRecording(double dt);
+    bool seekPlayback(double seconds);
+    bool playbackPaused() const { return _playbackPaused; }
+    void setPlaybackPaused(bool paused) { _playbackPaused = paused; }
+    void setPlaybackScrubbing(bool scrubbing) { _playbackScrubbing = scrubbing; }
+    double playbackSpeed() const { return _playbackSpeed; }
+    void setPlaybackSpeed(double speed) { _playbackSpeed = speed; }
 	void onForceGeneratorCheckActive();
 	void onBeforeUpdate(double dt);
 	void onUpdate(double dt);
@@ -196,6 +202,9 @@ private:
 	std::map<int, std::vector<GSForceGenerator*>> _cookedMapList;
     std::stack<std::pair<Vector3D,Vector3D>> _stkForceTorque;
 	FlightRecorder _flightRecorder;
+    bool _playbackPaused = false;
+    bool _playbackScrubbing = false;
+    double _playbackSpeed = 1.0;
     RecordedMouseJoystick _recordedMouseJoystick;
     Vector3D _euler;
 	GPSLocation _lastGPSPosition;

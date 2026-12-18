@@ -32,6 +32,7 @@
 #include <vector>
 
 class TrackerAirbusRigidBody;
+class PlaybackPanel;
 
 #define Time_log(msg)
 //#define Time_log(msg) \
@@ -65,7 +66,12 @@ protected:
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void paintMouseJoystick(QPainter& painter, const RecordedMouseJoystick* replay = nullptr);
-    void RenderPlaybackRecordingGrafix();
+    PlaybackPanel playbackPanel() const;
+    void paintPlaybackControls(QPainter& painter, JSONRigidBody& body) const;
+    bool pressPlaybackPanel(QPointF point);
+    void seekPlayback(JSONRigidBody& body, double seconds);
+    void scrubPlayback(QPointF point);
+    void releasePlaybackPanel();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
     void renderAircraftLodDiagnostic();
@@ -98,8 +104,6 @@ protected:
     bool initialiseGibraltarGraphics();
     void switchAirport(Airport airport);
     void releaseGraphics();
-    std::pair<float,float> UVtoScreen( float U, float V);
-    void UVsToScreen(float*pts, int count);
 
 private:
     Airport _airport = Airport::EGLL;
@@ -203,9 +207,8 @@ private:
 
     OpenGLSliderControl _powerSliderControl;
 
-    qint64 _playRecordFlashLastTickTime = 0;
-    qint64 _playRecordFlashTickTime = 500;
-    bool _bPlayBackFlashOn = false;
+    JSONRigidBody* _playbackPanelBody = nullptr;
+    bool _playbackPanelScrubbing = false;
 };
 
 

@@ -90,6 +90,7 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentalClock.cpp
 	EnvironmentSky.cpp
 	EnvironmentControls.cpp
+	PlaybackPanel.cpp
 	EnvironmentWeather.cpp
 	EnvironmentClouds.cpp
 	OpenGLFontMeshBuilder.cpp
