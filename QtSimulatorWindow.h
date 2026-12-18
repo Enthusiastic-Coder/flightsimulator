@@ -63,7 +63,7 @@ protected:
     void RenderScene();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
-    void RenderMouseFlying(float cx, float cy);
+    void paintMouseJoystick(QPainter& painter);
     void RenderPlaybackRecordingGrafix();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
@@ -76,7 +76,8 @@ protected:
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
     QRectF mouseToggleRect() const;
-    bool mouseToggleRegionContains(QPointF point) const;
+    QRectF mouseJoystickRect() const;
+    bool mouseNeutralRegionContains(QPointF point) const;
     void handleSimulatorAction(EnvironmentControls::Action action);
     void commandLandingGear();
     QRectF landingGearPanelRect() const;

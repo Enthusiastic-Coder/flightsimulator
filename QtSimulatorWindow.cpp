@@ -17,6 +17,7 @@
 #include <QWheelEvent>
 #include <QtLogging>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -1525,9 +1526,6 @@ void QtSimulatorWindow::onRender()
     if (_cockpitView)
         renderCockpitPanel(cx, cy, panelHeight);
 
-    if (_WorldSystem.isUsingMouse())
-        RenderMouseFlying(cx, cy);
-
     if (global_info)
         RenderInfo();
     else
@@ -1562,9 +1560,11 @@ void QtSimulatorWindow::onRender()
         if (auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(focus))
             paintLandingGearPanel(painter, *aircraft);
     }
-    if (focus && (_mouseTogglePressed || mouseToggleRegionContains(cursor)))
+    if (_WorldSystem.isUsingMouse())
+        paintMouseJoystick(painter);
+
+    if (_mouseTogglePressed || rect.contains(cursor) || mouseJoystickRect().contains(cursor))
     {
-        const QRectF rect = mouseToggleRect();
         const bool enabled = _WorldSystem.isUsingMouse() != (_pendingMouseToggle == focus);
         _environment.paintMouseToggle(painter, rect, enabled,
                                       _mouseTogglePressed || rect.contains(cursor));
@@ -1676,67 +1676,72 @@ void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy,
     glEnable(GL_DEPTH_TEST);
 }
 
-void QtSimulatorWindow::RenderMouseFlying(float cx, float cy)
+void QtSimulatorWindow::paintMouseJoystick(QPainter& painter)
 {
-    glDisable(GL_DEPTH_TEST);
-
-    float divide = 10.0f;
-
-    OpenGLPainter painter(_renderer);
-    painter.setFontRenderer(&_font);
-    painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
-
-    OpenGLPipeline& p = OpenGLPipeline::Get(painter.renderer()->camID);
-    p.GetModel().Push();
-    OpenGLPipeline::applyScreenProjection(p, 0, 0, cx, cy);
-
-    painter.beginPrimitive();
-
-    painter.setPrimitiveColor({1,1,1,1});
-    painter.drawRect(cx/2 - cx/divide, cy/2 - cy/divide, 2 * cx/divide, 2 * cy/divide);
-
-    painter.drawRect(cx/2- 10, cy/2 - 10, 20, 20);
-
-
+    const QRectF bounds = mouseJoystickRect();
+    int widthPx, heightPx;
+    GetScreenDims(widthPx, heightPx);
+    const qreal pixelRatio = devicePixelRatio();
+    const QPointF centre((widthPx / 2) / pixelRatio, (heightPx / 2) / pixelRatio);
+    QPointF input;
 #ifdef ANDROID
-    JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
-    if( pRigidBody)
+    if (auto* body = _WorldSystem.focusedRigidBody())
     {
-    	float x = pRigidBody->airGetAileron() * cx / 120 +cx/2;
-    	float y = -pRigidBody->airGetPitch() * cy / 120 + cy/2;
+        static std::array<QPointF, 10> samples{};
+        static std::size_t index = 0;
+        samples[index] = QPointF(body->airGetAileron() * width() / 120.0,
+                                 -body->airGetPitch() * height() / 120.0);
+        index = (index + 1) % samples.size();
 
-#define ACCEL_SAMPLE_COUNT 10
-    	static float samples[ACCEL_SAMPLE_COUNT*2] = {};
-    	static int samplesIdx = 0;
-
-    	samples[samplesIdx*2] = x;
-    	samples[samplesIdx*2+1] = y;
-    	samplesIdx ++;
-    	if( samplesIdx == ACCEL_SAMPLE_COUNT)
-    		samplesIdx = 0;
-
-    	x = 0.0f;
-    	y = 0.0f;
-    	for( int i=0; i < ACCEL_SAMPLE_COUNT; ++i)
-    	{
-    		x += samples[i*2];
-    		y += samples[i*2+1];
-    	}
-    	x /= ACCEL_SAMPLE_COUNT;
-    	y /= ACCEL_SAMPLE_COUNT;
-
-		painter.drawRect(x-5, y-5, 10, 10);
+        QPointF displacement;
+        for (const QPointF& sample : samples)
+            displacement += sample;
+        input = centre + displacement / samples.size();
     }
+    else
+        input = centre;
 #else
     int x, y;
     GetMousePos(x, y);
-
-    painter.drawRect(x-5, y-5, 10, 10);
+    input = QPointF(x / pixelRatio, y / pixelRatio);
 #endif
 
-    painter.endPrimitive();
-    p.GetModel().Pop();
-    glEnable(GL_DEPTH_TEST);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor(204, 223, 235, 112), 1.0));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(bounds, 5, 5);
+
+    painter.setPen(QPen(QColor(204, 223, 235, 66), 1.0));
+    painter.drawLine(QPointF(bounds.left(), centre.y()), QPointF(bounds.right(), centre.y()));
+    painter.drawLine(QPointF(centre.x(), bounds.top()), QPointF(centre.x(), bounds.bottom()));
+    constexpr int divisions = 5;
+    for (int step = 1; step < divisions; ++step)
+    {
+        const qreal dx = bounds.width() * step / (2 * divisions);
+        const qreal dy = bounds.height() * step / (2 * divisions);
+        const qreal halfTick = step == 2 || step == 4 ? 4 : 2;
+        for (int direction : {-1, 1})
+        {
+            const qreal x = centre.x() + direction * dx;
+            const qreal y = centre.y() + direction * dy;
+            painter.drawLine(QPointF(x, centre.y() - halfTick), QPointF(x, centre.y() + halfTick));
+            painter.drawLine(QPointF(centre.x() - halfTick, y), QPointF(centre.x() + halfTick, y));
+        }
+    }
+
+    painter.setPen(QPen(QColor(224, 241, 250, 180), 1.0));
+    painter.drawEllipse(centre, 5, 5);
+    if (input != centre)
+    {
+        const QColor cyan(88, 218, 246);
+        painter.setPen(QPen(cyan, 1.5));
+        painter.drawLine(centre, input);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(cyan);
+        painter.drawEllipse(input, 3, 3);
+    }
+    painter.restore();
 }
 
 void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeight)
@@ -2288,16 +2293,20 @@ QRectF QtSimulatorWindow::mouseToggleRect() const
     return QRectF(width() * 0.5 - 44, height() * 0.5 - 30, 88, 23);
 }
 
-bool QtSimulatorWindow::mouseToggleRegionContains(QPointF point) const
+QRectF QtSimulatorWindow::mouseJoystickRect() const
 {
-    const QRectF region(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72);
-    return region.contains(point);
+    return QRectF(width() * 0.4, height() * 0.4, width() * 0.2, height() * 0.2);
+}
+
+bool QtSimulatorWindow::mouseNeutralRegionContains(QPointF point) const
+{
+    return QRectF(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72).contains(point);
 }
 
 bool QtSimulatorWindow::mouseControlNeutral() const
 {
     return _mouseTogglePressed || _pendingMouseToggle
-        || mouseToggleRegionContains(mapFromGlobal(QCursor::pos()));
+        || mouseNeutralRegionContains(mapFromGlobal(QCursor::pos()));
 }
 
 QSizeF QtSimulatorWindow::environmentViewport() const
