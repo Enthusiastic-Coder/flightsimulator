@@ -45,9 +45,7 @@ void JSONRigidBody::setMeshModel(MeshModel * model)
 	_massChannel.setMass(getMass());
 	_pMeshModel = model;
 
-	if (_pMeshModel == nullptr)
-		_pMeshModel = loadMeshModel(getName(), _massChannel);
-	else
+	if (_pMeshModel != nullptr)
 		RigidBodyMeshManager::get().addModel(getName(), _pMeshModel, _massChannel);
 	
 	_mesh_pivot_vector.clear();
@@ -114,16 +112,6 @@ void JSONRigidBody::onPlayRecording(double dt)
 {
 	_flightRecorder.moveNext( dt );
 	setEuler(_euler.x,_euler.y,_euler.z);
-}
-
-MeshModel* JSONRigidBody::loadMeshModel(std::string sMeshName, MassChannel &mc)
-{
-	MeshModel* model = RigidBodyMeshManager::get().getModel(sMeshName, mc);
-
-	if (model == nullptr)
-		return RigidBodyMeshManager::get().loadModel(sMeshName, mc);
-	else
-		return model;
 }
 
 void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)

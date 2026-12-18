@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include "RigidBodyMeshManager.h"
-#include "CPPSourceCodeMeshModel.h"
+#include "MeshModel.h"
 #include <QtLogging>
 
 RigidBodyMeshManager::RigidBodyMeshManager()
@@ -19,15 +19,6 @@ RigidBodyMeshManager& RigidBodyMeshManager::get()
 	return m;
 }
 
-MeshModel* RigidBodyMeshManager::getModel(std::string sMeshName, MassChannel &mc)
-{
-	MeshModel *model = _meshModelMap[sMeshName];
-	if (model)
-		mc = _massChannelMap[sMeshName];
-
-	return model;
-}
-
 void RigidBodyMeshManager::addModel(std::string sMeshName, MeshModel* model, MassChannel &mc)
 {
 	MeshModel *oldmodel = _meshModelMap[sMeshName];
@@ -35,30 +26,6 @@ void RigidBodyMeshManager::addModel(std::string sMeshName, MeshModel* model, Mas
 		delete oldmodel;
 
 	referenceModel(sMeshName, model, mc);
-}
-
-MeshModel* RigidBodyMeshManager::loadModel(std::string sMeshName, MassChannel &mc)
-{
-	std::unique_ptr<CPPSourceCodeMeshModel> cppMeshModel(new CPPSourceCodeMeshModel);
-
-    std::string meshObj("model.obj");
-
-    if (!cppMeshModel->loadMesh("Models/" + sMeshName + "/" + meshObj))
-    {
-        if (!cppMeshModel->Build("Models/" + sMeshName, true))
-            return nullptr;
-        else
-            cppMeshModel->saveMesh("Models/" + sMeshName + "/" + meshObj);
-    }
-
-	MeshModel* model = cppMeshModel.release();
-	referenceModel(sMeshName, model, mc);
-	return model;
-}
-
-void RigidBodyMeshManager::unLoad(MeshModel* meshModel)
-{
-    //_meshModelMap.find()
 }
 
 void RigidBodyMeshManager::unLoadAll()
@@ -86,6 +53,5 @@ void RigidBodyMeshManager::referenceModel(std::string sMeshName, MeshModel * mod
 		moi.e31, moi.e32, moi.e33
 	);
 
-	_massChannelMap[sMeshName] = mc;
 	_meshModelMap[sMeshName] = model;
 }

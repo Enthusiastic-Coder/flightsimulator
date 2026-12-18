@@ -2,7 +2,7 @@
 #include "stdafx.h"
 #include "CircularRunwayRigidBody.h"
 #include "MeshModel.h"
-#include "CPPSourceCodeMeshModel.h"
+#include "ProceduralMeshModels.h"
 
 
 CircularRunwayRigidBody::CircularRunwayRigidBody(std::string name) :

@@ -159,7 +159,6 @@ protected:
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;
     virtual std::optional<BoundingBox> renderBounds() const;
-	MeshModel* loadMeshModel(std::string sMeshName, MassChannel &mc);
 
 	void onUpdateFinal(double dt);
 	void onForceGeneratorAction( void (GSForceGenerator::*pActor)(Particle*,double), double dt );

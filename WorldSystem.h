@@ -5,7 +5,7 @@
 #include "Interfaces.h"
 #include "Camera.h"
 #include "Weather.h"
-#include "CPPSourceCodeMeshModel.h"
+#include "ProceduralMeshModels.h"
 #include "MipMapTerrainMeshModelCollection.h"
 #include "CameraViewProvider.h"
 #include "RunwayLights.h"
