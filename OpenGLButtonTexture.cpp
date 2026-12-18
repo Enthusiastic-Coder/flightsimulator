@@ -1,12 +1,11 @@
 #include "stdafx.h"
 #include "OpenGLButtonTexture.h"
+#include "TextureLoader.h"
 #include "OpenGLTextureRenderer2D.h"
 
 bool OpenGLButtonTexture::load(std::string filename)
 {
-    _texture.setMagnification(GL_NEAREST);
-    _texture.setMinification(GL_NEAREST);
-    return _texture.Load(filename);
+    return TextureLoader::loadTexture(_texture, filename, QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
 }
 
 bool OpenGLButtonTexture::isButtonUp() const
@@ -130,7 +129,7 @@ bool OpenGLButtonTexture::isInside(MathSupport<int>::point pt)
     return true;
 }
 
-OpenGLTexture2D *OpenGLButtonTexture::texture()
+QOpenGLTexture *OpenGLButtonTexture::texture()
 {
     return &_texture;
 }

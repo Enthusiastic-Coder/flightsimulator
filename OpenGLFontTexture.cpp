@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "OpenGLFontTexture.h"
+#include "TextureLoader.h"
 #include <fstream>
 
 bool OpenGLFontTexture::loadfile(std::string filename)
@@ -13,12 +14,10 @@ bool OpenGLFontTexture::loadfile(std::string filename)
     _fontInfo.resize(256);
     input.read((char*)&_fontInfo[0], sizeof(_fontInfo[0])*256);
 
-    _fontTexture.setMagnification(GL_NEAREST);
-    _fontTexture.setMinification(GL_NEAREST);
-    return _fontTexture.Load(filename);
+    return TextureLoader::loadTexture(_fontTexture, filename, QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
 }
 
-OpenGLTexture2D& OpenGLFontTexture::texture()
+QOpenGLTexture& OpenGLFontTexture::texture()
 {
     return _fontTexture;
 }

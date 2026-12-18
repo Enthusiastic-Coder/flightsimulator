@@ -2,7 +2,7 @@
 #define __OPENGL_PAINTER__H__
 
 class OpenGLFontRenderer;
-class OpenGLShaderProgram;
+class QOpenGLShaderProgram;
 class OpenGLFontTexture;
 class Renderer;
 
@@ -16,7 +16,7 @@ public:
     Renderer *renderer();
 
     void setFontRenderer(OpenGLFontRenderer *f);
-    void selectPrimitiveShader(OpenGLShaderProgram* shader);
+    void selectPrimitiveShader(QOpenGLShaderProgram* shader);
 
     void beginFont(OpenGLFontTexture* font);
     void setColor(Vector4F color);
@@ -54,7 +54,7 @@ private:
 private:
 	Renderer* _r = nullptr;
     OpenGLFontRenderer* _font = 0 ;
-    OpenGLShaderProgram* _primitiveShader = 0;
+    QOpenGLShaderProgram* _primitiveShader = 0;
     Vector4F _primitiveColor = Vector4F(1,1,1,1);
 };
 

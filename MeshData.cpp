@@ -196,28 +196,3 @@ void meshData::setTexture(size_t idx, float U, float V)
 {
     _texCoordData[idx] = std::make_pair(U,V);
 }
-
-bool meshData::bufferVertex(OpenGLVertexBuffer &buffer, int usage)
-{
-    return buffer.bufferData(sizeof(_vertexData[0]) * _vertexData.size(), &_vertexData[0], usage);
-}
-
-bool meshData::bufferColor(OpenGLVertexBuffer &buffer, int usage)
-{
-    return buffer.bufferData(sizeof(_colorData[0]) * _colorData.size(), &_colorData[0], usage);
-}
-
-bool meshData::bufferNormal(OpenGLVertexBuffer &buffer, int usage)
-{
-    return buffer.bufferData(sizeof(_normalData[0]) * _normalData.size(), &_normalData[0], usage);
-}
-
-bool meshData::bufferTexture(OpenGLVertexBuffer &buffer, int usage)
-{
-    return buffer.bufferData(sizeof(_texCoordData[0]) * _texCoordData.size(), &_texCoordData[0], usage);
-}
-
-bool meshData::bufferIndex(OpenGLVertexBuffer &buffer, int usage)
-{
-    return buffer.bufferData(sizeof(_indices[0]) * _indices.size(), &_indices[0], usage);
-}

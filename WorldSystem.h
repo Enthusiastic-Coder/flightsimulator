@@ -1,6 +1,8 @@
 #pragma once
 
 #include "SceneryManager.h"
+#include "Airport.h"
+#include "Win32JoystickSystem.h"
 #include "JSONRigidBodyCollection.h"
 #include "Interfaces.h"
 #include "Camera.h"
@@ -40,9 +42,9 @@ public:
 
     WorldSystem();
 
-	void onInitialise();
-	void loadTerrain();
-	void onUnintialise();
+	bool onInitialise(Airport airport = Airport::EGLL);
+    void resetAirportCamera();
+	void unloadAirportScene();
 
 	double GetGravityFromPosition(const GPSLocation& location);
     double GetGravityFromPosition(const Vector3D& location);
@@ -128,6 +130,7 @@ private:
         double referenceDatumMetres;
     };
 
+    void loadAirportScenery(Airport airport);
     void loadHeathrowSurfaces(const GPSLocation& origin, float heading);
 	float _fLightingFraction;
     Vector3F _fLightDirection;
@@ -136,7 +139,8 @@ private:
 	SceneryManager _sceneryManager;
 	JSONRigidBodyCollection _rigidBodyCollection;
 	Weather _weather;
-    IJoystick* _Joy;
+    Win32JoystickSystem _joystick;
+    bool _joystickInitialised = false;
 
     std::vector<std::unique_ptr<RunwayMeshObject>> _runwayList;
     std::vector<RunwayLights> _runwayLights;

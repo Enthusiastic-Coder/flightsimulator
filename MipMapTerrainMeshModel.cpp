@@ -9,36 +9,27 @@
 #include "TerrainMeshModel.h"
 #include "SRTM30HeightTerrainData.h"
 #include "OpenGLRenderer.h"
+#include <QOpenGLShaderProgram>
 #include "OpenGLPipeline.h"
 #include "Paths.h"
 
 #define CHUNK_DIMENSIONS		(16)
 
 
-//#define TERRAIN_DIMENSIONS		(128)
-//#define TERRAIN_MIPMAP_LEVEL	(2)
-
-#if defined LOCATED_AT_GIBRALTER
-	#define TERRAIN_DIMENSIONS		(1024)
-	#define TERRAIN_MIPMAP_LEVEL	(5)
-#else
-	#define TERRAIN_DIMENSIONS		(256)
-	#define TERRAIN_MIPMAP_LEVEL	(3)
-#endif
-
-//#define TERRAIN_DIMENSIONS		(512)
-//#define TERRAIN_MIPMAP_LEVEL	(4)
-
-//#define TERRAIN_DIMENSIONS		(1024)
-//#define TERRAIN_MIPMAP_LEVEL	(5)
-
-//#define TERRAIN_DIMENSIONS		(2048)
-//#define TERRAIN_MIPMAP_LEVEL	(6)
-
-
-
 MipMapTerrainMeshModel::MipMapTerrainMeshModel() :
 	_chunkCount(0), _iMaxLevel(0) {}
+
+MipMapTerrainMeshModel::~MipMapTerrainMeshModel()
+{
+    clearMeshes();
+}
+
+void MipMapTerrainMeshModel::clearMeshes()
+{
+    for (auto* mesh : *this)
+        delete mesh;
+    clear();
+}
 
 void MipMapTerrainMeshModel::BuildVertexBuffers()
 {
@@ -49,40 +40,41 @@ void MipMapTerrainMeshModel::BuildVertexBuffers()
 		it.meshModel->BuildVertexBuffers();
 }
 
-bool MipMapTerrainMeshModel::Load(std::string strTitleName)
+bool MipMapTerrainMeshModel::Load(std::string strTitleName, int terrainDimensions)
 {
 	SRTM30HeightTerrainData srtm30heightData;
 
-	_GroundTexture.setMinification(GL_LINEAR_MIPMAP_LINEAR);
-    _GroundTexture.setWrapMode(GL_CLAMP_TO_EDGE);
-
-	if (!_GroundTexture.Load(OUTPUT_IMAGE_ROOT_FOLDER + strTitleName + ".png"))
-		return false;
+    _groundTextureFile = {OUTPUT_IMAGE_ROOT_FOLDER + strTitleName + ".png",
+                          QOpenGLTexture::LinearMipMapLinear, QOpenGLTexture::ClampToEdge};
+    if (!TextureLoader::loadTexture(_groundTexture, _groundTextureFile.filename,
+                                    _groundTextureFile.minification, QOpenGLTexture::Linear,
+                                    _groundTextureFile.wrap))
+        return false;
 
 	std::transform(strTitleName.begin(), strTitleName.end(), strTitleName.begin(), ::toupper);
 
 	if (!srtm30heightData.Load(OUTPUT_SRTM3_ROOT_FOLDER + strTitleName + ".hgt"))
 		return false;
 
-	_scaledHeightData.Load(srtm30heightData, TERRAIN_DIMENSIONS);
+	_scaledHeightData.Load(srtm30heightData, terrainDimensions);
 	return true;
 }
 
-void MipMapTerrainMeshModel::Build()
+void MipMapTerrainMeshModel::Build(int terrainDimensions, int mipmapLevel)
 {
 	_scaledHeightData.Build();
 
     GPSTerrainData meshObject(_scaledHeightData);
-	meshObject.Build(TERRAIN_DIMENSIONS);
+	meshObject.Build(terrainDimensions);
 
 	TileNode tileNode(meshObject);
-	tileNode.Build(CHUNK_DIMENSIONS, TERRAIN_MIPMAP_LEVEL);
+	tileNode.Build(CHUNK_DIMENSIONS, mipmapLevel);
 
 	_chunkCount = tileNode.size();
 	_iMaxLevel = tileNode.maxLevel();
 	_chunkDims.setDims(tileNode.chunkDim());
 
-	clear();
+	clearMeshes();
 
 	//Land
 	for (int i = 0; i <= _iMaxLevel; ++i)
@@ -110,31 +102,30 @@ void MipMapTerrainMeshModel::setGroundDetail(const std::string& filename, const 
     _groundDetailOrigin = Vector2F(tileUV._lng, tileUV._lat);
     _groundDetailU = Vector2F(vAxis._lat / determinant, -vAxis._lng / determinant);
     _groundDetailV = Vector2F(-uAxis._lat / determinant, uAxis._lng / determinant);
-    _groundDetail.setMinification(GL_LINEAR_MIPMAP_LINEAR);
-    _groundDetail.setWrapMode(GL_CLAMP_TO_EDGE);
-    _groundDetail.Load(filename);
+    TextureLoader::loadTexture(_groundDetail, filename, QOpenGLTexture::LinearMipMapLinear,
+                               QOpenGLTexture::Linear, QOpenGLTexture::ClampToEdge);
 }
 
 void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& cameraPos)
 {
     constexpr int groundDetailUnit = 1;
     auto& shader = r->progId();
-    const bool renderGroundDetail = bLand && _groundDetail.getId() != 0 &&
-        shader.getUniformLocation("groundDetailEnabled") >= 0;
+    const bool renderGroundDetail = bLand && _groundDetail.isCreated() &&
+        shader.uniformLocation("groundDetailEnabled") >= 0;
     if (renderGroundDetail)
     {
         glFunctions().glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
         _groundDetail.bind();
         glFunctions().glActiveTexture(GL_TEXTURE0);
-        shader.sendUniform("groundDetailEnabled", 1);
-        shader.sendUniform("groundDetailTexture", groundDetailUnit);
-        shader.sendUniform("groundDetailOrigin", _groundDetailOrigin.x, _groundDetailOrigin.z);
-        shader.sendUniform("groundDetailU", _groundDetailU.x, _groundDetailU.z);
-        shader.sendUniform("groundDetailV", _groundDetailV.x, _groundDetailV.z);
+        shader.setUniformValue("groundDetailEnabled", 1);
+        shader.setUniformValue("groundDetailTexture", groundDetailUnit);
+        shader.setUniformValue("groundDetailOrigin", _groundDetailOrigin.x, _groundDetailOrigin.z);
+        shader.setUniformValue("groundDetailU", _groundDetailU.x, _groundDetailU.z);
+        shader.setUniformValue("groundDetailV", _groundDetailV.x, _groundDetailV.z);
     }
 
     if (bLand)
-        _GroundTexture.bind();
+        _groundTexture.bind();
 
 	GPSLocation diffGPS = cameraPos - GetLocation();
 	Vector2I centralIDX(diffGPS._lng * _chunkDims.getX(), (1 - diffGPS._lat) * _chunkDims.getY());
@@ -161,9 +152,9 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
 
     if (renderGroundDetail)
     {
-        shader.sendUniform("groundDetailEnabled", 0);
+        shader.setUniformValue("groundDetailEnabled", 0);
         glFunctions().glActiveTexture(GL_TEXTURE0 + groundDetailUnit);
-        OpenGLTexture2D::unBind();
+        _groundDetail.release();
         glFunctions().glActiveTexture(GL_TEXTURE0);
     }
 }

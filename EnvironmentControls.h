@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EnvironmentalClock.h"
+#include "Airport.h"
 #include "EnvironmentWeather.h"
 
 #include <QPointF>
@@ -16,8 +17,8 @@ public:
     bool runwayLightsVisible() const { return _runwayLightsVisible; }
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
-    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc) const;
-    bool press(QPointF point, QSizeF outsideView, QWindow& window);
+    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport) const;
+    bool press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport);
     bool move(QPointF point, QSizeF outsideView);
     bool release(QPointF point, QSizeF outsideView);
 

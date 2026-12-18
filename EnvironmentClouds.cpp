@@ -1,9 +1,11 @@
 #include "stdafx.h"
 #include "EnvironmentClouds.h"
+#include "ShaderFiles.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstdint>
 #include <QtLogging>
@@ -29,18 +31,17 @@ float cloudRandom(std::uint32_t value)
 
 bool EnvironmentClouds::initialise()
 {
-    if (!_shader.loadFiles("shaders/aircraftLightGlow.vert", "shaders/weatherClouds.frag"))
-    {
-        qWarning("Weather cloud shader: %s", _shader.getError().c_str());
+    _shader = loadShaderProgram("shaders/aircraftLightGlow.vert", "shaders/weatherClouds.frag");
+    if (!_shader)
         return false;
-    }
-    return _buffer.generateArrayBuffer();
+    _buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    return _buffer.create();
 }
 
 void EnvironmentClouds::release()
 {
-    _buffer.deleteBuffer();
-    _shader.clear();
+    _buffer.destroy();
+    _shader.reset();
 }
 
 WeatherVisibility EnvironmentClouds::prepare(OpenGLPipeline& pipeline, const GPSLocation& camera,
@@ -198,11 +199,19 @@ WeatherVisibility EnvironmentClouds::prepare(OpenGLPipeline& pipeline, const GPS
 
 void EnvironmentClouds::render(Renderer& renderer)
 {
-    if (_vertices.empty() || !_buffer.bufferData(int(_vertices.size() * sizeof(Vertex)), _vertices.data(), GL_DYNAMIC_DRAW))
+    if (_vertices.empty() || _vertices.size() > std::numeric_limits<int>::max() / sizeof(Vertex) ||
+        !_buffer.bind())
         return;
-    renderer.useProgram(_shader);
+
+    _buffer.allocate(_vertices.data(), static_cast<int>(_vertices.size() * sizeof(Vertex)));
+    if (glGetError() != GL_NO_ERROR)
+    {
+        _buffer.release();
+        return;
+    }
+    renderer.useProgram(*_shader);
     const auto bind = [&](const char* name, int count, size_t offset) {
-        const auto attribute = _shader.getAttribLocation(name);
+        const auto attribute = _shader->attributeLocation(name);
         glFunctions().glEnableVertexAttribArray(attribute);
         glFunctions().glVertexAttribPointer(attribute, count, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
         return attribute;
@@ -215,5 +224,5 @@ void EnvironmentClouds::render(Renderer& renderer)
     glFunctions().glDisableVertexAttribArray(position);
     glFunctions().glDisableVertexAttribArray(colour);
     glFunctions().glDisableVertexAttribArray(uv);
-    OpenGLVertexBuffer::unBindArray();
+    _buffer.release();
 }

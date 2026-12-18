@@ -2,7 +2,6 @@
 #define OPENGLTEXTURERENDERER2D_H
 
 class Renderer;
-class OpenGLTexture2D;
 
 #include <jibbs/vector/vector4.h>
 

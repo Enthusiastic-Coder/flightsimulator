@@ -5,7 +5,7 @@
 
 #include "MeshObject.h"
 
-class OpenGLTexture2D;
+class QOpenGLTexture;
 class Renderer;
 
 class MeshSurfaceObject : public ISerializable
@@ -44,7 +44,7 @@ public:
         SERIALIZE_READ_RAW_VECTOR(_meshSubObjects)
 		SERIALIZE_READ_END()
 
-    void Render(Renderer* r, std::vector<OpenGLTexture2D *> &textureObjects);
+    void Render(Renderer* r, std::vector<QOpenGLTexture *> &textureObjects);
     MeshObject* addMesh();
 
     void setDiffuse(Vector3F diffuseColor);
@@ -68,7 +68,7 @@ public:
 private:
     ColorFlagsEnum _ColorFlags = ColorFlagsEnum_None;
     int _textureIdx = 0;
-    OpenGLTexture2D* _texture = 0;
+    QOpenGLTexture* _texture = 0;
     float _shininess = 0.0f;
     Vector3F _diffuseColor;
     Vector3F _specularColor;

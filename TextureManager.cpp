@@ -1,7 +1,8 @@
 #include "stdafx.h"
 #include "TextureManager.h"
 
-#include "OpenGLTexture2D.h"
+#include "TextureLoader.h"
+#include <memory>
 
 
 OpenGLTextureManager::OpenGLTextureManager()
@@ -20,9 +21,20 @@ OpenGLTextureManager& OpenGLTextureManager::get()
 
 void OpenGLTextureManager::release(std::string filename)
 {
+    const auto entry = _map.find(filename);
+    if (entry == _map.end())
+        return;
+
+    auto* shared = entry->second;
+    if (--shared->refCount == 0)
+    {
+        delete shared->texture;
+        delete shared;
+        _map.erase(entry);
+    }
 }
 
-OpenGLTexture2D* OpenGLTextureManager::getImage(std::string filename, int minification, int wrapMode)
+QOpenGLTexture* OpenGLTextureManager::getImage(std::string filename, int minification, int wrapMode)
 {
     std::map<std::string, MapEntry*>::iterator it = _map.find(filename);
 
@@ -33,11 +45,9 @@ OpenGLTexture2D* OpenGLTextureManager::getImage(std::string filename, int minifi
 
     if (me == nullptr)
 	{
-        std::unique_ptr<OpenGLTexture2D> tex = std::make_unique<OpenGLTexture2D>();
-		tex->setMinification(minification);
-		tex->setWrapMode(wrapMode);
-
-		if (tex->Load(filename))
+        std::unique_ptr<QOpenGLTexture> tex = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+        if (TextureLoader::loadTexture(*tex, filename, static_cast<QOpenGLTexture::Filter>(minification),
+                                       QOpenGLTexture::Linear, static_cast<QOpenGLTexture::WrapMode>(wrapMode)))
 		{
 			me = new MapEntry;
 			me->texture = tex.release();
@@ -64,5 +74,5 @@ OpenGLTextureManager::MapEntry::MapEntry() :
 
 bool OpenGLTextureManager::MapEntry::operator==(GLuint id) const
 {
-	return texture->getId() == id;
+	return texture->textureId() == id;
 }

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "OpenGLTexture2D.h"
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLTexture>
+#include <QOpenGLBuffer>
 
 #include <QString>
 #include <functional>
@@ -21,7 +21,7 @@ struct Part
     Vector3F specular{0, 0, 0};
     float shininess = 1;
     QString texturePath;
-    OpenGLTexture2D* texture = nullptr;
+    QOpenGLTexture* texture = nullptr;
     int first = 0;
     int count = 0;
     std::string name;
@@ -35,7 +35,7 @@ struct Geometry
     std::vector<Part> parts;
 };
 
-using Textures = std::map<QString, std::unique_ptr<OpenGLTexture2D>>;
+using Textures = std::map<QString, std::unique_ptr<QOpenGLTexture>>;
 
 std::unique_ptr<Geometry> import(const QString& filename, const Vector3F& alignment,
                                  const std::function<QString(const QString&)>& resolveTexture,
@@ -51,6 +51,6 @@ struct Model
     std::vector<Part> parts;
 
 private:
-    OpenGLVertexBuffer positions, normals, texCoords;
+    QOpenGLBuffer positions, normals, texCoords;
 };
 }

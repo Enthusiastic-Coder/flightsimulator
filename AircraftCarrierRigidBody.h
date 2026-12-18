@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Airport.h"
+
 #include "GSForceGenerator.h"
 #include "AircraftEngineForceGenerator.h"
 #include "ObjMeshRigidBody.h"
@@ -19,7 +21,7 @@ class AircraftCarrierJSONRigidBody : public ObjMeshRigidBody
 {
 	friend class AircraftCarrierCustomForceGenerator;
 public:
-	AircraftCarrierJSONRigidBody(std::string name);
+	AircraftCarrierJSONRigidBody(std::string name, Airport airport = Airport::EGLL);
 
 //////////////////////////// Common //////////////////////////////
 	std::vector<std::unique_ptr<AircraftEngineForceGenerator>> _engines;
@@ -43,6 +45,7 @@ public:
 
 private:
 	void initSpeedAndPos();
+    Airport _airport;
 
 	Vector3F _orientation;
 	Vector3F _angularVelocity;

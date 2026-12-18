@@ -5,6 +5,7 @@
 #include "OpenGLRenderer.h"
 
 #include "MeshHelper.h"
+#include <memory>
 
 MeshModel::~MeshModel()
 {
@@ -27,31 +28,71 @@ MeshGroupObject* MeshModel::addGroup(std::string name)
 
 void MeshModel::addNullTexture()
 {
-    _textureObjects.push_back(new OpenGLTexture2D);
+    _textureObjects.push_back(nullptr);
+    _textureFiles.emplace_back();
 }
 
-std::vector<OpenGLTexture2D*>& MeshModel::getTextureObjects()
+std::vector<QOpenGLTexture*>& MeshModel::getTextureObjects()
 {
     return _textureObjects;
+}
+
+void MeshModel::clearTextures()
+{
+    for (size_t i = 0; i < _textureObjects.size(); ++i)
+    {
+        const auto shared = _sharedTextures.find(i);
+        if (shared == _sharedTextures.end())
+            delete _textureObjects[i];
+        else
+            OpenGLTextureManager::get().release(shared->second);
+    }
+    _textureObjects.clear();
+    _textureFiles.clear();
+    _sharedTextures.clear();
+}
+
+void MeshModel::readTextures(IReadStream& stream)
+{
+    clearTextures();
+    size_t count = 0;
+    stream.Read(count);
+    _textureObjects.resize(count, nullptr);
+    _textureFiles.resize(count);
+    for (size_t i = 0; i < count; ++i)
+    {
+        auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+        _textureFiles[i] = TextureLoader::readTexture(stream, *texture);
+        if (texture->isCreated())
+            _textureObjects[i] = texture.release();
+    }
+}
+
+void MeshModel::writeTextures(IWriteStream& stream) const
+{
+    stream.Write(_textureObjects.size());
+    for (size_t i = 0; i < _textureObjects.size(); ++i)
+        TextureLoader::writeTexture(stream, _textureFiles[i]);
 }
 
 int MeshModel::getTextureIdx(std::string sRootDir, std::string sFilename, int minification)
 {
     std::transform(sFilename.begin(), sFilename.end(), sFilename.begin(), tolower);
 
-    OpenGLTexture2D* texture = OpenGLTextureManager::get().getImage(sRootDir + "/Textures/" + sFilename, minification);
+    if (const auto existing = _textureMapNames.find(sFilename); existing != _textureMapNames.end())
+        return existing->second;
 
-    std::map< std::string, int>::iterator it = _textureMapNames.find(sFilename);
-
-    if (it == _textureMapNames.end())
-    {
-        size_t idx = _textureObjects.size();
-        _textureMapNames[sFilename] = idx;
-       _textureObjects.push_back(texture);
-       return idx;
-    }
-
-    return it->second;
+    const auto filename = sRootDir + "/Textures/" + sFilename;
+    auto* texture = OpenGLTextureManager::get().getImage(filename, minification);
+    const auto index = _textureObjects.size();
+    _textureMapNames[sFilename] = static_cast<int>(index);
+    _textureObjects.push_back(texture);
+    _textureFiles.push_back({filename,
+        texture ? texture->minificationFilter() : static_cast<QOpenGLTexture::Filter>(minification),
+        texture ? texture->wrapMode(QOpenGLTexture::DirectionS) : QOpenGLTexture::Repeat});
+    if (texture)
+        _sharedTextures.emplace(index, filename);
+    return static_cast<int>(index);
 }
 
 void MeshModel::Render(Renderer* r)

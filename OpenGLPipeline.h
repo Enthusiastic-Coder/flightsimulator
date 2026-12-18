@@ -1,11 +1,12 @@
 #pragma once
 #include <QtGui/qopengl.h>
-#include "OpenGLShaderProgram.h"
 #include <jibbs/matrix/Matrix4x4.h>
 #include <jibbs/vector/vector3.h>
 #include <jibbs/vector/vector4.h>
 #include <jibbs/gps/GPSLocation.h>
 #include <stack>
+
+class QOpenGLShaderProgram;
 
 class OpenGLMatrixStack
 {
@@ -56,27 +57,27 @@ public:
     static void applyScreenProjection(OpenGLPipeline &p, int x, int y, int cx, int cy);
     static OpenGLPipeline& Get(unsigned int camID);
     void Push();
-    static void ApplyMaterialToShader(OpenGLShaderProgram &progID,
+    static void ApplyMaterialToShader(QOpenGLShaderProgram &progID,
                                       Vector4F ambient,
                                       Vector4F diffuse,
                                       Vector4F specualar,
                                       float shininess);
-    static void ApplyLightToShader(OpenGLShaderProgram& progID,
+    static void ApplyLightToShader(QOpenGLShaderProgram& progID,
                                    Vector4F ambient,
                                    Vector4F diffuse,
                                    Vector4F specualar,
                                    float shininess);
 
-    static int GetVertexAttribId(OpenGLShaderProgram& progID);
-    static int GetColorAttribId(OpenGLShaderProgram& progID);
-    static int GetNormalAttribId(OpenGLShaderProgram& progID);
-    static int GetTextureAttribId(OpenGLShaderProgram& progID);
+    static int GetVertexAttribId(QOpenGLShaderProgram& progID);
+    static int GetColorAttribId(QOpenGLShaderProgram& progID);
+    static int GetNormalAttribId(QOpenGLShaderProgram& progID);
+    static int GetTextureAttribId(QOpenGLShaderProgram& progID);
 
 #ifdef WIN32
     void bindLegacyMatrices();
 #endif
-    void bindMatrices(OpenGLShaderProgram& progID);
-    void ApplyLightBPMV(OpenGLShaderProgram &progID);
+    void bindMatrices(QOpenGLShaderProgram& progID);
+    void ApplyLightBPMV(QOpenGLShaderProgram &progID);
 
     void Pop();
     void setLocation(GPSLocation loc);

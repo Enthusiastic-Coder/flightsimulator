@@ -3,20 +3,17 @@
 #include "stdafx.h"
 #include "Paths.h"
 #include "MipMapTerrainMeshModel.h"
+#include <memory>
 
 class Renderer;
 
 class MipMapTerrainMeshModelCollection : public ISceneryEnvironment
 {
 public:
-	void OnInitialise();
-	bool LoadSRTM30(std::string strTitleName);
-	bool LoadTile( std::string strFilename );
-	bool SaveLastTile( std::string strFilename );
-	
-	void Build();
-	void BuildLastTile();
-	void BuildVertexBuffers();
+    bool load(const std::string& tile, int terrainDimensions, int mipmapLevel);
+    void swap(MipMapTerrainMeshModelCollection& other) { _collection.swap(other._collection); }
+    void clear() { _collection.clear(); }
+    void BuildVertexBuffers();
 	size_t size() const;
 	MipMapTerrainMeshModel* operator[](size_t idx );
 
@@ -25,7 +22,7 @@ public:
 	bool getHeightFromPosition( const GPSLocation& gpsLocation, HeightData& heightData ) const override;
 
 private:
-    std::vector<MipMapTerrainMeshModel*> _collection;
+    std::vector<std::unique_ptr<MipMapTerrainMeshModel>> _collection;
 };
 
 

@@ -6,7 +6,7 @@
 #include <jibbs/vector/vector3.h>
 
 class Renderer;
-class OpenGLShaderProgram;
+class QOpenGLShaderProgram;
 class JSONRigidBody;
 
 struct AircraftExteriorPose
@@ -34,7 +34,7 @@ public:
     void cycleForcedLod();
     void prepare(double projectedPixels);
     bool render(Renderer& renderer, const AircraftExteriorPose& pose = {}, unsigned int shadowMaps = 0);
-    void renderLights(Renderer& renderer, OpenGLShaderProgram& shader, const AircraftExteriorPose& pose,
+    void renderLights(Renderer& renderer, QOpenGLShaderProgram& shader, const AircraftExteriorPose& pose,
                       int width, int height, float daylight, double heightAboveGround,
                       const Vector3D& groundUp) const;
     bool isLoading() const;

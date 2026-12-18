@@ -1,7 +1,6 @@
 #pragma once
 
 #include <SerializableStdStream.h>
-#include "OpenGLVertexBuffer.h"
 #include <vector>
 #include <jibbs/vector/vector2.h>
 #include <jibbs/vector/vector3.h>
@@ -71,12 +70,6 @@ public:
     size_t normalSize() const;
     size_t textureSize() const;
     size_t indexSize() const;
-
-    bool bufferVertex(OpenGLVertexBuffer& buffer, int usage);
-    bool bufferColor(OpenGLVertexBuffer& buffer, int usage);
-    bool bufferNormal(OpenGLVertexBuffer& buffer, int usage);
-    bool bufferTexture(OpenGLVertexBuffer& buffer, int usage);
-    bool bufferIndex(OpenGLVertexBuffer& buffer, int usage);
 
 private:
     std::vector<Vector3F> _vertexData;

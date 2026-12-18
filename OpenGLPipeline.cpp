@@ -2,7 +2,9 @@
 #include "OpenGLPipeline.h"
 
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
+#include <QMatrix4x4>
+#include <QGenericMatrix>
 
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -162,43 +164,43 @@ void OpenGLPipeline::Push()
 }
 
 
-void OpenGLPipeline::ApplyMaterialToShader(OpenGLShaderProgram& progID, Vector4F ambient,Vector4F diffuse,Vector4F specualar,float shininess)
+void OpenGLPipeline::ApplyMaterialToShader(QOpenGLShaderProgram& progID, Vector4F ambient,Vector4F diffuse,Vector4F specualar,float shininess)
 {
-    progID.sendUniform("material.ambient", ambient);
-    progID.sendUniform("material.diffuse", diffuse);
-    progID.sendUniform("material.specular", specualar);
-    progID.sendUniform("material.shininess", shininess);
+    progID.setUniformValue("material.ambient", ambient.x, ambient.y, ambient.z, ambient.w);
+    progID.setUniformValue("material.diffuse", diffuse.x, diffuse.y, diffuse.z, diffuse.w);
+    progID.setUniformValue("material.specular", specualar.x, specualar.y, specualar.z, specualar.w);
+    progID.setUniformValue("material.shininess", shininess);
 }
 
-void OpenGLPipeline::ApplyLightToShader(OpenGLShaderProgram &progID, Vector4F ambient, Vector4F diffuse, Vector4F specualar, float shininess)
+void OpenGLPipeline::ApplyLightToShader(QOpenGLShaderProgram &progID, Vector4F ambient, Vector4F diffuse, Vector4F specualar, float shininess)
 {
-    progID.sendUniform("light0.ambient", ambient);
-    progID.sendUniform("light0.diffuse", diffuse);
-    progID.sendUniform("light0.specular", specualar);
-    progID.sendUniform("light0.shininess", shininess);
+    progID.setUniformValue("light0.ambient", ambient.x, ambient.y, ambient.z, ambient.w);
+    progID.setUniformValue("light0.diffuse", diffuse.x, diffuse.y, diffuse.z, diffuse.w);
+    progID.setUniformValue("light0.specular", specualar.x, specualar.y, specualar.z, specualar.w);
+    progID.setUniformValue("light0.shininess", shininess);
 }
 
-int OpenGLPipeline::GetVertexAttribId(OpenGLShaderProgram &progID)
+int OpenGLPipeline::GetVertexAttribId(QOpenGLShaderProgram &progID)
 {
-    return (int)progID.getAttribLocation("vertexIn");
+    return (int)progID.attributeLocation("vertexIn");
 }
 
-int OpenGLPipeline::GetColorAttribId(OpenGLShaderProgram &progID)
+int OpenGLPipeline::GetColorAttribId(QOpenGLShaderProgram &progID)
 {
-    return (int)progID.getAttribLocation("colorIn");
+    return (int)progID.attributeLocation("colorIn");
 }
 
-int OpenGLPipeline::GetNormalAttribId(OpenGLShaderProgram &progID)
+int OpenGLPipeline::GetNormalAttribId(QOpenGLShaderProgram &progID)
 {
-    return (int)progID.getAttribLocation("normalIn");
+    return (int)progID.attributeLocation("normalIn");
 }
 
-int OpenGLPipeline::GetTextureAttribId(OpenGLShaderProgram &progID)
+int OpenGLPipeline::GetTextureAttribId(QOpenGLShaderProgram &progID)
 {
-    return (int)progID.getAttribLocation("textureIn");
+    return (int)progID.attributeLocation("textureIn");
 }
 
-void OpenGLPipeline::bindMatrices(OpenGLShaderProgram& progID )
+void OpenGLPipeline::bindMatrices(QOpenGLShaderProgram& progID )
 {
     Matrix4x4D MV = GetModelView();
     Matrix4x4D MVP = toSdk(toGlm(GetProjection().Top()) * toGlm(MV));
@@ -208,17 +210,18 @@ void OpenGLPipeline::bindMatrices(OpenGLShaderProgram& progID )
     for (int i = Frustum::Left; i < Frustum::Frustrum_Plane_Count; ++i)
         MVP.ExtractPlane(frustum, i);
 
-    progID.sendUniform("modelViewMatrix", MV.toFloat());
-    progID.sendUniform("projectionMatrix", GetProjection().Top().toFloat());
-    progID.sendUniform("modelViewProjectionMatrix", MVP.toFloat());
-    progID.sendUniform("normalMatrix", GetNormal());
+    // Qt accepts the SDK row-major values and stores them column-major for upload.
+    progID.setUniformValue("modelViewMatrix", QMatrix4x4(MV.toFloat().ptr()));
+    progID.setUniformValue("projectionMatrix", QMatrix4x4(GetProjection().Top().toFloat().ptr()));
+    progID.setUniformValue("modelViewProjectionMatrix", QMatrix4x4(MVP.toFloat().ptr()));
+    progID.setUniformValue("normalMatrix", QMatrix3x3(GetNormal().ptr()));
 }
 
-void OpenGLPipeline::ApplyLightBPMV(OpenGLShaderProgram& progID)
+void OpenGLPipeline::ApplyLightBPMV(QOpenGLShaderProgram& progID)
 {
     char buf[64];
     sprintf(buf, "lightModelViewProjectionMatrix%d", _camID);
-    progID.sendUniform(buf, GetBMVP().toFloat());
+    progID.setUniformValue(buf, QMatrix4x4(GetBMVP().toFloat().ptr()));
 }
 
 #ifdef WIN32

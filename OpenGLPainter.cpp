@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "OpenGLPainter.h"
 #include "OpenGLFontRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
 #include "OpenGLFontTexture.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
@@ -21,7 +21,7 @@ void OpenGLPainter::setFontRenderer(OpenGLFontRenderer *f)
     _font = f;
 }
 
-void OpenGLPainter::selectPrimitiveShader(OpenGLShaderProgram *shader)
+void OpenGLPainter::selectPrimitiveShader(QOpenGLShaderProgram *shader)
 {
     _primitiveShader = shader;
 }
@@ -63,7 +63,7 @@ void OpenGLPainter::beginPrimitive()
 void OpenGLPainter::setPrimitiveColor(Vector4F color)
 {
     _primitiveColor = color;
-    renderer()->progId().sendUniform("primitiveColor", _primitiveColor);
+    renderer()->progId().setUniformValue("primitiveColor", _primitiveColor.x, _primitiveColor.y, _primitiveColor.z, _primitiveColor.w);
 }
 
 void OpenGLPainter::drawPoint(float x, float y, float z)
@@ -270,7 +270,7 @@ void OpenGLPainter::fillElipse(float x, float y, float cx, float cy, float steps
 void OpenGLPainter::endPrimitive()
 {
     renderer()->unBindBuffers();
-    OpenGLShaderProgram::useDefault();
+    renderer()->releaseProgram();
 }
 
 void OpenGLPainter::drawPrimitive(const float *pts, int count, int primType)

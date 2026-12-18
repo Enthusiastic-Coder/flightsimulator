@@ -6,8 +6,10 @@
 #include <QCursor>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QOpenGLContext>
 #include <QScreen>
 #include <QSurfaceFormat>
+#include <QtLogging>
 
 bool simulatorKeyDown(Qt::Key key)
 {
@@ -163,8 +165,13 @@ void QtGameLoop::shutDown()
     if (_initialised)
     {
         makeCurrent();
-        onUnInitialise();
-        doneCurrent();
+        if (context() && QOpenGLContext::currentContext() == context())
+        {
+            onUnInitialise();
+            doneCurrent();
+        }
+        else
+            qWarning("Could not make the simulator's OpenGL context current during shutdown");
         _initialised = false;
     }
 }

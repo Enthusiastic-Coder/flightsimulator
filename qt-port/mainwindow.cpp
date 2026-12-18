@@ -1,5 +1,8 @@
 #include "mainwindow.h"
 #include "OpenGLFunctions.h"
+#include "ShaderFiles.h"
+#include "TextureLoader.h"
+#include <QOpenGLContext>
 
 #include <iostream>
 #include <algorithm>
@@ -45,8 +48,15 @@ MainWindow::~MainWindow()
 
 bool MainWindow::event(QEvent *e)
 {
-    if( e->type() == QEvent::Close)
-        onUnInitialise();
+    if (e->type() == QEvent::Close)
+    {
+        makeCurrent();
+        if (context() && QOpenGLContext::currentContext() == context())
+        {
+            onUnInitialise();
+            doneCurrent();
+        }
+    }
 
     return QOpenGLWindow::event(e);
 }
@@ -77,7 +87,15 @@ void MainWindow::onUnInitialise()
         fclose(fPersistFile);
     }
 
-    _WorldSystem.onUnintialise();
+    _WorldSystem.unloadAirportScene();
+    _simpleShaderProgram.reset();
+    _shadowShaderProgram.reset();
+    _reflectionShaderProgram.reset();
+    _waterShaderProgram.reset();
+    for (auto* texture : {&_runway1, &_runway2, &_slopeGrass, &_shadowMap1, &_shadowMap2, &_shadowMap3,
+                          &_shadowMapTexture1, &_shadowMapTexture2, &_shadowMapTexture3,
+                          &_dUdVMap, &_normalMap, &_reflectionTexture})
+        texture->destroy();
     //	_cameraManager.onUnInitialise();
     OnUnitSound();
     _timer.stop();
@@ -126,19 +144,12 @@ void MainWindow::initializeGL()
         if (!onCreateFrameBufferAndShaders())
             return;
 
-        _WorldSystem.onInitialise();
+        if (!_WorldSystem.onInitialise())
+            return;
 
-#if defined LOCATED_AT_GIBRALTER
-        _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("AirbusA320:BAA320:A320_A_GIB"));
-        _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("AirbusA320:AirArabia:A320_B_GIB"));
-        //_WorldSystem.addJSONBody(new BAAirbus380JSONRigidBody("AirbusA380:BAA380:A380_A_GIB"));
-        //_WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier:Harrier_A_GIB"));
-        _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB"));
-#else
         _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("AirbusA320:BAA320:A320_A"));
         _WorldSystem.addJSONBody(new BAAirbus320JSONRigidBody("AirbusA320:BAA320:A320_B"));
         _WorldSystem.addJSONBody(new BAAirbus380JSONRigidBody("AirbusA380:BAA380:BA380_A"));
-#endif
         //_WorldSystem.addJSONBody(new BAAirbus380JSONRigidBody("BAA380:BA380_B", &_rigidBodyCollection));
         _WorldSystem.addStaticJSONBody(new HeathrowTowerRigidBody);
 
@@ -288,13 +299,11 @@ void MainWindow::initializeGL()
         static_cast< WheelConstrainedSpring<0,BAAirbus320JSONRigidBody<AirbusAircaft>>*>( &_airbusAircraft )
             ->setPartner<2,TowBarRigidBody<TowBar>,ConstrainedSpringForceGenerator>( VectorD(0, 0.47f-0.47f, -12.30f ), &_towBar, VectorD(0, 0.47f, 2.6f), &_towTruckSpring);*/
 
-        _runway1.setMinification( GL_NEAREST );
-        _runway1.Load( "images/myrunway1.png");
+        TextureLoader::loadTexture(_runway1, "images/myrunway1.png", QOpenGLTexture::Nearest);
 
-        _runway2.setMinification( GL_NEAREST );
-        _runway2.Load( "images/myrunway2.png" );
-        _slopeGrass.Load( "images/grass_slope.png" );
-        //_slopeGrass.Load("textures/countryside.png");
+        TextureLoader::loadTexture(_runway2, "images/myrunway2.png", QOpenGLTexture::Nearest);
+        TextureLoader::loadTexture(_slopeGrass, "images/grass_slope.png");
+
 
         OnInitSound();
 
@@ -340,29 +349,12 @@ void MainWindow::OnInitialiseLighting()
 
 bool MainWindow::onCreateFrameBufferAndShaders()
 {
-    if (!_simpleShaderProgram.loadFiles("shaders/simpleShader.vert", "shaders/simpleShader.frag"))
-    {
-        std::cout << _simpleShaderProgram.getError() << " : simpleShader Failed";
+    auto simple = loadShaderProgram("shaders/simpleShader.vert", "shaders/simpleShader.frag");
+    auto shadow = loadShaderProgram("shaders/shadowShader.vert", "shaders/shadowShader.frag");
+    auto reflection = loadShaderProgram("shaders/reflectionShader.vert", "shaders/reflectionShader.frag");
+    auto water = loadShaderProgram("shaders/water.vert", "shaders/water.frag");
+    if (!simple || !shadow || !reflection || !water)
         return false;
-    }
-
-    if (!_shadowShaderProgram.loadFiles("shaders/shadowShader.vert", "shaders/shadowShader.frag"))
-    {
-        std::cout << _shadowShaderProgram.getError() << " : shadowShader Failed";
-        return false;
-    }
-
-    if (!_reflectionShaderProgram.loadFiles("shaders/reflectionShader.vert", "shaders/reflectionShader.frag"))
-    {
-        std::cout << _reflectionShaderProgram.getError() << " : reflectionShader Failed";
-        return false;
-    }
-
-    if (!_waterShaderProgram.loadFiles("shaders/water.vert", "shaders/water.frag"))
-    {
-        std::cout << _waterShaderProgram.getError() <<  " : waterShader Failed";
-        return false;
-    }
 
     if (!_openGLFrameBuffer.generate())
     {
@@ -371,44 +363,44 @@ bool MainWindow::onCreateFrameBufferAndShaders()
     }
 
     int f[3] = { 2,2, 4 };
-    if (!_shadowMap1.generate(512 * f[0], 512 * f[0], true))
+    if (!TextureLoader::allocateRenderTexture(_shadowMap1, 512 * f[0], 512 * f[0], QOpenGLTexture::D24))
     {
         std::cout << "Failed to be created. : Depth Texure Buffer Failed";
         return false;
     }
 
-    if (!_shadowMap2.generate(512 * f[1], 512 * f[1], true))
+    if (!TextureLoader::allocateRenderTexture(_shadowMap2, 512 * f[1], 512 * f[1], QOpenGLTexture::D24))
     {
         std::cout << "Failed to be created. : Depth Texure 2 Buffer Failed";
         return false;
     }
 
-    if (!_shadowMap3.generate(512 * f[2], 512 * f[2], true))
+    if (!TextureLoader::allocateRenderTexture(_shadowMap3, 512 * f[2], 512 * f[2], QOpenGLTexture::D24))
     {
         std::cout << "Failed to be created. : Depth Texure 3 Buffer Failed";
         return false;
     }
 
-    if (!_shadowMapTexture1.generate(512 * f[0], 512 * f[0], false))
+    if (!TextureLoader::allocateRenderTexture(_shadowMapTexture1, 512 * f[0], 512 * f[0], QOpenGLTexture::RGBA8_UNorm))
     {
         std::cout << "Failed to be created. : Depth Color Texure Buffer Failed";
         return false;
     }
 
-    if (!_shadowMapTexture2.generate(512 * f[1], 512 * f[1], false))
+    if (!TextureLoader::allocateRenderTexture(_shadowMapTexture2, 512 * f[1], 512 * f[1], QOpenGLTexture::RGBA8_UNorm))
     {
         std::cout << "Failed to be created. : Depth Color Texure 2 Buffer Failed";
         return false;
     }
 
-    if (!_shadowMapTexture3.generate(512 * f[2], 512 * f[2], false))
+    if (!TextureLoader::allocateRenderTexture(_shadowMapTexture3, 512 * f[2], 512 * f[2], QOpenGLTexture::RGBA8_UNorm))
     {
         std::cout << "Failed to be created. : Depth Color Texure 3 Buffer Failed";
         return false;
     }
 
     _openGLFrameBuffer.bind();
-    _openGLFrameBuffer.attachColorTexture2D(0, _shadowMapTexture1);
+    _openGLFrameBuffer.attachColorTexture2D(0, _shadowMapTexture1.textureId());
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -426,30 +418,28 @@ bool MainWindow::onCreateFrameBufferAndShaders()
         return false;
     }
 
-    if (!_reflectionTexture.generate(sz.width(), sz.height(), false))
+    if (!TextureLoader::allocateRenderTexture(_reflectionTexture, sz.width(), sz.height(), QOpenGLTexture::RGBA8_UNorm))
     {
         std::cout << "Failed to be created. : Reflection Texure";
         return false;
     }
 
-    _dUdVMap.setMinification(GL_LINEAR_MIPMAP_LINEAR);
-    _dUdVMap.setWrapMode(GL_REPEAT);
-
-    if (!_dUdVMap.Load(ROOT_APP_TEXTURES_DIRECTORY"dudvmap.bmp"))
+    if (!TextureLoader::loadTexture(_dUdVMap, ROOT_APP_TEXTURES_DIRECTORY"dudvmap.bmp", QOpenGLTexture::LinearMipMapLinear))
     {
         std::cout << "Failed to be load. : dU/dV Texure";
         return false;
     }
 
-    _normalMap.setMinification(GL_LINEAR_MIPMAP_LINEAR);
-    _normalMap.setWrapMode(GL_REPEAT);
-
-    if (!_normalMap.Load(ROOT_APP_TEXTURES_DIRECTORY"normalmap.bmp"))
+    if (!TextureLoader::loadTexture(_normalMap, ROOT_APP_TEXTURES_DIRECTORY"normalmap.bmp", QOpenGLTexture::LinearMipMapLinear))
     {
         std::cout << "Failed to be load. : Normal Texure";
         return false;
     }
 
+    _simpleShaderProgram = std::move(simple);
+    _shadowShaderProgram = std::move(shadow);
+    _reflectionShaderProgram = std::move(reflection);
+    _waterShaderProgram = std::move(water);
     return true;
 }
 
@@ -697,10 +687,10 @@ void MainWindow::OnRender()
 
     //std::cout << "Render (G) : " << t.restart() << std::endl;
 
-    //RenderTexture(_reflectionTexture, 0);
-    //RenderTexture(_shadowMapTexture1, 0);
-    //RenderTexture(_shadowMapTexture2, 1);
-    //RenderTexture(_shadowMapTexture3, 2);
+    //RenderTexture(_reflectionTexture.textureId(), 0);
+    //RenderTexture(_shadowMapTexture1.textureId(), 0);
+    //RenderTexture(_shadowMapTexture2.textureId(), 1);
+    //RenderTexture(_shadowMapTexture3.textureId(), 2);
 
 
     stk.Pop();
@@ -1081,7 +1071,7 @@ void MainWindow::RenderReflection()
 
     _openGLFrameBuffer.bind();
     _openGLFrameBuffer.attachDepthRenderBuffer(_depthRenderBuffer);
-    _openGLFrameBuffer.attachColorTexture2D(0, _reflectionTexture);
+    _openGLFrameBuffer.attachColorTexture2D(0, _reflectionTexture.textureId());
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -1090,7 +1080,7 @@ void MainWindow::RenderReflection()
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glFunctions().glDrawBuffers(1, drawbuffers);
+    //glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, _reflectionTexture.width(), _reflectionTexture.height());
 
@@ -1105,10 +1095,10 @@ void MainWindow::RenderReflection()
     OpenGLPipeline::Get(0).setViewZoom(_camera._zoom);
     setupCameraOrientation();
     setupCameraPosition(true);
-    glFunctions().glUseProgram(_reflectionShaderProgram);
-    _WorldSystem.RenderTerrain(true, false , _reflectionShaderProgram, 0, 0, _camera._location, frameTime());
-    _WorldSystem.RenderModels(false, _reflectionShaderProgram, 0, 0, _camera._location, frameTime());
-    glFunctions().glUseProgram(0);
+    _reflectionShaderProgram->bind();
+    _WorldSystem.RenderTerrain(true, false , _reflectionShaderProgram->programId(), 0, 0, _camera._location, frameTime());
+    _WorldSystem.RenderModels(false, _reflectionShaderProgram->programId(), 0, 0, _camera._location, frameTime());
+    _reflectionShaderProgram->release();
 
     view.Pop();
 
@@ -1118,7 +1108,7 @@ void MainWindow::RenderReflection()
     glEnable(GL_BLEND);
 }
 
-void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, OpenGLTexture2D& colorMap, int offset, int size)
+void MainWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap, QOpenGLTexture& colorMap, int offset, int size)
 {
     OpenGLMatrixStack &view = OpenGLPipeline::Get(camID).GetView();
 
@@ -1149,8 +1139,8 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
     glGetIntegerv(GL_VIEWPORT, viewport);
 
     _openGLFrameBuffer.bind();
-    _openGLFrameBuffer.attachDepthTexture2D(shadowMap);
-    _openGLFrameBuffer.attachColorTexture2D(0, colorMap);
+    _openGLFrameBuffer.attachDepthTexture2D(shadowMap.textureId());
+    _openGLFrameBuffer.attachColorTexture2D(0, colorMap.textureId());
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -1159,7 +1149,7 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glFunctions().glDrawBuffers(1, drawbuffers);
+    //glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, shadowMap.width(), shadowMap.height());
     glEnable(GL_DEPTH_TEST);
@@ -1169,10 +1159,10 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT);
 
-    glFunctions().glUseProgram(_simpleShaderProgram);
-    _WorldSystem.RenderTerrain(true, false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
-    _WorldSystem.RenderModels(false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
-    _WorldSystem.RenderTerrain(false, false, _simpleShaderProgram, camID, 0, _camera._location, frameTime());
+    _simpleShaderProgram->bind();
+    _WorldSystem.RenderTerrain(true, false, _simpleShaderProgram->programId(), camID, 0, _camera._location, frameTime());
+    _WorldSystem.RenderModels(false, _simpleShaderProgram->programId(), camID, 0, _camera._location, frameTime());
+    _WorldSystem.RenderTerrain(false, false, _simpleShaderProgram->programId(), camID, 0, _camera._location, frameTime());
 
     glDisable(GL_CULL_FACE);
 
@@ -1181,20 +1171,19 @@ void MainWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, Open
 
     _openGLFrameBuffer.unbind();
 
-    glFunctions().glUseProgram(0);
+    _simpleShaderProgram->release();
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-void MainWindow::sendDataToShader(GLuint shader, int slot, int width, int height)
+void MainWindow::sendDataToShader(QOpenGLShaderProgram& shader, int slot, int width, int height)
 {
-    glFunctions().glUniform2f(glFunctions().glGetUniformLocation(shader, "dims"), 1.0f / width, 1.0f / height);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap1"), slot);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap2"), slot + 1);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "shadowMap3"), slot + 2);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(shader, "reflectionMap"), slot + 3);
-    GLint eyeSlot = glFunctions().glGetUniformLocation(shader, "eyeLightDirection");
+    shader.setUniformValue("dims", 1.0f / width, 1.0f / height);
+    shader.setUniformValue("shadowMap1", slot);
+    shader.setUniformValue("shadowMap2", slot + 1);
+    shader.setUniformValue("shadowMap3", slot + 2);
+    shader.setUniformValue("reflectionMap", slot + 3);
     Vector4F eyeLightDirection = _WorldSystem.getEyeLightDirection();
-    glFunctions().glUniform3f(eyeSlot, eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
+    shader.setUniformValue("eyeLightDirection", eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
 }
 
 void MainWindow::RenderScene()
@@ -1217,49 +1206,49 @@ void MainWindow::RenderScene()
 
     int slot = 2;
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot);
-    glBindTexture(GL_TEXTURE_2D, _shadowMap1);
+    _shadowMap1.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 1);
-    glBindTexture(GL_TEXTURE_2D, _shadowMap2);
+    _shadowMap2.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 2);
-    glBindTexture(GL_TEXTURE_2D, _shadowMap3);
+    _shadowMap3.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 3);
-    glBindTexture(GL_TEXTURE_2D, _reflectionTexture);
+    _reflectionTexture.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 4);
-    glBindTexture(GL_TEXTURE_2D, _normalMap);
+    _normalMap.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
-    glBindTexture(GL_TEXTURE_2D, _dUdVMap);
+    _dUdVMap.bind();
 
     glFunctions().glActiveTexture(GL_TEXTURE0);
 
-    glFunctions().glUseProgram(_shadowShaderProgram);
-    sendDataToShader(_shadowShaderProgram, slot, sz.width(), sz.height());
+    _shadowShaderProgram->bind();
+    sendDataToShader(*_shadowShaderProgram, slot, sz.width(), sz.height());
 
     //std::cout << "RS (C) : " << t.restart() << std::endl;
 
-    _WorldSystem.RenderTerrain( true, false, _shadowShaderProgram, 0, 3, _camera._location, frameTime());
+    _WorldSystem.RenderTerrain( true, false, _shadowShaderProgram->programId(), 0, 3, _camera._location, frameTime());
 
     //std::cout << "RS (D) : " << t.restart() << std::endl;
 
 
-    _WorldSystem.RenderModels( false, _shadowShaderProgram, 0, 3, _camera._location, frameTime());
+    _WorldSystem.RenderModels( false, _shadowShaderProgram->programId(), 0, 3, _camera._location, frameTime());
 
     //std::cout << "RS (E) : " << t.restart() << std::endl;
 
     glDisable(GL_BLEND);
-    glFunctions().glUseProgram(_waterShaderProgram);
-    sendDataToShader(_waterShaderProgram, slot, sz.width(), sz.height());
+    _waterShaderProgram->bind();
+    sendDataToShader(*_waterShaderProgram, slot, sz.width(), sz.height());
 
     // To do water shader parameters.
-    glFunctions().glUniform1f(glFunctions().glGetUniformLocation(_waterShaderProgram, "nUVOffset"), _nUVOffset);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(_waterShaderProgram, "normalMap"), slot + 4);
-    glFunctions().glUniform1i(glFunctions().glGetUniformLocation(_waterShaderProgram, "dudvMap"), slot + 5);
+    _waterShaderProgram->setUniformValue("nUVOffset", _nUVOffset);
+    _waterShaderProgram->setUniformValue("normalMap", slot + 4);
+    _waterShaderProgram->setUniformValue("dudvMap", slot + 5);
 
-    _WorldSystem.RenderTerrain( false, false, _waterShaderProgram, 0, 3, _camera._location, frameTime());
+    _WorldSystem.RenderTerrain( false, false, _waterShaderProgram->programId(), 0, 3, _camera._location, frameTime());
 
     //std::cout << "RS (F) : " << t.restart() << std::endl;
 
@@ -1272,7 +1261,7 @@ void MainWindow::RenderScene()
     }
 
     glFunctions().glActiveTexture(GL_TEXTURE0);
-    glFunctions().glUseProgram(0);
+    _waterShaderProgram->release();
     _WorldSystem.RenderModelForceGenerators(frameTime());
     //std::cout << "RS (G) : " << t.restart() << std::endl;
 

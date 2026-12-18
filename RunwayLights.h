@@ -2,7 +2,7 @@
 
 #include <jibbs/gps/GPSLocation.h>
 #include <jibbs/vector/vector4.h>
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLBuffer>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -49,7 +49,7 @@ private:
     GPSLocation _origin;
     double _glideSlopeDegrees;
     std::vector<Vertex> _vertices;
-    mutable std::unique_ptr<OpenGLVertexBuffer> _buffer;
+    mutable std::unique_ptr<QOpenGLBuffer> _buffer;
     Approach _east;
     Approach _west;
 };

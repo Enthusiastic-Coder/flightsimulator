@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Airport.h"
+
 #include "JSONRigidBodyBuilder.h"
 #include "SpringForceGenerator.h"
 #include "GravityForceGenerator.h"
@@ -23,7 +25,7 @@ public:
 class HarrierJSONRigidBody : public JSONRigidBody, public WheelConstrainedSpring<0,HarrierJSONRigidBody>
 {
 public:
-	HarrierJSONRigidBody(std::string name);
+	HarrierJSONRigidBody(std::string name, Airport airport = Airport::EGLL);
 
 //////////////////////////// Common //////////////////////////////
 	std::vector<std::unique_ptr<AircraftEngineForceGenerator>> _engines;
@@ -89,6 +91,7 @@ private:
     std::vector<GSForceGenerator::PivotObject*> _exteriorPivots;
 
 	void initSpeedAndPos();
+    Airport _airport;
 	void addForceGenerators();
 
 };

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QOpenGLTexture>
+#include "TextureLoader.h"
+
 #include "JSONRigidBodyBuilder.h"
 #include "MeshModel.h"
 
@@ -33,7 +36,7 @@ public:
 		T *pThis = static_cast<T*>(this);
 
 		if( !_ground_texture )
-			_ground_texture.Load( "images\\central_london.bmp" );
+			TextureLoader::loadTexture(_ground_texture, "images\\central_london.bmp" );
 
 		_fLightingFraction = fLightingFraction;
 		glColor3f(_fLightingFraction,_fLightingFraction,_fLightingFraction);
@@ -71,7 +74,7 @@ public:
 	std::vector<Vector3D> _VertexData;
 	float _fLightingFraction;
 	bool _bshadow;
-	OpenGLTexture2D _ground_texture;
+	QOpenGLTexture _ground_texture{QOpenGLTexture::Target2D};
 };
 
 /////////////////////////////////////////////////////////////

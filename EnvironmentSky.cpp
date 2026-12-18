@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "EnvironmentSky.h"
+#include "ShaderFiles.h"
 #include "EnvironmentalClock.h"
 #include "EnvironmentClouds.h"
 #include "OpenGLPipeline.h"
@@ -18,16 +19,12 @@ QStringList EnvironmentSky::presets()
 
 bool EnvironmentSky::initialise()
 {
-    if (!_liveProgram.loadFiles("shaders/liveSky.vert", "shaders/liveSky.frag"))
-    {
-        qWarning("SkyLive shader: %s", _liveProgram.getError().c_str());
+    _liveProgram = loadShaderProgram("shaders/liveSky.vert", "shaders/liveSky.frag");
+    if (!_liveProgram)
         return false;
-    }
-    if (!_staticProgram.loadFiles("shaders/skyLineShader.vert", "shaders/skyLineShader.frag"))
-    {
-        qWarning("Static sky shader: %s", _staticProgram.getError().c_str());
+    _staticProgram = loadShaderProgram("shaders/skyLineShader.vert", "shaders/skyLineShader.frag");
+    if (!_staticProgram)
         return false;
-    }
 
     // Cube faces and texture orientation from Tracker's SkyBox::initCube.
     constexpr float cube[][3] = {
@@ -48,10 +45,17 @@ bool EnvironmentSky::initialise()
     for (int face = 0; face < 6; ++face)
         std::copy(std::begin(faceUv), std::end(faceUv), uv + face * std::size(faceUv));
 
-    const bool ready = _vertices.generateArrayBuffer() && _vertices.bufferData(sizeof(vertices), vertices, GL_STATIC_DRAW)
-        && _uvs.generateArrayBuffer() && _uvs.bufferData(sizeof(uv), uv, GL_STATIC_DRAW);
-    OpenGLVertexBuffer::unBindArray();
-    return ready;
+    const auto upload = [](QOpenGLBuffer& buffer, const float* data, int bytes) {
+        if (!buffer.create() || !buffer.bind())
+            return false;
+
+        buffer.setUsagePattern(QOpenGLBuffer::StaticDraw);
+        buffer.allocate(data, bytes);
+        const bool uploaded = glGetError() == GL_NO_ERROR;
+        buffer.release();
+        return uploaded;
+    };
+    return upload(_vertices, vertices, sizeof(vertices)) && upload(_uvs, uv, sizeof(uv));
 }
 
 bool EnvironmentSky::loadPreset(const QString& preset)
@@ -88,27 +92,27 @@ void EnvironmentSky::render(Renderer& renderer, OpenGLPipeline& pipeline,
                             const QString& preset, const SkyConditions& sky, const WeatherVisibility& visibility)
 {
     const bool live = preset == QStringLiteral("SkyLive") || !loadPreset(preset);
-    renderer.useProgram(live ? _liveProgram : _staticProgram);
+    renderer.useProgram(live ? *_liveProgram : *_staticProgram);
     auto& shader = renderer.progId();
     pipeline.bindMatrices(shader);
-    shader.sendUniform("weatherFog", visibility.fog);
-    shader.sendUniform("weatherMist", visibility.tint);
-    shader.sendUniform("weatherCloudMist", visibility.cloudMist);
-    shader.sendUniform("weatherOvercast", visibility.overcast);
+    shader.setUniformValue("weatherFog", visibility.fog);
+    shader.setUniformValue("weatherMist", visibility.tint.x, visibility.tint.y, visibility.tint.z);
+    shader.setUniformValue("weatherCloudMist", visibility.cloudMist);
+    shader.setUniformValue("weatherOvercast", visibility.overcast);
 
     if (live)
     {
-        shader.sendUniform("sunDirection", sky.sunDirection);
-        shader.sendUniform("moonDirection", sky.moonDirection);
-        shader.sendUniform("daylight", sky.daylight);
-        shader.sendUniform("twilight", sky.twilight);
+        shader.setUniformValue("sunDirection", sky.sunDirection.x, sky.sunDirection.y, sky.sunDirection.z);
+        shader.setUniformValue("moonDirection", sky.moonDirection.x, sky.moonDirection.y, sky.moonDirection.z);
+        shader.setUniformValue("daylight", sky.daylight);
+        shader.setUniformValue("twilight", sky.twilight);
 
     }
     else
     {
-        shader.sendUniform("texID", 0);
+        shader.setUniformValue("texID", 0);
         const float scale = preset == QStringLiteral("CloudyDomeNight") ? 0.25f : 1.0f;
-        shader.sendUniform("textColor", scale, scale, scale, 1.0f);
+        shader.setUniformValue("textColor", scale, scale, scale, 1.0f);
         if (preset.startsWith(QStringLiteral("CloudyDome")))
         {
             _textures[0]->bind();
@@ -144,8 +148,8 @@ void EnvironmentSky::release()
 {
     _textures = {};
     _loadedPreset.clear();
-    _vertices.deleteBuffer();
-    _uvs.deleteBuffer();
-    _liveProgram.clear();
-    _staticProgram.clear();
+    _vertices.destroy();
+    _uvs.destroy();
+    _liveProgram.reset();
+    _staticProgram.reset();
 }

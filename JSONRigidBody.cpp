@@ -7,7 +7,6 @@
 #include <jibbs/math/MassChannel.h>
 #include "RigidBodyMeshManager.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
 
 #include "HeightData.h"
 
@@ -332,8 +331,8 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
 #ifdef WIN32
 	if (!bounds)
 	{
-        OpenGLShaderProgram& progID = r->progId();
-        r->useProgram(Renderer::nullShader);
+        QOpenGLShaderProgram& progID = r->progId();
+        r->releaseProgram();
         OpenGLPipeline& mat = OpenGLPipeline::Get(r->camID);
 		mat.Push();
         mat.GetModel().TranslateLocation(getGPSLocation());

@@ -3,7 +3,7 @@
 #include <QtGui/qopengl.h>
 #include <map>
 
-class OpenGLTexture2D;
+class QOpenGLTexture;
 
 class OpenGLTextureManager
 {
@@ -17,12 +17,12 @@ public:
 		MapEntry();
 		size_t refCount;
 		int minification;
-		OpenGLTexture2D* texture;
+		QOpenGLTexture* texture;
 		bool operator==(GLuint id) const;
 	};
 
 	void release(std::string filename);
-	OpenGLTexture2D* getImage(std::string filename, int minification=GL_LINEAR, int wrapMode= GL_REPEAT);
+	QOpenGLTexture* getImage(std::string filename, int minification=GL_LINEAR, int wrapMode= GL_REPEAT);
 
 private:
 	OpenGLTextureManager();

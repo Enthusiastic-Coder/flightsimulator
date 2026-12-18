@@ -4,6 +4,7 @@
 #include "HeightTerrainData.h"
 #include "TerrainMeshModel.h"
 #include "MeshModel.h"
+#include "TextureLoader.h"
 #include <jibbs/matrix/MatrixArrayCoords.h>
 
 class Renderer;
@@ -16,7 +17,7 @@ class MipMapTerrainMeshModel :
 public:
 
 	SERIALIZE_WRITE_BEGIN(1, 0)
-		SERIALIZE_WRITE_OBJECT(_GroundTexture)
+		TextureLoader::writeTexture(*pIStream, _groundTextureFile);
         SERIALIZE_WRITE_ENTRY(_chunkDims)
 		SERIALIZE_WRITE_OBJECT(_scaledHeightData)
 		SERIALIZE_WRITE_ENTRY(_chunkCount)
@@ -25,7 +26,7 @@ public:
 		SERIALIZE_WRITE_END()
 
 		SERIALIZE_READ_BEGIN(1, 0)
-		SERIALIZE_READ_OBJECT(_GroundTexture)
+		_groundTextureFile = TextureLoader::readTexture(*pIStream, _groundTexture);
         SERIALIZE_READ_ENTRY(_chunkDims)
 		SERIALIZE_READ_OBJECT(_scaledHeightData)
 		SERIALIZE_READ_ENTRY(_chunkCount)
@@ -35,9 +36,12 @@ public:
 	SERIALIZE_READ_END()
 
 	MipMapTerrainMeshModel();
+    ~MipMapTerrainMeshModel();
+    MipMapTerrainMeshModel(const MipMapTerrainMeshModel&) = delete;
+    MipMapTerrainMeshModel& operator=(const MipMapTerrainMeshModel&) = delete;
 
-	bool Load(std::string strTitleName);
-	void Build();
+	bool Load(std::string strTitleName, int terrainDimensions);
+	void Build(int terrainDimensions, int mipmapLevel);
 	void BuildVertexBuffers();
 
     void Render(Renderer *r, bool bLand, const GPSLocation& cameraPos);
@@ -45,14 +49,17 @@ public:
     void setGroundDetail(const std::string& filename, const GPSLocation& uvOrigin,
                          const GPSLocation& uEdge, const GPSLocation& vEdge);
 	GPSLocation GetLocation() const;
+    bool hasGroundTexture() const { return _groundTexture.isCreated(); }
 	bool getHeightFromPosition(const GPSLocation& gpsLocation, HeightData& heightData) const override;
     float surfaceElevation(const GPSLocation& location) const;
 
 	void attachModel(MeshModel & model, GPSLocation location, float fDisplacement = 0.0f);
 
 private:
-	OpenGLTexture2D _GroundTexture;
-    OpenGLTexture2D _groundDetail;
+    void clearMeshes();
+	QOpenGLTexture _groundTexture{QOpenGLTexture::Target2D};
+    TextureLoader::TextureFile _groundTextureFile;
+    QOpenGLTexture _groundDetail{QOpenGLTexture::Target2D};
     Vector2F _groundDetailOrigin;
     Vector2F _groundDetailU;
     Vector2F _groundDetailV;

@@ -31,16 +31,21 @@ struct ControlsLayout
     {
         // The simulator's existing camera buttons begin at 40% of the window.
         const qreal availableWidth = outsideView.width() * 0.4;
-        const bool compact = availableWidth < 489;
-        scale = std::max(0.01, std::min({1.0, availableWidth / 257, outsideView.height() / (compact ? 117 : 91)}));
+        const bool compact = availableWidth < 614;
+        const bool stackDate = availableWidth < 369;
+        const int timelineTop = stackDate ? 86 : compact ? 60 : 34;
+        scale = std::max(0.01, std::min({1.0, availableWidth / 257, outsideView.height() / (timelineTop + 57)}));
         runway = compact ? QRectF(8, 34, 46, 23) : QRectF(253, 8, 46, 23);
-        date = compact ? QRectF(58, 34, 191, 23) : QRectF(303, 8, 178, 23);
-        timeline = QRectF(8, compact ? 60 : 34, std::min(473.0, availableWidth / scale - 16), 50);
+        airport = compact ? QRectF(58, 34, 121, 23) : QRectF(303, 8, 121, 23);
+        date = stackDate ? QRectF(8, 60, 178, 23)
+                         : compact ? QRectF(183, 34, 178, 23) : QRectF(428, 8, 178, 23);
+        timeline = QRectF(8, timelineTop, std::min(473.0, availableWidth / scale - 16), 50);
         track = QLineF(timeline.left() + 14, timeline.top() + 19, timeline.right() - 14, timeline.top() + 19);
     }
 
     qreal scale;
     QRectF runway;
+    QRectF airport;
     QRectF date;
     QRectF timeline;
     QLineF track;
@@ -57,7 +62,7 @@ void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool 
 }
 }
 
-void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc) const
+void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
@@ -76,6 +81,8 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
         drawBadge(painter, liveButton, QStringLiteral("LIVE"), _clock.isLive());
         drawBadge(painter, weatherButton, QStringLiteral("WX"), _weather.live);
         drawBadge(painter, layout.runway, QStringLiteral("RWY"), _runwayLightsVisible);
+        drawBadge(painter, layout.airport, airport == Airport::EGLL
+            ? QStringLiteral("AIRPORT EGLL") : QStringLiteral("AIRPORT LXGB"));
         drawBadge(painter, layout.date, utc.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'")));
         if (_timeline)
         {
@@ -104,7 +111,7 @@ void EnvironmentControls::scrub(qreal fraction)
     _clock.selectTime(QTime(0, 0).addSecs(qRound(fraction * 86399)));
 }
 
-bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window)
+bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport)
 {
     const ControlsLayout layout(outsideView);
     point /= layout.scale;
@@ -137,6 +144,22 @@ bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& wind
     else if (layout.runway.contains(point))
     {
         _runwayLightsVisible = !_runwayLightsVisible;
+    }
+    else if (layout.airport.contains(point))
+    {
+        QMenu menu;
+        auto* heathrow = menu.addAction(QStringLiteral("EGLL  Heathrow"));
+        auto* gibraltar = menu.addAction(QStringLiteral("LXGB  Gibraltar"));
+        heathrow->setCheckable(true);
+        gibraltar->setCheckable(true);
+        heathrow->setChecked(requestedAirport == Airport::EGLL);
+        gibraltar->setChecked(requestedAirport == Airport::LXGB);
+        menu.winId();
+        menu.windowHandle()->setTransientParent(&window);
+        const auto* selected = menu.exec(window.mapToGlobal((layout.airport.bottomLeft() * layout.scale).toPoint()));
+        if (selected)
+            requestedAirport = selected == heathrow ? Airport::EGLL : Airport::LXGB;
+        return true;
     }
     else if (layout.date.contains(point))
     {

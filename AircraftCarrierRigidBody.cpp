@@ -63,14 +63,15 @@ void AircraftCarrierCustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-AircraftCarrierJSONRigidBody::AircraftCarrierJSONRigidBody(std::string name) :
+AircraftCarrierJSONRigidBody::AircraftCarrierJSONRigidBody(std::string name, Airport airport) :
     ObjMeshRigidBody(name, QStringLiteral("aircraftcarrier.obj"),
         {{-11.334506f, 25.8000412f, -11.9178915f},
          {329676832.0f, 2481578.0f, -2977767.75f,
           2481578.0f, 322804736.0f, 5253443.0f,
           -2977767.75f, 5253443.0f, 271868832.0f},
          {{-35.2386017f, 0.077813f, -154.119995f}, {42.5483017f, 84.8347015f, 183.970001f}}},
-        Type::PLANE)
+        Type::PLANE),
+    _airport(airport)
 {
 	setMass( 8000 );
 
@@ -133,12 +134,15 @@ void AircraftCarrierJSONRigidBody::initSpeedAndPos()
 	setVelocity(0,0,0);
 	setEuler( 5,90,0.0);
 	
-#if defined LOCATED_AT_GIBRALTER
-	setPosition( GPSLocation(36.151473, -5.339665,-20)+Vector3F(1000,0,0));
-	setEuler(0, 220, 0);
-#else
-	setPosition( GPSLocation(51.464951, -0.434115,22));
-#endif
+    if (_airport == Airport::LXGB)
+    {
+        setPosition( GPSLocation(36.151473, -5.339665,-20)+Vector3F(1000,0,0));
+        setEuler(0, 220, 0);
+    }
+    else
+    {
+        setPosition( GPSLocation(51.464951, -0.434115,22));
+    }
 	_heightRate = 0.0;
 	UpdatePlane();
 } 

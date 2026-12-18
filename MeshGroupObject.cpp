@@ -126,46 +126,40 @@ bool MeshGroupObject::BuildVertexBuffers(GLenum usage, bool bClearMesh)
     if (_BufferFlags & BufferFlags_Index && _meshData.indexSize() == 0)
 		return false;
 
-	bool bOk = true;
+    const auto upload = [usage](QOpenGLBuffer& buffer, const void* data, size_t count, size_t stride) {
+        if (count > std::numeric_limits<int>::max() / stride || !buffer.create() || !buffer.bind())
+        {
+            buffer.destroy();
+            return false;
+        }
 
+        buffer.setUsagePattern(static_cast<QOpenGLBuffer::UsagePattern>(usage));
+        buffer.allocate(data, static_cast<int>(count * stride));
+        const bool uploaded = glGetError() == GL_NO_ERROR;
+        buffer.release();
+        if (!uploaded)
+            buffer.destroy();
+        return uploaded;
+    };
+
+    bool bOk = true;
     if (hasVertexFlag())
-	{
-        bOk &= _VertexBuffer.generateArrayBuffer();
-        bOk &= _meshData.bufferVertex(_VertexBuffer, usage);
-        constexpr unsigned int maxVertexCount = std::numeric_limits<unsigned short>::max();
-
-        if( _meshData.vertexSize() > maxVertexCount)
-            std::cout << ":" << _sName  << " : WARNING vertex count exceeded limit of " << maxVertexCount << std::endl;
-	}
-
-    if(hasColorFlag())
     {
-        bOk &= _ColorBuffer.generateArrayBuffer();
-        bOk &= _meshData.bufferIndex(_ColorBuffer, usage);
+        bOk &= upload(_VertexBuffer, _meshData.vertexPtr(), _meshData.vertexSize(), sizeof(Vector3F));
+        if (_meshData.vertexSize() > std::numeric_limits<unsigned short>::max())
+            std::cout << ":" << _sName << " : WARNING vertex count exceeded limit of " << std::numeric_limits<unsigned short>::max() << std::endl;
     }
-
+    if (hasColorFlag())
+        bOk &= upload(_ColorBuffer, _meshData.colorPtr(), _meshData.colorSize(), sizeof(Vector4F));
     if (hasNormalFlag())
-	{
-        bOk &= _NormalBuffer.generateArrayBuffer();
-        bOk &= _meshData.bufferNormal(_NormalBuffer, usage);
-	}
-
+        bOk &= upload(_NormalBuffer, _meshData.normalPtr(), _meshData.normalSize(), sizeof(Vector3F));
     if (hasTexCoordFlag())
-    {
-        bOk &= _TexCoordBuffer.generateArrayBuffer();
-        bOk &= _meshData.bufferTexture(_TexCoordBuffer, usage);
-    }
-
+        bOk &= upload(_TexCoordBuffer, _meshData.texturePtr(), _meshData.textureSize(), sizeof(std::pair<float, float>));
     if (hasIndexFlag())
-	{
-        bOk &= _IndicesBuffer.generateElementArrayBuffer();
-        bOk &= _meshData.bufferIndex(_IndicesBuffer, usage);
-    }
+        bOk &= upload(_IndicesBuffer, _meshData.indexPtr(), _meshData.indexSize(), sizeof(unsigned short));
 
-    if( bClearMesh) _meshData.clear();
-
-    OpenGLVertexBuffer::unBindArray();
-    OpenGLVertexBuffer::unBindElementArray();
+    if (bOk && bClearMesh)
+        _meshData.clear();
 
     return bOk;
 }
@@ -191,34 +185,34 @@ bool MeshGroupObject::getHeightFromPosition(const GPSLocation & gpsLocation, Hei
 	return false;
 }
 
-void MeshGroupObject::Render(Renderer* r, std::vector<OpenGLTexture2D*>& textureObjects)
+void MeshGroupObject::Render(Renderer* r, std::vector<QOpenGLTexture*>& textureObjects)
 {
     if( hasVertexFlag() )
-        if( _VertexBuffer.getId() != 0)
+        if( _VertexBuffer.isCreated())
             r->bindVertex( Renderer::Vertex, 3, &_VertexBuffer);
         else
             r->bindVertex( Renderer::Vertex, 3, _meshData.vertexPtr() );
 
     if( hasColorFlag() )
-        if( _ColorBuffer.getId() != 0)
+        if( _ColorBuffer.isCreated())
             r->bindVertex( Renderer::Color, 4, &_ColorBuffer);
         else
             r->bindVertex( Renderer::Color, 4, _meshData.colorPtr() );
 
     if( hasNormalFlag() )
-        if( _NormalBuffer.getId() != 0)
+        if( _NormalBuffer.isCreated())
             r->bindVertex( Renderer::Normal, 3, &_NormalBuffer);
         else
             r->bindVertex( Renderer::Normal, 3, _meshData.normalPtr() );
 
     if( hasTexCoordFlag())
-        if( _TexCoordBuffer.getId() != 0)
+        if( _TexCoordBuffer.isCreated())
             r->bindVertex( Renderer::TexCoord, 2, &_TexCoordBuffer);
         else
             r->bindVertex( Renderer::TexCoord, 2, _meshData.texturePtr() );
 
     if( hasIndexFlag() )
-        if( _IndicesBuffer.getId() != 0)
+        if( _IndicesBuffer.isCreated())
             r->bindIndex(&_IndicesBuffer);
         else
             r->bindIndex(_meshData.indexPtr());

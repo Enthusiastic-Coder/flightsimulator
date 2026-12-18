@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Airport.h"
+
 
 #include "WindTunnelForceGenerator.h"
 #include "SpringForceGenerator.h"
@@ -25,7 +27,7 @@ public:
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
 {
 public:
-	BAAirbus380JSONRigidBody(std::string name);
+	BAAirbus380JSONRigidBody(std::string name, Airport airport = Airport::EGLL);
     bool toggleLandingGear() override;
     AircraftExteriorPose exteriorPose() override;
     void update(double dt) override;
@@ -80,6 +82,7 @@ private:
     int _visualFlapDetent = 0;
     float _visualFlapAngle = 0;
 	void initSpeedAndPos();
+    Airport _airport;
 	void addForceGenerators();
 
 };

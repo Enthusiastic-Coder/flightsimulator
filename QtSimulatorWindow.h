@@ -5,12 +5,9 @@
 #include <QtGui/qopengl.h>
 #include "QtGameLoop.h"
 
-#ifdef WIN32
-#include "loadWAV.h"
-#endif
-
 #include "WorldSystem.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
+#include <QOpenGLTexture>
 #include "OpenGLFrameBuffer.h"
 #include "OpenGLRenderBuffer.h"
 #include "MeshModel.h"
@@ -25,6 +22,7 @@
 #include "OpenGLRenderer.h"
 #include <QImage>
 #include <optional>
+#include <memory>
 
 #include "OpenGLFontTexture.h"
 #include "OpenGLFontRenderer.h"
@@ -36,7 +34,6 @@
 #include <vector>
 
 class TrackerAirbusRigidBody;
-class HarrierJSONRigidBody;
 
 #define Time_log(msg)
 //#define Time_log(msg) \
@@ -66,7 +63,7 @@ protected:
     void OnInitPolyMode();
     void RenderScene();
     void RenderReflection();
-    void RenderDepthTextures(int camID, OpenGLTexture2D &shadowMap, OpenGLTexture2D& colorMap, int offset, int size);
+    void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void RenderMouseFlying(float cx, float cy);
     void RenderDrivingPower();
     void RenderPlaybackRecordingGrafix();
@@ -74,27 +71,46 @@ protected:
     void RenderFPS();
     void renderAircraftLodDiagnostic();
     void RenderInfo();
-    void RenderTexture(OpenGLTexture2D &texID, float U, float V, float heightFraction = 0.75f);
-    void renderTextureInRect(OpenGLTexture2D& texture, const QRect& bounds, float opacity);
+    void RenderTexture(QOpenGLTexture &texID, float U, float V, float heightFraction = 0.75f);
+    void renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity);
     void renderCockpitPanel(int width, int height, int panelHeight);
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
     void updateEnvironment(const QDateTime& utc);
-    void OnInitSound();
-    void OnUnitSound();
     void ensureCameraAboveGround();
-    void sendDataToShader(OpenGLShaderProgram &progID, int slot, int width, int height);
+    void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
 
     void setupCameraOrientation();
     void setupCameraPosition(bool bReflection=false);
     void processInputsForCamera();
 
-    void persistSettings(bool bSerialise);
+    static QJsonObject readSettings();
+    void restoreSettings(const QJsonObject& state);
+    void saveSettings();
+    bool loadAirportScene(Airport airport);
+    bool initialiseGibraltarGraphics();
+    void switchAirport(Airport airport);
+    void releaseGraphics();
     std::pair<float,float> UVtoScreen( float U, float V);
     void UVsToScreen(float*pts, int count);
 
 private:
+    Airport _airport = Airport::EGLL;
+    struct GibraltarGraphics
+    {
+        std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader;
+        QOpenGLTexture shadowMap2{QOpenGLTexture::Target2D};
+        QOpenGLTexture shadowMap3{QOpenGLTexture::Target2D};
+        QOpenGLTexture shadowColor2{QOpenGLTexture::Target2D};
+        QOpenGLTexture shadowColor3{QOpenGLTexture::Target2D};
+        QOpenGLTexture distortionMap{QOpenGLTexture::Target2D};
+        QOpenGLTexture normalMap{QOpenGLTexture::Target2D};
+        QOpenGLTexture reflectionTexture{QOpenGLTexture::Target2D};
+        OpenGLRenderBuffer reflectionDepth;
+    };
+
+    std::unique_ptr<GibraltarGraphics> _gibraltarGraphics;
     int _wheelDelta = 0;
     bool _showCursor;
     //bool _paused;
@@ -119,7 +135,6 @@ private:
     bool _cockpitView = false;
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
-    HarrierJSONRigidBody* _harrier = nullptr;
     WorldSystem _WorldSystem;
     SimpleSpringModel _towTruckSpring;
     //TowTruck _towTruck;
@@ -135,69 +150,31 @@ private:
     //RingRoad _ringRoad;
     //PiccadillyLineTrainA _trainA;
     GPSLocation _Runway_Location;
-    OpenGLTexture2D _runway1;
-    OpenGLTexture2D _runway2;
-    OpenGLTexture2D _slopeGrass;
+    QOpenGLTexture _runway1{QOpenGLTexture::Target2D};
+    QOpenGLTexture _runway2{QOpenGLTexture::Target2D};
+    QOpenGLTexture _slopeGrass{QOpenGLTexture::Target2D};
 
     ////////////////////////////////
     Camera _camera;
     //////////////////////////////////
 
-#ifndef LOCATED_AT_LONDON
-    ALCdevice* _soundDevice;
-    ALCcontext* _soundContext;
-
-//// Sound Sources
-    ALuint _soundEnvironmentSource;
-    ALuint _soundEngineSource;
-    ALuint _soundHeightCallOutSource;
-    ALuint _soundTouchDownSource;
-///////////////////////////
-
-//// Sound Buffers
-    ALuint _soundExternalEngineBuffer;
-    ALuint _soundInternalEngineBuffer;
-    ALuint _soundEnvironmentBuffer;
-    ALuint _soundTouchDownBuffer;
-    std::map<int,ALuint> _soundHeightCallOutBuffers;
-///////////////////////////////////////////
-
-
-    OpenGLShaderProgram _reflectionShaderProgram;
-    OpenGLShaderProgram _waterShaderProgram;
-#endif
-
-    OpenGLShaderProgram _simpleShaderProgram;
-    OpenGLShaderProgram _shadowShaderProgram;
-    OpenGLShaderProgram _simplePrimitiveShaderProgram;
-    OpenGLShaderProgram _simpleColorPrimitiveShaderProgram;
-    OpenGLShaderProgram _runwayLightsShader;
-    OpenGLShaderProgram _aircraftLightsShader;
-    OpenGLShaderProgram _fontShaderProgram;
-    OpenGLShaderProgram _textureShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _simpleShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _shadowShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _simplePrimitiveShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _simpleColorPrimitiveShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _runwayLightsShader;
+    std::unique_ptr<QOpenGLShaderProgram> _aircraftLightsShader;
+    std::unique_ptr<QOpenGLShaderProgram> _fontShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _textureShaderProgram;
     OpenGLFrameBuffer _openGLFrameBuffer;
 
-    OpenGLTexture2D _shadowDepthMap1;
-#ifndef LOCATED_AT_LONDON
-    OpenGLTexture2D _shadowMap2;
-    OpenGLTexture2D _shadowMap3;
-#endif
+    QOpenGLTexture _shadowDepthMap1{QOpenGLTexture::Target2D};
+    QOpenGLTexture _shadowTextureMap1{QOpenGLTexture::Target2D};
 
-    OpenGLTexture2D _shadowTextureMap1;
-#ifndef LOCATED_AT_LONDON
-    OpenGLTexture2D _shadowMapTexture2;
-    OpenGLTexture2D _shadowMapTexture3;
-
-    OpenGLTexture2D _dUdVMap;
-    OpenGLTexture2D _normalMap;
     float _nUVOffset = 0.0f;
     float g_WaterFlow = 0.02f;
 
-    OpenGLTexture2D _reflectionTexture;
-    OpenGLRenderBuffer _depthRenderBuffer;
-#endif
-
-    OpenGLTexture2D _cockpitPanelTexture;
+    QOpenGLTexture _cockpitPanelTexture{QOpenGLTexture::Target2D};
 
     Vector4F _skyColor = Vector4F(3 / 255.0f, 100 / 255.0f, 180 / 255.0f, 1.0f);
     EnvironmentControls _environment;

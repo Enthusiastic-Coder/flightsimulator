@@ -2,8 +2,8 @@
 #include "MeshSurfaceObject.h"
 #include "MeshObject.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLTexture2D.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLTexture>
+#include <QOpenGLShaderProgram>
 #include "MeshModelArgs.h"
 
 MeshSurfaceObject::~MeshSurfaceObject()
@@ -97,7 +97,7 @@ void MeshSurfaceObject::calcMomentOfInertia(MassChannel & mc, const float * Vert
         it->calcMomentOfInertia(mc, VertexData, Indices);
 }
 
-void MeshSurfaceObject::Render(Renderer* r, std::vector<OpenGLTexture2D*>& textureObjects)
+void MeshSurfaceObject::Render(Renderer* r, std::vector<QOpenGLTexture*>& textureObjects)
 {
     r->bindMaterial(_diffuseColor, _specularColor, _shininess);
 
@@ -107,7 +107,7 @@ void MeshSurfaceObject::Render(Renderer* r, std::vector<OpenGLTexture2D*>& textu
             _texture = textureObjects[getTextureIdx()];
 
         r->bindTexture(_texture);
-        r->progId().sendUniform("useTex", _texture->getId() == 0 ?0:1);
+        r->progId().setUniformValue("useTex", _texture && _texture->isCreated() ? 1 : 0);
      }
 
     for (MeshObject* it : _meshSubObjects)
@@ -115,7 +115,7 @@ void MeshSurfaceObject::Render(Renderer* r, std::vector<OpenGLTexture2D*>& textu
 
     if (_ColorFlags & ColorFlagsEnum_Texture)
     {
-        r->progId().sendUniform("useTex", 0);
+        r->progId().setUniformValue("useTex", 0);
         r->unBindTexture();
     }
 }

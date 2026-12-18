@@ -6,7 +6,6 @@
 #include "MipMapTerrainMeshModelCollection.h"
 #include "MipMapTerrainMeshModel.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
 #include "OpenGLPipeline.h"
 
 size_t MipMapTerrainMeshModelCollection::size() const
@@ -35,7 +34,7 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
 		glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
 	}
 
-    for (MipMapTerrainMeshModel* it : _collection)
+    for (const auto& it : _collection)
 	{
 		mat.Push();
 
@@ -77,68 +76,53 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
 
 void MipMapTerrainMeshModelCollection::RenderChildren(Renderer* r, unsigned int shadowMapCount, const GPSLocation& cameraPos)
 {
-    for (MipMapTerrainMeshModel* it : _collection)
+    for (const auto& it : _collection)
         it->RenderChildren(r, shadowMapCount);
 }
 
-bool MipMapTerrainMeshModelCollection::LoadTile( std::string strFilename )
+bool MipMapTerrainMeshModelCollection::load(const std::string& tile, int terrainDimensions, int mipmapLevel)
 {
-	std::ifstream inFile(strFilename, std::ios::binary );
-	if( !inFile.is_open() )
-		return false;
+    auto mesh = std::make_unique<MipMapTerrainMeshModel>();
+    const auto cachePath = OUTPUT_SRTM3_ROOT_FOLDER_CACHE + tile + ".data";
+    std::ifstream input(cachePath, std::ios::binary);
+    if (input)
+    {
+        BinaryReadStream stream(input);
+        mesh->Read(&stream);
+        if (input.fail() || mesh->empty() || !mesh->hasGroundTexture())
+            mesh = std::make_unique<MipMapTerrainMeshModel>();
+    }
+    if (mesh->empty())
+    {
+        if (!mesh->Load(tile, terrainDimensions))
+            return false;
 
-	BinaryReadStream inStoreFile( inFile );
-    _collection.push_back(new MipMapTerrainMeshModel );
-	_collection.back()->Read(&inStoreFile);
-	return true;
-}
-
-bool MipMapTerrainMeshModelCollection::LoadSRTM30(std::string strTitleName )
-{
-    _collection.push_back(new MipMapTerrainMeshModel);
-	return _collection.back()->Load(strTitleName );
-}
-
-bool MipMapTerrainMeshModelCollection::SaveLastTile( std::string strFilename )
-{
-	std::ofstream outFile(strFilename, std::ios::ate | std::ios::binary );
-	if( !outFile.is_open() )
-		return false;
-
-	BinaryWriteStream outStoreFile( outFile );
-	_collection.back()->Write(&outStoreFile);
-	return true;
-}
-
-void MipMapTerrainMeshModelCollection::OnInitialise()
-{
+        mesh->Build(terrainDimensions, mipmapLevel);
+        std::ofstream output(cachePath, std::ios::binary | std::ios::trunc);
+        if (output)
+        {
+            BinaryWriteStream stream(output);
+            mesh->Write(&stream);
+        }
+    }
+    _collection.push_back(std::move(mesh));
+    return true;
 }
 
 void MipMapTerrainMeshModelCollection::BuildVertexBuffers()
 {
-    for(MipMapTerrainMeshModel* it : _collection )
+    for(const auto& it : _collection )
 		it->BuildVertexBuffers();
-}
-
-void MipMapTerrainMeshModelCollection::Build()
-{
-    for(MipMapTerrainMeshModel* it : _collection )
-		it->Build();
-}
-
-void MipMapTerrainMeshModelCollection::BuildLastTile()
-{
-	_collection.back()->Build();
 }
 
 MipMapTerrainMeshModel* MipMapTerrainMeshModelCollection::operator[](size_t idx )
 {
-    return _collection[idx];
+    return _collection[idx].get();
 }
 
 bool MipMapTerrainMeshModelCollection::getHeightFromPosition( const GPSLocation& gpsLocation, HeightData& heightData ) const
 {
-    for( MipMapTerrainMeshModel* it : _collection )
+    for( const auto& it : _collection )
     {
         if( it->getHeightFromPosition( gpsLocation, heightData ) )
 			return true;

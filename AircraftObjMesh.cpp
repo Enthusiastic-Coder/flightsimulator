@@ -1,8 +1,9 @@
 #include "stdafx.h"
 #include "AircraftObjMesh.h"
+#include "TextureLoader.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
 
 #include <assimp/Importer.hpp>
 #include <assimp/config.h>
@@ -10,6 +11,7 @@
 #include <assimp/scene.h>
 #include <QtLogging>
 #include <algorithm>
+#include <limits>
 
 namespace AircraftObj
 {
@@ -104,23 +106,28 @@ bool Model::upload(Geometry& geometry, Textures& textures)
         auto& cached = textures[part.texturePath];
         if (!cached)
         {
-            auto texture = std::make_unique<OpenGLTexture2D>();
-            texture->setMinification(GL_LINEAR_MIPMAP_LINEAR);
-            if (!texture->Load(part.texturePath.toStdString()))
+            auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+            if (!TextureLoader::loadTexture(*texture, part.texturePath.toStdString(), QOpenGLTexture::LinearMipMapLinear))
                 return false;
             cached = std::move(texture);
         }
         part.texture = cached.get();
     }
 
-    const auto uploadBuffer = [](OpenGLVertexBuffer& buffer, const std::vector<float>& values) {
-        return buffer.generateArrayBuffer() &&
-            buffer.bufferData(static_cast<int>(values.size() * sizeof(float)), values.data(), GL_STATIC_DRAW);
+    const auto uploadBuffer = [](QOpenGLBuffer& buffer, const std::vector<float>& values) {
+        if (values.size() > std::numeric_limits<int>::max() / sizeof(float) ||
+            !buffer.create() || !buffer.bind())
+            return false;
+
+        buffer.setUsagePattern(QOpenGLBuffer::StaticDraw);
+        buffer.allocate(values.data(), static_cast<int>(values.size() * sizeof(float)));
+        const bool uploaded = glGetError() == GL_NO_ERROR;
+        buffer.release();
+        return uploaded;
     };
     const bool ready = !geometry.parts.empty() && uploadBuffer(positions, geometry.vertices) &&
         uploadBuffer(normals, geometry.normals) && uploadBuffer(texCoords, geometry.uv);
-    OpenGLVertexBuffer::unBindArray();
-    OpenGLTexture2D::unBind();
+    glBindTexture(GL_TEXTURE_2D, 0);
     if (ready)
         parts = std::move(geometry.parts);
     return ready;
@@ -157,8 +164,8 @@ void Model::draw(Renderer& renderer, Part& part, unsigned int shadowMaps,
     renderer.bindMaterial(part.diffuse, part.specular, part.shininess);
     renderer.bindTexture(part.texture);
     const int textured = part.texture ? 1 : 0;
-    shader.sendUniform("useTex", textured);
-    shader.sendUniform("useTexID", textured);
+    shader.setUniformValue("useTex", textured);
+    shader.setUniformValue("useTexID", textured);
     renderer.setVertexCountOffset(part.count, part.first);
     renderer.Render();
 

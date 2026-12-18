@@ -57,14 +57,15 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
+BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name, Airport airport) :
 	TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A380),
 //    _windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
 	_left_wing(&_wingAoaData,true),
 	_right_wing(&_wingAoaData, true),
 	_left_tail_wing(&_elevatorAoaData),
-	_right_tail_wing(&_elevatorAoaData)
+	_right_tail_wing(&_elevatorAoaData),
+    _airport(airport)
 {
 	setMass( 276800.0f );
 	float springfricton = 140000.0f;
@@ -749,7 +750,7 @@ bool BAAirbus380JSONRigidBody::onSyncKeyPress()
 		return true;
 	}
 
-    if( simulatorKeyDown(Qt::Key_F7) )
+    if (_airport == Airport::EGLL && simulatorKeyDown(Qt::Key_F7))
 	{
 		double fMilesOut = 3.5f;
 		reset();
@@ -786,17 +787,16 @@ void BAAirbus380JSONRigidBody::initSpeedAndPos()
 	setVelocity(0,0,0);
 	setEuler( 5,90,-0.1);
 	
-#if defined LOCATED_AT_GIBRALTER
-	setEuler(0,270,0);
-	setPosition( GPSLocation(36.151473, -5.339665,5) + Vector3F(1609*3,91 * 3,0));
-	setVelocity(-82, 0, 0);
-
-	//setPosition(GPSLocation(36.151473, -5.339665, 5));
-	//setVelocity(0, 0, 0);
-
-#else
-	setPosition( GPSLocation(51.464951, -0.434115,22));
-#endif
+    if (_airport == Airport::LXGB)
+    {
+        setEuler(0,270,0);
+        setPosition( GPSLocation(36.151473, -5.339665,5) + Vector3F(1609*3,91 * 3,0));
+        setVelocity(-82, 0, 0);
+    }
+    else
+    {
+        setPosition( GPSLocation(51.464951, -0.434115,22));
+    }
 }
 
 void BAAirbus380JSONRigidBody::addForceGenerators()

@@ -62,14 +62,15 @@ void BAAirbus320CustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name) :
+BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name, Airport airport) :
     TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A320),
     //_windTunnel(_left_wing,_right_wing),
     _vertical_tail(&_rudderAoaData),
     _left_wing(&_wingAoaData,true),
     _right_wing(&_wingAoaData, true),
     _left_tail_wing(&_elevatorAoaData),
-    _right_tail_wing(&_elevatorAoaData)
+    _right_tail_wing(&_elevatorAoaData),
+    _airport(airport)
 {
     setMass( 42800 );
 
@@ -876,12 +877,15 @@ void BAAirbus320JSONRigidBody::initSpeedAndPos()
     setVelocity(0,0,0);
     setEuler( 5,270,-0.1);
 
-#if defined LOCATED_AT_GIBRALTER
-    setEuler(0, 270, 0);
-    setPosition( GPSLocation(36.151473, -5.339665,5));
-#else
-    setPosition( GPSLocation(51.464951, -0.434115,22));
-#endif
+    if (_airport == Airport::LXGB)
+    {
+        setEuler(0, 270, 0);
+        setPosition( GPSLocation(36.151473, -5.339665,5));
+    }
+    else
+    {
+        setPosition( GPSLocation(51.464951, -0.434115,22));
+    }
 }
 
 void BAAirbus320JSONRigidBody::addForceGenerators()

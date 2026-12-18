@@ -1,7 +1,7 @@
 #ifndef OPENGLBUTTONTEXTURE_H
 #define OPENGLBUTTONTEXTURE_H
 
-#include <OpenglTexture2d.h>
+#include <QOpenGLTexture>
 
 class OpenGLTextureRenderer2D;
 
@@ -44,7 +44,7 @@ public:
     void render(OpenGLTextureRenderer2D* r);
     bool isInside(MathSupport<int>::point pt);
 
-    OpenGLTexture2D* texture();
+    QOpenGLTexture* texture();
 
     MathSupport<int>::point position() const;
     MathSupport<int>::size size() const;
@@ -53,7 +53,7 @@ private:
     MathSupport<int>::point actualPosition() const;
 
 private:
-    OpenGLTexture2D _texture;
+    QOpenGLTexture _texture{QOpenGLTexture::Target2D};
     MathSupport<int>::point _position;
     MathSupport<int>::size _size;
     ButtonStatus _buttonStatus = {};

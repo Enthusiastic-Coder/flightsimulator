@@ -1,7 +1,7 @@
 #pragma once
 
-#include "OpenGLShaderProgram.h"
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLShaderProgram>
+#include <QOpenGLBuffer>
 #include "SkyDome.h"
 
 #include <QOpenGLTexture>
@@ -25,10 +25,10 @@ public:
 private:
     bool loadPreset(const QString& preset);
 
-    OpenGLShaderProgram _liveProgram;
-    OpenGLShaderProgram _staticProgram;
-    OpenGLVertexBuffer _vertices;
-    OpenGLVertexBuffer _uvs;
+    std::unique_ptr<QOpenGLShaderProgram> _liveProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _staticProgram;
+    QOpenGLBuffer _vertices;
+    QOpenGLBuffer _uvs;
     SkyDome _dome{50, 20, 25, true};
     std::array<std::unique_ptr<QOpenGLTexture>, 6> _textures;
     QString _loadedPreset;

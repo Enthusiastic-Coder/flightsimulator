@@ -3,10 +3,11 @@
 #include "MipMapTerrainMeshModel.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
 
 #include <jibbs/gps/GPSModelTransform.h>
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstddef>
 
@@ -147,15 +148,21 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
 
     if (!_buffer)
     {
-        auto buffer = std::make_unique<OpenGLVertexBuffer>();
-        if (!buffer->generateArrayBuffer() ||
-            !buffer->bufferData(static_cast<int>(_vertices.size() * sizeof(Vertex)), _vertices.data(), GL_STATIC_DRAW))
-        {
-            OpenGLVertexBuffer::unBindArray();
+        auto buffer = std::make_unique<QOpenGLBuffer>(QOpenGLBuffer::VertexBuffer);
+        if (_vertices.size() > std::numeric_limits<int>::max() / sizeof(Vertex) ||
+            !buffer->create() || !buffer->bind())
             return;
-        }
+
+        buffer->setUsagePattern(QOpenGLBuffer::StaticDraw);
+        buffer->allocate(_vertices.data(), static_cast<int>(_vertices.size() * sizeof(Vertex)));
+        const bool uploaded = glGetError() == GL_NO_ERROR;
+        buffer->release();
+        if (!uploaded)
+            return;
         _buffer = std::move(buffer);
     }
+    if (!_buffer->bind())
+        return;
 
     const auto visibleFromApproach = [&cameraLocal](const Approach& approach) {
         return (cameraLocal - approach.threshold) * approach.inward < 0.0f ? 1.0f : 0.0f;
@@ -178,21 +185,20 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
     pipeline.GetModel().TranslateLocation(_origin);
     auto& shader = renderer.progId();
     pipeline.bindMatrices(shader);
-    shader.sendUniform("cameraLocal", cameraLocal);
-    shader.sendUniform("daylight", std::clamp(daylight, 0.0f, 1.0f));
-    shader.sendUniform("approachVisible", visibleFromApproach(_east), visibleFromApproach(_west));
-    shader.sendUniform("papiWhites", papiWhites(_east), papiWhites(_west));
+    shader.setUniformValue("cameraLocal", cameraLocal.x, cameraLocal.y, cameraLocal.z);
+    shader.setUniformValue("daylight", std::clamp(daylight, 0.0f, 1.0f));
+    shader.setUniformValue("approachVisible", visibleFromApproach(_east), visibleFromApproach(_west));
+    shader.setUniformValue("papiWhites", papiWhites(_east), papiWhites(_west));
 
     const int phase = static_cast<int>(elapsedMs % strobeCycleMs);
     const int active = phase / strobeStepMs;
     const float remaining = 1.0f - (phase % strobeStepMs) / static_cast<float>(strobeStepMs);
-    shader.sendUniform("activeStrobe", active < _east.strobeCount ? static_cast<float>(active) : -2.0f,
+    shader.setUniformValue("activeStrobe", active < _east.strobeCount ? static_cast<float>(active) : -2.0f,
                        active < _west.strobeCount ? static_cast<float>(active) : -2.0f);
-    shader.sendUniform("strobeIntensity", 0.28f + 0.72f * remaining * remaining);
+    shader.setUniformValue("strobeIntensity", 0.28f + 0.72f * remaining * remaining);
 
-    _buffer->bind();
     const auto bind = [&](const char* name, int count, std::size_t offset) {
-        const auto location = shader.getAttribLocation(name);
+        const auto location = shader.attributeLocation(name);
         glFunctions().glEnableVertexAttribArray(location);
         glFunctions().glVertexAttribPointer(location, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                               reinterpret_cast<const void*>(offset));
@@ -207,6 +213,6 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
     glFunctions().glDisableVertexAttribArray(colour);
     glFunctions().glDisableVertexAttribArray(corner);
     glFunctions().glDisableVertexAttribArray(style);
-    OpenGLVertexBuffer::unBindArray();
+    _buffer->release();
     pipeline.GetModel().Pop();
 }

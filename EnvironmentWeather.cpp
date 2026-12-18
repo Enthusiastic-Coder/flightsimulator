@@ -144,6 +144,14 @@ void EnvironmentWeather::update(const GPSLocation& aircraft)
     query(aircraft, 30);
 }
 
+void EnvironmentWeather::refreshForAirport()
+{
+    ++_queryGeneration;
+    _pending = false;
+    _lastRequest = -120000;
+    _lastQuerySucceeded = false;
+}
+
 void EnvironmentWeather::query(const GPSLocation& position, float radiusNm)
 {
     const double latRadius = radiusNm / 60.0;
@@ -177,7 +185,12 @@ void EnvironmentWeather::query(const GPSLocation& position, float radiusNm)
         request.setTransferTimeout(8000);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
         auto* reply = _network.get(request);
-        connect(reply, &QNetworkReply::finished, this, [this, reply, area, position, radiusNm] {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, area, position, radiusNm, generation = _queryGeneration] {
+            if (generation != _queryGeneration)
+            {
+                reply->deleteLater();
+                return;
+            }
             if (reply->error() == QNetworkReply::NoError)
             {
                 const auto document = QJsonDocument::fromJson(reply->readAll());

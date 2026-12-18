@@ -39,9 +39,6 @@
 ////////////////////////////////////////////////////////
 
 
-#include "Win32JoystickSystem.h"
-
-
 namespace
 {
 constexpr double nauticalMile = 1852.0;
@@ -52,7 +49,6 @@ WorldSystem::WorldSystem() :
     _fLightingFraction(0.85f),
     _fLightYTanAngle(0.0f),
     _sceneryManager(this),
-    _Joy(0),
     _cameraProvider(ViewPosition::ViewPositionEnd-1)
 {
     _cameraProvider.nextView();//GO to first view
@@ -71,7 +67,7 @@ void WorldSystem::update( double dt )
     if( fabs(dt) <= std::numeric_limits<float>::epsilon())
         return;
 
-    _Joy->joyUpdate();
+    _joystick.joyUpdate();
     _rigidBodyCollection.update( dt );
 
     updateCameraView();
@@ -82,20 +78,59 @@ bool WorldSystem::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     return _rigidBodyCollection.onAsyncKeyPress(scrn, dt);
 }
 
-void WorldSystem::onInitialise()
+bool WorldSystem::onInitialise(Airport airport)
 {
-    loadTerrain();
-    _rigidBodyCollection.onInitialise();
-    _Joy = new Win32JoystickSystem;
-    _Joy->joyInit(0);
+    // Stage terrain before retiring the current scene so a missing tile leaves it usable.
+    MipMapTerrainMeshModelCollection terrain;
+    const bool loaded = airport == Airport::LXGB
+        ? terrain.load("n36w006", 1024, 5) && terrain.load("n35w006", 1024, 5)
+        : terrain.load("n51w001", 256, 3);
+    if (!loaded)
+        return false;
 
+    unloadAirportScene();
+    _TerrainCollection.swap(terrain);
+    loadAirportScenery(airport);
+    _rigidBodyCollection.onInitialise();
+    if (!_joystickInitialised)
+    {
+        _joystick.joyInit(nullptr);
+        _joystickInitialised = true;
+    }
+    return true;
 }
 
-void WorldSystem::onUnintialise()
+void WorldSystem::unloadAirportScene()
 {
     for (auto& runway : _runwayLights)
         runway.release();
+    _runwayLights.clear();
+    _runwayEndpoints.clear();
+    _ilsApproaches = {};
+    _TerrainCollection.clear();
+    _airportSurfaceMeshes.clear();
+    _runwayList.clear();
     _rigidBodyCollection.onUnInitialise();
+}
+
+void WorldSystem::resetAirportCamera()
+{
+    const auto* aircraft = _rigidBodyCollection.activeRigidBody();
+    if (!aircraft)
+        return;
+
+    while (_cameraProvider.curViewIdx() != Free)
+        _cameraProvider.nextView();
+
+    const auto position = aircraft->getGPSLocation() + Vector3F(0, 10, 100);
+    for (const auto mode : {Free, FreeLooking})
+    {
+        auto* view = _cameraProvider.getCameraView(mode);
+        view->setPosition(position);
+        view->setOrientation(MathSupport<float>::MakeEulerFromLookAt(position.offSetTo(aircraft->getGPSLocation())));
+        view->setZoom(1.0);
+    }
+    updateCameraView();
 }
 
 bool WorldSystem::onSyncKeyPress()
@@ -343,217 +378,112 @@ void WorldSystem::loadHeathrowSurfaces(const GPSLocation& origin, float heading)
     }
 }
 
-void WorldSystem::loadTerrain()
+void WorldSystem::loadAirportScenery(Airport airport)
 {
-	_TerrainCollection.OnInitialise();
-
-	std::string rootDir(OUTPUT_SRTM3_ROOT_FOLDER_CACHE);
-	std::string rootCacheDir(OUTPUT_SRTM3_ROOT_FOLDER_CACHE);
-
-    float fRunwayMaxDiff(5.0f*2*2);
-
-	//int width = 60;
-	//int height = 2735;
-
-	int width = 380;
-	int height = 3200;
-
-#ifdef LOCATED_AT_LONDON
-
-    if (!_TerrainCollection.LoadTile(rootCacheDir + "n51w001.data"))
-        if (_TerrainCollection.LoadSRTM30("n51w001"))
-        {
-            _TerrainCollection.BuildLastTile();
-            _TerrainCollection.SaveLastTile(rootCacheDir + "n51w001.data");
-        }
-
-    fRunwayMaxDiff = 20.0f;
-    // Runway dimensions and eastern threshold positions from UK AIP EGLL AD 2.12.
-    constexpr float runwayWidth = 50.0f;
-    const auto addHeathrowRunway = [&](GPSLocation eastThreshold, float heading, float length,
-                                      float westThresholdDisplacement, const char* texture,
-                                      IlsRunway westbound, IlsRunway eastbound,
-                                      double westboundDatum, double eastboundDatum)
+    if (airport == Airport::EGLL)
     {
-        auto obj = std::make_unique<RunwayMeshObject>();
-        const auto rotation = MathSupport<float>::MakeQHeading(heading);
-        obj->location = eastThreshold + QVRotate(rotation, Vector3F(-runwayWidth / 2, 0, 0));
-        obj->meshModel.setTextureName(texture, GL_LINEAR_MIPMAP_LINEAR);
-        obj->meshModel.Build(heading, runwayWidth, length, fRunwayMaxDiff, true);
-        _runwayList.push_back(std::move(obj));
-        _runwayLights.emplace_back(*_TerrainCollection[0], eastThreshold, heading, length, westThresholdDisplacement,
-                                   ilsGlideSlopeDegrees, westboundDatum, eastboundDatum);
-        const auto westEnd = eastThreshold + QVRotate(rotation, Vector3F(0, 0, -length));
-        const auto westThreshold = eastThreshold +
-            QVRotate(rotation, Vector3F(0, 0, -(length - westThresholdDisplacement)));
-        _runwayEndpoints.emplace_back(eastThreshold, westEnd);
-        const auto atSurface = [&](const GPSLocation& threshold) {
-            return threshold + _TerrainCollection[0]->surfaceElevation(threshold);
-        };
-        _ilsApproaches[static_cast<int>(westbound)] = IlsApproach{atSurface(eastThreshold), westEnd, westboundDatum};
-        _ilsApproaches[static_cast<int>(eastbound)] = IlsApproach{atSurface(westThreshold), eastThreshold, eastboundDatum};
-    };
-
-    const GPSLocation northThreshold(51.477675, -0.433283);
-    const GPSLocation southThreshold(51.464950, -0.434100);
-    // ILS reference datum heights in metres from the NATS Heathrow precision approach terrain charts.
-    addHeathrowRunway(northThreshold, -90.29f, 3901, 309, "heathrow_09l_27r.png",
-                      IlsRunway::R27R, IlsRunway::R09L, 18.3, 15.5);
-    addHeathrowRunway(southThreshold, -90.28f, 3658, 308, "heathrow_09r_27l.png",
-                      IlsRunway::R27L, IlsRunway::R09R, 17.1, 15.8);
-    loadHeathrowSurfaces(northThreshold, -90.29f);
-
-    // Simplified terminal-side parallels and exits, measured from each eastern threshold.
-    const auto addHeathrowTaxiways = [&](GPSLocation threshold, float heading, float length, float offset)
-    {
-        constexpr float taxiwayWidth = 29.0f;
-        const auto rotation = MathSupport<float>::MakeQHeading(heading);
-        const auto point = [&](float lateral, float along)
+        constexpr float fRunwayMaxDiff = 20.0f;
+        // Runway dimensions and eastern threshold positions from UK AIP EGLL AD 2.12.
+        constexpr float runwayWidth = 50.0f;
+        const auto addHeathrowRunway = [&](GPSLocation eastThreshold, float heading, float length,
+                                          float westThresholdDisplacement, const char* texture,
+                                          IlsRunway westbound, IlsRunway eastbound,
+                                          double westboundDatum, double eastboundDatum)
         {
-            return QVRotate(rotation, Vector3F(lateral, 0, -along));
-        };
-        const auto attach = [&](std::unique_ptr<TaxiwayMeshModel> mesh, float terrainOffset)
-        {
-            _TerrainCollection[0]->attachModel(*mesh, threshold, terrainOffset);
-            _airportSurfaceMeshes.push_back(std::move(mesh));
+            auto obj = std::make_unique<RunwayMeshObject>();
+            const auto rotation = MathSupport<float>::MakeQHeading(heading);
+            obj->location = eastThreshold + QVRotate(rotation, Vector3F(-runwayWidth / 2, 0, 0));
+            obj->meshModel.setTextureName(texture, GL_LINEAR_MIPMAP_LINEAR);
+            obj->meshModel.Build(heading, runwayWidth, length, fRunwayMaxDiff, true);
+            _runwayList.push_back(std::move(obj));
+            _runwayLights.emplace_back(*_TerrainCollection[0], eastThreshold, heading, length, westThresholdDisplacement,
+                                       ilsGlideSlopeDegrees, westboundDatum, eastboundDatum);
+            const auto westEnd = eastThreshold + QVRotate(rotation, Vector3F(0, 0, -length));
+            const auto westThreshold = eastThreshold +
+                QVRotate(rotation, Vector3F(0, 0, -(length - westThresholdDisplacement)));
+            _runwayEndpoints.emplace_back(eastThreshold, westEnd);
+            const auto atSurface = [&](const GPSLocation& threshold) {
+                return threshold + _TerrainCollection[0]->surfaceElevation(threshold);
+            };
+            _ilsApproaches[static_cast<int>(westbound)] = IlsApproach{atSurface(eastThreshold), westEnd, westboundDatum};
+            _ilsApproaches[static_cast<int>(eastbound)] = IlsApproach{atSurface(westThreshold), eastThreshold, eastboundDatum};
         };
 
-        auto parallel = std::make_unique<TaxiwayMeshModel>();
-        std::vector<Vector3F> centreline;
-        for (float along = 20.0f; along < length - 20.0f; along += 15.0f)
-            centreline.push_back(point(offset, along));
-        centreline.push_back(point(offset, length - 20.0f));
-        parallel->addRoute(centreline, taxiwayWidth);
-        attach(std::move(parallel), 0.08f);
+        const GPSLocation northThreshold(51.477675, -0.433283);
+        const GPSLocation southThreshold(51.464950, -0.434100);
+        // ILS reference datum heights in metres from the NATS Heathrow precision approach terrain charts.
+        addHeathrowRunway(northThreshold, -90.29f, 3901, 309, "heathrow_09l_27r.png",
+                          IlsRunway::R27R, IlsRunway::R09L, 18.3, 15.5);
+        addHeathrowRunway(southThreshold, -90.28f, 3658, 308, "heathrow_09r_27l.png",
+                          IlsRunway::R27L, IlsRunway::R09R, 17.1, 15.8);
+        loadHeathrowSurfaces(northThreshold, -90.29f);
 
-        auto exits = std::make_unique<TaxiwayMeshModel>();
-        const float side = offset < 0 ? -1.0f : 1.0f;
-        const auto addExit = [&](float along, float sweep)
+        // Simplified terminal-side parallels and exits, measured from each eastern threshold.
+        const auto addHeathrowTaxiways = [&](GPSLocation threshold, float heading, float length, float offset)
         {
-            const auto start = point(side * (runwayWidth / 2 - 3.0f), along);
-            const auto firstControl = point(side * 67.0f, along + sweep * 0.28f);
-            const auto secondControl = point(offset, along + sweep * 0.65f);
-            const auto end = point(offset, along + sweep);
-            std::vector<Vector3F> curve;
-            for (int i = 0; i <= 20; ++i)
+            constexpr float taxiwayWidth = 29.0f;
+            const auto rotation = MathSupport<float>::MakeQHeading(heading);
+            const auto point = [&](float lateral, float along)
             {
-                const float t = i / 20.0f;
-                const float u = 1.0f - t;
-                curve.push_back(start * (u * u * u) + firstControl * (3 * u * u * t) +
-                                secondControl * (3 * u * t * t) + end * (t * t * t));
-            }
-            exits->addRoute(curve, taxiwayWidth);
+                return QVRotate(rotation, Vector3F(lateral, 0, -along));
+            };
+            const auto attach = [&](std::unique_ptr<TaxiwayMeshModel> mesh, float terrainOffset)
+            {
+                _TerrainCollection[0]->attachModel(*mesh, threshold, terrainOffset);
+                _airportSurfaceMeshes.push_back(std::move(mesh));
+            };
+
+            auto parallel = std::make_unique<TaxiwayMeshModel>();
+            std::vector<Vector3F> centreline;
+            for (float along = 20.0f; along < length - 20.0f; along += 15.0f)
+                centreline.push_back(point(offset, along));
+            centreline.push_back(point(offset, length - 20.0f));
+            parallel->addRoute(centreline, taxiwayWidth);
+            attach(std::move(parallel), 0.08f);
+
+            auto exits = std::make_unique<TaxiwayMeshModel>();
+            const float side = offset < 0 ? -1.0f : 1.0f;
+            const auto addExit = [&](float along, float sweep)
+            {
+                const auto start = point(side * (runwayWidth / 2 - 3.0f), along);
+                const auto firstControl = point(side * 67.0f, along + sweep * 0.28f);
+                const auto secondControl = point(offset, along + sweep * 0.65f);
+                const auto end = point(offset, along + sweep);
+                std::vector<Vector3F> curve;
+                for (int i = 0; i <= 20; ++i)
+                {
+                    const float t = i / 20.0f;
+                    const float u = 1.0f - t;
+                    curve.push_back(start * (u * u * u) + firstControl * (3 * u * u * t) +
+                                    secondControl * (3 * u * t * t) + end * (t * t * t));
+                }
+                exits->addRoute(curve, taxiwayWidth);
+            };
+
+            addExit(75, 70);
+            addExit(length * 0.25f, 125);
+            addExit(length * 0.49f, -125);
+            addExit(length * 0.72f, 125);
+            addExit(length - 75.0f, -70);
+            attach(std::move(exits), 0.06f);
         };
 
-        addExit(75, 70);
-        addExit(length * 0.25f, 125);
-        addExit(length * 0.49f, -125);
-        addExit(length * 0.72f, 125);
-        addExit(length - 75.0f, -70);
-        attach(std::move(exits), 0.06f);
-    };
-
-    addHeathrowTaxiways(northThreshold, -90.29f, 3901, -142.0f);
-    addHeathrowTaxiways(southThreshold, -90.28f, 3658, 125.0f);
-
-    {
-
-		std::unique_ptr<RunwayMeshObject> obj2(new RunwayMeshObject);
-		obj2->location = GPSLocation(51.471866, -0.465477) +Vector3F(-5000/2, 0, 5000/2);
-		obj2->meshModel.setTextureName("grass.jpg");
-		obj2->meshModel.setTextureMag(20, 20);
-		obj2->meshModel.Build(0, 5000, 5000, fRunwayMaxDiff);
-		//_runwayList.push_back(std::move(obj2));
+        addHeathrowTaxiways(northThreshold, -90.29f, 3901, -142.0f);
+        addHeathrowTaxiways(southThreshold, -90.28f, 3658, 125.0f);
 
     }
-
-#elif defined(LOCATED_AT_GIBRALTER)
-
-	// = GPSLocation(36.151149, -5.349627) + VectorF(0, 0, 0);
-	//_simplePlaneMeshModel.Build(250, 250, 4.0f, RGB(50, 50, 0), 0);
-
-	/*{
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-		obj->location = GPSLocation(36.151149, -5.349627) + VectorF(0, 0, 500) + VectorF(0, 0, -4000) + VectorF(0, 0, 4000);
-		obj->meshModel.setTextureName("runway_strip.png");
-		obj->meshModel.Build(140, width, height, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-	}*/
-
-	{
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-        obj->location = GPSLocation(36.151149, -5.349627) + Vector3F(1000, 0, -3500);
-		obj->meshModel.setTextureName("airport_layout.png");
-		obj->meshModel.Build(-90, width, height, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-		//here
-	}
-
-	/*{
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-		obj->location = GPSLocation(36.151473, -5.339343);
-		obj->meshModel.setTextureName("runway_strip.png");
-		obj->meshModel.Build(-90 - 45 - 15, width, height, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-	}*/
-
-	{
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-        obj->location = GPSLocation(36.151473, -5.339343)  + Vector3F(290,0,35);
-		obj->meshModel.setTextureName("airport_layout.png");
-		obj->meshModel.Build(-90, width, height, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-	}
-
-    if( !_TerrainCollection.LoadTile( rootCacheDir + "n36w006.data" ) )
-        if (_TerrainCollection.LoadSRTM30("n36w006"))
-        {
-            _TerrainCollection.BuildLastTile();
-            _TerrainCollection.SaveLastTile( rootCacheDir + "n36w006.data" );
-        }
-
-    //PUT Back in
-
-    if( !_TerrainCollection.LoadTile( rootCacheDir + "n35w006.data" ) )
-        if (_TerrainCollection.LoadSRTM30("n35w006"))
-        {
-            _TerrainCollection.BuildLastTile();
-            _TerrainCollection.SaveLastTile( rootCacheDir + "n35w006.data" );
-        }
-
-#else
-
-	/*if( !_TerrainCollection.LoadTile( rootCacheDir + "n50w001.data" ) )
-	if( _TerrainCollection.LoadSRTM30( "n50w001" ) )
-	{
-	_TerrainCollection.Build();
-	_TerrainCollection.SaveLastTile( rootCacheDir + "n50w001.data" );
-	}*/
-
-	if (!_TerrainCollection.LoadTile(rootCacheDir + "n51w001.data"))
-		if (_TerrainCollection.LoadSRTM30("n51w001"))
-		{
-            _TerrainCollection.BuildLastTile();
-			_TerrainCollection.SaveLastTile(rootCacheDir + "n51w001.data");
-		}
-
-	fRunwayMaxDiff = 20.0f;
-	{
-		//27R EGLL
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-		obj->location = GPSLocation(51.477681, -0.433258);
-		obj->meshModel.Build(-90, 60 + 30, 3600 * 0 + 2735, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-	}
-
-	{
-		//27L
-		std::unique_ptr<RunwayMeshObject> obj(new RunwayMeshObject);
-		obj->location = GPSLocation(51.464951, -0.434115);
-		obj->meshModel.Build(-90, 60 + 25, 3328 * 0 + 2735, fRunwayMaxDiff);
-		_runwayList.push_back(std::move(obj));
-	}
-#endif
+    else
+    {
+        const auto addStrip = [&](const GPSLocation& location) {
+            auto strip = std::make_unique<RunwayMeshObject>();
+            strip->location = location;
+            strip->meshModel.setTextureName("airport_layout.png");
+            strip->meshModel.Build(-90, 380, 3200, 20.0f);
+            _runwayList.push_back(std::move(strip));
+        };
+        addStrip(GPSLocation(36.151149, -5.349627) + Vector3F(1000, 0, -3500));
+        addStrip(GPSLocation(36.151473, -5.339343) + Vector3F(290, 0, 35));
+    }
 
     for (auto& it : _runwayList)
 		_TerrainCollection[0]->attachModel(it->meshModel, it->location, 0.1f);
@@ -825,5 +755,5 @@ IWeather *  WorldSystem::getWeather()
 
 IJoystick *  WorldSystem::getJoystick()
 {
-    return _Joy;
+    return &_joystick;
 }

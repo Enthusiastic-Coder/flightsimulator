@@ -3,13 +3,13 @@
 #include "OpenGLFontTexture.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
 
 OpenGLFontRenderer::OpenGLFontRenderer(Renderer * r) : _r(r)
 {
 }
 
-void OpenGLFontRenderer::selectShader(OpenGLShaderProgram *p)
+void OpenGLFontRenderer::selectShader(QOpenGLShaderProgram *p)
 {
     _shader = p;
 }
@@ -27,7 +27,7 @@ void OpenGLFontRenderer::setColor( const Vector4F &color)
 void OpenGLFontRenderer::beginRender()
 {
     _r->useProgram(*_shader);
-	_r->progId().sendUniform("textColor", _color);
+	_r->progId().setUniformValue("textColor", _color.x, _color.y, _color.z, _color.w);
     OpenGLPipeline::Get(_r->camID).bindMatrices(_r->progId());
     _fontMesh.beginRender(_r);
 }
@@ -52,5 +52,5 @@ void OpenGLFontRenderer::renderText(int x, int y, char ch)
 void OpenGLFontRenderer::endRender()
 {
     _fontMesh.endRender(_r);
-    OpenGLShaderProgram::useDefault();
+    _r->releaseProgram();
 }

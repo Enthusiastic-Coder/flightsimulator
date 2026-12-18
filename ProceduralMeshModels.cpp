@@ -8,16 +8,14 @@
 
 namespace
 {
-void configureRunwayTextureFiltering(OpenGLTexture2D* texture)
+void configureRunwayTextureFiltering(QOpenGLTexture* texture)
 {
     auto* context = QOpenGLContext::currentContext();
     if (texture && context && context->hasExtension(QByteArrayLiteral("GL_EXT_texture_filter_anisotropic")))
     {
         GLfloat maximum = 1.0f;
         glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maximum);
-        texture->bind();
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(16.0f, maximum));
-        OpenGLTexture2D::unBind();
+        texture->setMaximumAnisotropy(std::min(16.0f, maximum));
     }
 }
 }

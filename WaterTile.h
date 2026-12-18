@@ -1,5 +1,9 @@
 #pragma once
 
+#include "TextureLoader.h"
+#include <array>
+#include <memory>
+
 template<class T>
 class WaterTileOpenGL : public IMeshModel
 {
@@ -17,7 +21,9 @@ public:
 		{
 			char buf[256]={};
 			sprintf( buf, "dispWater\\disp_water%03d.jpg", i );
-			_waterTextures[i].Load( buf );
+			auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+			if (TextureLoader::loadTexture(*texture, buf))
+				_waterTextures[i] = std::move(texture);
 		}
 		
 	}
@@ -38,7 +44,10 @@ public:
 		if( _WaterIdx > 299 )
 			_WaterIdx = 0;
 
-		_waterTextures[(int)_WaterIdx].bind();
+		if (auto& texture = _waterTextures[static_cast<int>(_WaterIdx)])
+			texture->bind();
+		else
+			glBindTexture(GL_TEXTURE_2D, 0);
 
 		float texRepeat = 15.0f;
 		float texFactor = texRepeat * 40;
@@ -66,7 +75,7 @@ public:
 
 	float _fLightingFraction;
 	bool _bshadow;
-	OpenGLTexture2D _waterTextures[300];
+	std::array<std::unique_ptr<QOpenGLTexture>, 300> _waterTextures;
 	float _WaterIdx;
 };
 

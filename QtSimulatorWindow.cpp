@@ -1,11 +1,16 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "ShaderFiles.h"
+#include "TextureLoader.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
 #include <QOpenGLPaintDevice>
+#include <QOpenGLContext>
 #include <QSaveFile>
+#include <QScopeGuard>
+#include <QMessageBox>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -113,8 +118,11 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this))
+    Airport requestedAirport = _airport;
+    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this, requestedAirport))
     {
+        if (requestedAirport != _airport)
+            switchAirport(requestedAirport);
         update();
         return;
     }
@@ -180,10 +188,6 @@ QtSimulatorWindow::QtSimulatorWindow() :
     _bUserPolygonLineView(false),
     //_paused(false),
     _framecount(0),
-#ifndef LOCATED_AT_LONDON
-    _soundDevice(0),
-    _soundContext(0),
-#endif
     _font(_renderer),
     _textureRenderer(_renderer),
     _buttonTextureManager(&_textureRenderer)
@@ -206,72 +210,36 @@ QtSimulatorWindow::~QtSimulatorWindow()
 
 bool QtSimulatorWindow::createFrameBufferAndShaders()
 {
-    if (!_simpleShaderProgram.loadFiles("shaders/simpleShader.vert", "shaders/simpleShader.frag"))
-    {
-        qInfo("%s %s", _simpleShaderProgram.getError().c_str(), "simpleShader Failed" );
+    _simpleShaderProgram = loadShaderProgram("shaders/simpleShader.vert", "shaders/simpleShader.frag");
+    if (!_simpleShaderProgram)
         return false;
-    }
 
-#ifdef LOCATED_AT_LONDON
-    if (!_shadowShaderProgram.loadFiles("shaders/shadowShader-mobile.vert", "shaders/shadowShader-mobile.frag"))
-    {
-        qInfo("%s %s", _shadowShaderProgram.getError().c_str(), "shadowShader-mobile Failed");
+    _shadowShaderProgram = loadShaderProgram("shaders/shadowShader-mobile.vert", "shaders/shadowShader-mobile.frag");
+    if (!_shadowShaderProgram)
         return false;
-    }
-#else
-    if (!_shadowShaderProgram.loadFiles("shaders/shadowShader.vert", "shaders/shadowShader.frag"))
-    {
-        qInfo("%s %s", _shadowShaderProgram.getError().c_str(), "shadowShader Failed");
-        return false;
-    }
 
-    if (!_reflectionShaderProgram.loadFiles("shaders/reflectionShader.vert", "shaders/reflectionShader.frag"))
-    {
-        qInfo("%s %s",  _reflectionShaderProgram.getError().c_str(), "reflectionShader Failed");
+    _simplePrimitiveShaderProgram = loadShaderProgram("shaders/simplePrimitiveShader.vert", "shaders/simplePrimitiveShader.frag");
+    if (!_simplePrimitiveShaderProgram)
         return false;
-    }
 
-    if (!_waterShaderProgram.loadFiles("shaders/water.vert", "shaders/water.frag"))
-    {
-        qInfo("%s %s", _waterShaderProgram.getError().c_str(), "waterShader Failed");
+    _simpleColorPrimitiveShaderProgram = loadShaderProgram("shaders/simpleColorPrimitiveShader.vert", "shaders/simpleColorPrimitiveShader.frag");
+    if (!_simpleColorPrimitiveShaderProgram)
         return false;
-    }
-#endif
 
-    if( !_simplePrimitiveShaderProgram.loadFiles("shaders/simplePrimitiveShader.vert", "shaders/simplePrimitiveShader.frag"))
-    {
-        qInfo("%s %s", _simplePrimitiveShaderProgram.getError().c_str(), "simplePrimitiveShader Failed");
+    _runwayLightsShader = loadShaderProgram("shaders/runwayLights.vert", "shaders/runwayLights.frag");
+    if (!_runwayLightsShader)
         return false;
-    }
+    _aircraftLightsShader = loadShaderProgram("shaders/aircraftLightGlow.vert", "shaders/aircraftLightGlow.frag");
+    if (!_aircraftLightsShader)
+        return false;
 
-    if( !_simpleColorPrimitiveShaderProgram.loadFiles("shaders/simpleColorPrimitiveShader.vert", "shaders/simpleColorPrimitiveShader.frag"))
-    {
-        qInfo("%s %s", _simpleColorPrimitiveShaderProgram.getError().c_str(), "simpleColorPrimitiveShader Failed");
+    _fontShaderProgram = loadShaderProgram("shaders/fontShader.vert", "shaders/fontShader.frag");
+    if (!_fontShaderProgram)
         return false;
-    }
 
-    if (!_runwayLightsShader.loadFiles("shaders/runwayLights.vert", "shaders/runwayLights.frag"))
-    {
-        qWarning("Runway light shader failed: %s", _runwayLightsShader.getError().c_str());
+    _textureShaderProgram = loadShaderProgram("shaders/textureShader.vert", "shaders/textureShader.frag");
+    if (!_textureShaderProgram)
         return false;
-    }
-    if (!_aircraftLightsShader.loadFiles("shaders/aircraftLightGlow.vert", "shaders/aircraftLightGlow.frag"))
-    {
-        qWarning("Aircraft light shader failed: %s", _aircraftLightsShader.getError().c_str());
-        return false;
-    }
-
-    if( !_fontShaderProgram.loadFiles("shaders/fontShader.vert", "shaders/fontShader.frag"))
-    {
-        qInfo("%s %s", _fontShaderProgram.getError().c_str(), "_fontShaderProgram Failed");
-        return false;
-    }
-
-    if( !_textureShaderProgram.loadFiles("shaders/textureShader.vert", "shaders/textureShader.frag"))
-    {
-        qInfo("%s %s", _textureShaderProgram.getError().c_str(), "_textureShaderProgram Failed");
-        return false;
-    }
 
     if (!_openGLFrameBuffer.generate())
     {
@@ -288,95 +256,126 @@ bool QtSimulatorWindow::createFrameBufferAndShaders()
     };
 
 
-    if (!_shadowDepthMap1.generate(512 * f[0], 512 * f[0], true))
+    if (!TextureLoader::allocateRenderTexture(_shadowDepthMap1, 512 * f[0], 512 * f[0], QOpenGLTexture::D24))
     {
         qInfo("Failed to be created. - Depth Texure Buffer Failed");
         return false;
     }
 
-#ifndef LOCATED_AT_LONDON
-    if (!_shadowMap2.generate(512 * f[1], 512 * f[1], true))
-    {
-        qInfo("Failed to be created. - Depth Texure 2 Buffer Failed");
-        return false;
-    }
 
-    if (!_shadowMap3.generate(512 * f[2], 512 * f[2], true))
-    {
-        qInfo("Failed to be created. - Depth Texure 3 Buffer Failed");
-        return false;
-    }
-#endif
-
-    if (!_shadowTextureMap1.generate(512 * f[0], 512 * f[0], false))
+    if (!TextureLoader::allocateRenderTexture(_shadowTextureMap1, 512 * f[0], 512 * f[0], QOpenGLTexture::RGBA8_UNorm))
     {
         qInfo( "Failed to be created. - Depth Color Texure Buffer Failed");
         return false;
     }
 
-#ifndef LOCATED_AT_LONDON
-    if (!_shadowMapTexture2.generate(512 * f[1], 512 * f[1], false))
-    {
-        qInfo("Failed to be created. - Depth Color Texure 2 Buffer Failed");
-        return false;
-    }
-
-    if (!_shadowMapTexture3.generate(512 * f[2], 512 * f[2], false))
-    {
-        qInfo( "Failed to be created. - Depth Color Texure 3 Buffer Failed");
-        return false;
-    }
-#endif
-
     _cockpitPanelImage = QImage(cockpitPanelWidth, displaySize, QImage::Format_RGBA8888);
-    if (_cockpitPanelImage.isNull() || !_cockpitPanelTexture.generate(cockpitPanelWidth, displaySize, false))
+    if (_cockpitPanelImage.isNull() || !TextureLoader::allocateRenderTexture(_cockpitPanelTexture, cockpitPanelWidth, displaySize, QOpenGLTexture::RGBA8_UNorm))
     {
         qInfo("Failed to create cockpit display texture");
         return false;
     }
-
-#ifndef LOCATED_AT_LONDON
-    int width, height;
-    GetScreenDims(width, height);
-
-    if (!_depthRenderBuffer.generateDepth(width, height))
-    {
-        qInfo("Depth Render buffer not complete. - FrameBuffer Failed");
-        return false;
-    }
-
-    if (!_reflectionTexture.generate(width, height, false))
-    {
-        qInfo( "Failed to be created. - Reflection Texure");
-        return false;
-    }
-
-    _dUdVMap.setMinification(GL_LINEAR_MIPMAP_NEAREST);
-    _dUdVMap.setWrapMode(GL_REPEAT);
-
-    if (!_dUdVMap.Load(ROOT_APP_TEXTURES_DIRECTORY"dudvmap.bmp"))
-    {
-        qInfo("Failed to be load. - dU/dV Texure");
-        return false;
-    }
-
-    _normalMap.setMinification(GL_LINEAR_MIPMAP_NEAREST);
-    _normalMap.setWrapMode(GL_REPEAT);
-
-    if (!_normalMap.Load(ROOT_APP_TEXTURES_DIRECTORY"normalmap.bmp"))
-    {
-        qInfo("Failed to be load.  - Normal Texure");
-        return false;
-    }
-#endif
 
     qInfo("(%s, %d) - createFrameBufferAndShaders OK", __FUNCTION__, __LINE__);
 
     return true;
 }
 
+bool QtSimulatorWindow::initialiseGibraltarGraphics()
+{
+    if (_gibraltarGraphics)
+        return true;
+
+    auto graphics = std::make_unique<GibraltarGraphics>();
+    constexpr int shadowSize = 2048;
+    graphics->shadowShader = loadShaderProgram("shaders/shadowShader.vert", "shaders/shadowShader.frag");
+    if (!graphics->shadowShader)
+        return false;
+
+    graphics->reflectionShader = loadShaderProgram("shaders/reflectionShader.vert", "shaders/reflectionShader.frag");
+    if (!graphics->reflectionShader)
+        return false;
+
+    graphics->waterShader = loadShaderProgram("shaders/water.vert", "shaders/water.frag");
+    if (!graphics->waterShader)
+        return false;
+    if (!TextureLoader::allocateRenderTexture(graphics->shadowMap2, shadowSize, shadowSize, QOpenGLTexture::D24))
+    {
+        qInfo("Failed to be created. - Depth Texure 2 Buffer Failed");
+        return false;
+    }
+
+    if (!TextureLoader::allocateRenderTexture(graphics->shadowMap3, shadowSize, shadowSize, QOpenGLTexture::D24))
+    {
+        qInfo("Failed to be created. - Depth Texure 3 Buffer Failed");
+        return false;
+    }
+    if (!TextureLoader::allocateRenderTexture(graphics->shadowColor2, shadowSize, shadowSize, QOpenGLTexture::RGBA8_UNorm))
+    {
+        qInfo("Failed to be created. - Depth Color Texure 2 Buffer Failed");
+        return false;
+    }
+
+    if (!TextureLoader::allocateRenderTexture(graphics->shadowColor3, shadowSize, shadowSize, QOpenGLTexture::RGBA8_UNorm))
+    {
+        qInfo( "Failed to be created. - Depth Color Texure 3 Buffer Failed");
+        return false;
+    }
+    int width, height;
+    GetScreenDims(width, height);
+    if (width <= 0 || height <= 0)
+        return false;
+
+    if (!graphics->reflectionDepth.generateDepth(width, height))
+    {
+        qInfo("Depth Render buffer not complete. - FrameBuffer Failed");
+        return false;
+    }
+
+    if (!TextureLoader::allocateRenderTexture(graphics->reflectionTexture, width, height, QOpenGLTexture::RGBA8_UNorm))
+    {
+        qInfo( "Failed to be created. - Reflection Texure");
+        return false;
+    }
+
+    if (!TextureLoader::loadTexture(graphics->distortionMap, ROOT_APP_TEXTURES_DIRECTORY"dudvmap.bmp", QOpenGLTexture::LinearMipMapNearest))
+    {
+        qInfo("Failed to be load. - dU/dV Texure");
+        return false;
+    }
+
+    if (!TextureLoader::loadTexture(graphics->normalMap, ROOT_APP_TEXTURES_DIRECTORY"normalmap.bmp", QOpenGLTexture::LinearMipMapNearest))
+    {
+        qInfo("Failed to be load.  - Normal Texure");
+        return false;
+    }
+
+    _openGLFrameBuffer.bind();
+    _openGLFrameBuffer.attachDepthRenderBuffer(graphics->reflectionDepth);
+    _openGLFrameBuffer.attachColorTexture2D(0, graphics->reflectionTexture.textureId());
+    const bool reflectionReady = _openGLFrameBuffer.checkFrameBufferStatusComplete() == GL_FRAMEBUFFER_COMPLETE;
+    _openGLFrameBuffer.attachDepthTexture2D(graphics->shadowMap2.textureId());
+    _openGLFrameBuffer.attachColorTexture2D(0, graphics->shadowColor2.textureId());
+    const bool nearShadowReady = _openGLFrameBuffer.checkFrameBufferStatusComplete() == GL_FRAMEBUFFER_COMPLETE;
+    _openGLFrameBuffer.attachDepthTexture2D(graphics->shadowMap3.textureId());
+    _openGLFrameBuffer.attachColorTexture2D(0, graphics->shadowColor3.textureId());
+    const bool farShadowReady = _openGLFrameBuffer.checkFrameBufferStatusComplete() == GL_FRAMEBUFFER_COMPLETE;
+    _openGLFrameBuffer.attachDepthTexture2D(0);
+    _openGLFrameBuffer.attachColorTexture2D(0, 0);
+    glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+    if (!reflectionReady || !nearShadowReady || !farShadowReady)
+    {
+        qWarning("Could not initialise Gibraltar reflection or shadow framebuffer");
+        return false;
+    }
+
+    _gibraltarGraphics = std::move(graphics);
+    return true;
+}
+
 bool QtSimulatorWindow::onInitialise()
 {
+    auto cleanup = qScopeGuard([this] { releaseGraphics(); });
     try
     {
         if (!createFrameBufferAndShaders() || !_environmentSky.initialise() || !_environmentClouds.initialise())
@@ -388,45 +387,25 @@ bool QtSimulatorWindow::onInitialise()
         //_myFontTexture.loadfile("fonts/Verdana-11-Bold.png");
         _myFontTexture.loadfile("fonts/Verdana-10.png");
 
-        _font.selectShader(&_fontShaderProgram);
+        _font.selectShader(_fontShaderProgram.get());
 
-        _WorldSystem.onInitialise();
+        const auto settings = readSettings();
+        const Airport preferred = settings.value(QStringLiteral("Airport")).toString() == QStringLiteral("LXGB")
+            ? Airport::LXGB : Airport::EGLL;
+        if (!loadAirportScene(preferred))
+        {
+            if (preferred == Airport::EGLL || !loadAirportScene(Airport::EGLL))
+                return false;
+        }
 
-        _trackerAircraft.push_back(new BAAirbus320JSONRigidBody("BAA320:A320_A_GIB"));
-#if !defined(ANDROID) || !defined(LOCATED_AT_LONDON)
-        _trackerAircraft.push_back(new BAAirbus380JSONRigidBody("BAA380:A380_A_GIB"));
-#endif
-        for (auto* aircraft : _trackerAircraft)
-            _WorldSystem.addJSONBody(aircraft);
-#ifndef LOCATED_AT_LONDON
-        _harrier = new HarrierJSONRigidBody("Harrier:Harrier_A_GIB");
-        _WorldSystem.addJSONBody(_harrier);
-        _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB"));
-#endif
-#ifndef LOCATED_AT_GIBRALTER
-
-		std::unique_ptr<CircularRunwayMeshModel> cirMesh(new CircularRunwayMeshModel);
-		cirMesh->setTextureName("circular_runway_asphalt.png");
-		cirMesh->Build( 40, 1750, 180, 20, 50);
-
-		std::unique_ptr<CircularRunwayRigidBody> cirBody(new CircularRunwayRigidBody("cirrun"));
-		cirBody->setPosition(GPSLocation(51.441866, -0.465477));
-		cirBody->setEuler(0, 0, 0);
-		cirBody->setMass(100);
-		cirBody->setMeshModel(cirMesh.release());
-		_WorldSystem.addStaticJSONBody(cirBody.release());
-
-        _WorldSystem.addStaticJSONBody(new HeathrowTowerRigidBody);
-        _WorldSystem.addStaticJSONBody(new HeathrowRadarRigidBody);
-#endif
-
-
-        _WorldSystem.loadBodyRecorderedData();
-
-        persistSettings(false);
-
-        _camera.setRemoteViewPtr( _WorldSystem.getCameraView());
-        _camera.fastForwardLocalView();
+        restoreSettings(settings);
+        if (_airport == preferred)
+        {
+            _WorldSystem.persistReadState(settings);
+            _WorldSystem.updateCameraView();
+            _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
+            _camera.fastForwardLocalView();
+        }
 
         OnInitPolyMode();
 
@@ -527,15 +506,11 @@ bool QtSimulatorWindow::onInitialise()
         static_cast< WheelConstrainedSpring<0,BAAirbus320JSONRigidBody<AirbusAircaft>>*>( &_airbusAircraft )
             ->setPartner<2,TowBarRigidBody<TowBar>,ConstrainedSpringForceGenerator>( VectorD(0, 0.47f-0.47f, -12.30f ), &_towBar, VectorD(0, 0.47f, 2.6f), &_towTruckSpring);*/
 
-        _runway1.setMinification( GL_NEAREST );
-        _runway1.Load( "images/myrunway1.png");
+        TextureLoader::loadTexture(_runway1, "images/myrunway1.png", QOpenGLTexture::Nearest);
 
-        _runway2.setMinification( GL_NEAREST );
-        _runway2.Load( "images/myrunway2.png" );
-        _slopeGrass.Load( "images/grass_slope.png" );
-        //_slopeGrass.Load("textures/countryside.png");
+        TextureLoader::loadTexture(_runway2, "images/myrunway2.png", QOpenGLTexture::Nearest);
+        TextureLoader::loadTexture(_slopeGrass, "images/grass_slope.png");
 
-        //OnInitSound();
 
         _buttonPrevCamera.load("images/buttons/prev_camera.png");
         _buttonPrevCamera.setHAlignment(OpenGLButtonTexture::Align_High);
@@ -607,100 +582,8 @@ bool QtSimulatorWindow::onInitialise()
         return false;
     }
 
+    cleanup.dismiss();
     return true;
-}
-
-void QtSimulatorWindow::OnInitSound()
-{
-#ifndef LOCATED_AT_LONDON
-    ALenum errorNo = alGetError();
-    const ALCchar *defaultDevice = alcGetString(0, ALC_DEFAULT_DEVICE_SPECIFIER);
-
-    if (defaultDevice == 0)
-        return;
-
-    _soundDevice = alcOpenDevice(defaultDevice);
-    if (_soundDevice == 0)
-        return;
-
-    _soundContext = alcCreateContext(_soundDevice, 0);
-    if (_soundContext == 0)
-        return;
-
-    if (alcMakeContextCurrent(_soundContext) == AL_FALSE)
-        return;
-
-    alGenSources( 1, &_soundEnvironmentSource );
-    alGenSources( 1, &_soundEngineSource );
-    alGenSources( 1, &_soundHeightCallOutSource );
-
-    _soundEnvironmentBuffer = load_wave("sounds/environment.wav" );
-    alSourcei(_soundEnvironmentSource, AL_BUFFER,_soundEnvironmentBuffer);
-    alSourcef(_soundEnvironmentSource, AL_PITCH, 1.0f);
-    alSourcef(_soundEnvironmentSource, AL_GAIN, 0.15f);
-
-    _soundExternalEngineBuffer = load_wave( "sounds/X_b_JT8D_0.wav" );
-    _soundInternalEngineBuffer = load_wave( "sounds/X320_ENG.wav" );
-    alSourcei(_soundEngineSource, AL_BUFFER,_soundInternalEngineBuffer);
-    alSourcef(_soundEngineSource, AL_PITCH, 0.0f);
-    alSourcef(_soundEngineSource, AL_GAIN, 0.15f);
-
-    alSourcef(_soundHeightCallOutSource, AL_PITCH, 1.0f);
-    alSourcef(_soundHeightCallOutSource, AL_GAIN, 0.55f);
-
-    _soundHeightCallOutBuffers[2] = load_wave( "sounds/touchr.wav" );
-    _soundHeightCallOutBuffers[10] = load_wave( "sounds/FPDA_A330_10FT.wav" );
-    _soundHeightCallOutBuffers[20] = load_wave( "sounds/FPDA_A330_20FT.wav" );
-    _soundHeightCallOutBuffers[30] = load_wave( "sounds/FPDA_A330_30FT.wav" );
-    _soundHeightCallOutBuffers[40] = load_wave( "sounds/FPDA_A330_40FT.wav" );
-    _soundHeightCallOutBuffers[50] = load_wave( "sounds/FPDA_A330_50FT.wav" );
-    _soundHeightCallOutBuffers[100] = load_wave( "sounds/FPDA_A330_100FT.wav" );
-    _soundHeightCallOutBuffers[200] = load_wave( "sounds/FPDA_A330_200FT.wav" );
-    _soundHeightCallOutBuffers[300] = load_wave( "sounds/FPDA_A330_300FT.wav" );
-    _soundHeightCallOutBuffers[400] = load_wave( "sounds/FPDA_A330_400FT.wav" );
-    _soundHeightCallOutBuffers[500] = load_wave( "sounds/FPDA_A330_500FT.wav" );
-    _soundHeightCallOutBuffers[1000] = load_wave( "sounds/FPDA_A330_1000FT.wav" );
-    _soundHeightCallOutBuffers[2500] = load_wave( "sounds/FPDA_A330_2500FT.wav" );
-
-    ALfloat source0Pos[] = { 0.0, 0.0, 1.0 };
-    ALfloat source0Vel[] = { 0.0, 0.0, 0.0 };
-    alSourcefv(_soundEnvironmentSource, AL_POSITION, source0Pos);
-    alSourcefv(_soundEnvironmentSource, AL_VELOCITY, source0Vel);
-
-    alSourcefv(_soundEngineSource, AL_POSITION, source0Pos);
-    alSourcefv(_soundEngineSource, AL_VELOCITY, source0Vel);
-
-    alSourcefv(_soundHeightCallOutSource, AL_POSITION, source0Pos);
-    alSourcefv(_soundHeightCallOutSource, AL_VELOCITY, source0Vel);
-
-    errorNo = alGetError();
-    alSourcei(_soundEnvironmentSource, AL_LOOPING, AL_TRUE);
-    alSourcei(_soundEngineSource, AL_LOOPING, AL_TRUE);
-    alSourcei(_soundHeightCallOutSource, AL_LOOPING, AL_FALSE );
-#endif
-}
-
-void QtSimulatorWindow::OnUnitSound()
-{
-#ifndef LOCATED_AT_LONDON
-    alSourceStop(_soundEnvironmentSource);
-    alDeleteSources( 1, &_soundEnvironmentSource );
-    alDeleteBuffers( 1, &_soundEnvironmentBuffer );
-
-    alSourceStop(_soundEngineSource );
-    alDeleteSources(1, &_soundEngineSource );
-    glFunctions().glDeleteBuffers( 1, &_soundInternalEngineBuffer );
-    glFunctions().glDeleteBuffers( 1, &_soundExternalEngineBuffer );
-
-    for( auto& it : _soundHeightCallOutBuffers )
-        glFunctions().glDeleteBuffers(1, &it.second);
-
-    alDeleteSources( 1, &_soundHeightCallOutSource );
-
-    alcMakeContextCurrent(NULL);
-    alcDestroyContext(_soundContext);
-    alcCloseDevice(_soundDevice);
-#endif
 }
 
 void QtSimulatorWindow::ensureCameraAboveGround()
@@ -717,20 +600,140 @@ void QtSimulatorWindow::ensureCameraAboveGround()
     }
 }
 
-void QtSimulatorWindow::onUnInitialise()
+bool QtSimulatorWindow::loadAirportScene(Airport airport)
 {
-    for (auto* aircraft : _trackerAircraft)
-        aircraft->exterior().release();
+    if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
+        return false;
+
+    _camera.setRemoteViewPtr(nullptr);
+    _renderer->unBindTexture();
+    if (!_WorldSystem.onInitialise(airport))
+    {
+        _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
+        if (_airport == Airport::EGLL)
+            _gibraltarGraphics.reset();
+        qWarning("Could not load terrain for %s", airport == Airport::LXGB ? "LXGB" : "EGLL");
+        return false;
+    }
+
+    _renderer->releaseProgram();
+    if (airport == Airport::EGLL)
+        _gibraltarGraphics.reset();
     _trackerAircraft.clear();
-    if (_harrier)
-        _harrier->releaseExterior();
-    _environmentSky.release();
-    _environmentClouds.release();
-    persistSettings(true);
-    _WorldSystem.onUnintialise();
-    OnUnitSound();
+    _throttleDragBody = nullptr;
+    _cockpitThrottleViewport = {};
+    _cockpitView = false;
+    _pfdBody = nullptr;
+    _flightDirectorBody = nullptr;
+    _pfdParameters = {};
+    _ndParameters = {};
+    _renderedPfdParameters.reset();
+    _renderedNdParameters.reset();
+    _renderedThrottle.reset();
+    _renderedEngines = {};
+    _flightDirector = {};
+    _flightDirectorFrameMs = 0;
+    _ilsRunway = IlsRunway::Off;
+    _nUVOffset = 0.0f;
+    _buttonBrakes.setButtonUp();
+    _buttonJoystick.setButtonUp();
+
+    const bool gibraltar = airport == Airport::LXGB;
+    _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB", airport));
+    _trackerAircraft.push_back(new BAAirbus380JSONRigidBody(gibraltar ? "BAA380:A380_LXGB" : "BAA380:A380_A_GIB", airport));
+    for (auto* aircraft : _trackerAircraft)
+        _WorldSystem.addJSONBody(aircraft);
+
+    if (gibraltar)
+    {
+        _WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier_A_GIB", airport));
+        _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport));
+    }
+    else
+    {
+        auto cirMesh = std::make_unique<CircularRunwayMeshModel>();
+        cirMesh->setTextureName("circular_runway_asphalt.png");
+        cirMesh->Build(40, 1750, 180, 20, 50);
+
+        auto cirBody = std::make_unique<CircularRunwayRigidBody>("cirrun");
+        cirBody->setPosition(GPSLocation(51.441866, -0.465477));
+        cirBody->setEuler(0, 0, 0);
+        cirBody->setMass(100);
+        cirBody->setMeshModel(cirMesh.release());
+        _WorldSystem.addStaticJSONBody(cirBody.release());
+        _WorldSystem.addStaticJSONBody(new HeathrowTowerRigidBody);
+        _WorldSystem.addStaticJSONBody(new HeathrowRadarRigidBody);
+    }
+
+    _airport = airport;
+    _environment.weather().refreshForAirport();
+    _cloudClock.invalidate();
+    _WorldSystem.loadBodyRecorderedData();
+    _WorldSystem.resetAirportCamera();
+    _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
+    _camera.fastForwardLocalView();
+    ensureCameraAboveGround();
+    return true;
 }
 
+void QtSimulatorWindow::switchAirport(Airport airport)
+{
+    const bool wasRunning = isRunning();
+    setRunning(false);
+    makeCurrent();
+    const bool current = context() && QOpenGLContext::currentContext() == context();
+    const bool loaded = current && loadAirportScene(airport);
+    if (current)
+        doneCurrent();
+    else
+        qWarning("Airport switch requires the simulator's OpenGL context");
+
+    setRunning(wasRunning);
+    if (loaded)
+        saveSettings();
+    else
+        QMessageBox::warning(nullptr, QStringLiteral("Airport change"),
+            QStringLiteral("Could not load %1. The current airport is still active.")
+                .arg(airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")));
+}
+
+void QtSimulatorWindow::onUnInitialise()
+{
+    saveSettings();
+    releaseGraphics();
+}
+
+void QtSimulatorWindow::releaseGraphics()
+{
+    _renderer->releaseProgram();
+    _renderer->unBindTexture();
+    _font.selectShader(nullptr);
+    _camera.setRemoteViewPtr(nullptr);
+    _trackerAircraft.clear();
+    _WorldSystem.unloadAirportScene();
+    _gibraltarGraphics.reset();
+    _environmentSky.release();
+    _environmentClouds.release();
+    _shadowDepthMap1.destroy();
+    _shadowTextureMap1.destroy();
+    _cockpitPanelTexture.destroy();
+    _runway1.destroy();
+    _runway2.destroy();
+    _slopeGrass.destroy();
+    _myFontTexture.texture().destroy();
+    for (auto* button : {&_buttonPrevCamera, &_buttonNextCamera, &_buttonJoystick, &_buttonBrakes,
+                         &_buttonPlayback, &_buttonResetPos, &_buttonResetApproach,
+                         &_buttonToggleInfo, &_buttonStartRecorder})
+        button->texture()->destroy();
+    _simpleShaderProgram.reset();
+    _shadowShaderProgram.reset();
+    _simplePrimitiveShaderProgram.reset();
+    _simpleColorPrimitiveShaderProgram.reset();
+    _runwayLightsShader.reset();
+    _aircraftLightsShader.reset();
+    _fontShaderProgram.reset();
+    _textureShaderProgram.reset();
+}
 
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
@@ -763,7 +766,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (!e->isAutoRepeat())
         {
-            _ilsRunway = e->modifiers().testFlag(Qt::ShiftModifier) ? IlsRunway::Off :
+            _ilsRunway = _airport != Airport::EGLL || e->modifiers().testFlag(Qt::ShiftModifier) ? IlsRunway::Off :
                 static_cast<IlsRunway>((static_cast<int>(_ilsRunway) + 1) % static_cast<int>(IlsRunway::Count));
             _flightDirector = {};
             update();
@@ -803,7 +806,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         if( key == Qt::Key_F5)
             pBody->airResetPos();
 
-        if( key == Qt::Key_F7)
+        if (key == Qt::Key_F7 && _airport == Airport::EGLL)
         {
             _flightDirector = {};
             auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(pBody);
@@ -931,9 +934,8 @@ void QtSimulatorWindow::onUpdate()
 
     _powerSliderControl.update(dt);
 
-#ifndef LOCATED_AT_LONDON
-    _nUVOffset += g_WaterFlow * dt;
-#endif
+    if (_airport == Airport::LXGB)
+        _nUVOffset += g_WaterFlow * dt;
 
     if(isActive())
         processInputsForCamera();
@@ -999,7 +1001,7 @@ void QtSimulatorWindow::onUpdate()
             pBody->airResetPos();
     }
 
-    if( _buttonTextureManager.buttonClicked(&_buttonResetApproach))
+    if (_buttonTextureManager.buttonClicked(&_buttonResetApproach) && _airport == Airport::EGLL)
     {
         JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
         if( pBody != 0)
@@ -1017,91 +1019,6 @@ void QtSimulatorWindow::onUpdate()
         _camera.onUpdate(dt);
         ensureCameraAboveGround();
     }
-
-    bool bPlaneActive = _WorldSystem.focusedRigidBody()
-                        && _WorldSystem.focusedRigidBody()->getID() == "A320_A_GIB";
-
-    BAAirbus320JSONRigidBody* pAir = (BAAirbus320JSONRigidBody*)_WorldSystem.focusedRigidBody();
-
-    if (bPlaneActive)
-    {
-        HeightData data;
-        _WorldSystem.getHeightFromPosition(pAir->getLastPosition(), data);
-
-        double dHeightBefore = data.Height() * 3.2808 - 2;
-
-//        if( _view == Camera::CockpitForwards )
-//        {
-//            _WorldSystem.getHeightFromPosition(pAir->getGPSLocation(), data);
-//            double dHeightAfter = data.Height() * 3.2808 - 2;
-
-//            for( auto& it : _soundHeightCallOutBuffers )
-//            {
-//                if( dHeightBefore > it.first && dHeightAfter < it.first )
-//                {
-//                    alSourceStop(_soundHeightCallOutSource);
-//                    alSourcei(_soundHeightCallOutSource, AL_BUFFER,it.second);
-//                    alSourcePlay( _soundHeightCallOutSource );
-//                    break;
-//                }
-//            }
-//        }
-//        else
-//        {
-//            goto mylabel;
-//        }
-    }
-    else
-    {
-    mylabel:
-        auto* focus = _WorldSystem.focusedRigidBody();
-        if (focus)
-        {
-            Vector3F offset = _camera.localView()->getPosition().offSetTo(focus->getGPSLocation());
-            Vector3D velocity = focus->toNonLocalGroundFrame(focus->velocityBody());
-
-            QuarternionD qCamera = MathSupport<double>::MakeQOrientation(_camera.localView()->getOrientation());
-            offset = QVRotate(~qCamera.toFloat(), offset);
-            velocity = QVRotate(~qCamera, velocity);
-/*
-            if (_view == Camera::FreeLookingAtPlane)
-                alSource3f(_soundEngineSource, AL_POSITION, 0, 0, offset.Magnitude());
-            else if (_view == Camera::Chase || _view == Camera::ChaseRotate)
-                alSource3f(_soundEngineSource, AL_POSITION, 0, 0, fabs(_chaseDistance));
-            else
-                alSource3f(_soundEngineSource, AL_POSITION, offset.x, offset.y, offset.z);
-
-            alSource3f(_soundEngineSource, AL_VELOCITY, velocity.x, velocity.y, velocity.z);
-*/
-
-        }
-    }
-
-//    if (bPlaneActive && _view == Camera::CockpitForwards)
-//    {
-//        ALfloat pitchValue;
-
-//        if (pAir->_left_engine._actual_thrust_percent < 30)
-//            pitchValue = pAir->_left_engine._actual_thrust_percent / 30.0;
-//        else
-//            pitchValue = (pAir->_left_engine._actual_thrust_percent - 30) / 70.0 * 1.0 + 1.0;
-
-//        alSourcef(_soundEngineSource, AL_PITCH, pitchValue);
-//    }
-//    else
-//    {
-//        if (pAir)
-//        {
-//            ALfloat pitchValue;
-
-//            if (pAir->_left_engine._actual_thrust_percent < 30)
-//                pitchValue = pAir->_left_engine._actual_thrust_percent / 30.0;
-//            else
-//                pitchValue = (pAir->_left_engine._actual_thrust_percent - 30) / 120.0 * 1.0 + 1.0;
-
-//            alSourcef(_soundEngineSource, AL_PITCH, pitchValue);
-//        }
-//    }
 
     {
         JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
@@ -1186,15 +1103,14 @@ void QtSimulatorWindow::onUpdate()
     //_WorldSystem.updateCameraView(_camera.getView());
 }
 
-#ifndef LOCATED_AT_LONDON
 void QtSimulatorWindow::RenderReflection()
 {
     GLint viewport[4];
     glGetIntegerv(GL_VIEWPORT, viewport);
 
     _openGLFrameBuffer.bind();
-    _openGLFrameBuffer.attachDepthRenderBuffer(_depthRenderBuffer);
-    _openGLFrameBuffer.attachColorTexture2D(0, _reflectionTexture);
+    _openGLFrameBuffer.attachDepthRenderBuffer(_gibraltarGraphics->reflectionDepth);
+    _openGLFrameBuffer.attachColorTexture2D(0, _gibraltarGraphics->reflectionTexture.textureId());
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -1206,7 +1122,7 @@ void QtSimulatorWindow::RenderReflection()
     GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
     glFunctions().glDrawBuffers(1, drawbuffers);
 
-    glViewport(0, 0, _reflectionTexture.width(), _reflectionTexture.height());
+    glViewport(0, 0, _gibraltarGraphics->reflectionTexture.width(), _gibraltarGraphics->reflectionTexture.height());
 
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
@@ -1222,26 +1138,25 @@ void QtSimulatorWindow::RenderReflection()
 
         _renderer->dt = frameTime();
         _renderer->camID = 0;
-        _renderer->useProgram(_reflectionShaderProgram);
+        _renderer->useProgram(*_gibraltarGraphics->reflectionShader);
 
         _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
-        //_WorldSystem.RenderTerrain(true, false , _reflectionShaderProgram, 0, 0, _camera._location, frameTime());
+        //_WorldSystem.RenderTerrain(true, false , _gibraltarGraphics->reflectionShader, 0, 0, _camera._location, frameTime());
         _WorldSystem.RenderModels(_renderer, false, 0, frameTime());
-        OpenGLShaderProgram::useDefault();
+        _renderer->releaseProgram();
 
     view.Pop();
 
     _openGLFrameBuffer.attachColorTexture2D(0, 0);
     _openGLFrameBuffer.attachDepthRenderBuffer(0);
-    _openGLFrameBuffer.unbind();
+    glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
     glEnable(GL_BLEND);
 
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
-#endif
 
-void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMap, OpenGLTexture2D& colorMap, int offset, int size)
+void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap, QOpenGLTexture& colorMap, int offset, int size)
 {
     OpenGLMatrixStack &view = OpenGLPipeline::Get(camID).GetView();
 
@@ -1266,8 +1181,8 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
     glGetIntegerv(GL_VIEWPORT, viewport);
 
     _openGLFrameBuffer.bind();
-    _openGLFrameBuffer.attachDepthTexture2D(shadowMap);
-    _openGLFrameBuffer.attachColorTexture2D(0, colorMap);
+    _openGLFrameBuffer.attachDepthTexture2D(shadowMap.textureId());
+    _openGLFrameBuffer.attachColorTexture2D(0, colorMap.textureId());
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -1277,7 +1192,7 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
     }
 
     //GLenum drawbuffers[] = { GL_COLOR_ATTACHMENT0 };
-    //glFunctions().glDrawBuffers(1, drawbuffers);
+    //glDrawBuffers(1, drawbuffers);
 
     glViewport(0, 0, shadowMap.width(), shadowMap.height());
     glEnable(GL_DEPTH_TEST);
@@ -1289,7 +1204,7 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
 
     _renderer->dt = frameTime();
     _renderer->camID = camID;
-    _renderer->useProgram( _simpleShaderProgram);
+    _renderer->useProgram(*_simpleShaderProgram);
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
     _WorldSystem.RenderModels(_renderer, false, 0, frameTime());
@@ -1299,132 +1214,105 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
     _openGLFrameBuffer.attachDepthTexture2D(0);
     _openGLFrameBuffer.attachColorTexture2D(0, 0);
 
-    _openGLFrameBuffer.unbind();
+    glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
 
-    OpenGLShaderProgram::useDefault();
+    _renderer->releaseProgram();
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
 //Move to OpenGLPipeline
-void QtSimulatorWindow::sendDataToShader(OpenGLShaderProgram& progID, int slot, int width, int height)
+void QtSimulatorWindow::sendDataToShader(QOpenGLShaderProgram& progID, int slot, int width, int height)
 {
-    progID.sendUniform("texID", 0);
-    progID.sendUniform("useTex", 1);
-    progID.sendUniform("debug", global_fg_debug == true);
-    progID.sendUniform("shadowMap1", slot);
-#ifndef LOCATED_AT_LONDON
-    progID.sendUniform("dims", 1.0f / width, 1.0f / height);
-    progID.sendUniform("shadowMap2", slot + 1);
-    progID.sendUniform("shadowMap3", slot + 2);
-    progID.sendUniform("reflectionMap", slot + 3);
-#endif
+    progID.setUniformValue("texID", 0);
+    progID.setUniformValue("useTex", 1);
+    progID.setUniformValue("debug", static_cast<int>(global_fg_debug));
+    progID.setUniformValue("shadowMap1", slot);
+    if (_airport == Airport::LXGB)
+    {
+        progID.setUniformValue("dims", 1.0f / _gibraltarGraphics->shadowMap2.width(),
+                               1.0f / _gibraltarGraphics->shadowMap2.height());
+        progID.setUniformValue("shadowMap2", slot + 1);
+        progID.setUniformValue("shadowMap3", slot + 2);
+        progID.setUniformValue("reflectionMap", slot + 3);
+    }
     Vector4F eyeLightDirection = _WorldSystem.getEyeLightDirection();
-    progID.sendUniform("eyeLightDirection", eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
-    progID.sendUniform("sunStrength", _skyConditions.sunStrength * (1.0f - 0.75f * _weatherVisibility.overcast));
-    progID.sendUniform("environmentTint", _skyConditions.brightness / 205.0f);
-    progID.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
-    progID.sendUniform("weatherFog", _weatherVisibility.fog);
-    progID.sendUniform("weatherHaze", _weatherVisibility.haze);
-    progID.sendUniform("weatherMist", _weatherVisibility.tint);
+    progID.setUniformValue("eyeLightDirection", eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
+    progID.setUniformValue("sunStrength", _skyConditions.sunStrength * (1.0f - 0.75f * _weatherVisibility.overcast));
+    const auto tint = _skyConditions.brightness / 205.0f;
+    progID.setUniformValue("environmentTint", tint.x, tint.y, tint.z);
+    progID.setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
+    progID.setUniformValue("weatherFog", _weatherVisibility.fog);
+    progID.setUniformValue("weatherHaze", _weatherVisibility.haze);
+    progID.setUniformValue("weatherMist", _weatherVisibility.tint.x, _weatherVisibility.tint.y, _weatherVisibility.tint.z);
 }
 
 void QtSimulatorWindow::RenderScene()
 {
-#ifndef LOCATED_AT_LONDON
-    RenderReflection();
-#endif
+    const bool gibraltar = _airport == Airport::LXGB;
+    if (gibraltar)
+        RenderReflection();
 
     RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, 0, 150*4);
-#ifndef LOCATED_AT_LONDON
-    RenderDepthTextures(2, _shadowMap2, _shadowMapTexture2, 145, 500);
-    RenderDepthTextures(3, _shadowMap3, _shadowMapTexture3, 495, 2000);
-#endif
+    if (gibraltar)
+    {
+        RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, 145, 500);
+        RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, 495, 2000);
+    }
 
     int width, height;
     GetScreenDims(width, height);
 
-    int slot = 2;
+    constexpr int slot = 2;
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot);
-    glBindTexture(GL_TEXTURE_2D, _shadowDepthMap1);
+    _shadowDepthMap1.bind();
 
-#ifndef LOCATED_AT_LONDON
-    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 1);
-    glBindTexture(GL_TEXTURE_2D, _shadowMap2);
-
-    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 2);
-    glBindTexture(GL_TEXTURE_2D, _shadowMap3);
-
-    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 3);
-    glBindTexture(GL_TEXTURE_2D, _reflectionTexture);
-
-    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 4);
-    glBindTexture(GL_TEXTURE_2D, _normalMap);
-
-    glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
-    glBindTexture(GL_TEXTURE_2D, _dUdVMap);
-#endif
-
+    if (gibraltar)
+    {
+        glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 1);
+        _gibraltarGraphics->shadowMap2.bind();
+        glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 2);
+        _gibraltarGraphics->shadowMap3.bind();
+        glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 3);
+        _gibraltarGraphics->reflectionTexture.bind();
+        glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 4);
+        _gibraltarGraphics->normalMap.bind();
+        glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
+        _gibraltarGraphics->distortionMap.bind();
+    }
     glFunctions().glActiveTexture(GL_TEXTURE0);
 
+    auto& shadowShader = gibraltar ? *_gibraltarGraphics->shadowShader : *_shadowShaderProgram;
     _renderer->dt = frameTime();
     _renderer->camID = 0;
-    _renderer->useProgram( _shadowShaderProgram);
-
-    sendDataToShader(_shadowShaderProgram, slot, width, height);
-
+    _renderer->useProgram(shadowShader);
+    sendDataToShader(shadowShader, slot, width, height);
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
-    _WorldSystem.RenderTerrain( _renderer, true, false,
-                            #ifndef LOCATED_AT_LONDON
-                                3,
-                            #else
-                                1,
-                            #endif
-                                _camera.localView()->getPosition());
-
+    const unsigned int shadowCount = gibraltar ? 3 : 1;
+    _WorldSystem.RenderTerrain(_renderer, true, false, shadowCount, _camera.localView()->getPosition());
     glEnable(GL_BLEND);
-
-    _WorldSystem.RenderModels( _renderer, false,
-                           #ifndef LOCATED_AT_LONDON
-                               3,
-                           #else
-                               1,
-                           #endif
-                               frameTime(), _cockpitView
-                                   ? dynamic_cast<const TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody())
-                                   : nullptr);
-
+    _WorldSystem.RenderModels(_renderer, false, shadowCount, frameTime(), _cockpitView
+        ? dynamic_cast<const TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody()) : nullptr);
     glDisable(GL_BLEND);
 
-#ifndef LOCATED_AT_LONDON
-    _renderer->useProgram(_waterShaderProgram);
-
-    sendDataToShader(_waterShaderProgram, slot, width, height);
-
-    //Move To Pipeline
-    // To do water shader parameters.
-    _waterShaderProgram.sendUniform("nUVOffset", _nUVOffset);
-    _waterShaderProgram.sendUniform("normalMap", slot + 4);
-    _waterShaderProgram.sendUniform( "dudvMap", slot + 5);
-
-    glDisable(GL_BLEND);
-
-    _WorldSystem.RenderTerrain( _renderer, false, false, 3, _camera.localView()->getPosition());
-#endif
-
+    if (gibraltar)
+    {
+        _renderer->useProgram(*_gibraltarGraphics->waterShader);
+        sendDataToShader(*_gibraltarGraphics->waterShader, slot, width, height);
+        _gibraltarGraphics->waterShader->setUniformValue("nUVOffset", _nUVOffset);
+        _gibraltarGraphics->waterShader->setUniformValue("normalMap", slot + 4);
+        _gibraltarGraphics->waterShader->setUniformValue("dudvMap", slot + 5);
+        _WorldSystem.RenderTerrain(_renderer, false, false, shadowCount, _camera.localView()->getPosition());
+    }
     glEnable(GL_BLEND);
 
-#ifndef LOCATED_AT_LONDON
-    for (int i = slot+5; i >=0; --i)
-#else
-    for (int i = slot+2; i >=0; --i)
-#endif
+    for (int i = slot + (gibraltar ? 5 : 2); i >= 0; --i)
     {
         glFunctions().glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
-    _renderer->useProgram( _simplePrimitiveShaderProgram);
+    _renderer->useProgram(*_simplePrimitiveShaderProgram);
 
     if (global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force ||
         global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force_and_wind_tunnel)
@@ -1505,14 +1393,14 @@ void QtSimulatorWindow::onRender()
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     if (_environment.runwayLightsVisible())
     {
-        _renderer->useProgram(_runwayLightsShader);
-        _runwayLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
-        _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
+        _renderer->useProgram(*_runwayLightsShader);
+        _runwayLightsShader->setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
+        _runwayLightsShader->setUniformValue("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
         _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
                                         _skyConditions.daylight);
     }
-    _renderer->useProgram(_aircraftLightsShader);
-    _aircraftLightsShader.sendUniform("weatherVisibility", _weatherVisibility.rangeMetres);
+    _renderer->useProgram(*_aircraftLightsShader);
+    _aircraftLightsShader->setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
     for (auto* body : _trackerAircraft)
     {
         if (_cockpitView && body == _WorldSystem.focusedRigidBody())
@@ -1526,7 +1414,7 @@ void QtSimulatorWindow::onRender()
         HeightData terrain;
         const double agl = _WorldSystem.getHeightFromPosition(body->getGPSLocation(), terrain)
             ? terrain.Height() : -1.0;
-        body->exterior().renderLights(*_renderer, _aircraftLightsShader, body->exteriorPose(), cx, outsideHeight,
+        body->exterior().renderLights(*_renderer, *_aircraftLightsShader, body->exteriorPose(), cx, outsideHeight,
                               _skyConditions.daylight, agl,
                               body->toLocalFrame(body->position().Unit()));
         model.Pop();
@@ -1540,7 +1428,7 @@ void QtSimulatorWindow::onRender()
     if (!blending)
         glDisable(GL_BLEND);
 
-    OpenGLShaderProgram::useDefault();
+    _renderer->releaseProgram();
 
     glViewport(0,0, cx, cy);
 
@@ -1559,13 +1447,13 @@ void QtSimulatorWindow::onRender()
     renderAircraftLodDiagnostic();
     if( global_fg_debug )
     {
-        //RenderTexture(_reflectionTexture, 0);
         RenderTexture(_shadowTextureMap1, 0, 1);
 
-#ifndef LOCATED_AT_LONDON
-        RenderTexture(_shadowMapTexture2, 1, 0);
-        RenderTexture(_shadowMapTexture3, 2, 0);
-#endif
+        if (_airport == Airport::LXGB)
+        {
+            RenderTexture(_gibraltarGraphics->shadowColor2, 1, 0);
+            RenderTexture(_gibraltarGraphics->shadowColor3, 2, 0);
+        }
     }
 
     RenderPlaybackRecordingGrafix();
@@ -1575,24 +1463,24 @@ void QtSimulatorWindow::onRender()
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(devicePixelRatio());
     QPainter painter(&paintDevice);
-    _environment.paint(painter, environmentViewport(), utc);
+    _environment.paint(painter, environmentViewport(), utc, _airport);
 }
 
 void QtSimulatorWindow::RenderDrivingPower()
 {
     glEnable(GL_BLEND);
 
-    _renderer->useProgram(_textureShaderProgram);
-    _renderer->progId().sendUniform("texID", 0);
+    _renderer->useProgram(*_textureShaderProgram);
+    _renderer->progId().setUniformValue("texID", 0);
     _buttonTextureManager.render();
 
     if (!_cockpitView)
     {
-        _renderer->useProgram(_simplePrimitiveShaderProgram);
+        _renderer->useProgram(*_simplePrimitiveShaderProgram);
         _powerSliderControl.render(_renderer);
     }
 
-    OpenGLShaderProgram::useDefault();
+    _renderer->releaseProgram();
     glDisable(GL_BLEND);
 }
 
@@ -1613,7 +1501,7 @@ void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
 
         OpenGLPainter painter(_renderer);
         painter.setFontRenderer(&_font);
-        painter.selectPrimitiveShader(&_simpleColorPrimitiveShaderProgram);
+        painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
         painter.beginPrimitive();
         float fAspectRatio = _currentDims.first*1.0f/_currentDims.second;
 
@@ -1677,7 +1565,7 @@ void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy,
 
     OpenGLPainter painter(_renderer);
     painter.setFontRenderer(&_font);
-    painter.selectPrimitiveShader(&_simpleColorPrimitiveShaderProgram);
+    painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
 
     OpenGLPipeline& p = OpenGLPipeline::Get(painter.renderer()->camID);
     int w, h;
@@ -1703,7 +1591,7 @@ void QtSimulatorWindow::RenderMouseFlying(float cx, float cy)
 
     OpenGLPainter painter(_renderer);
     painter.setFontRenderer(&_font);
-    painter.selectPrimitiveShader(&_simpleColorPrimitiveShaderProgram);
+    painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
 
     OpenGLPipeline& p = OpenGLPipeline::Get(painter.renderer()->camID);
     p.GetModel().Push();
@@ -1839,9 +1727,8 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             painter.drawRect(ewd);
         }
 
-        _cockpitPanelTexture.bind();
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, _cockpitPanelImage.width(), _cockpitPanelImage.height(),
-                       GL_RGBA, GL_UNSIGNED_BYTE, _cockpitPanelImage.constBits());
+        _cockpitPanelTexture.setData(0, QOpenGLTexture::RGBA, QOpenGLTexture::UInt8,
+                                     _cockpitPanelImage.constBits());
         _renderedPfdParameters = pfdParameters;
         _renderedNdParameters = _ndParameters;
         _renderedEngines = engines;
@@ -1865,7 +1752,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     renderTextureInRect(_cockpitPanelTexture, panel, 1.0f);
 }
 
-void QtSimulatorWindow::RenderTexture(OpenGLTexture2D& texID, float U, float V, float heightFraction)
+void QtSimulatorWindow::RenderTexture(QOpenGLTexture& texID, float U, float V, float heightFraction)
 {
     int sw, sh;
     GetScreenDims(sw, sh);
@@ -1877,16 +1764,16 @@ void QtSimulatorWindow::RenderTexture(OpenGLTexture2D& texID, float U, float V, 
         static_cast<int>(sh * V - size / 2.0f), size, size), 0.5f);
 }
 
-void QtSimulatorWindow::renderTextureInRect(OpenGLTexture2D& texture, const QRect& bounds, float opacity)
+void QtSimulatorWindow::renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity)
 {
     int sw, sh;
     GetScreenDims(sw, sh);
     const bool depthTest = glIsEnabled(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
 
-    _renderer->useProgram(_fontShaderProgram);
-    _renderer->progId().sendUniform("texID", 0);
-    _renderer->progId().sendUniform("textColor", 1, 1, 1, opacity);
+    _renderer->useProgram(*_fontShaderProgram);
+    _renderer->progId().setUniformValue("texID", 0);
+    _renderer->progId().setUniformValue("textColor", 1, 1, 1, opacity);
 
     OpenGLTextureRenderer2D r(_renderer);
     r.onSize(0, 0, sw, sh);
@@ -1898,8 +1785,8 @@ void QtSimulatorWindow::renderTextureInRect(OpenGLTexture2D& texture, const QRec
     if (depthTest)
         glEnable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    OpenGLTexture2D::unBind();
-    OpenGLShaderProgram::useDefault();
+    texture.release();
+    _renderer->releaseProgram();
 }
 
 void QtSimulatorWindow::RenderFPS()
@@ -2131,7 +2018,7 @@ void QtSimulatorWindow::RenderInfo()
     }
 
     _font.endRender();
-    OpenGLShaderProgram::useDefault();
+    _renderer->releaseProgram();
     glDisable(GL_BLEND);
     p.Pop();
 }
@@ -2216,36 +2103,37 @@ void QtSimulatorWindow::processInputsForCamera()
 #endif
 }
 
-void QtSimulatorWindow::persistSettings(bool bSerialise)
+void QtSimulatorWindow::saveSettings()
 {
     const auto filename = QStringLiteral("lastpos.json");
-    if (bSerialise)
-    {
-        QJsonObject state{
-            {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
-            {QStringLiteral("IsRunning"), isRunning()},
-            {QStringLiteral("IlsRunway"), static_cast<int>(_ilsRunway)},
-            {QStringLiteral("Environment"), _environment.save()},
-            {QStringLiteral("global_fg_debug"), global_fg_debug},
-            {QStringLiteral("global_info"), global_info},
-            {QStringLiteral("global_force_lines_debug"), static_cast<int>(global_force_lines_debug)}
-        };
-        _WorldSystem.persistWriteState(state);
+    QJsonObject state{
+        {QStringLiteral("Airport"), _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")},
+        {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
+        {QStringLiteral("IsRunning"), isRunning()},
+        {QStringLiteral("IlsRunway"), static_cast<int>(_ilsRunway)},
+        {QStringLiteral("Environment"), _environment.save()},
+        {QStringLiteral("global_fg_debug"), global_fg_debug},
+        {QStringLiteral("global_info"), global_info},
+        {QStringLiteral("global_force_lines_debug"), static_cast<int>(global_force_lines_debug)}
+    };
+    _WorldSystem.persistWriteState(state);
 
-        QSaveFile file(filename);
-        const auto data = QJsonDocument(state).toJson(QJsonDocument::Indented);
-        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
-            qWarning("Could not save simulator settings: %s", qPrintable(file.errorString()));
-        return;
-    }
+    QSaveFile file(filename);
+    const auto data = QJsonDocument(state).toJson(QJsonDocument::Indented);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        qWarning("Could not save simulator settings: %s", qPrintable(file.errorString()));
+}
 
+QJsonObject QtSimulatorWindow::readSettings()
+{
+    const auto filename = QStringLiteral("lastpos.json");
     QFile file(filename);
     if (!file.open(QIODevice::ReadOnly))
-        return;
+        return {};
 
     const auto data = file.readAll();
     if (data.trimmed().isEmpty())
-        return;
+        return {};
 
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(data, &error);
@@ -2255,14 +2143,18 @@ void QtSimulatorWindow::persistSettings(bool bSerialise)
             qWarning("Could not read simulator settings: expected a JSON object");
         else
             qWarning("Could not read simulator settings: %s", qPrintable(error.errorString()));
-        return;
+        return {};
     }
 
-    const auto state = document.object();
+    return document.object();
+}
+
+void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
+{
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
     const int ilsRunway = state.value(QStringLiteral("IlsRunway")).toInt(static_cast<int>(IlsRunway::Off));
-    if (ilsRunway >= static_cast<int>(IlsRunway::Off) && ilsRunway < static_cast<int>(IlsRunway::Count))
+    if (_airport == Airport::EGLL && ilsRunway >= static_cast<int>(IlsRunway::Off) && ilsRunway < static_cast<int>(IlsRunway::Count))
         _ilsRunway = static_cast<IlsRunway>(ilsRunway);
     global_fg_debug = state.value(QStringLiteral("global_fg_debug")).toBool(global_fg_debug);
     global_info = state.value(QStringLiteral("global_info")).toBool(global_info);
@@ -2271,7 +2163,6 @@ void QtSimulatorWindow::persistSettings(bool bSerialise)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
-    _WorldSystem.persistReadState(state);
 }
 
 std::pair<float, float> QtSimulatorWindow::UVtoScreen(float U, float V)

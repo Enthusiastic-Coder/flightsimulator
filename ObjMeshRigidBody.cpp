@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "ObjMeshRigidBody.h"
 #include "OpenGLRenderer.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
 
 #include <QDir>
 #include <QFileInfo>
@@ -72,8 +72,8 @@ void ObjMeshRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMaps)
         else
             _model->draw(*renderer, part, shadowMaps);
     }
-    renderer->progId().sendUniform("useTex", 0);
-    renderer->progId().sendUniform("useTexID", 0);
+    renderer->progId().setUniformValue("useTex", 0);
+    renderer->progId().setUniformValue("useTexID", 0);
     renderer->unBindBuffers();
     renderer->unBindTexture();
 }

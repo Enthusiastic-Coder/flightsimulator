@@ -1,34 +1,43 @@
 #include "stdafx.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
-#include "OpenGLVertexBuffer.h"
-#include "OpenGLTexture2D.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLBuffer>
+#include <QOpenGLTexture>
+#include <QOpenGLShaderProgram>
+#include <cstddef>
+#include <QtLogging>
 
-OpenGLShaderProgram Renderer::nullShader;
-
-Renderer::Renderer() :  _progId(&nullShader)
+void Renderer::useProgram(QOpenGLShaderProgram& program)
 {
+    if (!program.bind())
+        qWarning("Could not bind shader program %u: %s", program.programId(), qPrintable(program.log()));
+    _progId = &program;
 }
 
-void Renderer::useProgram(const OpenGLShaderProgram& progId)
+void Renderer::releaseProgram()
 {
-	progId.use();
-    _progId = const_cast<OpenGLShaderProgram*>(&progId);
+    if (_progId)
+        _progId->release();
+    _progId = nullptr;
 }
 
-OpenGLShaderProgram& Renderer::progId()
+QOpenGLShaderProgram& Renderer::progId()
 {
+    Q_ASSERT(_progId);
     return *_progId;
 }
 
 void Renderer::Render()
 {
+    if (_bufferBindingFailed)
+        return;
+
     if (_bElementsIndex)
     {
-        const unsigned short* ptr = 0;
-        if( _indexBufferIsLocal )  ptr = _indexBufferPtr;
-        glDrawElements(_primitiveType, _count, GL_UNSIGNED_SHORT,ptr+_offset);
+        const void* indices = _indexBufferIsLocal
+            ? static_cast<const void*>(_indexBufferPtr + _offset)
+            : reinterpret_cast<const void*>(static_cast<std::size_t>(_offset) * sizeof(unsigned short));
+        glDrawElements(_primitiveType, _count, GL_UNSIGNED_SHORT, indices);
     }
     else
         glDrawArrays(_primitiveType, _offset, _count);
@@ -49,12 +58,12 @@ void Renderer::bindMaterial(Vector3F& diffuseColor, Vector3F& specularColor, flo
     OpenGLPipeline::ApplyLightToShader(progId(), lightDiffuse, lightDiffuse, lightDiffuse, shininess);
 }
 
-void Renderer::bindTexture(OpenGLTexture2D* tex)
+void Renderer::bindTexture(QOpenGLTexture* tex)
 {
     if (tex != 0)  (_pTexture2D = tex)->bind();
 }
 
-void Renderer::bindGenericBuffer(bool bLocal, int attribType, int attribSize, const float *buffer)
+void Renderer::bindGenericBuffer(VertexType attribType, int attribSize, const float* data, QOpenGLBuffer* buffer)
 {
     int attribId = -1;
 
@@ -73,14 +82,19 @@ void Renderer::bindGenericBuffer(bool bLocal, int attribType, int attribSize, co
     if( attribId == -1)
         return;
 
-    glFunctions().glEnableVertexAttribArray(attribId);
-    const float* ptr = 0;
-    if( bLocal)
-        ptr = buffer;
+    if (buffer)
+    {
+        if (!buffer->bind())
+        {
+            _bufferBindingFailed = true;
+            return;
+        }
+    }
     else
-        ((OpenGLVertexBuffer*)buffer)->bind();
+        QOpenGLBuffer::release(QOpenGLBuffer::VertexBuffer);
 
-    glFunctions().glVertexAttribPointer(attribId, attribSize, GL_FLOAT, GL_FALSE, 0, ptr);
+    glFunctions().glEnableVertexAttribArray(attribId);
+    glFunctions().glVertexAttribPointer(attribId, attribSize, GL_FLOAT, GL_FALSE, 0, data);
 }
 
 void Renderer::unBindBuffers()
@@ -108,40 +122,42 @@ void Renderer::unBindBuffers()
         _texCoordAttribId = -1;
     }
 
-    OpenGLVertexBuffer::unBindArray();
-    OpenGLVertexBuffer::unBindElementArray();
+    QOpenGLBuffer::release(QOpenGLBuffer::VertexBuffer);
+    QOpenGLBuffer::release(QOpenGLBuffer::IndexBuffer);
+    _bufferBindingFailed = false;
 }
 
 void Renderer::unBindTexture()
 {
     if(_pTexture2D != 0)
     {
-        OpenGLTexture2D::unBind();
+        glBindTexture(GL_TEXTURE_2D, 0);
         _pTexture2D = 0;
     }
 }
 
 void Renderer::bindVertex(VertexType attribType, int attribSize, const float *buffer)
 {
-    bindGenericBuffer(true, attribType, attribSize, buffer );
+    bindGenericBuffer(attribType, attribSize, buffer, nullptr);
 }
 
-void Renderer::bindVertex(VertexType attribType, int attribSize, OpenGLVertexBuffer *buffer)
+void Renderer::bindVertex(VertexType attribType, int attribSize, QOpenGLBuffer *buffer)
 {
-    bindGenericBuffer(false, attribType, attribSize, (const float*) buffer );
+    bindGenericBuffer(attribType, attribSize, nullptr, buffer);
 }
 
 void Renderer::bindIndex(const unsigned short* buffer)
 {
+    QOpenGLBuffer::release(QOpenGLBuffer::IndexBuffer);
     _indexBufferPtr = buffer;
     _indexBufferIsLocal = true;
 }
 
-void Renderer::bindIndex(OpenGLVertexBuffer *buffer)
+void Renderer::bindIndex(QOpenGLBuffer *buffer)
 {
     _indexBufferIsLocal = false;
     _indexBufferPtr = 0;
-    buffer->bind();
+    _bufferBindingFailed |= !buffer->bind();
 }
 
 void Renderer::setVertexCountOffset(int count, int offSet)

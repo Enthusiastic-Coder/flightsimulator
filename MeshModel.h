@@ -2,12 +2,10 @@
 
 #include <SerializableStdStream.h>
 #include "MeshGroupObject.h"
-#include "OpenGLTexture2D.h"
+#include "TextureLoader.h"
 #include "MeshModelArgs.h"
 
 #include <map>
-
-class OpenGLTexture2D;
 
 class MeshModel : public ISerializable
 {
@@ -27,7 +25,7 @@ public:
         SERIALIZE_WRITE_ENTRY(_args._centroidLocation)
         SERIALIZE_WRITE_RAW_VECTOR(_objects)
 		SERIALIZE_WRITE_MAP(_textureMapNames)
-		SERIALIZE_WRITE_PTR_VECTOR(_textureObjects)
+		writeTextures(*pIStream);
 	SERIALIZE_WRITE_END()
 
 	SERIALIZE_READ_BEGIN(1, 0)
@@ -39,7 +37,7 @@ public:
         SERIALIZE_READ_ENTRY(_args._centroidLocation)
         SERIALIZE_READ_RAW_VECTOR(_objects)
 		SERIALIZE_READ_MAP(_textureMapNames)
-        SERIALIZE_READ_OBJ_VECTOR(_textureObjects)
+        readTextures(*pIStream);
 	SERIALIZE_READ_END()
 
 	SERIALIZE_READ_CLASS(BinaryReadStream)
@@ -55,7 +53,7 @@ public:
     size_t size() const;
 
     int getTextureIdx(std::string sRootDir, std::string sFilename, int minification = GL_LINEAR_MIPMAP_LINEAR);
-    std::vector<OpenGLTexture2D*>& getTextureObjects();
+    std::vector<QOpenGLTexture*>& getTextureObjects();
 
 	bool InFrustum(const Frustum& f);
     bool BuildVertexBuffers(GLenum usage = GL_STATIC_DRAW);
@@ -75,10 +73,15 @@ protected:
     virtual MeshGroupObject* factoryGroupObject(std::string name, std::string parent);
 
 private:
+    void clearTextures();
+    void readTextures(IReadStream& stream);
+    void writeTextures(IWriteStream& stream) const;
+    std::map<size_t, std::string> _sharedTextures;
     std::string _sName;
     std::map< std::string, int> _textureMapNames;
     std::vector<MeshGroupObject*> _objects;
-    std::vector<OpenGLTexture2D*> _textureObjects;
+    std::vector<QOpenGLTexture*> _textureObjects;
+    std::vector<TextureLoader::TextureFile> _textureFiles;
     MeshModelArgs _args;
 };
 

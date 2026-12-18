@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QOpenGLTexture>
+#include "TextureLoader.h"
+
 #include <jibbs/math/MathSupport.h>
 #include <jibbs/matrix/Matrix3x3.h>
 
@@ -23,7 +26,7 @@ public:
 
 	void Initialise( double dWidth, double dDir, double dRadius, double dAngleStep )
 	{
-		_road_texture.Load( "images\\roads\\road_doubleyellow_512.png" );
+		TextureLoader::loadTexture(_road_texture, "images\\roads\\road_doubleyellow_512.png" );
 		double dCircum = 2 * M_PI * dRadius;
 		double dDist = dCircum / (360.0/ dAngleStep);
 		QuarternionD qCirclePath = MathSupport<double>::MakeQOrientation(Vector3D(- dAngleStep, -dDir, 0));
@@ -134,7 +137,7 @@ public:
 	GLuint _ModelRoadLinesListID;
 	float _fLightingFraction;
 	bool _bshadow;
-	OpenGLTexture2D _road_texture;
+	QOpenGLTexture _road_texture{QOpenGLTexture::Target2D};
 	std::vector<QuadPlaneBoundaryT> _roadBoundaryLayout;
 	std::vector<std::pair<double,double>> _roadTextureLayout;
 	BoundingBox _boundingBox;

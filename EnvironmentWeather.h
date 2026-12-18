@@ -31,6 +31,7 @@ public:
     static float coverageFor(Profile profile);
     WeatherConditions conditions() const;
     void update(const GPSLocation& aircraft);
+    void refreshForAirport();
     void configure(bool live, Profile profile, float heightFeet, float coverage,
                    float opacity, float windKnots, float windFrom, float visibilityKm);
     QJsonObject save() const;
@@ -57,6 +58,7 @@ private:
     QJsonObject _report;
     GPSLocation _requestedPosition;
     qint64 _lastRequest = -120000;
+    unsigned int _queryGeneration = 0;
     bool _pending = false;
     bool _lastQuerySucceeded = false;
 };

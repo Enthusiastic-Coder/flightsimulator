@@ -3,12 +3,12 @@
 #include "Serializable.h"
 #include "interfaces.h"
 #include "MeshSurfaceObject.h"
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLBuffer>
 #include <jibbs/math/MassChannel.h>
 #include "MeshData.h"
 #include "MeshModelArgs.h"
 
-class OpenGLTexture2D;
+class QOpenGLTexture;
 class Renderer;
 
 class MeshGroupObject : public ISceneryEnvironment, public ISerializable
@@ -70,7 +70,7 @@ public:
 
     meshData _meshData;
 
-    void Render(Renderer *r, std::vector<OpenGLTexture2D*>& textureObjects);
+    void Render(Renderer *r, std::vector<QOpenGLTexture*>& textureObjects);
 
     MeshSurfaceObject* addSurface();
 
@@ -79,11 +79,11 @@ public:
 
 private:
     BufferFlagsEnum _BufferFlags;
-	OpenGLVertexBuffer _VertexBuffer;
-    OpenGLVertexBuffer _ColorBuffer;
-    OpenGLVertexBuffer _NormalBuffer;
-    OpenGLVertexBuffer _TexCoordBuffer;
-    OpenGLVertexBuffer _IndicesBuffer;
+	QOpenGLBuffer _VertexBuffer;
+    QOpenGLBuffer _ColorBuffer;
+    QOpenGLBuffer _NormalBuffer;
+    QOpenGLBuffer _TexCoordBuffer;
+    QOpenGLBuffer _IndicesBuffer{QOpenGLBuffer::IndexBuffer};
 
     std::string _sParentName;
 	std::string _sName;

@@ -101,11 +101,8 @@ set(FLIGHTSIM_SOURCES
 	OpenGLPipeline.cpp
 	OpenGLRenderBuffer.cpp
 	OpenGLRenderer.cpp
-	OpenGLShaderProgram.cpp
 	OpenGLSliderControl.cpp
 	OpenGLTextureRenderer2D.cpp
-	OpenGLVertexBuffer.cpp
-	OpenglTexture2d.cpp
 	PfdRenderer.cpp
 	PerlinNoise.cpp
 	PivotObjects.cpp
@@ -120,6 +117,7 @@ set(FLIGHTSIM_SOURCES
 	QtSimulatorWindow.cpp
 	QtMain.cpp
 	SimpleSpringModel.cpp
+	ShaderFiles.cpp
 	SkyDome.cpp
 	SpringForceGenerator.cpp
 	SpringModel.cpp

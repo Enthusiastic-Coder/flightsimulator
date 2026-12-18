@@ -2,8 +2,9 @@
 
 #include "EnvironmentalClock.h"
 #include "EnvironmentWeather.h"
-#include "OpenGLShaderProgram.h"
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLShaderProgram>
+#include <memory>
+#include <QOpenGLBuffer>
 #include <jibbs/vector/vector4.h>
 
 class OpenGLPipeline;
@@ -34,8 +35,8 @@ private:
         Vector4F clip, colour;
         float u, v;
     };
-    OpenGLShaderProgram _shader;
-    OpenGLVertexBuffer _buffer;
+    std::unique_ptr<QOpenGLShaderProgram> _shader;
+    QOpenGLBuffer _buffer;
     std::vector<Vertex> _vertices;
     Vector3F _wind;
     double _latitudeOffset = 0;

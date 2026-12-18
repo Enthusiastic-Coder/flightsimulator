@@ -60,14 +60,15 @@ void HarrierCustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name) :
+HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name, Airport airport) :
 	JSONRigidBody(name),
     //_windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
 	_left_wing(&_wingAoaData,true),
 	_right_wing(&_wingAoaData, true),
 	_left_tail_wing(&_elevatorAoaData),
-	_right_tail_wing(&_elevatorAoaData)
+	_right_tail_wing(&_elevatorAoaData),
+    _airport(airport)
 {
 	setMass(8000);
 }
@@ -391,7 +392,7 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
 		return true;
 	}
 
-    if( simulatorKeyDown(Qt::Key_F7) )
+    if (_airport == Airport::EGLL && simulatorKeyDown(Qt::Key_F7))
 	{
 		double fMilesOut = 3.5f;
 		reset();
@@ -785,16 +786,15 @@ void HarrierJSONRigidBody::initSpeedAndPos()
 	setVelocity(0,0,0);
 	setEuler( 5,90,-0.1);
 	
-#if defined LOCATED_AT_GIBRALTER
-	
-	setPosition( GPSLocation(36.151473, -5.339665,25));
-	//setVelocity(150, 0, 0);
-
-    setPosition(GPSLocation(36.151473, -5.339665, 50) + Vector3F(1000, 10000*0, 0));
-	setEuler(0, 270, 0);
-#else
-	setPosition( GPSLocation(51.464951, -0.434115,22));
-#endif
+    if (_airport == Airport::LXGB)
+    {
+        setPosition(GPSLocation(36.151473, -5.339665, 50) + Vector3F(1000, 0, 0));
+        setEuler(0, 270, 0);
+    }
+    else
+    {
+        setPosition( GPSLocation(51.464951, -0.434115,22));
+    }
 } 
 
 void HarrierJSONRigidBody::addForceGenerators()

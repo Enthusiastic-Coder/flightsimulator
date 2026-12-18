@@ -2,7 +2,7 @@
 
 class OpenGLFontTexture;
 class Renderer;
-class OpenGLShaderProgram;
+class QOpenGLShaderProgram;
 
 #include <jibbs/math/MathSupport.h>
 #include <string>
@@ -12,7 +12,7 @@ class OpenGLFontRenderer
 {
 public:
 	OpenGLFontRenderer(Renderer* r);
-    void selectShader(OpenGLShaderProgram* p);
+    void selectShader(QOpenGLShaderProgram* p);
     void selectFont(OpenGLFontTexture* texture);
     void setColor( const Vector4F& color);
     void beginRender();
@@ -23,5 +23,5 @@ private:
 	Renderer* _r = nullptr;
     OpenGLFontMeshBuilder _fontMesh;
     Vector4F _color = {1,1,1,1};
-    OpenGLShaderProgram* _shader = 0;
+    QOpenGLShaderProgram* _shader = 0;
 };

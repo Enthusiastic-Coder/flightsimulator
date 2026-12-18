@@ -3,8 +3,7 @@
 #include "AircraftObjMesh.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
-#include "OpenGLShaderProgram.h"
-#include "OpenGLVertexBuffer.h"
+#include <QOpenGLShaderProgram>
 
 #include <QDir>
 #include <QFileInfo>
@@ -333,7 +332,7 @@ double TrackerAircraftExterior::projectionDiameter() const
     return _state->asset.diameter;
 }
 
-void TrackerAircraftExterior::renderLights(Renderer& renderer, OpenGLShaderProgram& shader,
+void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProgram& shader,
     const AircraftExteriorPose& pose, int width, int height, float daylight,
     double heightAboveGround, const Vector3D& groundUp) const
 {

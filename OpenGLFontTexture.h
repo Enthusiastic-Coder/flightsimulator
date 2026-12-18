@@ -1,6 +1,6 @@
 #pragma once
 
-#include "OpenglTexture2d.h"
+#include <QOpenGLTexture>
 #include <jibbs/math/MathSupport.h>
 #include <string>
 
@@ -10,7 +10,7 @@ public:
 
     bool loadfile( std::string filename);
     void getUV(unsigned char ch, std::pair<float, float> outPts[]);
-    OpenGLTexture2D& texture();
+    QOpenGLTexture& texture();
     MathSupport<int>::size getFontSize(unsigned char ch);
     MathSupport<int>::size getMaxFontSize();
 
@@ -22,7 +22,7 @@ private:
         int w, h;
     };
 
-    OpenGLTexture2D _fontTexture;
+    QOpenGLTexture _fontTexture{QOpenGLTexture::Target2D};
     MathSupport<int>::size _maxFontSize = {};
     std::vector<chInfo> _fontInfo;
 };

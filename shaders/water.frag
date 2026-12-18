@@ -12,6 +12,12 @@ uniform sampler2D normalMap;
 uniform sampler2D dudvMap;
 
 uniform mediump vec3 eyeLightDirection;
+uniform mediump float sunStrength;
+uniform mediump vec3 environmentTint;
+uniform highp float weatherVisibility;
+uniform mediump float weatherFog;
+uniform mediump float weatherHaze;
+uniform mediump vec3 weatherMist;
 
 uniform mediump vec4 waterColor;
 uniform mediump vec2 dims;
@@ -146,5 +152,14 @@ void main()
 
     mediump vec4 specular = material.specular * pow(NdotHV, material.shininess ) / (length(L)*1.5);
 
-    gl_FragColor = mix(reflectionColor, seaColor, 0.75) + specular;
+    gl_FragColor = mix(reflectionColor, seaColor, 0.75);
+    gl_FragColor.rgb *= environmentTint;
+    gl_FragColor.rgb += specular.rgb * sunStrength;
+    highp float distanceMetres = length(outPosition);
+    mediump float nearFog = smoothstep(0.18, 0.8, weatherFog);
+    mediump float haze = weatherHaze * smoothstep(mix(10000.0, 400.0, nearFog),
+                                                 mix(32000.0, 6000.0, nearFog), distanceMetres);
+    mediump float extinction = weatherVisibility > 0.0
+        ? 1.0 - exp(-3.0 * distanceMetres / weatherVisibility) : 0.0;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, weatherMist, max(haze, extinction));
 }

@@ -29,7 +29,9 @@
 
 
 #include "WorldSystem.h"
-#include "OpenGLShaderProgram.h"
+#include <QOpenGLShaderProgram>
+#include <QOpenGLTexture>
+#include <memory>
 #include "OpenGLFrameBuffer.h"
 #include "OpenGLRenderBuffer.h"
 #include "MeshModel.h"
@@ -66,7 +68,7 @@ protected:
 
     void RenderScene();
     void RenderReflection();
-    void RenderDepthTextures(int camID, OpenGLTexture2D &shadowMap, OpenGLTexture2D& colorMap, int offset, int size);
+    void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void RenderMouseFlying(float cx, float cy);
     void RenderDrivingPower(float cx, float cy);
     void RenderFPS();
@@ -79,7 +81,7 @@ protected:
     void OnRender();
     void OnRenderSkyBox();
     void ensureCameraAboveGround();
-    void sendDataToShader(GLuint shader, int slot, int width, int height);
+    void sendDataToShader(QOpenGLShaderProgram& shader, int slot, int width, int height);
 
 protected:
     bool event(QEvent *) Q_DECL_OVERRIDE;
@@ -131,9 +133,9 @@ private:
     //PiccadillyLineTrainA _trainA;
     //HarrierAircaft _harrierJumpJet;
     GPSLocation _Runway_Location;
-    OpenGLTexture2D _runway1;
-    OpenGLTexture2D _runway2;
-    OpenGLTexture2D _slopeGrass;
+    QOpenGLTexture _runway1{QOpenGLTexture::Target2D};
+    QOpenGLTexture _runway2{QOpenGLTexture::Target2D};
+    QOpenGLTexture _slopeGrass{QOpenGLTexture::Target2D};
 
     ////////////////////////////////
     double _chaseAngle;
@@ -162,26 +164,26 @@ private:
     std::map<int,ALuint> _soundHeightCallOutBuffers;
 ///////////////////////////////////////////
 
-    OpenGLShaderProgram _simpleShaderProgram;
-    OpenGLShaderProgram _shadowShaderProgram;
-    OpenGLShaderProgram _reflectionShaderProgram;
-    OpenGLShaderProgram _waterShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _simpleShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _shadowShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _reflectionShaderProgram;
+    std::unique_ptr<QOpenGLShaderProgram> _waterShaderProgram;
     OpenGLFrameBuffer _openGLFrameBuffer;
 
-    OpenGLTexture2D _shadowMap1;
-    OpenGLTexture2D _shadowMap2;
-    OpenGLTexture2D _shadowMap3;
+    QOpenGLTexture _shadowMap1{QOpenGLTexture::Target2D};
+    QOpenGLTexture _shadowMap2{QOpenGLTexture::Target2D};
+    QOpenGLTexture _shadowMap3{QOpenGLTexture::Target2D};
 
-    OpenGLTexture2D _shadowMapTexture1;
-    OpenGLTexture2D _shadowMapTexture2;
-    OpenGLTexture2D _shadowMapTexture3;
+    QOpenGLTexture _shadowMapTexture1{QOpenGLTexture::Target2D};
+    QOpenGLTexture _shadowMapTexture2{QOpenGLTexture::Target2D};
+    QOpenGLTexture _shadowMapTexture3{QOpenGLTexture::Target2D};
 
-    OpenGLTexture2D _dUdVMap;
-    OpenGLTexture2D _normalMap;
+    QOpenGLTexture _dUdVMap{QOpenGLTexture::Target2D};
+    QOpenGLTexture _normalMap{QOpenGLTexture::Target2D};
     float _nUVOffset = 0.0f;
     float g_WaterFlow = 0.02f;
 
-    OpenGLTexture2D _reflectionTexture;
+    QOpenGLTexture _reflectionTexture{QOpenGLTexture::Target2D};
     OpenGLRenderBuffer _depthRenderBuffer;
     Vector4F _skyColor = Vector4F(3 / 255.0f, 100 / 255.0f, 180 / 255.0f, 1.0f);
     Vector2F _lightDir = Vector2F(-45, 180);

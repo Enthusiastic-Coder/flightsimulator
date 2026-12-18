@@ -1,6 +1,6 @@
 #include "stdafx.h"
+#include <QOpenGLShaderProgram>
 #include "OpenGLTextureRenderer2D.h"
-#include <OpenglTexture2d.h>
 #include <OpenGLRenderer.h>
 #include <OpenGLPipeline.h>
 
@@ -52,7 +52,7 @@ void OpenGLTextureRenderer2D::render(int x, int y, int dx, int dy)
     pipeline.GetModel().Translate(x, y, 0);
 
     pipeline.bindMatrices(_renderer->progId());
-    _renderer->progId().sendUniform("colorModulator", _colorModulator);
+    _renderer->progId().setUniformValue("colorModulator", _colorModulator.x, _colorModulator.y, _colorModulator.z, _colorModulator.w);
 
     float vertices[] = {
         0.0f, 0.0f, 0.0f,
