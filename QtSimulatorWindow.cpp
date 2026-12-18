@@ -399,7 +399,8 @@ bool QtSimulatorWindow::onInitialise()
         for (auto* aircraft : _trackerAircraft)
             _WorldSystem.addJSONBody(aircraft);
 #ifndef LOCATED_AT_LONDON
-        _WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier_A_GIB"));
+        _harrier = new HarrierJSONRigidBody("Harrier:Harrier_A_GIB");
+        _WorldSystem.addJSONBody(_harrier);
         _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB"));
 #endif
 #ifndef LOCATED_AT_GIBRALTER
@@ -721,6 +722,8 @@ void QtSimulatorWindow::onUnInitialise()
     for (auto* aircraft : _trackerAircraft)
         aircraft->exterior().release();
     _trackerAircraft.clear();
+    if (_harrier)
+        _harrier->releaseExterior();
     _environmentSky.release();
     _environmentClouds.release();
     persistSettings(true);

@@ -7,6 +7,7 @@
 #include "ConstrainedSpringForceGenerator.h"
 #include "AircraftEngineNozzleFeeder.h"
 #include "AircraftEngineNozzleBleeder.h"
+#include "AircraftObjMesh.h"
 
 class HarrierCustomForceGenerator : public GSForceGenerator
 {
@@ -70,12 +71,22 @@ public:
     void setPower(float value) override;
 	float getPowerOutput(int engine) override;
     void onInitialise(WorldSystem*pWorldSystem) override;
+    void releaseExterior();
 
 protected:
 	void setNozzleAngle(float fNozzleAngle);
 
  
 private:
+    void initialiseGeometry() override;
+    Matrix3x3F physicalInertia() const override;
+    std::optional<BoundingBox> renderBounds() const override;
+    void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
+
+    AircraftObj::Textures _exteriorTextures;
+    std::unique_ptr<AircraftObj::Model> _exterior;
+    std::vector<GSForceGenerator::PivotObject*> _exteriorPivots;
+
 	void initSpeedAndPos();
 	void addForceGenerators();
 

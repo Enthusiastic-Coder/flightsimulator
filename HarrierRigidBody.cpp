@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "QtKeyState.h"
 #include "HarrierRigidBody.h"
+#include <QDir>
+#include <QFileInfo>
 #include "JSONRigidBodyBuilder.h"
 #include <iostream>
 #include "WorldSystem.h"
@@ -70,9 +72,78 @@ HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name) :
 	setMass(8000);
 }
 
+void HarrierJSONRigidBody::initialiseGeometry()
+{
+    // The 8,000 kg body properties match both the original text mesh and its
+    // deployed binary cache, including the legacy 3x inertia factor.
+    setCG(Vector3F(-0.0216314923f, 1.9121238f, 0.0547661632f).toDouble());
+    setInertiaMatrix(physicalInertia().toDouble());
+
+    const QDir root(QString::fromStdString(getPath()));
+    const auto resolve = [&root](const QString& name) {
+        const auto path = root.absoluteFilePath(name);
+        return QFileInfo(path).isFile() ? path : QString();
+    };
+    const auto geometry = AircraftObj::import(root.filePath(QStringLiteral("harrier.obj")), {}, resolve);
+    if (geometry)
+    {
+        auto model = std::make_unique<AircraftObj::Model>();
+        if (model->upload(*geometry, _exteriorTextures))
+        {
+            _exteriorPivots.assign(model->parts.size(), nullptr);
+            _exterior = std::move(model);
+        }
+    }
+}
+
+Matrix3x3F HarrierJSONRigidBody::physicalInertia() const
+{
+    return {136857.359f, 623.122131f, -1211.83386f,
+            623.122131f, 160755.828f, 5154.53076f,
+            -1211.83386f, 5154.53076f, 64614.457f};
+}
+
+std::optional<BoundingBox> HarrierJSONRigidBody::renderBounds() const
+{
+    // Body-space visual bounds with clearance for the suspension and control pivots.
+    return BoundingBox({-5.4f, -1.0f, -7.5f}, {5.4f, 5.4f, 8.2f});
+}
+
+void HarrierJSONRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMaps)
+{
+    if (!_exterior)
+        return;
+
+    _exterior->bind(*renderer);
+    for (std::size_t i = 0; i < _exterior->parts.size(); ++i)
+    {
+        auto& part = _exterior->parts[i];
+        if (auto* pivot = _exteriorPivots[i])
+            _exterior->draw(*renderer, part, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
+        else
+            _exterior->draw(*renderer, part, shadowMaps);
+    }
+    renderer->unBindBuffers();
+    renderer->unBindTexture();
+}
+
+void HarrierJSONRigidBody::releaseExterior()
+{
+    _exteriorPivots.clear();
+    _exterior.reset();
+    _exteriorTextures.clear();
+}
+
 void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 {
 	addForceGenerators();
+
+    // setup.json registers the pivots during addForceGenerators().
+    if (_exterior)
+    {
+        for (std::size_t i = 0; i < _exterior->parts.size(); ++i)
+            _exteriorPivots[i] = pivots()[_exterior->parts[i].name];
+    }
 
     JSONRigidBody::onInitialise(pWorldSystem);
 

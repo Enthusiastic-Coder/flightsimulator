@@ -36,6 +36,7 @@
 #include <vector>
 
 class TrackerAirbusRigidBody;
+class HarrierJSONRigidBody;
 
 #define Time_log(msg)
 //#define Time_log(msg) \
@@ -118,6 +119,7 @@ private:
     bool _cockpitView = false;
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
+    HarrierJSONRigidBody* _harrier = nullptr;
     WorldSystem _WorldSystem;
     SimpleSpringModel _towTruckSpring;
     //TowTruck _towTruck;
