@@ -93,6 +93,8 @@ void WorldSystem::onInitialise()
 
 void WorldSystem::onUnintialise()
 {
+    for (auto& runway : _runwayLights)
+        runway.release();
     _rigidBodyCollection.onUnInitialise();
 }
 

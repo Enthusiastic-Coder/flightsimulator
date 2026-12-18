@@ -8,12 +8,18 @@
 #include <jibbs/gps/GPSModelTransform.h>
 #include <algorithm>
 #include <cmath>
-#include <iterator>
+#include <cstddef>
 
 namespace
 {
 constexpr float lampCorners[] = {-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1};
-constexpr int verticesPerLamp = 6;
+const Vector3F white(0.97f, 0.98f, 1.0f);
+const Vector3F green(0.22f, 1.0f, 0.37f);
+const Vector3F endRed(1.0f, 0.12f, 0.08f);
+const Vector3F approachRed(1.0f, 0.06f, 0.025f);
+constexpr float nauticalMile = 1852.0f;
+constexpr int strobeStepMs = 65;
+constexpr int strobeCycleMs = 1900;
 }
 
 RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocation& eastEnd,
@@ -32,15 +38,17 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
 
     for (float along = 15.0f; along < length; along += 60.0f)
     {
-        _edgeLights.add(lamp(-25.0f, along, 0.40f));
-        _edgeLights.add(lamp(25.0f, along, 0.40f));
+        add(lamp(-25.0f, along, 0.40f), white, 0.95f, 1.0f);
+        add(lamp(25.0f, along, 0.40f), white, 0.95f, 1.0f);
     }
     for (float along = 15.0f; along < length; along += 15.0f)
-        _centreline.add(lamp(0, along, 0.23f));
+        add(lamp(0, along, 0.23f), white, 0.62f, 0.80f);
 
     const auto addApproach = [&](Approach& approach, float threshold, float stopEnd, float direction,
                                  float ilsThreshold, double datumMetres)
     {
+        const auto arrival = direction > 0 ? LampGate::EastApproach : LampGate::WestApproach;
+        const auto departure = direction > 0 ? LampGate::EastEnd : LampGate::WestEnd;
         approach.threshold = lamp(0, threshold, 0.3f);
         approach.inward = QVRotate(rotation, Vector3F(0, 0, -direction));
         // Use the ILS reference datum for the visual beam and place the lamps beside its origin.
@@ -51,18 +59,18 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
         const auto axis = approach.papiThreshold.offSetTo(farEnd);
         approach.papiInbound = Vector3F(axis.x, 0, axis.z).Unit();
         const float papiAlong = ilsThreshold + direction * approach.papiBeamOffset;
-        for (std::size_t i = 0; i < approach.papi.size(); ++i)
+        for (int i = 0; i < 4; ++i)
         {
             // Outer unit first, so the two red lights on slope are nearest the runway.
             const float lateral = -direction * (61.0f - 7.0f * static_cast<float>(i));
-            approach.papi[i].add(lamp(lateral, papiAlong, 0.55f));
+            add(lamp(lateral, papiAlong, 0.55f), white, 0.94f, 1.0f, arrival, LampKind::Papi, i);
         }
 
         for (int i = 0; i < 18; ++i)
         {
             const float lateral = -25.0f + 50.0f * i / 17.0f;
-            approach.thresholdBar.add(lamp(lateral, threshold, 0.30f));
-            approach.stopBar.add(lamp(lateral, stopEnd, 0.30f));
+            add(lamp(lateral, threshold, 0.30f), green, 0.85f, 1.0f, arrival);
+            add(lamp(lateral, stopEnd, 0.30f), endRed, 0.85f, 1.0f, departure);
         }
 
         for (int distance = 30; distance <= 270; distance += 30)
@@ -70,8 +78,8 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
             const float along = threshold - direction * distance;
             for (float lateral : {8.0f, 10.0f, 12.0f})
             {
-                approach.redSideRows.add(lamp(-lateral, along, 0.55f));
-                approach.redSideRows.add(lamp(lateral, along, 0.55f));
+                add(lamp(-lateral, along, 0.55f), approachRed, 0.74f, 1.0f, arrival);
+                add(lamp(lateral, along, 0.55f), approachRed, 0.74f, 1.0f, arrival);
             }
         }
 
@@ -80,27 +88,30 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
             const float along = threshold + direction * distance;
             for (float lateral : {9.0f, 11.0f, 13.0f})
             {
-                _touchdownZone.add(lamp(-lateral, along, 0.23f));
-                _touchdownZone.add(lamp(lateral, along, 0.23f));
+                add(lamp(-lateral, along, 0.23f), white, 0.62f, 0.75f, LampGate::Always, LampKind::Touchdown);
+                add(lamp(lateral, along, 0.23f), white, 0.62f, 0.75f, LampGate::Always, LampKind::Touchdown);
             }
         }
 
         // Store the strobes in firing order, starting at the threshold.
-        approach.strobes.add(lamp(0, threshold, 0.36f));
+        add(lamp(0, threshold, 0.36f), white, 1.65f, 1.0f, arrival, LampKind::Strobe, approach.strobeCount++);
         for (int distance = 30; distance <= 900; distance += 30)
         {
             const float along = threshold - direction * distance;
-            approach.approachCentreline.add(lamp(0, along, 0.85f));
-            if (distance % 60 == 0 || distance == 30)
-                approach.strobes.add(lamp(0, along, 1.10f));
+            const bool flashes = distance % 60 == 0 || distance == 30;
+            // The dim lamp and the strobe share an approach station. Show one at a time.
+            add(lamp(0, along, 0.85f), white, 0.62f, 0.16f, arrival, LampKind::ApproachCentreline,
+                flashes ? approach.strobeCount : -1);
+            if (flashes)
+                add(lamp(0, along, 1.10f), white, 1.65f, 1.0f, arrival, LampKind::Strobe, approach.strobeCount++);
             if (distance % 150 == 0)
             {
                 const int lampsPerSide = 3 + distance / 150;
                 for (int index = 1; index <= lampsPerSide; ++index)
                 {
                     const float lateral = 4.0f * index;
-                    approach.steadyLights.add(lamp(-lateral, along, 0.85f));
-                    approach.steadyLights.add(lamp(lateral, along, 0.85f));
+                    add(lamp(-lateral, along, 0.85f), white, 0.84f, 1.0f, arrival);
+                    add(lamp(lateral, along, 0.85f), white, 0.84f, 1.0f, arrival);
                 }
             }
         }
@@ -111,89 +122,91 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
     addApproach(_west, westThreshold, length - 1.0f, -1.0f, westThreshold, westDatumMetres);
 }
 
-void RunwayLights::Batch::add(const Vector3F& position)
+void RunwayLights::add(const Vector3F& position, const Vector3F& colour, float size, float intensity,
+                        LampGate gate, LampKind kind, int index)
 {
-    for (int vertex = 0; vertex < verticesPerLamp; ++vertex)
-        centres.insert(centres.end(), {position.x, position.y, position.z});
-    corners.insert(corners.end(), std::begin(lampCorners), std::end(lampCorners));
+    for (int vertex = 0; vertex < 6; ++vertex)
+    {
+        _vertices.push_back({position, {colour.x, colour.y, colour.z, intensity},
+                             lampCorners[vertex * 2], lampCorners[vertex * 2 + 1],
+                             size, static_cast<float>(gate), static_cast<float>(kind), static_cast<float>(index)});
+    }
 }
 
-int RunwayLights::Batch::lampCount() const
+void RunwayLights::release()
 {
-    return static_cast<int>(centres.size() / (verticesPerLamp * 3));
-}
-
-void RunwayLights::Batch::draw(Renderer& renderer, const Vector3F& colour, float diameter,
-                              float alpha, int lamp) const
-{
-    auto& shader = renderer.progId();
-    shader.sendUniform("lampColour", colour);
-    shader.sendUniform("lampDiameter", diameter);
-    shader.sendUniform("lampAlpha", alpha);
-    shader.sendUniform("strobe", lamp < 0 ? 0.0f : 1.0f);
-    renderer.bindVertex(Renderer::Vertex, 3, centres.data());
-    renderer.bindVertex(Renderer::TexCoord, 2, corners.data());
-    renderer.setVertexCountOffset((lamp < 0 ? lampCount() : 1) * verticesPerLamp,
-                                  (lamp < 0 ? 0 : lamp) * verticesPerLamp);
-    renderer.Render();
-    renderer.unBindBuffers();
+    _buffer.reset();
 }
 
 void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs,
-                          float daylight) const
+                         float daylight) const
 {
     const Vector3F cameraLocal = GPSModelTransform(_origin).ToLocal(camera);
-    auto& pipeline = OpenGLPipeline::Get(renderer.camID);
-    pipeline.GetModel().Push();
-    pipeline.GetModel().TranslateLocation(_origin);
-    pipeline.bindMatrices(renderer.progId());
-    renderer.setUseIndex(false);
-    renderer.setPrimitiveType(GL_TRIANGLES);
+    if (cameraLocal.Magnitude() > 13 * nauticalMile)
+        return;
 
-    const Vector3F white(0.97f, 0.98f, 1.0f);
-    const float brightness = 0.98f - 0.32f * std::clamp(daylight, 0.0f, 1.0f);
-    _edgeLights.draw(renderer, white, 1.7f, brightness);
-    _centreline.draw(renderer, white, 1.1f, brightness * 0.8f);
-    _touchdownZone.draw(renderer, white, 1.0f, brightness * 0.75f);
-
-    const auto drawApproach = [&](const Approach& approach)
+    if (!_buffer)
     {
+        auto buffer = std::make_unique<OpenGLVertexBuffer>();
+        if (!buffer->generateArrayBuffer() ||
+            !buffer->bufferData(static_cast<int>(_vertices.size() * sizeof(Vertex)), _vertices.data(), GL_STATIC_DRAW))
+        {
+            OpenGLVertexBuffer::unBindArray();
+            return;
+        }
+        _buffer = std::move(buffer);
+    }
+
+    const auto visibleFromApproach = [&cameraLocal](const Approach& approach) {
+        return (cameraLocal - approach.threshold) * approach.inward < 0.0f ? 1.0f : 0.0f;
+    };
+    const auto papiWhites = [&](const Approach& approach) -> float {
         const auto fromThreshold = approach.papiThreshold.offSetTo(camera);
         const double forward = approach.papiBeamOffset - (fromThreshold * approach.papiInbound);
         const double side = fromThreshold.x * approach.papiInbound.z - fromThreshold.z * approach.papiInbound.x;
-        if (forward > 0.0 && std::abs(side) <= forward * std::tan(DegreesToRadians(10.0)))
-        {
-            constexpr std::array transitions{-0.5, -1.0 / 6.0, 1.0 / 6.0, 0.5};
-            const double elevation = RadiansToDegrees(std::atan2(static_cast<double>(fromThreshold.y), forward));
-            for (std::size_t i = 0; i < approach.papi.size(); ++i)
-            {
-                const bool above = elevation >= _glideSlopeDegrees + transitions[i];
-                approach.papi[i].draw(renderer, above ? white : Vector3F(1.0f, 0.035f, 0.015f), 1.9f, brightness);
-            }
-        }
+        if (forward <= 0.0 || std::abs(side) > forward * std::tan(DegreesToRadians(10.0)))
+            return -1.0f;
 
-        if ((cameraLocal - approach.threshold) * approach.inward >= 0.0f)
-        {
-            approach.stopBar.draw(renderer, Vector3F(1.0f, 0.12f, 0.08f), 1.5f, brightness);
-            return;
-        }
-        approach.thresholdBar.draw(renderer, Vector3F(0.22f, 1.0f, 0.37f), 1.5f, brightness);
-        approach.steadyLights.draw(renderer, white, 1.35f, brightness);
-        approach.approachCentreline.draw(renderer, white, 1.0f, brightness * 0.16f);
-        approach.redSideRows.draw(renderer, Vector3F(1.0f, 0.06f, 0.025f), 1.25f, brightness);
-
-        constexpr int stepMs = 65;
-        constexpr int cycleMs = 1900;
-        const int phase = static_cast<int>(elapsedMs % cycleMs);
-        const int activeLamp = phase / stepMs;
-        const float age = (phase % stepMs) / static_cast<float>(stepMs);
-        if (activeLamp < approach.strobes.lampCount())
-        {
-            const float remaining = 1.0f - age;
-            approach.strobes.draw(renderer, white, 4.0f, 0.28f + 0.72f * remaining * remaining, activeLamp);
-        }
+        constexpr std::array transitions{-0.5, -1.0 / 6.0, 1.0 / 6.0, 0.5};
+        const double elevation = RadiansToDegrees(std::atan2(static_cast<double>(fromThreshold.y), forward));
+        return static_cast<float>(std::count_if(transitions.begin(), transitions.end(), [&](double transition) {
+            return elevation >= _glideSlopeDegrees + transition;
+        }));
     };
-    drawApproach(_east);
-    drawApproach(_west);
+    auto& pipeline = OpenGLPipeline::Get(renderer.camID);
+    pipeline.GetModel().Push();
+    pipeline.GetModel().TranslateLocation(_origin);
+    auto& shader = renderer.progId();
+    pipeline.bindMatrices(shader);
+    shader.sendUniform("cameraLocal", cameraLocal);
+    shader.sendUniform("daylight", std::clamp(daylight, 0.0f, 1.0f));
+    shader.sendUniform("approachVisible", visibleFromApproach(_east), visibleFromApproach(_west));
+    shader.sendUniform("papiWhites", papiWhites(_east), papiWhites(_west));
+
+    const int phase = static_cast<int>(elapsedMs % strobeCycleMs);
+    const int active = phase / strobeStepMs;
+    const float remaining = 1.0f - (phase % strobeStepMs) / static_cast<float>(strobeStepMs);
+    shader.sendUniform("activeStrobe", active < _east.strobeCount ? static_cast<float>(active) : -2.0f,
+                       active < _west.strobeCount ? static_cast<float>(active) : -2.0f);
+    shader.sendUniform("strobeIntensity", 0.28f + 0.72f * remaining * remaining);
+
+    _buffer->bind();
+    const auto bind = [&](const char* name, int count, std::size_t offset) {
+        const auto location = shader.getAttribLocation(name);
+        glEnableVertexAttribArray(location);
+        glVertexAttribPointer(location, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                              reinterpret_cast<const void*>(offset));
+        return location;
+    };
+    const auto position = bind("vertexIn", 3, offsetof(Vertex, position));
+    const auto colour = bind("colorIn", 4, offsetof(Vertex, colour));
+    const auto corner = bind("textureIn", 2, offsetof(Vertex, u));
+    const auto style = bind("lampSpec", 4, offsetof(Vertex, size));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_vertices.size()));
+    glDisableVertexAttribArray(position);
+    glDisableVertexAttribArray(colour);
+    glDisableVertexAttribArray(corner);
+    glDisableVertexAttribArray(style);
+    OpenGLVertexBuffer::unBindArray();
     pipeline.GetModel().Pop();
 }

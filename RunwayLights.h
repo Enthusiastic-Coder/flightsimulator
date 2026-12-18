@@ -1,8 +1,11 @@
 #pragma once
 
 #include <jibbs/gps/GPSLocation.h>
+#include <jibbs/vector/vector4.h>
+#include "OpenGLVertexBuffer.h"
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 class MipMapTerrainMeshModel;
@@ -17,40 +20,36 @@ public:
 
     void render(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs,
                 float daylight) const;
+    void release();
 
 private:
-    struct Batch
-    {
-        void add(const Vector3F& position);
-        int lampCount() const;
-        void draw(Renderer& renderer, const Vector3F& colour, float diameter,
-                  float alpha, int lamp = -1) const;
+    enum class LampKind { Steady, Touchdown, ApproachCentreline, Strobe, Papi };
+    enum class LampGate { Always, EastApproach, WestApproach, EastEnd, WestEnd };
 
-        std::vector<float> centres;
-        std::vector<float> corners;
+    struct Vertex
+    {
+        Vector3F position;
+        Vector4F colour;
+        float u, v;
+        float size, gate, kind, index;
     };
 
+    void add(const Vector3F& position, const Vector3F& colour, float size, float intensity,
+             LampGate gate = LampGate::Always, LampKind kind = LampKind::Steady, int index = -1);
     struct Approach
     {
         Vector3F threshold;
         Vector3F inward;
-        Batch thresholdBar;
-        Batch stopBar;
-        Batch steadyLights;
-        Batch approachCentreline;
-        Batch redSideRows;
-        Batch strobes;
         GPSLocation papiThreshold;
         Vector3F papiInbound;
         float papiBeamOffset = 0;
-        std::array<Batch, 4> papi;
+        int strobeCount = 0;
     };
 
     GPSLocation _origin;
     double _glideSlopeDegrees;
-    Batch _edgeLights;
-    Batch _centreline;
-    Batch _touchdownZone;
+    std::vector<Vertex> _vertices;
+    mutable std::unique_ptr<OpenGLVertexBuffer> _buffer;
     Approach _east;
     Approach _west;
 };
