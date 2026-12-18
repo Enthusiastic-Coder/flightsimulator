@@ -118,7 +118,6 @@ set(FLIGHTSIM_SOURCES
 	QtSimulatorWindow.cpp
 	QtMain.cpp
 	SimpleSpringModel.cpp
-	SimpleCloud.cpp
 	SkyDome.cpp
 	SpringForceGenerator.cpp
 	SpringModel.cpp

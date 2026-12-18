@@ -9,7 +9,6 @@
 //#include "RunwayLites.h"
 //#include "LondonGroundTile.h"
 //#include "WaterTile.h"
-//#include "SimpleCloud.h"
 #include "PFDView.h"
 #include "PerlinNoise.h"
 //#include "FlatLifterRigidBody.h"
@@ -25,7 +24,6 @@
 #include "HeathrowTower.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
-#include "SimpleCloud.h"
 #include "HarrierRigidBody.h"
 #include "AircraftCarrierRigidBody.h"
 
@@ -125,7 +123,6 @@ private:
     //RunwayLites _runwaylites2;
     //LondonTile _londonTile;
     //WaterTile _waterTile;
-    //SimpleCloud _simpleCloud;
     //AircraftCarrier _aircraftCarrier;
     //FlatLifter _flatLifter;
     //AudiA8 _audiA8;

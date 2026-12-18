@@ -208,7 +208,6 @@ void MainWindow::initializeGL()
         _runwaylites2.setPosition(_runwaylites.getGPSLocation() + VectorD(2600,0,0));
         _runwaylites2.setOrientation(0,270,0);
         _londonTile.setPosition(_runwayscene.getGPSLocation() + VectorD(1000,0,-1000)  );
-        _simpleCloud.setPosition(_runwayscene.getGPSLocation() +VectorD(0,100,0)  );
         _waterTile.setPosition( GPSLocation(51.46158,-0.459402) + VectorD(0,0,500 ));
     */
         //	_aircraftCarrier.setPosition( _runwayscene.getGPSLocation() + VectorD(0,-15,600 ));
@@ -254,7 +253,6 @@ void MainWindow::initializeGL()
         //_runwayscene.Attach( &_WorldSystem );
 #endif
         //_heathrowTower.Attach( &_WorldSystem );
-        //_simpleCloud.Attach( &_WorldSystem );
         //_runwaylites.Attach( &_WorldSystem );
         //_runwaylites2.Attach( &_WorldSystem );
         //_aircraftCarrier.Attach( &_WorldSystem );
