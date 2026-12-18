@@ -1,56 +1,33 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "FlightRecorder.h"
 
-FlightRecorder::FlightRecorder() :
-	_iHdgRecordOffset(-1),
-	_iBankRecordOffset(-1),
-	_iPitchRecordOffset(-1)
+void FlightRecorder::hookEuler(const Vector3D& euler)
 {
+    _pitchOffset = addDataRef(euler.x);
+    _headingOffset = addDataRef(euler.y);
+    _bankOffset = addDataRef(euler.z);
 }
 
-void FlightRecorder::hookEuler( const Vector3D & euler)
+double FlightRecorder::interpolateDouble(int offset, double start, double end, double fraction) const
 {
-	_iPitchRecordOffset = addDataRef(euler.x);
-	_iHdgRecordOffset = addDataRef(euler.y);
-	_iBankRecordOffset = addDataRef(euler.z);
-}
+    if (offset == _headingOffset)
+    {
+        if (start < 0)
+            start += 360;
+        if (end < 0)
+            end += 360;
+        if (start < 90 && end > 270)
+            end -= 360;
+        else if (end < 90 && start > 270)
+            start -= 360;
+    }
+    else if (offset == _bankOffset || offset == _pitchOffset)
+    {
+        if (start < -90 && end > 90)
+            end -= 360;
+        else if (end < -90 && start > 90)
+            start -= 360;
+    }
 
-void FlightRecorder::Extrapolate(DataRecord *start,DataRecord *end)
-{
-	ExtrapolateEuler( start, end, _iHdgRecordOffset );
-	ExtrapolateEuler( start, end, _iBankRecordOffset );
-	ExtrapolateEuler( start, end, _iPitchRecordOffset );
-	DataRecorder::Extrapolate(start, end);
-}
-
-void FlightRecorder::ExtrapolateEuler(DataRecord *start,DataRecord *end, int iRecordOffset)
-{
-	if( iRecordOffset == -1 )
-		return;
-
-	double& fEndEuler = *(double*)end->data(iRecordOffset);
-	double& fStartEuler = *(double*)start->data(iRecordOffset);;
-	
-	if( _iHdgRecordOffset == iRecordOffset )
-	{
-		if( fStartEuler < 0 )
-			fStartEuler += 360;
-
-		if( fEndEuler < 0 )
-			fEndEuler += 360;
-
-		if( fStartEuler < 90 && fEndEuler > 270 )
-			fEndEuler -= 360;
-
-		if( fEndEuler < 90 && fStartEuler > 270 )
-			fStartEuler -= 360;
-	}
-	else
-	{
-		if( fStartEuler < -90 && fEndEuler > 90 )
-			fEndEuler -= 360;
-
-		if( fEndEuler < -90 && fStartEuler > 90 )
-			fStartEuler -= 360;
-	}
+    return DataRecorder::interpolateDouble(offset, start, end, fraction);
 }

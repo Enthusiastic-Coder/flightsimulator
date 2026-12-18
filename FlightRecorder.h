@@ -1,18 +1,17 @@
 #pragma once
-#include "datarecorder.h"
+
+#include "DataRecorder.h"
 
 class FlightRecorder : public DataRecorder
 {
 public:
-	FlightRecorder();
-    void hookEuler( const Vector3D & euler);
-	virtual void Extrapolate(DataRecord *start,DataRecord *end);
+    void hookEuler(const Vector3D& euler);
 
 protected:
-	void ExtrapolateEuler(DataRecord *start,DataRecord *end, int iRecordOffset);
+    double interpolateDouble(int offset, double start, double end, double fraction) const override;
 
-private:	
-	int _iHdgRecordOffset;
-	int _iBankRecordOffset;	
-	int _iPitchRecordOffset;
+private:
+    int _headingOffset = -1;
+    int _bankOffset = -1;
+    int _pitchOffset = -1;
 };

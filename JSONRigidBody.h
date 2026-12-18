@@ -88,7 +88,7 @@ public:
 	void setShowState(bool bShow);
 	bool getShowState() const;
 
-	void saveRecorder(std::string sfilename);
+	bool saveRecorder(std::string sfilename);
 	bool loadRecorder(std::string sfilename);
 
 	JSONRigidBody::Type typeFlags() const;

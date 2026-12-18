@@ -1488,8 +1488,10 @@ void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
             float pts[] = {  0.25f, 0.15f, 0.0f, 0.0f, 0.03f, 0.0f };
             pts[3] = 1.0f - 2 * pts[0];
 
-            float fProgressFraction = pBody->getFlightRecorder().timeSoFar()
-                    /pBody->getFlightRecorder().totalTime();
+            const double duration = pBody->getFlightRecorder().totalTime();
+            const float fProgressFraction = duration > 0.0
+                ? static_cast<float>(pBody->getFlightRecorder().timeSoFar() / duration)
+                : 1.0f;
 
 			float pts2[5] = {};
             pts2[0] = pts[0] + fProgressFraction * pts[3];

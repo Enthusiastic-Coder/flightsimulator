@@ -2,6 +2,7 @@
 #include "JSONRigidBody.h"
 #include "JsonState.h"
 #include <QJsonObject>
+#include <QtLogging>
 #include "GSRigidBody.h"
 #include "WorldSystem.h"
 #include <jibbs/math/MassChannel.h>
@@ -83,13 +84,15 @@ Matrix3x3F JSONRigidBody::physicalInertia() const
 
 void JSONRigidBody::setState(STATE state)
 {
+    if (state == STATE::PLAYBACK && !_flightRecorder.hasRecording())
+        state = STATE::NORMAL;
 	_state = state;
 	
 	if( _state == STATE::RECORDING )
 		_flightRecorder.reset();
 
-	if( _state == STATE::PLAYBACK)
-		_flightRecorder.moveFirst();
+    if (_state == STATE::PLAYBACK)
+        _flightRecorder.moveFirst();
 }
 
 JSONRigidBody::STATE JSONRigidBody::getState()
@@ -468,9 +471,9 @@ void JSONRigidBody::applyModelMatrix(OpenGLMatrixStack& mv)
 	mv.Translate(-cg());
 }
 
-void JSONRigidBody::saveRecorder(std::string sfilename)
+bool JSONRigidBody::saveRecorder(std::string sfilename)
 {
-	_flightRecorder.save(sfilename);
+	return _flightRecorder.save(sfilename);
 }
 
 bool JSONRigidBody::loadRecorder(std::string sfilename)
@@ -633,9 +636,11 @@ void JSONRigidBody::togglePlayback()
 
     if( getState() == JSONRigidBody::STATE::RECORDING )
     {
-        char filename[256]={};
-        sprintf(filename, "flightrecorded_%s.bin", getID().c_str() );
-        saveRecorder(filename);
+        if (_flightRecorder.hasRecording() && !saveRecorder("flightrecorded_" + getID() + ".bin"))
+        {
+            qWarning("Could not save the flight recording. The in-memory recording is still active.");
+            return;
+        }
         setState( JSONRigidBody::STATE::NORMAL );
     }
     else if( state == JSONRigidBody::STATE::NORMAL )

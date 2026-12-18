@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <string>
 #include <vector>
 #include <jibbs/vector/vector3.h>
 #include <jibbs/math/Quarternion.h>
@@ -23,8 +25,7 @@ public:
 class DataRecorder
 {
 public:
-	DataRecorder();
-	virtual ~DataRecorder();
+	virtual ~DataRecorder() = default;
 
 	struct DataValue
 	{
@@ -71,12 +72,18 @@ public:
 	
 		ValueType Type;
 
-        unsigned char* data()
+        unsigned char* data() const
 		{
-            return (unsigned char*)Value.iValue;
+            switch (Type)
+            {
+            case __INT: return reinterpret_cast<unsigned char*>(Value.iValue);
+            case __FLOAT: return reinterpret_cast<unsigned char*>(Value.fValue);
+            case __DOUBLE: return reinterpret_cast<unsigned char*>(Value.dValue);
+            default: return nullptr;
+            }
 		}
 
-		size_t size()
+		size_t size() const
 		{
 			if( Type == __INT )
 				return sizeof(int);
@@ -91,42 +98,6 @@ public:
 		}
 	};
 
-	class DataRecord
-	{
-	public:
-		DataRecord(float time_so_far, size_t size)
-		{
-			_time_so_far = time_so_far;
-            _pdata = new unsigned char[size];
-		}
-
-		DataRecord( double time_so_far, size_t size, FILE *fIn )
-		{
-			_time_so_far = time_so_far;
-            _pdata = new unsigned char[size];
-            fread( _pdata, size * sizeof(unsigned char), 1, fIn );
-		}
-
-		void clean()
-		{
-			delete [] _pdata;
-		}
-
-        unsigned char* data(int offset=0)
-		{
-			return _pdata + offset;
-		}
-		
-		double timeSoFar()
-		{
-			return _time_so_far;
-		}
-
-	private:
-		double _time_so_far;
-        unsigned char *_pdata;
-	};
-	
 	template<class T>
     int addDataRef( const Vector3<T>& pdata )
 	{
@@ -170,31 +141,42 @@ public:
 		return offset;
 	}
 
-	int addDataRef( DataValue pdata );
+	int addDataRef(DataValue data);
+    void addOptionalDataRef(DataValue data, bool discrete = false);
+    bool hasRecording() const { return !_records.empty(); }
 	void record(double dt);
 	virtual bool moveFirst();
 	virtual bool moveNext(double dt);
-	float timeSoFar();
-	float totalTime();
+	double timeSoFar() const { return _time; }
+    double totalTime() const;
 	void reset();
 	bool save(std::string sfilename);
 	bool load(std::string sfilename);
 
 protected:
-	virtual void Extrapolate(DataRecord *start,DataRecord *end);
+    virtual double interpolateDouble(int offset, double start, double end, double fraction) const;
 
 private:
-	void doSerialise(double dt);
-	bool doRetrieve(double dt);
-	void moveNextHelper( std::vector<DataRecord>::iterator &it );
-	void ExtrapolateHelper(float fractionHigh, float fractionLow, void* start, void *end, DataValue& ds);
+    struct Record
+    {
+        double time;
+        std::vector<unsigned char> payload;
+    };
+    struct Field
+    {
+        DataValue value;
+        bool discrete = false;
+    };
 
-private:
-	float _time_so_far;
-	std::vector<DataRecord> _data;
-	std::vector<DataRecord>::iterator _data_iterator;
-	std::vector<DataValue> _data_schema;
-	size_t _blocksize;
-	bool _data_iterator_ready;
+    void apply(const Record& record);
+    void interpolate(const Record& start, const Record& end);
+    bool validPayload(const std::vector<unsigned char>& payload) const;
+    QByteArray schemaDigest() const;
+
+    double _time = 0.0;
+    std::vector<Record> _records;
+    std::vector<Field> _schema;
+    std::vector<unsigned char> _legacyDefaults;
+    size_t _blockSize = 0;
+    bool _atEnd = false;
 };
-

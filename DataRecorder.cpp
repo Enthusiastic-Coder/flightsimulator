@@ -6,235 +6,337 @@
 #include "stdafx.h"
 #include "DataRecorder.h"
 
+#include <QCryptographicHash>
+#include <QFile>
+#include <QSaveFile>
+#include <QtEndian>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <iterator>
+#include <limits>
+#include <new>
+#include <utility>
 
-DataRecorder::DataRecorder() : _blocksize(0), _data_iterator_ready(false)
+namespace
 {
-	moveFirst();
+const QByteArray magic("FSIMREC\0", 8);
+// Version 1 stores record size, count and a schema digest before the records,
+// then a SHA-256 digest of the header and every record. Bump the version for
+// incompatible field meaning or ordering changes that keep the same types.
+constexpr quint32 formatVersion = 1;
+constexpr int digestSize = 32;
+constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
+
+// The packed payload keeps the existing little-endian, IEEE-754 representations.
+static_assert(Q_BYTE_ORDER == Q_LITTLE_ENDIAN);
+static_assert(sizeof(int) == 4 && sizeof(float) == 4 && sizeof(double) == 8);
+static_assert(std::numeric_limits<float>::is_iec559 && std::numeric_limits<double>::is_iec559);
+
+template<typename T>
+T readValue(const unsigned char* bytes)
+{
+    T value;
+    std::memcpy(&value, bytes, sizeof(value));
+    return value;
 }
 
-DataRecorder::~DataRecorder()
+template<typename T>
+void appendLittleEndian(QByteArray& bytes, T value)
 {
-	size_t size = _data.size();
-	for( size_t i =0; i < size; i++ )
-		_data[i].clean();
+    char encoded[sizeof(T)];
+    qToLittleEndian(value, encoded);
+    bytes.append(encoded, sizeof(T));
 }
 
-int DataRecorder::addDataRef( DataValue data )
+double lerp(double start, double end, double fraction)
 {
-	_data_schema.push_back(data);
-	_blocksize += data.size();
-	return _blocksize - data.size();
+    return (1.0 - fraction) * start + fraction * end;
+}
+
+bool matchesFileSize(qint64 remaining, quint64 records, quint64 recordSize)
+{
+    return remaining >= 0 && records > 0 && recordSize > 0
+        && quint64(remaining) % recordSize == 0 && quint64(remaining) / recordSize == records;
+}
+}
+
+int DataRecorder::addDataRef(DataValue data)
+{
+    const auto offset = _blockSize;
+    _schema.push_back({data});
+    _blockSize += data.size();
+    return static_cast<int>(offset);
+}
+
+void DataRecorder::addOptionalDataRef(DataValue data, bool discrete)
+{
+    addDataRef(data);
+    _schema.back().discrete = discrete;
+    _legacyDefaults.insert(_legacyDefaults.end(), data.data(), data.data() + data.size());
 }
 
 void DataRecorder::record(double dt)
 {
-	_time_so_far += dt;
+    const double nextTime = _time + dt;
+    if (_blockSize == 0 || dt <= 0.0 || !std::isfinite(nextTime) || nextTime <= _time)
+        return;
 
-    unsigned char* pBuffer = NULL;
-
-	_data.push_back(DataRecord(_time_so_far, _blocksize ));
-	pBuffer = _data.back().data();
-
-	if( !_data_iterator_ready )
-	{
-		_data_iterator = _data.begin();
-		_data_iterator_ready = true;
-	}
-
-	size_t pointer = 0.0f;
-	size_t size = _data_schema.size();
-
-	for( size_t i=0; i < size; i++ )
-	{
-		DataValue& ds = _data_schema[i];
-		memcpy( pBuffer + pointer, ds.data(), ds.size() );
-		pointer += ds.size();
-	}
+    Record record{nextTime, std::vector<unsigned char>(_blockSize)};
+    auto* dest = record.payload.data();
+    for (const auto& field : _schema)
+    {
+        std::memcpy(dest, field.value.data(), field.value.size());
+        dest += field.value.size();
+    }
+    _time = nextTime;
+    if (validPayload(record.payload))
+        _records.push_back(std::move(record));
 }
 
-float DataRecorder::timeSoFar()
+double DataRecorder::totalTime() const
 {
-	return _time_so_far;
-}
-
-float DataRecorder::totalTime()
-{
-	if (_data.size() == 0)
-		return 0.0f;
-
-	return _data.rbegin()->timeSoFar();
+    return hasRecording() ? _records.back().time : 0.0;
 }
 
 void DataRecorder::reset()
 {
-	_time_so_far = 0.0f;
-	_data.clear();
-	_data_iterator = _data.begin();
-	_data_iterator_ready = false;
+    _records.clear();
+    moveFirst();
 }
 
 bool DataRecorder::moveFirst()
 {
-	_time_so_far = 0.0f;
-	_data_iterator = _data.begin();
-	return _data_iterator_ready;
+    _time = 0.0;
+    _atEnd = false;
+    return hasRecording();
 }
 
 bool DataRecorder::moveNext(double dt)
 {
-	if( !_data_iterator_ready )
-		return false;
+    if (!hasRecording() || !std::isfinite(dt) || dt < 0.0)
+        return false;
 
-	if( _data_iterator == _data.end() )
-	{
-		_data_iterator = _data.begin();
-		_time_so_far = 0.0f;
-		return false;
-	}
+    if (_atEnd && dt > 0.0)
+        moveFirst();
 
-	_time_so_far += dt;
-
-	while( _data_iterator->timeSoFar() < _time_so_far  )
-	{
-		++ _data_iterator;
-
-		if( _data_iterator == _data.end() )
-		{
-			--_data_iterator;
-			moveNextHelper(_data_iterator);
-			++_data_iterator;
-			return true;
-		}
-	}
-
-	if( _data_iterator != _data.begin() )
-	{
-		DataRecord *end = &*_data_iterator;
-		--_data_iterator;
-		DataRecord *start= &*_data_iterator;
-		Extrapolate( start, end );
-		++_data_iterator;
-	}
-	else
-		moveNextHelper(_data_iterator);
-
-	return true;
+    _time = std::min(_time + dt, totalTime());
+    const auto end = std::upper_bound(_records.begin(), _records.end(), _time,
+                                      [](double time, const Record& record) { return time < record.time; });
+    if (end == _records.end())
+    {
+        apply(_records.back());
+        _atEnd = true;
+    }
+    else if (end == _records.begin())
+        apply(*end);
+    else if (std::prev(end)->time == _time)
+        apply(*std::prev(end));
+    else
+        interpolate(*std::prev(end), *end);
+    return true;
 }
 
-void DataRecorder::moveNextHelper( std::vector<DataRecord>::iterator &it )
+void DataRecorder::apply(const Record& record)
 {
-	size_t size = _data_schema.size();
-	size_t pointer = 0.0f;
-
-	for( size_t i=0; i < size; i++ )
-	{
-		DataValue& ds = _data_schema[i];
-		memcpy( ds.data(), it->data() + pointer, ds.size() );
-		pointer += ds.size();			
-	}
+    const auto* bytes = record.payload.data();
+    for (const auto& field : _schema)
+    {
+        std::memcpy(field.value.data(), bytes, field.value.size());
+        bytes += field.value.size();
+    }
 }
 
-void DataRecorder::Extrapolate(DataRecord *start, DataRecord *end)
+void DataRecorder::interpolate(const Record& start, const Record& end)
 {
-	size_t size = _data_schema.size();
-	size_t pointer = 0.0f;
-
-	float fractionTimeHigh = _time_so_far - start->timeSoFar();
-	float fractionTimeLow = end->timeSoFar() - start->timeSoFar();
-
-	for( size_t i=0; i < size; i++ )
-	{
-		DataValue& ds = _data_schema[i];
-		ExtrapolateHelper( fractionTimeHigh, fractionTimeLow, start->data() + pointer, end->data() + pointer, ds );
-		pointer += ds.size();
-	}
+    const double fraction = (_time - start.time) / (end.time - start.time);
+    size_t offset = 0;
+    for (const auto& field : _schema)
+    {
+        const auto* low = start.payload.data() + offset;
+        const auto* high = end.payload.data() + offset;
+        auto* dest = field.value.data();
+        switch (field.value.Type)
+        {
+        case DataValue::__INT:
+        {
+            const int value = field.discrete ? readValue<int>(low)
+                : static_cast<int>(lerp(readValue<int>(low), readValue<int>(high), fraction));
+            std::memcpy(dest, &value, sizeof(value));
+            break;
+        }
+        case DataValue::__FLOAT:
+        {
+            const float value = static_cast<float>(lerp(readValue<float>(low), readValue<float>(high), fraction));
+            std::memcpy(dest, &value, sizeof(value));
+            break;
+        }
+        case DataValue::__DOUBLE:
+        {
+            const double value = interpolateDouble(static_cast<int>(offset), readValue<double>(low),
+                                                   readValue<double>(high), fraction);
+            std::memcpy(dest, &value, sizeof(value));
+            break;
+        }
+        default:
+            break;
+        }
+        offset += field.value.size();
+    }
 }
 
-void DataRecorder::ExtrapolateHelper(float fractionHigh, float fractionLow, void* start, void *end, DataValue& ds)
+double DataRecorder::interpolateDouble(int, double start, double end, double fraction) const
 {
-	if( ds.Type == ds.__INT )
-	{
-		int iValue = fractionHigh * (*(int*)end - *(int*)start ) /fractionLow + *(int*)start;
-		memcpy( ds.data(), &iValue, ds.size() );
-	}
-	else if( ds.Type == ds.__FLOAT )
-	{
-		float fValue = fractionHigh * (*(float*)end - *(float*)start ) /fractionLow + *(float*)start;
-		memcpy( ds.data(), &fValue, ds.size() );
-	}
-	else if( ds.Type == ds.__DOUBLE )
-	{
-		double dValue = fractionHigh * (*(double*)end - *(double*)start ) /fractionLow + *(double*)start;
-		memcpy( ds.data(), &dValue, ds.size() );
-	}
-	else
-		memset( ds.data(), 0, ds.size() );
+    return lerp(start, end, fraction);
 }
 
-bool DataRecorder::save(std::string sfilename)
+bool DataRecorder::validPayload(const std::vector<unsigned char>& payload) const
 {
-	if( _data_iterator_ready == false)
-		return false;
-
-	FILE *fOut = fopen( sfilename.c_str(), "wb" );
-	if( fOut == NULL )
-		return false;
-
-	fwrite( &_blocksize, sizeof(_blocksize), 1, fOut);
-	
-	size_t size = _data.size();
-	fwrite( &size , sizeof(size ), 1, fOut);
-
-	for( size_t i=0; i < size;i++)
-	{
-		float fTimeSoFar = _data[i].timeSoFar();
-		fwrite( &fTimeSoFar, sizeof(fTimeSoFar), 1, fOut );
-        fwrite( _data[i].data(), _blocksize * sizeof(unsigned char), 1, fOut );
-	}
-
-	fclose(fOut);
-	return true;
+    const auto* bytes = payload.data();
+    for (const auto& field : _schema)
+    {
+        if (field.value.Type == DataValue::__FLOAT && !std::isfinite(readValue<float>(bytes)))
+            return false;
+        if (field.value.Type == DataValue::__DOUBLE && !std::isfinite(readValue<double>(bytes)))
+            return false;
+        if (field.discrete && readValue<int>(bytes) != 0 && readValue<int>(bytes) != 1)
+            return false;
+        bytes += field.value.size();
+    }
+    return true;
 }
 
-bool DataRecorder::load(std::string sfilename)
+QByteArray DataRecorder::schemaDigest() const
 {
-	FILE *fIn = fopen( sfilename.c_str(), "rb" );
-	if( fIn == NULL )
-		return false;
+    QByteArray schema;
+    for (const auto& field : _schema)
+    {
+        schema.append(static_cast<char>(field.value.Type));
+        schema.append(static_cast<char>(field.value.size()));
+        schema.append(static_cast<char>(field.discrete));
+    }
+    return QCryptographicHash::hash(schema, QCryptographicHash::Sha256);
+}
 
-	size_t blocksize;
+bool DataRecorder::save(std::string filename)
+{
+    if (!hasRecording() || _blockSize > std::numeric_limits<quint32>::max() - sizeof(double))
+        return false;
 
-	fread( &blocksize, sizeof(blocksize), 1, fIn);
+    QSaveFile file(QString::fromStdString(filename));
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
 
-	if( blocksize != _blocksize ) //Not backward compatible
-	{
-		fclose(fIn);
-		return false;
-	}
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    auto write = [&](QByteArrayView bytes)
+    {
+        if (file.write(bytes.data(), bytes.size()) != bytes.size())
+            return false;
+        hash.addData(bytes);
+        return true;
+    };
 
-	if( _blocksize == 0 )
-	{
-		fclose(fIn);
-		return false;
-	}
-	size_t size = 0;
-	fread( &size, sizeof(size), 1, fIn );
+    QByteArray header = magic;
+    appendLittleEndian(header, formatVersion);
+    appendLittleEndian(header, quint32(_blockSize + sizeof(double)));
+    appendLittleEndian(header, quint64(_records.size()));
+    header.append(schemaDigest());
+    if (!write(header))
+        return false;
 
-	if( size == 0 )
-	{
-		fclose(fIn);
-		return false;
-	}
+    for (const auto& record : _records)
+    {
+        const QByteArrayView time(reinterpret_cast<const char*>(&record.time), sizeof(record.time));
+        const QByteArrayView payload(reinterpret_cast<const char*>(record.payload.data()),
+                                     static_cast<qsizetype>(record.payload.size()));
+        if (!write(time) || !write(payload))
+            return false;
+    }
+    const QByteArray digest = hash.result();
+    return file.write(digest) == digest.size() && file.commit();
+}
 
-	_data.clear();
-	_data_iterator_ready = true;
+bool DataRecorder::load(std::string filename) try
+{
+    QFile file(QString::fromStdString(filename));
+    if (_blockSize == 0 || !file.open(QIODevice::ReadOnly))
+        return false;
 
-	for( size_t i=0; i < size; i++ )
-	{
-		float fTimeSoFar = 0.0f;
-		fread( &fTimeSoFar, sizeof(fTimeSoFar), 1, fIn );
-		_data.emplace_back(std::move(DataRecord(fTimeSoFar, _blocksize, fIn )) );
-	}
-	fclose(fIn);
-	return true;
+    const bool versioned = file.peek(magic.size()) == magic;
+    const auto legacySize = _blockSize - _legacyDefaults.size();
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    quint64 count = 0;
+    size_t payloadSize = _blockSize;
+    qint64 timeSize = sizeof(double);
+    if (versioned)
+    {
+        const QByteArray header = file.read(headerSize);
+        if (header.size() != headerSize || qFromLittleEndian<quint32>(header.constData() + 8) != formatVersion
+            || qFromLittleEndian<quint32>(header.constData() + 12) != _blockSize + sizeof(double)
+            || header.mid(24) != schemaDigest())
+            return false;
+        count = qFromLittleEndian<quint64>(header.constData() + 16);
+        if (!matchesFileSize(file.size() - headerSize - digestSize, count, _blockSize + sizeof(double)))
+            return false;
+        hash.addData(header);
+    }
+    else
+    {
+        const QByteArray header = file.peek(16);
+        if (header.size() < 8)
+            return false;
+
+        // Older builds used native size_t for the block size and record count.
+        payloadSize = legacySize;
+        timeSize = sizeof(float);
+        const quint64 stride = payloadSize + timeSize;
+        if (header.size() == 16 && qFromLittleEndian<quint64>(header.constData()) == payloadSize
+            && matchesFileSize(file.size() - 16, qFromLittleEndian<quint64>(header.constData() + 8), stride))
+        {
+            count = qFromLittleEndian<quint64>(header.constData() + 8);
+            if (!file.seek(16))
+                return false;
+        }
+        else if (qFromLittleEndian<quint32>(header.constData()) == payloadSize
+                 && matchesFileSize(file.size() - 8, qFromLittleEndian<quint32>(header.constData() + 4), stride))
+        {
+            count = qFromLittleEndian<quint32>(header.constData() + 4);
+            if (!file.seek(8))
+                return false;
+        }
+        else
+            return false;
+    }
+
+    std::vector<Record> loaded;
+    double previousTime = 0.0;
+    for (quint64 i = 0; i < count; ++i)
+    {
+        const QByteArray bytes = file.read(timeSize + static_cast<qint64>(payloadSize));
+        if (bytes.size() != timeSize + static_cast<qint64>(payloadSize))
+            return false;
+        const auto* raw = reinterpret_cast<const unsigned char*>(bytes.constData());
+        const double time = versioned ? readValue<double>(raw) : readValue<float>(raw);
+        if (!std::isfinite(time) || time < previousTime)
+            return false;
+
+        Record record{time, std::vector<unsigned char>(raw + timeSize, raw + bytes.size())};
+        if (versioned)
+            hash.addData(bytes);
+        else
+            record.payload.insert(record.payload.end(), _legacyDefaults.begin(), _legacyDefaults.end());
+        if (!validPayload(record.payload))
+            return false;
+        loaded.push_back(std::move(record));
+        previousTime = time;
+    }
+    if ((versioned && file.read(digestSize) != hash.result()) || !file.atEnd())
+        return false;
+
+    _records.swap(loaded);
+    return moveFirst();
+}
+catch (const std::bad_alloc&)
+{
+    return false;
 }

@@ -338,9 +338,7 @@ void JSONRigidBodyCollection::loadBodyRecorderedData()
 {
     for (JSONRigidBody* it : _bodyList)
 	{
-		char filename[256] = {};
-		sprintf(filename, "flightrecorded_%s.bin", it->getID().c_str());
-		it->loadRecorder(filename);
+        it->loadRecorder("flightrecorded_" + it->getID() + ".bin");
 	}
 }
 
