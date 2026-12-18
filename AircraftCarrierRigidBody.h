@@ -2,7 +2,7 @@
 
 #include "GSForceGenerator.h"
 #include "AircraftEngineForceGenerator.h"
-#include "JSONRigidBody.h"
+#include "ObjMeshRigidBody.h"
 
 class AircraftCarrierCustomForceGenerator : public GSForceGenerator
 {
@@ -13,11 +13,9 @@ public:
     void onApplyForce(Particle *p, double dt) override;
 };
 
-class Renderer;
-
 /////////////////////////////////////////////////////////
 
-class AircraftCarrierJSONRigidBody : public JSONRigidBody
+class AircraftCarrierJSONRigidBody : public ObjMeshRigidBody
 {
 	friend class AircraftCarrierCustomForceGenerator;
 public:
@@ -43,8 +41,6 @@ public:
 	bool getHeightFromPosition(const GPSLocation & position, HeightData &heightData) const override;
 	void UpdatePlane();
 
-    void renderMesh(Renderer*r, unsigned int shadowMapCount) override;
- 
 private:
 	void initSpeedAndPos();
 

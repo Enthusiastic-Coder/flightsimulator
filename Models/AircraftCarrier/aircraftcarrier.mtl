@@ -1,0 +1,388 @@
+# Diffuse, specular, shininess and texture values from the original visual mesh.
+
+newmtl material_001
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enrail.png
+
+newmtl material_002
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0886275 0.0886275 0.0886275
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enback.png
+
+newmtl material_003
+Ka 0.286275 0.286275 0.286275
+Kd 0.286275 0.286275 0.286275
+Ks 0.000000 0.000000 0.000000
+Ns 0.000000
+d 1
+illum 2
+map_Kd Textures/enmfrnt.png
+
+newmtl material_004
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0894118 0.0894118 0.0894118
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enmside.png
+
+newmtl material_005
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry2.png
+
+newmtl material_006
+Ka 0.478431 0.478431 0.478431
+Kd 0.478431 0.478431 0.478431
+Ks 0.810000 0.810000 0.810000
+Ns 64.0000
+d 1
+illum 2
+map_Kd Textures/englass.png
+
+newmtl material_007
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.806667 0.806667 0.806667
+Ns 64.0000
+d 1
+illum 2
+map_Kd Textures/englass2.png
+
+newmtl material_008
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0886275 0.0886275 0.0886275
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enbfrnt.png
+
+newmtl material_009
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enbside.png
+
+newmtl material_010
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/encrow1.png
+
+newmtl material_011
+Ka 0.560784 0.560784 0.560784
+Kd 0.560784 0.560784 0.560784
+Ks 0.0921569 0.0921569 0.0921569
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry1.png
+
+newmtl material_012
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry6.png
+
+newmtl material_013
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enrad1.png
+
+newmtl material_014
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0894118 0.0894118 0.0894118
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enradd.png
+
+newmtl material_015
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/bakflp.png
+
+newmtl material_016
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/eninwall.png
+
+newmtl material_017
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0847059 0.0847059 0.0847059
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enspot.png
+
+newmtl material_018
+Ka 0.572549 0.572549 0.572549
+Kd 0.572549 0.572549 0.572549
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry3.png
+
+newmtl material_019
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0941176 0.0941176 0.0941176
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry4.png
+
+newmtl material_020
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enunder.png
+
+newmtl material_021
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0952941 0.0952941 0.0952941
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enwht2.png
+
+newmtl material_022
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0941176 0.0941176 0.0941176
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/engry5.png
+
+newmtl material_023
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0933333 0.0933333 0.0933333
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/rope.png
+
+newmtl material_024
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0901961 0.0901961 0.0901961
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/ensbox.png
+
+newmtl material_025
+Ka 0.631373 0.631373 0.631373
+Kd 0.631373 0.631373 0.631373
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/doorrail.png
+
+newmtl material_026
+Ka 0.533333 0.533333 0.533333
+Kd 0.533333 0.533333 0.533333
+Ks 0.0901961 0.0901961 0.0901961
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/box2.png
+
+newmtl material_027
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/sboxsd.png
+
+newmtl material_028
+Ka 0.580392 0.580392 0.580392
+Kd 0.580392 0.580392 0.580392
+Ks 0.0933333 0.0933333 0.0933333
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/sboxsi.png
+
+newmtl material_029
+Ka 0.600000 0.600000 0.600000
+Kd 0.600000 0.600000 0.600000
+Ks 0.100000 0.100000 0.100000
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/eningt.png
+
+newmtl material_030
+Ka 0.580392 0.580392 0.580392
+Kd 0.580392 0.580392 0.580392
+Ks 0.0901961 0.0901961 0.0901961
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enpipe.png
+
+newmtl material_031
+Ka 0.560784 0.560784 0.560784
+Kd 0.560784 0.560784 0.560784
+Ks 0.0921569 0.0921569 0.0921569
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/enrad2.png
+
+newmtl material_032
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0933333 0.0933333 0.0933333
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/runway2.png
+
+newmtl material_033
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0921569 0.0921569 0.0921569
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/runway4.png
+
+newmtl material_034
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0952941 0.0952941 0.0952941
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/stripew.png
+
+newmtl material_035
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0909804 0.0909804 0.0909804
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/runway3.png
+
+newmtl material_036
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0921569 0.0921569 0.0921569
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/jetrail.png
+
+newmtl material_037
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0933333 0.0933333 0.0933333
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/dotted1.png
+
+newmtl material_038
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0921569 0.0921569 0.0921569
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/dotted3.png
+
+newmtl material_039
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/rcap.png
+
+newmtl material_040
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0913726 0.0913726 0.0913726
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/dotted2.png
+
+newmtl material_041
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0909804 0.0909804 0.0909804
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/exguard.png
+
+newmtl material_042
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/rdoor1.png
+
+newmtl material_043
+Ka 0.619608 0.619608 0.619608
+Kd 0.619608 0.619608 0.619608
+Ks 0.0929412 0.0929412 0.0929412
+Ns 15.0000
+d 1
+illum 2
+map_Kd Textures/runway1.png

@@ -64,7 +64,13 @@ void AircraftCarrierCustomForceGenerator::onApplyForce(Particle *p, double dt)
 
 
 AircraftCarrierJSONRigidBody::AircraftCarrierJSONRigidBody(std::string name) :
-	JSONRigidBody(name, JSONRigidBody::Type::PLANE)
+    ObjMeshRigidBody(name, QStringLiteral("aircraftcarrier.obj"),
+        {{-11.334506f, 25.8000412f, -11.9178915f},
+         {329676832.0f, 2481578.0f, -2977767.75f,
+          2481578.0f, 322804736.0f, 5253443.0f,
+          -2977767.75f, 5253443.0f, 271868832.0f},
+         {{-35.2386017f, 0.077813f, -154.119995f}, {42.5483017f, 84.8347015f, 183.970001f}}},
+        Type::PLANE)
 {
 	setMass( 8000 );
 
@@ -179,52 +185,3 @@ void AircraftCarrierJSONRigidBody::UpdatePlane()
 	_Planes[2][3] = QVRotate(q, Vector3F(-24, dModelHeight, -143) - CG) + CG;
 	_Planes[2].calcPlane();
 }
-
-void AircraftCarrierJSONRigidBody::renderMesh(Renderer* r, unsigned int shadowMapCount)
-{
-    __super::renderMesh(r, shadowMapCount);
-//	return;
-//	// Test Plane Cover Area
-//	glUseProgram(0);
-//	OpenGLPipeline& mat = OpenGLPipeline::Get(0);
-//	mat.Push();
-//	mat.GetModel().LoadIdentity();
-//	mat.GetModel().TransRotateGPS(getGPSLocation());
-//	mat.GetModel().Translate(0, 0.1, 0);
-//	mat.Apply(0);
-		
-//	glDisable(GL_TEXTURE_2D);
-//	glEnable(GL_BLEND);
-//	//glDisable(GL_DEPTH_TEST);
-//	glBegin(GL_QUADS);
-//		glColor4f(1, 0, 0, 0.5);
-//		glVertex3fv(&_Planes[0][0].x);
-//		glVertex3fv(&_Planes[0][1].x);
-//		glVertex3fv(&_Planes[0][2].x);
-//		glVertex3fv(&_Planes[0][3].x);
-
-//		glColor4f(1, 0, 1, 0.5);
-//		glVertex3fv(&_Planes[1][0].x);
-//		glVertex3fv(&_Planes[1][1].x);
-//		glVertex3fv(&_Planes[1][2].x);
-//		glVertex3fv(&_Planes[1][3].x);
-
-//		glColor4f(1, 1, 0, 0.5);
-//		glVertex3fv(&_Planes[2][0].x);
-//		glVertex3fv(&_Planes[2][1].x);
-//		glVertex3fv(&_Planes[2][2].x);
-//		glVertex3fv(&_Planes[2][3].x);
-
-//	glEnd();
-
-//	glEnable(GL_TEXTURE_2D);
-//	glDisable(GL_BLEND);
-//	//glEnable(GL_DEPTH_TEST);
-//	mat.Pop();
-//	glUseProgram(progID);
-
-    //r->useProgram();
-}
-
-/////////////////////////////////////////////////////////////////////////////////////////////////
-
