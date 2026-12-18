@@ -8,10 +8,32 @@
 #include "HeightData.h"
 #include "TrackerAircraftExterior.h"
 
+struct LandingGearState
+{
+    double extension = 1.0;
+    int commandedDown = 1;
+
+    bool downLocked() const { return commandedDown && extension >= 1.0; }
+    bool upLocked() const { return !commandedDown && extension <= 0.0; }
+};
+
 class AircraftLandingGear
 {
 public:
     AircraftLandingGear(std::initializer_list<AeroWheelSpringForceGenerator*> wheels) : _wheels(wheels) {}
+
+    static constexpr double travelSeconds = 7.0;
+
+    LandingGearState state(bool playback) const
+    {
+        return playback ? _recordedState : LandingGearState{_extension, _down};
+    }
+
+    void setRecorderHook(FlightRecorder& recorder)
+    {
+        recorder.addOptionalDataRef(_recordedState.extension);
+        recorder.addOptionalDataRef(_recordedState.commandedDown, true);
+    }
 
     bool toggle(GSRigidBody& body)
     {
@@ -28,14 +50,15 @@ public:
             }
         }
         _down = !_down;
+        _recordedState = state(false);
         return true;
     }
 
     void update(double seconds)
     {
         _time += seconds;
-        constexpr double travelSeconds = 7.0;
         _extension = std::clamp(_extension + (_down ? seconds : -seconds) / travelSeconds, 0.0, 1.0);
+        _recordedState = state(false);
         for (auto* wheel : _wheels)
             wheel->setGearContactEnabled(_down && _extension >= 1.0);
     }
@@ -47,10 +70,10 @@ public:
         update(0.0);
     }
 
-    AircraftExteriorPose pose() const
+    AircraftExteriorPose pose(bool playback) const
     {
         AircraftExteriorPose pose;
-        pose.gear = _extension;
+        pose.gear = state(playback).extension;
         pose.time = _time;
         pose.steering = static_cast<float>(_wheels.front()->spring().getSteeringAngle());
         for (std::size_t index = 0; index < _wheels.size(); ++index)
@@ -67,4 +90,5 @@ private:
     double _extension = 1.0;
     double _time = 0.0;
     bool _down = true;
+    LandingGearState _recordedState;
 };

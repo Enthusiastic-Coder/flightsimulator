@@ -264,11 +264,20 @@ bool BAAirbus320JSONRigidBody::toggleLandingGear()
     return getState() != STATE::PLAYBACK && _landingGear.toggle(*this);
 }
 
+LandingGearState BAAirbus320JSONRigidBody::landingGearState()
+{
+    return _landingGear.state(getState() == STATE::PLAYBACK);
+}
+
+void BAAirbus320JSONRigidBody::setRecorderHook(FlightRecorder& recorder)
+{
+    JSONRigidBody::setRecorderHook(recorder);
+    _landingGear.setRecorderHook(recorder);
+}
+
 AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
 {
-    auto pose = _landingGear.pose();
-    if (getState() == STATE::PLAYBACK)
-        pose.gear = 1;
+    auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();

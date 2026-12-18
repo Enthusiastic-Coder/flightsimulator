@@ -3,12 +3,15 @@
 #include "JSONRigidBody.h"
 #include "TrackerAircraftExterior.h"
 
+struct LandingGearState;
+
 class TrackerAirbusRigidBody : public JSONRigidBody
 {
 public:
     TrackerAircraftExterior& exterior() { return _exterior; }
     virtual AircraftExteriorPose exteriorPose() = 0;
     virtual bool toggleLandingGear() = 0;
+    virtual LandingGearState landingGearState() = 0;
 
 protected:
     TrackerAirbusRigidBody(std::string name, TrackerAircraftExterior::Type type);

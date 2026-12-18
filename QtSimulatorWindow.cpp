@@ -58,10 +58,29 @@ constexpr int displaySize = PfdRenderer::DesignSize;
 constexpr int flightDisplaysWidth = 3 * displaySize;
 constexpr int cockpitPanelWidth = flightDisplaysWidth + ThrottleQuadrantRenderer::Width;
 const QRectF throttleDesignViewport(flightDisplaysWidth, 0, ThrottleQuadrantRenderer::Width, displaySize);
+constexpr qreal gearPanelWidth = 158;
+constexpr qreal gearPanelHeight = 78;
+const QRectF gearLeverRect(109, 8, 41, 62);
+
+QRectF landingGearLeverAt(const QRectF& panel)
+{
+    const qreal scale = panel.width() / gearPanelWidth;
+    return QRectF(panel.topLeft() + gearLeverRect.topLeft() * scale, gearLeverRect.size() * scale);
+}
 }
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _gearLeverPressed)
+    {
+        const auto* aircraft = _gearLeverPressed;
+        _gearLeverPressed = nullptr;
+        if (_cockpitView && aircraft == _WorldSystem.focusedRigidBody()
+            && landingGearLeverAt(landingGearPanelRect()).contains(e->position()))
+            commandLandingGear();
+        update();
+        return;
+    }
     if (e->button() == Qt::LeftButton && _mouseTogglePressed)
     {
         _mouseTogglePressed = false;
@@ -110,6 +129,12 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
     if (!isRunning())
         update();
+    if (_gearLeverPressed)
+    {
+        if (e->buttons().testFlag(Qt::LeftButton))
+            return;
+        _gearLeverPressed = nullptr;
+    }
     if (_mouseTogglePressed)
     {
         if (e->buttons().testFlag(Qt::LeftButton))
@@ -195,6 +220,16 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _cockpitView
+        && landingGearLeverAt(landingGearPanelRect()).contains(e->position()))
+    {
+        if (auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody()))
+        {
+            _gearLeverPressed = aircraft;
+            update();
+            return;
+        }
+    }
     if (e->button() == Qt::LeftButton && mouseToggleRect().contains(e->position())
         && _WorldSystem.focusedRigidBody())
     {
@@ -658,6 +693,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _ilsRunway = IlsRunway::Off;
     _nUVOffset = 0.0f;
     _brakesSelected = false;
+    _gearLeverPressed = nullptr;
     _mouseTogglePressed = false;
     _pendingMouseToggle = nullptr;
 
@@ -756,6 +792,82 @@ void QtSimulatorWindow::releaseGraphics()
     _textureShaderProgram.reset();
 }
 
+void QtSimulatorWindow::commandLandingGear()
+{
+    if (!isRunning())
+        return;
+    auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+    if (aircraft && !aircraft->toggleLandingGear())
+        qInfo("Gear command unavailable on ground or during replay");
+}
+
+QRectF QtSimulatorWindow::landingGearPanelRect() const
+{
+    const QSizeF view = environmentViewport();
+    const qreal scale = std::max(0.0, std::min({1.0, view.width() / 350.0, view.height() / 190.0}));
+    const QSizeF size(gearPanelWidth * scale, gearPanelHeight * scale);
+    return QRectF(QPointF(view.width() - size.width() - 8 * scale,
+                          view.height() - size.height() - 8 * scale), size);
+}
+
+void QtSimulatorWindow::paintLandingGearPanel(QPainter& painter, TrackerAirbusRigidBody& aircraft) const
+{
+    const QRectF panel = landingGearPanelRect();
+    const qreal scale = panel.width() / gearPanelWidth;
+    if (scale <= 0.0)
+        return;
+
+    const LandingGearState state = aircraft.landingGearState();
+    const bool enabled = isRunning() && aircraft.getState() != JSONRigidBody::STATE::PLAYBACK;
+    const double travelled = state.commandedDown ? state.extension : 1.0 - state.extension;
+    const double travelTime = travelled * AircraftLandingGear::travelSeconds;
+    const bool amber = !state.upLocked() && !state.downLocked() && std::fmod(travelTime, 0.8) < 0.4;
+    const QColor lamp = state.downLocked() ? QColor(77, 225, 124)
+                      : amber ? QColor(255, 188, 65) : QColor(58, 68, 80);
+
+    painter.save();
+    painter.translate(panel.topLeft());
+    painter.scale(scale, scale);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(22, 32, 44, 232));
+    painter.drawRoundedRect(QRectF(0, 0, gearPanelWidth, gearPanelHeight), 6, 6);
+
+    QFont font = painter.font();
+    font.setPixelSize(10);
+    font.setWeight(QFont::DemiBold);
+    painter.setFont(font);
+    painter.setPen(QColor(235, 243, 251));
+    painter.drawText(QRectF(8, 7, 94, 16), Qt::AlignCenter, QStringLiteral("LANDING GEAR"));
+
+    const QString labels[] = {QStringLiteral("NOSE"), QStringLiteral("LEFT"), QStringLiteral("RIGHT")};
+    for (int i = 0; i < 3; ++i)
+    {
+        const qreal x = 8 + i * 32;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(lamp);
+        painter.drawEllipse(QPointF(x + 15, 37), 5, 5);
+        painter.setPen(QColor(235, 243, 251));
+        painter.drawText(QRectF(x, 49, 30, 16), Qt::AlignCenter, labels[i]);
+    }
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(12, 19, 28));
+    painter.drawRoundedRect(gearLeverRect, 5, 5);
+    painter.setPen(QColor(173, 189, 204));
+    painter.drawText(QRectF(110, 9, 30, 17), Qt::AlignCenter, QStringLiteral("UP"));
+    painter.drawText(QRectF(110, 52, 30, 17), Qt::AlignCenter, QStringLiteral("DOWN"));
+    const qreal leverY = state.commandedDown ? 55 : 12;
+    const QRectF handle(141, leverY, 7, 12);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(enabled ? QColor(79, 123, 184) : QColor(59, 76, 96));
+    painter.drawRoundedRect(handle, 3, 3);
+    painter.setPen(QColor(235, 243, 251));
+    painter.drawLine(QPointF(handle.left() + 2, handle.center().y()),
+                     QPointF(handle.right() - 2, handle.center().y()));
+    painter.restore();
+}
+
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
@@ -763,9 +875,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (e->isAutoRepeat())
             return;
-        auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
-        if (aircraft && !aircraft->toggleLandingGear())
-            qInfo("Gear command unavailable on ground or during replay");
+        commandLandingGear();
         update();
         return;
     }
@@ -1446,7 +1556,12 @@ void QtSimulatorWindow::onRender()
     _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info);
 
     const QPointF cursor = mapFromGlobal(QCursor::pos());
-    const auto* focus = _WorldSystem.focusedRigidBody();
+    auto* focus = _WorldSystem.focusedRigidBody();
+    if (_cockpitView)
+    {
+        if (auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(focus))
+            paintLandingGearPanel(painter, *aircraft);
+    }
     if (focus && (_mouseTogglePressed || mouseToggleRegionContains(cursor)))
     {
         const QRectF rect = mouseToggleRect();

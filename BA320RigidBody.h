@@ -27,6 +27,8 @@ class BAAirbus320JSONRigidBody : public TrackerAirbusRigidBody, public WheelCons
 public:
 	BAAirbus320JSONRigidBody(std::string name, Airport airport = Airport::EGLL);
     bool toggleLandingGear() override;
+    LandingGearState landingGearState() override;
+    void setRecorderHook(FlightRecorder& recorder) override;
     AircraftExteriorPose exteriorPose() override;
     void update(double dt) override;
     void reset() override;

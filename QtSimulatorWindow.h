@@ -78,6 +78,9 @@ protected:
     QRectF mouseToggleRect() const;
     bool mouseToggleRegionContains(QPointF point) const;
     void handleSimulatorAction(EnvironmentControls::Action action);
+    void commandLandingGear();
+    QRectF landingGearPanelRect() const;
+    void paintLandingGearPanel(QPainter& painter, TrackerAirbusRigidBody& aircraft) const;
     void updateEnvironment(const QDateTime& utc);
     void ensureCameraAboveGround();
     void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
@@ -192,6 +195,7 @@ private:
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
     bool _mouseTogglePressed = false;
+    TrackerAirbusRigidBody* _gearLeverPressed = nullptr;
     JSONRigidBody* _pendingMouseToggle = nullptr;
 
     OpenGLSliderControl _powerSliderControl;

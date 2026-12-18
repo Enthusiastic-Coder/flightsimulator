@@ -688,11 +688,20 @@ bool BAAirbus380JSONRigidBody::toggleLandingGear()
     return getState() != STATE::PLAYBACK && _landingGear.toggle(*this);
 }
 
+LandingGearState BAAirbus380JSONRigidBody::landingGearState()
+{
+    return _landingGear.state(getState() == STATE::PLAYBACK);
+}
+
+void BAAirbus380JSONRigidBody::setRecorderHook(FlightRecorder& recorder)
+{
+    JSONRigidBody::setRecorderHook(recorder);
+    _landingGear.setRecorderHook(recorder);
+}
+
 AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
 {
-    auto pose = _landingGear.pose();
-    if (getState() == STATE::PLAYBACK)
-        pose.gear = 1;
+    auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
     pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
