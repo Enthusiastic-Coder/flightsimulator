@@ -84,6 +84,9 @@ set(FLIGHTSIM_SOURCES
 	MipMapTerrainMeshModelCollection.cpp
 	NavigationDisplayRenderer.cpp
 	EngineDisplayRenderer.cpp
+	EnvironmentalClock.cpp
+	EnvironmentSky.cpp
+	EnvironmentControls.cpp
 	OpenGLButtonTexture.cpp
 	OpenGLButtonTextureManager.cpp
 	OpenGLFontMeshBuilder.cpp
@@ -183,6 +186,7 @@ set(FLIGHTSIM_RUNTIME_ASSETS
 	RigidBodies
 	Scenery
 	shaders
+	skyboxes
 	Sounds
 	Terrain
 	Textures

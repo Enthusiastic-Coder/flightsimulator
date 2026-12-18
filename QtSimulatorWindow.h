@@ -19,7 +19,8 @@
 #include "NavigationDisplayRenderer.h"
 #include "ThrottleQuadrantRenderer.h"
 #include "EngineDisplayRenderer.h"
-#include "SkyDome.h"
+#include "EnvironmentControls.h"
+#include "EnvironmentSky.h"
 #include "OpenGLRenderer.h"
 #include <QImage>
 #include <optional>
@@ -76,6 +77,8 @@ protected:
     void renderCockpitPanel(int width, int height, int panelHeight);
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
+    QSizeF environmentViewport() const;
+    void updateEnvironment(const QDateTime& utc);
     void OnInitSound();
     void OnUnitSound();
     void ensureCameraAboveGround();
@@ -195,13 +198,12 @@ private:
     OpenGLTexture2D _cockpitPanelTexture;
 
     Vector4F _skyColor = Vector4F(3 / 255.0f, 100 / 255.0f, 180 / 255.0f, 1.0f);
-    Vector2F _lightDir = Vector2F(-45, 180);
-    //Vector2F _lightDir = Vector2F(-45, 90);
+    EnvironmentControls _environment;
+    EnvironmentSky _environmentSky;
+    SkyConditions _skyConditions;
 
     Renderer* _renderer = new OpenGLRenderer;
 
-    SkyDome* _skyDome = new SkyDome(2, 20, 25, true);
-    OpenGLTexture2D _skyDomeTexture;
 
     OpenGLFontRenderer _font;
     OpenGLFontTexture _myFontTexture;

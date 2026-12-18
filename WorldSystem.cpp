@@ -236,10 +236,15 @@ std::string WorldSystem::getCameraDescription() const
 void WorldSystem::setLightDirection(float pitch, float hdg)
 {
     QuarternionF qF = MathSupport<float>::MakeQOrientation(Vector3F(pitch, hdg, 0));
-    _fLightDirection = QVRotate(qF, Vector3F(0, 0, -1));
+    setLightDirection(QVRotate(qF, Vector3F(0, 0, -1)));
+}
+
+void WorldSystem::setLightDirection(const Vector3F& direction)
+{
+    _fLightDirection = direction;
     _eyeLightDirection = OpenGLPipeline::Get(0).GetNormal() * _fLightDirection;
     _fLightYTanAngle = sqrt(_eyeLightDirection.x *_eyeLightDirection.x +
-                            _eyeLightDirection.z * _eyeLightDirection.z) / _eyeLightDirection.y;
+                            _eyeLightDirection.z * _eyeLightDirection.z) / std::max(1e-5f, std::abs(_eyeLightDirection.y));
 }
 
 Vector3F WorldSystem::getLightDirection()
@@ -702,10 +707,10 @@ void WorldSystem::RenderModelForceGenerators(Renderer* r)
     _rigidBodyCollection.RenderForceGenerators( r);
 }
 
-void WorldSystem::renderRunwayLights(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs) const
+void WorldSystem::renderRunwayLights(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs, float daylight) const
 {
     for (const auto& lights : _runwayLights)
-        lights.render(renderer, camera, elapsedMs, _fLightingFraction);
+        lights.render(renderer, camera, elapsedMs, daylight);
 }
 
 const std::vector<std::pair<GPSLocation, GPSLocation>>& WorldSystem::runwayEndpoints() const

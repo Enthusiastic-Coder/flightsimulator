@@ -10,6 +10,8 @@ uniform highp vec2 groundDetailOrigin;
 uniform highp vec2 groundDetailU;
 uniform highp vec2 groundDetailV;
 uniform mediump vec3 eyeLightDirection;
+uniform mediump float sunStrength;
+uniform mediump vec3 environmentTint;
 
 struct MATERIAL
 {	
@@ -69,9 +71,9 @@ void main()
 
     if( debug == 0 )
     {
-        gl_FragColor = material.ambient * textureColor;
-        gl_FragColor += shadowValue * material.diffuse * NdotL * textureColor;
-        gl_FragColor += (1.0 - detailWeight) * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
+        gl_FragColor = material.ambient * textureColor * vec4(environmentTint, 1.0);
+        gl_FragColor += sunStrength * shadowValue * material.diffuse * NdotL * textureColor;
+        gl_FragColor += (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
         gl_FragColor.a = textureColor.a;
     }
     else

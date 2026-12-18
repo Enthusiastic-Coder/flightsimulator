@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
+#include <QOpenGLPaintDevice>
 #include <QSaveFile>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -57,6 +58,11 @@ const QRectF throttleDesignViewport(flightDisplaysWidth, 0, ThrottleQuadrantRend
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _environment.release(e->position(), environmentViewport()))
+    {
+        update();
+        return;
+    }
     if (e->button() == Qt::LeftButton && _throttleDragBody)
     {
         _throttleDragBody = nullptr;
@@ -86,6 +92,11 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (_environment.move(e->position(), environmentViewport()))
+    {
+        update();
+        return;
+    }
     const QPoint point = framebufferPoint(e->position());
     if (_throttleDragBody && e->buttons().testFlag(Qt::LeftButton))
     {
@@ -104,6 +115,11 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this))
+    {
+        update();
+        return;
+    }
     const QPoint point = framebufferPoint(e->position());
     if (e->button() == Qt::LeftButton && _cockpitThrottleViewport.contains(point))
     {
@@ -176,11 +192,16 @@ QtSimulatorWindow::QtSimulatorWindow() :
 
 {
     memset( _framerate, 0, sizeof(_framerate) );
+    auto* environmentTimer = new QTimer(this);
+    connect(environmentTimer, &QTimer::timeout, this, [this] {
+        if (!isRunning() && _environment.clock().isLive())
+            update();
+    });
+    environmentTimer->start(1000);
 }
 
 QtSimulatorWindow::~QtSimulatorWindow()
 {
-    delete _skyDome;
     delete _renderer;
 }
 
@@ -359,7 +380,7 @@ bool QtSimulatorWindow::onInitialise()
 {
     try
     {
-        if (!createFrameBufferAndShaders())
+        if (!createFrameBufferAndShaders() || !_environmentSky.initialise())
             return false;
 
         //_myFontTexture.loadfile("fonts/MS Shell Dlg 2-16.png");
@@ -398,7 +419,6 @@ bool QtSimulatorWindow::onInitialise()
         _WorldSystem.addStaticJSONBody(new HeathrowTowerRigidBody);
         _WorldSystem.addStaticJSONBody(new HeathrowRadarRigidBody);
 #endif
-        _WorldSystem.setLightFraction(0.9f);
 
 
         _WorldSystem.loadBodyRecorderedData();
@@ -516,9 +536,6 @@ bool QtSimulatorWindow::onInitialise()
         _runway2.Load( "images/myrunway2.png" );
         _slopeGrass.Load( "images/grass_slope.png" );
         //_slopeGrass.Load("textures/countryside.png");
-
-        _skyDomeTexture.Load("images/skydome.png");
-        //_skyDomeTexture.Load("images/skygradient.png");
 
         //OnInitSound();
 
@@ -707,6 +724,7 @@ void QtSimulatorWindow::onUnInitialise()
     for (auto* aircraft : _trackerAircraft)
         aircraft->exterior().release();
     _trackerAircraft.clear();
+    _environmentSky.release();
     persistSettings(true);
     _WorldSystem.onUnintialise();
     OnUnitSound();
@@ -829,12 +847,6 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 
     if( _WorldSystem.onSyncKeyPress())
         return;
-
-    if( key == Qt::Key_F11 )
-        _WorldSystem.incrLightFraction(-0.01f);
-
-    if( key == Qt::Key_F12 )
-        _WorldSystem.incrLightFraction(0.01f);
 
     if( key == Qt::Key_R )
     {
@@ -1232,27 +1244,21 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, OpenGLTexture2D& shadowMa
 {
     OpenGLMatrixStack &view = OpenGLPipeline::Get(camID).GetView();
 
-    Vector3F cam(_camera.localView()->getOrientation().x, 0, _camera.localView()->getOrientation().z);
-    Vector3F light(_lightDir.x, 0, _lightDir.z);
-    cam.Normalize();
-    light.Normalize();
-    //float fDot = fabs(cam * light);
+    const double halfSize = size * 0.5;
+    const double lightDistance = std::max(500.0, halfSize);
+    auto& projection = OpenGLPipeline::Get(camID).GetProjection();
+    projection.LoadIdentity();
+    projection.SetOrthographic(-halfSize, halfSize, -halfSize, halfSize, 1, 2 * lightDistance);
 
-    float hSize = size / 2.0f;//  +_WorldSystem.getLightTanAngle() * 500 * fDot * camID;
-
-    OpenGLPipeline::Get(camID).GetProjection().LoadIdentity();
-    OpenGLPipeline::Get(camID).GetProjection().SetOrthographic(-hSize, hSize, -hSize, hSize, 1, 1000);
-
-    //go to light's positon
+    Matrix4x4D cameraRotation;
+    cameraRotation.LoadIdentity();
+    cameraRotation.RotateView(_camera.localView()->getOrientation());
+    const auto ahead = cameraRotation.Inverse() * Vector4D(0, 0, -(offset + halfSize), 0);
+    const Vector3D center(ahead.x, ahead.y, ahead.z);
+    const auto sun = _skyConditions.sunDirection.toDouble();
+    const Vector3D up = std::abs(sun.y) > 0.98 ? Vector3D(0, 0, -1) : Vector3D(0, 1, 0);
     view.LoadIdentity();
-    view.Translate(0, 0, 500);
-
-    view.Top().RotateX(_lightDir.x + 90);
-    view.Top().RotateY(-_lightDir.z + 180);
-
-    view.Top().RotateModel(_camera.localView()->getOrientation());
-    view.Translate(0, 0, -(offset + hSize));
-    view.Top().RotateView(_camera.localView()->getOrientation());
+    view.LookAt(center + sun * lightDistance, center, up);
     view.TranslateLocation(_camera.localView()->getPosition());
 
     GLint viewport[4];
@@ -1313,6 +1319,8 @@ void QtSimulatorWindow::sendDataToShader(OpenGLShaderProgram& progID, int slot, 
 #endif
     Vector4F eyeLightDirection = _WorldSystem.getEyeLightDirection();
     progID.sendUniform("eyeLightDirection", eyeLightDirection.x, eyeLightDirection.y, eyeLightDirection.z);
+    progID.sendUniform("sunStrength", _skyConditions.sunStrength);
+    progID.sendUniform("environmentTint", _skyConditions.brightness / 205.0f);
 }
 
 void QtSimulatorWindow::RenderScene()
@@ -1446,7 +1454,8 @@ void QtSimulatorWindow::onRender()
     glViewport(0, panelHeight, cx, outsideHeight);
 
     setupCameraOrientation();
-    _WorldSystem.setLightDirection(_lightDir.x, _lightDir.z);
+    const auto utc = _environment.clock().utc();
+    updateEnvironment(utc);
     glClearColor(80.0/255, 121.0/255, 168.0/255, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     OnRenderSkyBox();
@@ -1489,7 +1498,8 @@ void QtSimulatorWindow::onRender()
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     _renderer->useProgram(_runwayLightsShader);
     _runwayLightsShader.sendUniform("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
-    _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds());
+    _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
+                                    _skyConditions.daylight);
     for (auto* body : _trackerAircraft)
     {
         auto& model = pipeline.GetModel();
@@ -1502,7 +1512,7 @@ void QtSimulatorWindow::onRender()
         const double agl = _WorldSystem.getHeightFromPosition(body->getGPSLocation(), terrain)
             ? terrain.Height() : -1.0;
         body->exterior().renderLights(*_renderer, _aircraftLightsShader, body->exteriorPose(), cx, outsideHeight,
-                              std::clamp(_WorldSystem.getLightFraction(), 0.0f, 1.0f), agl,
+                              _skyConditions.daylight, agl,
                               body->toLocalFrame(body->position().Unit()));
         model.Pop();
     }
@@ -1545,6 +1555,11 @@ void QtSimulatorWindow::onRender()
     RenderPlaybackRecordingGrafix();
 
     pipeline.Pop();
+
+    QOpenGLPaintDevice paintDevice(QSize(cx, cy));
+    paintDevice.setDevicePixelRatio(devicePixelRatio());
+    QPainter painter(&paintDevice);
+    _environment.paint(painter, environmentViewport(), utc);
 }
 
 void QtSimulatorWindow::RenderDrivingPower()
@@ -2194,6 +2209,7 @@ void QtSimulatorWindow::persistSettings(bool bSerialise)
             {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
             {QStringLiteral("IsRunning"), isRunning()},
             {QStringLiteral("IlsRunway"), static_cast<int>(_ilsRunway)},
+            {QStringLiteral("Environment"), _environment.save()},
             {QStringLiteral("global_fg_debug"), global_fg_debug},
             {QStringLiteral("global_info"), global_info},
             {QStringLiteral("global_force_lines_debug"), static_cast<int>(global_force_lines_debug)}
@@ -2238,6 +2254,7 @@ void QtSimulatorWindow::persistSettings(bool bSerialise)
     if (forceLines >= force_lines_begin && forceLines < force_lines_end)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
+    _environment.restore(state.value(QStringLiteral("Environment")).toObject());
     _WorldSystem.persistReadState(state);
 }
 
@@ -2266,17 +2283,46 @@ void QtSimulatorWindow::OnInitPolyMode()
 #endif
 }
 
+QSizeF QtSimulatorWindow::environmentViewport() const
+{
+    return QSizeF(width(), _cockpitView ? height() * 0.5 : height());
+}
+
+void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
+{
+    const auto* focus = _WorldSystem.focusedRigidBody();
+    const JSONRigidBody* aircraft = dynamic_cast<const TrackerAirbusRigidBody*>(focus);
+    if (!aircraft)
+        aircraft = dynamic_cast<const HarrierJSONRigidBody*>(focus);
+    if (!aircraft && !_trackerAircraft.empty())
+        aircraft = _trackerAircraft.front();
+    const auto position = aircraft ? aircraft->getGPSLocation() : GPSLocation(51.47, -0.4543);
+    _skyConditions = calculateSky(utc, position._lat, position._lng);
+
+    // Astronomy is evaluated at the aircraft. Express its directions in the
+    // camera's tangent basis for both the sky shader and the shadow camera.
+    Matrix4x4D tangent;
+    tangent.LoadIdentity();
+    tangent.ApplyViewMatrix(_camera.localView()->getPosition(), true);
+    tangent.ApplyModelMatrix(position, true);
+    const auto reorient = [&tangent](const Vector3F& direction) {
+        const auto rotated = tangent * Vector4D(direction.x, direction.y, direction.z, 0);
+        return Vector3F(rotated.x, rotated.y, rotated.z).Unit();
+    };
+    _skyConditions.sunDirection = reorient(_skyConditions.sunDirection);
+    _skyConditions.moonDirection = reorient(_skyConditions.moonDirection);
+    _WorldSystem.setLightDirection(_skyConditions.sunDirection);
+    _WorldSystem.setLightFraction(0.28f + 0.62f * _skyConditions.daylight);
+}
+
 void QtSimulatorWindow::OnRenderSkyBox()
 {
     _renderer->camID = 0;
-    _renderer->useProgram(_fontShaderProgram);
-    _fontShaderProgram.sendUniform("textColor", 1,1,1,1);
-
-    OpenGLPipeline& pipeline = OpenGLPipeline::Get(_renderer->camID);
-    pipeline.bindMatrices(_renderer->progId());
-    _renderer->bindTexture(&_skyDomeTexture);
+    const bool culling = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
-    _skyDome->Render(_renderer);
+    _environmentSky.render(*_renderer, OpenGLPipeline::Get(0), _environment.preset(), _skyConditions);
     glDepthMask(GL_TRUE);
-    _renderer->unBindTexture();
+    if (culling)
+        glEnable(GL_CULL_FACE);
 }

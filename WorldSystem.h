@@ -67,6 +67,7 @@ public:
 	float getLightTanAngle();
 
     void setLightDirection(float pitch, float hdg);
+    void setLightDirection(const Vector3F& direction);
     Vector3F getLightDirection();
     Vector3F getEyeLightDirection();
 
@@ -76,7 +77,7 @@ public:
     void RenderTerrain(Renderer *r, bool bLand, bool bReflection, unsigned int shadowMapCount, GPSLocation cameraPos);
     void RenderModels(Renderer *r, bool bReflection, unsigned int shadowMapCount, double dt);
     void RenderModelForceGenerators(Renderer *r);
-    void renderRunwayLights(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs) const;
+    void renderRunwayLights(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs, float daylight) const;
     const std::vector<std::pair<GPSLocation, GPSLocation>>& runwayEndpoints() const;
     IlsGuidance ilsGuidance(IlsRunway runway, const GPSLocation& aircraft,
                            const Vector3D& groundVelocity) const;
