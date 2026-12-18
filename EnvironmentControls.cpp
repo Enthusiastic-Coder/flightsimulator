@@ -25,11 +25,34 @@ const QRectF skyButton(58, 8, 43, 23);
 const QRectF timeButton(105, 8, 47, 23);
 const QRectF liveButton(156, 8, 45, 23);
 const QRectF weatherButton(205, 8, 44, 23);
+using Action = EnvironmentControls::Action;
+struct ActionButton
+{
+    Action action;
+    const char* label;
+};
+constexpr ActionButton actionButtons[] = {
+    {Action::ResetPosition, "RESET POS"},
+    {Action::ResetApproach, "RESET APPR"},
+    {Action::ToggleInfo, "INFO"},
+    {Action::Brakes, "BRAKES"},
+    {Action::Record, "RECORD"},
+    {Action::Playback, "PLAYBACK"},
+};
+constexpr qreal actionButtonWidth = 84;
+constexpr qreal actionButtonStep = actionButtonWidth + 4;
+constexpr int actionButtonCount = sizeof(actionButtons) / sizeof(actionButtons[0]);
+
+constexpr Action navigationActions[] = {Action::ToggleMouse, Action::PreviousCamera, Action::NextCamera};
+constexpr int navigationCount = sizeof(navigationActions) / sizeof(navigationActions[0]);
+constexpr qreal navigationWidth = 58;
+constexpr qreal navigationStep = navigationWidth + 4;
+
 struct ControlsLayout
 {
     explicit ControlsLayout(QSizeF outsideView)
     {
-        // The simulator's existing camera buttons begin at 40% of the window.
+        // Keep the environmental controls and simulator toolbar in separate screen regions.
         const qreal availableWidth = outsideView.width() * 0.4;
         const bool compact = availableWidth < 614;
         const bool stackDate = availableWidth < 369;
@@ -40,9 +63,41 @@ struct ControlsLayout
         date = stackDate ? QRectF(8, 60, 178, 23)
                          : compact ? QRectF(183, 34, 178, 23) : QRectF(428, 8, 178, 23);
         timeline = QRectF(8, timelineTop, std::min(473.0, availableWidth / scale - 16), 50);
+        const qreal actionWidth = availableWidth - 16;
+        actionColumns = actionWidth >= actionButtonStep * actionButtonCount ? actionButtonCount : 3;
+        const qreal actionHeight = actionColumns == actionButtonCount ? 49 : 75;
+        actionScale = std::max(0.01, std::min({1.0, actionWidth / (actionColumns * actionButtonStep - 4),
+                                               (outsideView.height() - 16) / actionHeight}));
+        actionOrigin = QPointF(outsideView.width() - 8 - (actionColumns * actionButtonStep - 4) * actionScale, 8);
         track = QLineF(timeline.left() + 14, timeline.top() + 19, timeline.right() - 14, timeline.top() + 19);
     }
 
+    QRectF actionRect(int index) const
+    {
+        return QRectF((index % actionColumns) * actionButtonStep, 26 + (index / actionColumns) * 26,
+                      actionButtonWidth, 23);
+    }
+
+    QRectF navigationRect(int index) const
+    {
+        const qreal right = actionColumns * actionButtonStep - 4;
+        return QRectF(right - (navigationCount - 1 - index) * navigationStep - navigationWidth,
+                      0, navigationWidth, 23);
+    }
+
+    Action navigationAt(QPointF point) const
+    {
+        for (int i = 0; i < navigationCount; ++i)
+        {
+            if (navigationRect(i).contains(point))
+                return navigationActions[i];
+        }
+        return Action::None;
+    }
+
+    qreal actionScale;
+    int actionColumns;
+    QPointF actionOrigin;
     qreal scale;
     QRectF runway;
     QRectF airport;
@@ -62,17 +117,37 @@ void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool 
 }
 }
 
-void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport) const
+void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info, bool mouseFlying) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
-    painter.scale(layout.scale, layout.scale);
     painter.setRenderHint(QPainter::Antialiasing);
     QFont font = painter.font();
     font.setPixelSize(12);
     font.setWeight(QFont::DemiBold);
     painter.setFont(font);
 
+    painter.save();
+    painter.translate(layout.actionOrigin);
+    painter.scale(layout.actionScale, layout.actionScale);
+    drawBadge(painter, layout.navigationRect(0), QStringLiteral("MOUSE"),
+              mouseFlying || _navigationPressed == Action::ToggleMouse);
+    drawBadge(painter, layout.navigationRect(1), QStringLiteral("\u2039 CAM"),
+              _navigationPressed == Action::PreviousCamera);
+    drawBadge(painter, layout.navigationRect(2), QStringLiteral("CAM \u203a"),
+              _navigationPressed == Action::NextCamera);
+    for (int i = 0; i < actionButtonCount; ++i)
+    {
+        const auto& button = actionButtons[i];
+        if (button.action == Action::ResetApproach && airport != Airport::EGLL)
+            continue;
+        const bool selected = (button.action == Action::Brakes && brakes)
+                           || (button.action == Action::ToggleInfo && info);
+        drawBadge(painter, layout.actionRect(i), QString::fromLatin1(button.label), selected);
+    }
+    painter.restore();
+
+    painter.scale(layout.scale, layout.scale);
     drawBadge(painter, visibility, _visible ? QStringLiteral("HIDE") : QStringLiteral("ENV"));
     if (_visible)
     {
@@ -111,9 +186,27 @@ void EnvironmentControls::scrub(qreal fraction)
     _clock.selectTime(QTime(0, 0).addSecs(qRound(fraction * 86399)));
 }
 
-bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport)
+bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action)
 {
     const ControlsLayout layout(outsideView);
+    const QPointF actionPoint = (point - layout.actionOrigin) / layout.actionScale;
+    _navigationPressed = layout.navigationAt(actionPoint);
+    if (_navigationPressed != Action::None)
+    {
+        _pressed = true;
+        return true;
+    }
+    for (int i = 0; i < actionButtonCount; ++i)
+    {
+        if (!layout.actionRect(i).contains(actionPoint))
+            continue;
+        const auto candidate = actionButtons[i].action;
+        if (candidate == Action::ResetApproach && requestedAirport != Airport::EGLL)
+            break;
+        action = candidate;
+        _pressed = true;
+        return true;
+    }
     point /= layout.scale;
     if (visibility.contains(point))
     {
@@ -189,8 +282,16 @@ bool EnvironmentControls::move(QPointF point, QSizeF outsideView)
     return _pressed;
 }
 
-bool EnvironmentControls::release(QPointF point, QSizeF outsideView)
+bool EnvironmentControls::release(QPointF point, QSizeF outsideView, Action& action)
 {
+    if (_navigationPressed != Action::None)
+    {
+        const ControlsLayout layout(outsideView);
+        const QPointF actionPoint = (point - layout.actionOrigin) / layout.actionScale;
+        if (layout.navigationAt(actionPoint) == _navigationPressed)
+            action = _navigationPressed;
+        _navigationPressed = Action::None;
+    }
     const bool handled = move(point, outsideView);
     _dragging = false;
     _pressed = false;

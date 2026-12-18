@@ -92,8 +92,6 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentControls.cpp
 	EnvironmentWeather.cpp
 	EnvironmentClouds.cpp
-	OpenGLButtonTexture.cpp
-	OpenGLButtonTextureManager.cpp
 	OpenGLFontMeshBuilder.cpp
 	OpenGLFontRenderer.cpp
 	OpenGLFontTexture.cpp

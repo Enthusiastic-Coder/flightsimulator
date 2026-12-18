@@ -26,9 +26,7 @@
 
 #include "OpenGLFontTexture.h"
 #include "OpenGLFontRenderer.h"
-#include "OpenGLButtonTextureManager.h"
 #include "OpenGLTextureRenderer2D.h"
-#include "OpenGLButtonTexture.h"
 #include "OpenGLSliderControl.h"
 
 #include <vector>
@@ -65,7 +63,6 @@ protected:
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void RenderMouseFlying(float cx, float cy);
-    void RenderDrivingPower();
     void RenderPlaybackRecordingGrafix();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
@@ -77,6 +74,7 @@ protected:
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
+    void handleSimulatorAction(EnvironmentControls::Action action);
     void updateEnvironment(const QDateTime& utc);
     void ensureCameraAboveGround();
     void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
@@ -189,16 +187,7 @@ private:
     OpenGLFontRenderer _font;
     OpenGLFontTexture _myFontTexture;
     OpenGLTextureRenderer2D _textureRenderer;
-    OpenGLButtonTextureManager _buttonTextureManager;
-    OpenGLButtonTexture _buttonPrevCamera;
-    OpenGLButtonTexture _buttonNextCamera;
-    OpenGLButtonTexture _buttonJoystick;
-    OpenGLButtonTexture _buttonBrakes;
-    OpenGLButtonTexture _buttonPlayback;
-    OpenGLButtonTexture _buttonResetPos;
-    OpenGLButtonTexture _buttonResetApproach;
-    OpenGLButtonTexture _buttonToggleInfo;
-    OpenGLButtonTexture _buttonStartRecorder;
+    bool _brakesSelected = false;
 
     OpenGLSliderControl _powerSliderControl;
 

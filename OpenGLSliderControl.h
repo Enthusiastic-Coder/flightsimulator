@@ -1,10 +1,11 @@
 #ifndef __OPENGL_SLIDER_CONTROL__
 #define __OPENGL_SLIDER_CONTROL__
 
+#include <QtTypes>
 #include <jibbs/math/MathSupport.h>
 #include <jibbs/vector/vector4.h>
 
-class Renderer;
+class QPainter;
 
 class OpenGLSliderControl
 {
@@ -41,7 +42,7 @@ public:
     bool isInside(MathSupport<int>::point pt);
 
     void update(float dt);
-    void render(Renderer* r);
+    void paint(QPainter& painter, qreal deviceScale) const;
 
     float getValue() const;
     float getCurrentValue() const;
@@ -49,7 +50,6 @@ public:
 protected:
     void updateLayout();
     MathSupport<int>::point toScrn(float U, float V);
-    void renderThumb(Renderer* r, int primitiveType, float value, Vector4F color);
 
 private:
     int _cx = 1;

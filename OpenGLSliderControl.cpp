@@ -1,9 +1,8 @@
 #include "stdafx.h"
 #include "OpenGLSliderControl.h"
-#include <OpenGLRenderer.h>
-#include <OpenGLPipeline.h>
+#include <QPainter>
 #include <algorithm>
-#include <vector>
+
 
 void OpenGLSliderControl::onSize(int cx, int cy)
 {
@@ -144,156 +143,54 @@ MathSupport<int>::point OpenGLSliderControl::toScrn(float U, float V)
     return pt;
 }
 
-void OpenGLSliderControl::renderThumb(Renderer *r, int primitiveType, float value, Vector4F color)
+void OpenGLSliderControl::paint(QPainter& painter, qreal deviceScale) const
 {
-    float colors[] = {
-        color.x, color.y, color.z, color.w,
-        color.x, color.y, color.z, color.w,
-        color.x, color.y, color.z, color.w,
-        color.x, color.y, color.z, color.w,
+    if (_size.width <= 0 || _size.height <= 0 || _max <= _min)
+        return;
+
+    const QRectF bounds(_position.x / deviceScale, _position.y / deviceScale,
+                        _size.width / deviceScale, _size.height / deviceScale);
+    const bool horizontal = _orientation == Orient_Horizontal;
+    const auto at = [&](float value) {
+        const qreal fraction = std::clamp((value - _min) / (_max - _min), 0.0f, 1.0f);
+        return horizontal ? bounds.right() - fraction * bounds.width()
+                          : bounds.bottom() - fraction * bounds.height();
     };
 
-    r->setPrimitiveType(primitiveType);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(22, 32, 44, 232));
+    painter.drawRoundedRect(bounds, 6, 6);
 
-    if(_orientation == Orient_Horizontal)
+    if (_tickValue > 0.0f)
     {
-        float iThumbHeight = _size.width * _thumbThickness;
-        float thumbPos = _size.width - float(value) / (_max - _min) * _size.width;
-
-        float vertices[] = {
-            _position.x + thumbPos - iThumbHeight, _position.y, 0.0f,
-            _position.x + thumbPos + iThumbHeight, _position.y, 0.0f,
-            _position.x + thumbPos + iThumbHeight, _position.y + _size.height, 0.0f,
-            _position.x + thumbPos - iThumbHeight, _position.y + _size.height, 0.0f
-        };
-
-        r->bindVertex(Renderer::Vertex, 3, vertices);
-        r->bindVertex(Renderer::Color, 4, colors);
-        r->setVertexCountOffset(indicesCount(vertices,3));
-        r->Render();
-        r->unBindBuffers();
+        painter.setPen(QColor(152, 183, 206));
+        for (float value = _min + _tickValue; value < _max; value += _tickValue)
+        {
+            const qreal position = at(value);
+            if (horizontal)
+                painter.drawLine(QPointF(position, bounds.top() + 4), QPointF(position, bounds.top() + 8));
+            else
+                painter.drawLine(QPointF(bounds.left() + 4, position), QPointF(bounds.left() + 8, position));
+        }
     }
-    else
-    {
-        float iThumbHeight = _size.height * _thumbThickness;
-        float thumbPos = _size.height - float(value) / (_max - _min) * _size.height;
 
-        float vertices[] = {
-            _position.x , _position.y + thumbPos - iThumbHeight, 0.0f,
-            _position.x + _size.width, _position.y + thumbPos - iThumbHeight, 0.0f,
-            _position.x + _size.width, _position.y + thumbPos + iThumbHeight, 0.0f,
-            _position.x, _position.y + thumbPos + iThumbHeight, 0.0f
-        };
-
-        r->bindVertex(Renderer::Vertex, 3, vertices);
-        r->bindVertex(Renderer::Color, 4, colors);
-        r->setVertexCountOffset(indicesCount(vertices,3));
-        r->Render();
-        r->unBindBuffers();
-    }
-}
-
-void OpenGLSliderControl::render(Renderer *r)
-{
-
-    // draw outline rectangle of slider
-    // draw solid transparent _color rectangle showing current value
-    // draw outline rectangle showing final value
-    OpenGLPipeline& pipeline = OpenGLPipeline::Get(r->camID);
-    pipeline.GetProjection().LoadIdentity();
-    pipeline.GetProjection().SetOrthographic(0, _cx, _cy, 0, -1, 1);
-    pipeline.GetModel().LoadIdentity();
-    pipeline.GetView().LoadIdentity();
-    pipeline.bindMatrices(r->progId());
-
-    r->setUseIndex(false);
-
-    float vertices[] = {
-        _position.x, _position.y, 0.0f,
-        _position.x + _size.width, _position.y, 0.0f,
-        _position.x + _size.width, _position.y + _size.height, 0.0f,
-        _position.x, _position.y + _size.height, 0.0f
+    const qreal thickness = std::min(12.0, 2.0 * _thumbThickness *
+                                     (horizontal ? bounds.width() : bounds.height()));
+    const auto thumb = [&](float value) {
+        const qreal position = at(value);
+        return horizontal ? QRectF(position - thickness / 2, bounds.top(), thickness, bounds.height())
+                          : QRectF(bounds.left(), position - thickness / 2, bounds.width(), thickness);
     };
-
-    float colors[] = {
-        1,1,1, 0.25,
-        1,1,1, 0.25,
-        1,1,1, 0.25,
-        1,1,1, 0.25,
-    };
-
-    r->bindVertex(Renderer::Vertex, 3, vertices);
-    r->bindVertex(Renderer::Color, 4, colors);
-
-    r->setVertexCountOffset(indicesCount(vertices,3));
-    r->setPrimitiveType(GL_TRIANGLE_FAN);
-
-    r->Render();
-
-    std::vector<Vector3F> v;
-    std::vector<Vector4F> c;
-
-    float fDiffTickDist = _tickValue/(_max- _min) * (_orientation == Orient_Horizontal?_size.width:_size.height);
-    float fFullTickDist = (_orientation == Orient_Horizontal?_size.width:_size.height);
-    int spill=5;
-
-    for( float i=0; i < fFullTickDist; i+= fDiffTickDist)
-    {
-        c.push_back(Vector4F(1,1,1,1));
-        c.push_back(Vector4F(1,1,1,1));
-
-        if( _orientation == Orient_Horizontal)
-        {
-            v.push_back(Vector3F(_position.x + i, _position.y+spill, 0));
-            v.push_back(Vector3F(_position.x + i, _position.y + _size.height-spill, 0));
-        }
-        else
-        {
-            v.push_back(Vector3F(_position.x+spill, _position.y + i, 0));
-            v.push_back(Vector3F(_position.x + _size.width-spill, _position.y + i, 0));
-        }
-    }
-
-    Vector4F outlineColor(0.25,0.25,0.25,1);
-
-    if( _orientation == Orient_Horizontal)
-    {
-        float thumbPos = _size.width- _currentValue / (_max - _min) * _size.width;
-
-        for(int i=-1; i <= 1; ++i)
-        {
-            c.push_back(outlineColor);
-            c.push_back(outlineColor);
-
-            v.push_back(Vector3F(_position.x + thumbPos+i, _position.y-spill, 0));
-            v.push_back(Vector3F(_position.x + thumbPos+i, _position.y + _size.height+spill, 0));
-        }
-    }
-    else
-    {
-        float thumbPos = _size.height - _currentValue / (_max - _min) * _size.height;
-
-        for(int i=0; i < 3; ++i)
-        {
-            c.push_back(outlineColor);
-            c.push_back(outlineColor);
-            v.push_back(Vector3F(_position.x -spill, _position.y + thumbPos+i, 0));
-            v.push_back(Vector3F(_position.x + _size.width+spill, _position.y + thumbPos+i, 0));
-        }
-    }
-
-    r->setPrimitiveType(GL_LINES);
-    r->setVertexCountOffset(v.size());
-
-    r->bindVertex(Renderer::Vertex, 3, (float*) &v[0].x);
-    r->bindVertex(Renderer::Color, 4,(float*) &c[0].x);
-
-    r->Render();
-    r->unBindBuffers();
-
-    renderThumb(r, GL_TRIANGLE_FAN, _currentValue, Vector4F(1,1,1,0.5f));
-    renderThumb(r, GL_LINE_LOOP, _value, outlineColor);
-
+    painter.setClipRect(bounds);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(96, 194, 239));
+    painter.drawRoundedRect(thumb(_currentValue), 4, 4);
+    painter.setPen(QColor(235, 243, 251));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(thumb(_value), 4, 4);
+    painter.restore();
 }
 
 float OpenGLSliderControl::getCurrentValue() const

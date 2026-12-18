@@ -61,8 +61,10 @@ const QRectF throttleDesignViewport(flightDisplaysWidth, 0, ThrottleQuadrantRend
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && _environment.release(e->position(), environmentViewport()))
+    auto action = EnvironmentControls::Action::None;
+    if (e->button() == Qt::LeftButton && _environment.release(e->position(), environmentViewport(), action))
     {
+        handleSimulatorAction(action);
         update();
         return;
     }
@@ -72,7 +74,6 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
         return;
     }
     const QPoint point = framebufferPoint(e->position());
-    _buttonTextureManager.handleMouseUp({point.x(), point.y()});
     _powerSliderControl.handleMouseUp({point.x(), point.y()});
 }
 
@@ -107,7 +108,6 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
         return;
     }
     _throttleDragBody = nullptr;
-    _buttonTextureManager.handleMouseMove({point.x(), point.y()});
     if (!_cockpitView && _powerSliderControl.handleMouseMove({point.x(), point.y()}))
     {
         JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
@@ -116,13 +116,75 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
     }
 }
 
+void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action)
+{
+    using Action = EnvironmentControls::Action;
+    if (action == Action::ToggleInfo)
+    {
+        global_info = !global_info;
+        return;
+    }
+
+    if (action == Action::PreviousCamera)
+    {
+        _WorldSystem.prevView();
+        return;
+    }
+    if (action == Action::NextCamera)
+    {
+        _WorldSystem.nextView();
+        return;
+    }
+    if (action == Action::ToggleMouse)
+    {
+        _WorldSystem.rigidBodyToggleUsingMouse();
+        return;
+    }
+
+    if (action == Action::Brakes)
+        _brakesSelected = !_brakesSelected;
+
+    auto* body = _WorldSystem.focusedRigidBody();
+    if (!body)
+        return;
+
+    switch (action)
+    {
+    case Action::ResetPosition:
+        body->airResetPos();
+        break;
+    case Action::ResetApproach:
+        if (_airport == Airport::EGLL)
+            body->airResetApproachPos();
+        break;
+    case Action::Brakes:
+        body->applyBrakes(_brakesSelected);
+        break;
+    case Action::Record:
+        body->startRecording();
+        break;
+    case Action::Playback:
+        body->togglePlayback();
+        resetTimer();
+        break;
+    case Action::None:
+    case Action::ToggleInfo:
+    case Action::PreviousCamera:
+    case Action::NextCamera:
+    case Action::ToggleMouse:
+        break;
+    }
+}
+
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
     Airport requestedAirport = _airport;
-    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this, requestedAirport))
+    auto action = EnvironmentControls::Action::None;
+    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this, requestedAirport, action))
     {
         if (requestedAirport != _airport)
             switchAirport(requestedAirport);
+        handleSimulatorAction(action);
         update();
         return;
     }
@@ -143,7 +205,6 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
             return;
         }
     }
-    _buttonTextureManager.handleMouseDown({point.x(), point.y()});
     if (!_cockpitView && _powerSliderControl.handleMouseDown({point.x(), point.y()}))
     {
         JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
@@ -173,7 +234,6 @@ void QtSimulatorWindow::onSize(int width, int height)
     QtGameLoop::onSize(width, height);
     _textureRenderer.onSize(0,0, width, height);
     _powerSliderControl.onSize(width, height);
-    _buttonTextureManager.onSizeLayout();
 
     for(int i=0; i < 3; ++i)
     {
@@ -189,8 +249,7 @@ QtSimulatorWindow::QtSimulatorWindow() :
     //_paused(false),
     _framecount(0),
     _font(_renderer),
-    _textureRenderer(_renderer),
-    _buttonTextureManager(&_textureRenderer)
+    _textureRenderer(_renderer)
 
 {
     memset( _framerate, 0, sizeof(_framerate) );
@@ -508,63 +567,6 @@ bool QtSimulatorWindow::onInitialise()
         TextureLoader::loadTexture(_slopeGrass, "images/grass_slope.png");
 
 
-        _buttonPrevCamera.load("images/buttons/prev_camera.png");
-        _buttonPrevCamera.setHAlignment(OpenGLButtonTexture::Align_High);
-        _buttonPrevCamera.setVAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonPrevCamera.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonPrevCamera, 0.5f, 0.0f, 0.1f, 0.1f);
-
-        _buttonNextCamera.load("images/buttons/next_camera.png");
-        _buttonNextCamera.setHAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonNextCamera.setVAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonNextCamera.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonNextCamera, 0.5f, 0.0f, 0.1f, 0.1f);
-
-        _buttonBrakes.load("images/buttons/brakes.png");
-        _buttonBrakes.setHAlignment(OpenGLButtonTexture::Align_Middle);
-        _buttonBrakes.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonBrakes.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonToggle(&_buttonBrakes, true);
-        _buttonTextureManager.setButtonPos(&_buttonBrakes, 0.5f, 1.0f, 0.1f, 0.1f);
-
-        _buttonPlayback.load("images/buttons/playback.png");
-        _buttonPlayback.setHAlignment(OpenGLButtonTexture::Align_High);
-        _buttonPlayback.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonPlayback.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonPlayback, 1.0f, 1.0f, 0.1f, 0.1f);
-
-        _buttonStartRecorder.load("images/buttons/start_recorder.png");
-        _buttonStartRecorder.setHAlignment(OpenGLButtonTexture::Align_High);
-        _buttonStartRecorder.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonStartRecorder.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonStartRecorder, 0.85f, 1.0f, 0.1f, 0.1f);
-
-        _buttonResetPos.load("images/buttons/reset_pos.png");
-        _buttonResetPos.setHAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonResetPos.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonResetPos.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonResetPos, 0.0f, 1.0f, 0.1f, 0.1f);
-
-        _buttonResetApproach.load("images/buttons/reset_appr.png");
-        _buttonResetApproach.setHAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonResetApproach.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonResetApproach.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonResetApproach, 0.15f, 1.0f, 0.1f, 0.1f);
-
-        _buttonToggleInfo.load("images/buttons/toggle_info.png");
-        _buttonToggleInfo.setHAlignment(OpenGLButtonTexture::Align_Low);
-        _buttonToggleInfo.setVAlignment(OpenGLButtonTexture::Align_High);
-        _buttonToggleInfo.setColor(Vector4F(1,1,1,0.15));
-        _buttonTextureManager.setButtonPos(&_buttonToggleInfo, 0.3f, 1.0f, 0.1f, 0.1f);
-
-        _buttonJoystick.load("images/buttons/joystick.png");
-        _buttonTextureManager.setButtonToggle(&_buttonJoystick, true);
-        _buttonTextureManager.setButtonPos(&_buttonJoystick, 0.5f, 0.5f, 0.1f, 0.1f);
-        _buttonTextureManager.setVisibleOnHover(&_buttonJoystick, true);
-        _buttonJoystick.setHAlignment(OpenGLButtonTexture::Align_Middle);
-        _buttonJoystick.setVAlignment(OpenGLButtonTexture::Align_Middle);
-        _buttonJoystick.setColor(Vector4F(1,1,1,0.15));
-
         _powerSliderControl.setRange(0, 100);
         _powerSliderControl.setTickValue(5);
         _powerSliderControl.setRateValue(50);
@@ -631,8 +633,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _flightDirectorFrameMs = 0;
     _ilsRunway = IlsRunway::Off;
     _nUVOffset = 0.0f;
-    _buttonBrakes.setButtonUp();
-    _buttonJoystick.setButtonUp();
+    _brakesSelected = false;
 
     const bool gibraltar = airport == Airport::LXGB;
     _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB", airport));
@@ -719,10 +720,6 @@ void QtSimulatorWindow::releaseGraphics()
     _runway2.destroy();
     _slopeGrass.destroy();
     _myFontTexture.texture().destroy();
-    for (auto* button : {&_buttonPrevCamera, &_buttonNextCamera, &_buttonJoystick, &_buttonBrakes,
-                         &_buttonPlayback, &_buttonResetPos, &_buttonResetApproach,
-                         &_buttonToggleInfo, &_buttonStartRecorder})
-        button->texture()->destroy();
     _simpleShaderProgram.reset();
     _shadowShaderProgram.reset();
     _simplePrimitiveShaderProgram.reset();
@@ -918,9 +915,6 @@ void QtSimulatorWindow::onUpdate()
     if( _framecount >= FPS_RESOLUTION )
         _framecount = 0;
 
-    _buttonJoystick.setButtonVisible(!_buttonJoystick.isButtonDown());
-    _buttonTextureManager.update(dt);
-
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
     if (focus)
     {
@@ -958,56 +952,6 @@ void QtSimulatorWindow::onUpdate()
     if( isKeyDown(Qt::Key_Comma) )
         _WorldSystem.incrChaseDistance(50*dt);
 #endif
-
-    if( _buttonTextureManager.buttonClicked(&_buttonPrevCamera))
-        _WorldSystem.prevView();
-
-    if( _buttonTextureManager.buttonClicked(&_buttonNextCamera))
-        _WorldSystem.nextView();
-
-    if( _buttonTextureManager.buttonClicked(&_buttonJoystick))
-        _WorldSystem.rigidBodyToggleUsingMouse();
-
-    if( _buttonTextureManager.buttonClicked(&_buttonBrakes))
-    {
-        JSONRigidBody* f = _WorldSystem.focusedRigidBody();
-        if( f != 0)
-            f->applyBrakes(_buttonBrakes.isButtonDown());
-    }
-
-    if( _buttonTextureManager.buttonClicked(&_buttonPlayback))
-    {
-        JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
-        if( pBody != 0)
-        {
-            pBody->togglePlayback();
-            resetTimer();
-        }
-    }
-
-    if( _buttonTextureManager.buttonClicked(&_buttonStartRecorder))
-    {
-        JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
-        if( pBody != 0)
-            pBody->startRecording();
-    }
-
-    if( _buttonTextureManager.buttonClicked(&_buttonResetPos))
-    {
-        JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
-        if( pBody != 0)
-            pBody->airResetPos();
-    }
-
-    if (_buttonTextureManager.buttonClicked(&_buttonResetApproach) && _airport == Airport::EGLL)
-    {
-        JSONRigidBody* pBody = _WorldSystem.focusedRigidBody();
-        if( pBody != 0)
-            pBody->airResetApproachPos();
-    }
-
-    if( _buttonTextureManager.buttonClicked(&_buttonToggleInfo))
-        global_info = !global_info;
 
     if( isRunning() )
     {
@@ -1436,8 +1380,6 @@ void QtSimulatorWindow::onRender()
     if (_WorldSystem.isUsingMouse())
         RenderMouseFlying(cx, cy);
 
-    RenderDrivingPower();
-
     if (global_info)
         RenderInfo();
     else
@@ -1461,25 +1403,10 @@ void QtSimulatorWindow::onRender()
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(devicePixelRatio());
     QPainter painter(&paintDevice);
-    _environment.paint(painter, environmentViewport(), utc, _airport);
-}
-
-void QtSimulatorWindow::RenderDrivingPower()
-{
-    glEnable(GL_BLEND);
-
-    _renderer->useProgram(*_textureShaderProgram);
-    _renderer->progId().setUniformValue("texID", 0);
-    _buttonTextureManager.render();
-
     if (!_cockpitView)
-    {
-        _renderer->useProgram(*_simplePrimitiveShaderProgram);
-        _powerSliderControl.render(_renderer);
-    }
-
-    _renderer->releaseProgram();
-    glDisable(GL_BLEND);
+        _powerSliderControl.paint(painter, devicePixelRatio());
+    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected,
+                       global_info, _WorldSystem.isUsingMouse());
 }
 
 void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
@@ -1500,6 +1427,9 @@ void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
         OpenGLPainter painter(_renderer);
         painter.setFontRenderer(&_font);
         painter.selectPrimitiveShader(_simpleColorPrimitiveShaderProgram.get());
+        OpenGLPipeline& pipeline = OpenGLPipeline::Get(_renderer->camID);
+        pipeline.Push();
+        OpenGLPipeline::applyScreenProjection(pipeline, 0, 0, _currentDims.first, _currentDims.second);
         painter.beginPrimitive();
         float fAspectRatio = _currentDims.first*1.0f/_currentDims.second;
 
@@ -1551,8 +1481,9 @@ void QtSimulatorWindow::RenderPlaybackRecordingGrafix()
                 painter.fillElipse(pts[0], pts[1], pts[3], pts[4]);
             }
 
-            painter.endPrimitive();
         }
+        painter.endPrimitive();
+        pipeline.Pop();
     }
 }
 
