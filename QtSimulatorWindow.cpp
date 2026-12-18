@@ -27,7 +27,7 @@
 //#include "FlatLifterRigidBody.h"
 //#include "RingRoad.h"
 //#include "PiccadillyLineTrainARigidBody.h"
-//#include "AudiA8RigidBody.h"
+#include "AudiA8RigidBody.h"
 //#include "TowTruckRigidBody.h"
 //#include "TowBarRigidBody.h"
 
@@ -435,9 +435,6 @@ bool QtSimulatorWindow::onInitialise()
         _waterTile.setPosition( GPSLocation(51.46158,-0.459402) + VectorD(0,0,500 ));
     */
 
-    //	_audiA8.setPosition( GPSLocation(51.4648026, -0.47427592 ) );
-    //	_audiA8.initSpeedAndPos();
-
     //	_crossRoads.setPosition( GPSLocation(51.4648,-0.4719087,0) + VectorD(-200,0,-200) );
 
         //_ringRoad.Initialise( 7, -1, 10, 10 );
@@ -476,7 +473,6 @@ bool QtSimulatorWindow::onInitialise()
         //_runwaylites2.Attach( &_WorldSystem );
         //_aircraftCarrier.Attach( &_WorldSystem );
         //_flatLifter.Attach( &_WorldSystem );
-        //_audiA8.Attach( &_WorldSystem );
         //_crossRoads.Attach( &_WorldSystem );
         //_ringRoad.Attach( &_WorldSystem );
 
@@ -651,6 +647,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     }
     else
     {
+        _WorldSystem.addJSONBody(new AudiA8RigidBody);
+
         auto cirMesh = std::make_unique<CircularRunwayMeshModel>();
         cirMesh->setTextureName("circular_runway_asphalt.png");
         cirMesh->Build(40, 1750, 180, 20, 50);

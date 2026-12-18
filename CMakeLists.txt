@@ -60,6 +60,7 @@ set(FLIGHTSIM_SOURCES
 	ConstrainedSpringForceGenerator.cpp
 	ProceduralMeshModels.cpp
 	ObjMeshRigidBody.cpp
+	AudiA8RigidBody.cpp
 	DataRecorder.cpp
 	FlightRecorder.cpp
 	ForceGenerator.cpp

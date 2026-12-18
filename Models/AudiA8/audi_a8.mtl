@@ -1,0 +1,215 @@
+# Materials from the prepared Audi A8 asset.
+
+newmtl A8_Plastic_black
+Ns 35
+d 1
+illum 2
+Kd 0.251 0.251 0.251
+Ks 0.4667 0.4667 0.4667
+Ka 0 0 0
+
+newmtl Audi_A8_Fara_glass
+Ns 33
+d 0.26
+illum 2
+Kd 0.466667 0.466667 0.466667
+Ks 0.953367 0.978844 1
+Ka 0.482353 0.482353 0.482353
+map_Ks Textures/car_005_Audi_A8_fara.png
+map_Kd Textures/Audi_A8_Fara_glass_opacity.png
+
+newmtl Audi_A8_Glass
+Ns 20
+d 0.3
+illum 2
+Kd 0.1647 0.2314 0.2392
+Ks 0.7487 0.8296 0.8398
+Ka 0 0 0
+map_refl -type sphere Textures/Map__7_Raytrace.tga
+map_Kd Textures/Audi_A8_Glass_opacity.png
+
+newmtl Audi_A8_Hrom
+Ns 29
+d 1
+illum 2
+Kd 0.2039 0.2039 0.2039
+Ks 0.921875 0.921875 0.921875
+Ka 0 0 0
+map_refl -type sphere Textures/car_005_Audi_A8_chrom.JPG
+
+newmtl Audi_A8_Light_front
+Ns 50
+d 1
+illum 2
+Kd 0.9922 0.9961 0.9961
+Ks 1.1282 1.1282 1.1282
+Ka 0 0 0
+map_refl -type sphere Textures/car_005_Audi_A8_chrom.JPG
+
+newmtl Audi_A8_Light_rear_left
+Ns 50
+d 1
+illum 2
+Kd 0.54902 0 0
+Ks 0.9588 0.56024 0.56024
+Ka 0.54902 0 0
+map_Kd Textures/car_005_Audi_A8_light_bk_l.png
+map_Ka Textures/car_005_Audi_A8_light_bk_l.png
+
+newmtl Audi_A8_Light_rear_right
+Ns 50
+d 1
+illum 2
+Kd 0.533333 0 0
+Ks 0.9588 0.61664 0.61664
+Ka 0.533333 0 0
+map_Kd Textures/car_005_Audi_A8_light_bk_r.png
+map_Ka Textures/car_005_Audi_A8_light_bk_r.png
+
+newmtl Audi_A8_Plastic
+Ns 65
+d 1
+illum 2
+Kd 0.1255 0.1255 0.1255
+Ks 0.36 0.36 0.36
+Ka 0 0 0
+
+newmtl Audi_A8_bodys
+Ns 11
+d 1
+illum 2
+Kd 0.0267897 0.0627759 0.0111957
+Ks 1 1 1
+Ka 0.0350327 0.0820915 0.0146405
+map_refl -type sphere Textures/Map__70_Raytrace.tga
+
+newmtl Audi_A8_brake_disc
+Ns 69
+d 1
+illum 2
+Kd 0.5843 0.5843 0.5843
+Ks 0.522 0.522 0.522
+Ka 0 0 0
+map_refl -type sphere Textures/Map__90_Raytrace.tga
+
+newmtl Audi_A8_break
+Ns 57
+d 1
+illum 2
+Kd 0.6196 0.6196 0.6196
+Ks 0.918 0.918 0.918
+Ka 0 0 0
+map_refl -type sphere Textures/car_005_Audi_A8_chrom.JPG
+
+newmtl Audi_A8_ddark
+Ns 40
+d 1
+illum 2
+Kd 0.2941 0.2941 0.2941
+Ks 0.459 0.459 0.459
+Ka 0 0 0
+
+newmtl Audi_A8_disk
+Ns 48
+d 1
+illum 2
+Kd 0.4471 0.4471 0.4471
+Ks 1.0906 1.0906 1.0906
+Ka 0 0 0
+map_refl -type sphere Textures/rd_Raytrace.tga
+
+newmtl Audi_A8_exhaust
+Ns 65
+d 1
+illum 2
+Kd 0.6902 0.7255 0.7451
+Ks 0.27 0.27 0.27
+Ka 0 0 0
+
+newmtl Audi_A8_gg
+Ns 10
+d 1
+illum 2
+Kd 0.588 0.588 0.588
+Ks 0 0 0
+Ka 0 0 0
+
+newmtl Audi_A8_in_panel
+Ns 27
+d 1
+illum 2
+Kd 0.1843 0.1843 0.1843
+Ks 0.1542 0.1542 0.1542
+Ka 1 1 1
+map_Kd Textures/car_005_Audi_A8_panel.png
+map_Ka Textures/car_005_Audi_A8_panel.png
+
+newmtl Audi_A8_in_side_panel
+Ns 10
+d 1
+illum 2
+Kd 0.1137 0.1137 0.1137
+Ks 0.752941 0.752941 0.752941
+Ka 1 1 1
+map_Kd Textures/car_005_Audi_A8_in_side.png
+map_Ka Textures/car_005_Audi_A8_in_side.png
+
+newmtl Audi_A8_indicator_light
+Ns 18
+d 1
+illum 2
+Kd 1 0.6196 0.0196
+Ks 1.54 1.2562 0.8032
+Ka 0 0 0
+
+newmtl Audi_A8_inside
+Ns 36
+d 1
+illum 2
+Kd 0.0471 0.1059 0.1569
+Ks 0.342 0.342 0.342
+Ka 0 0 0
+
+newmtl Audi_A8_mirror
+Ns 35
+d 1
+illum 2
+Kd 0.1451 0.1451 0.1451
+Ks 0.6475 0.7078 0.7278
+Ka 0 0 0
+map_refl -type sphere Textures/Map__71_Raytrace.tga
+
+newmtl Audi_A8_reflector_glass
+Ns 34
+d 0.51
+illum 2
+Kd 0.6902 0.7725 0.8667
+Ks 0.855 0.855 0.855
+Ka 0 0 0
+map_refl -type sphere Textures/Map__75_Raytrace.tga
+map_Kd Textures/Audi_A8_reflector_glass_opacity.png
+
+newmtl Audi_A8_rumpel
+Ns 21
+d 1
+illum 2
+Kd 0.584314 0.584314 0.584314
+Ks 0.2547 0.2547 0.2547
+Ka 0.584314 0.584314 0.584314
+map_Kd Textures/car_005_Audi_A8_rump.png
+
+newmtl Audi_A8_tires
+Ns 35
+d 1
+illum 2
+Kd 0.1922 0.1922 0.1922
+Ks 0.4486 0.4486 0.4486
+Ka 0 0 0
+map_bump -bm 0.25 Textures/car_005_Audi_A8_wh_protec.png
+
+newmtl number_plate
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 2
+map_Kd Textures/number_plate.png

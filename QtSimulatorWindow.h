@@ -145,7 +145,6 @@ private:
     //LondonTile _londonTile;
     //WaterTile _waterTile;
     //FlatLifter _flatLifter;
-    //AudiA8 _audiA8;
     //CrossRoads _crossRoads;
     //RingRoad _ringRoad;
     //PiccadillyLineTrainA _trainA;

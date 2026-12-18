@@ -18,7 +18,11 @@ void ObjMeshRigidBody::initialiseGeometry()
     // The original mass properties apply independently of the visual asset.
     setCG(_geometry.centreOfGravity.toDouble());
     setInertiaMatrix(physicalInertia().toDouble());
+    loadVisualMesh();
+}
 
+void ObjMeshRigidBody::loadVisualMesh()
+{
     const QDir root(QString::fromStdString(getPath()));
     const auto resolveTexture = [&root](const QString& name) {
         const QString path = root.absoluteFilePath(name);

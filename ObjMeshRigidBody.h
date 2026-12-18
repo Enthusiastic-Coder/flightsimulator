@@ -17,6 +17,7 @@ protected:
 
     ObjMeshRigidBody(std::string name, QString objFile, LegacyGeometry geometry,
                      Type type = Type::NORMAL);
+    void loadVisualMesh();
 
 public:
     void initialiseGeometry() override;
