@@ -8,6 +8,9 @@ namespace GibraltarLayout {
 // nominal 1798 m pavement and 1528 m LDA. Local +lateral is north (right of RWY27).
 inline constexpr double eastLat=36.1515276131, eastLon=-5.3396765779;
 inline constexpr float heading=-92.5f, length=1798.f, width=45.f;
+inline constexpr char runwayTerrainTile[] = "n36w006";
+inline constexpr char runwayTerrainCacheVersion[] = "runway-grade-v1";
+inline constexpr short runwayElevationMetres = 4; // Height samples use whole metres.
 inline constexpr float eastThreshold=133.f, westThreshold=1661.f;
 inline constexpr double glideSlope=3., meht=31.*0.3048;
 inline constexpr float eastRed=eastThreshold-61.f, westRed=westThreshold+91.f;

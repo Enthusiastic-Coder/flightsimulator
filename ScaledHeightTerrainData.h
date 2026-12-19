@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <SerializableStdStream.h>
 #include "HeightTerrainData.h"
 #include "interfaces.h"
@@ -26,6 +27,7 @@ public:
 
         void Load(const HeightTerrainData & heightdata, unsigned short tileDims);
 	void Build();
+    void gradeFootprint(const std::array<GPSLocation, 4>& corners, short elevation);
 
 	float operator()(const GPSLocation &location) const;
 	bool PointIsContained(const GPSLocation& location) const;

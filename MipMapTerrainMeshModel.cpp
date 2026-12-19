@@ -5,6 +5,7 @@
 #include "MipMapTerrainMeshModel.h"
 #include "TileNode.h"
 #include "GPSTerrainData.h"
+#include "GibraltarLayout.h"
 #include "MeshModel.h"
 #include "TerrainMeshModel.h"
 #include "SRTM30HeightTerrainData.h"
@@ -42,6 +43,7 @@ void MipMapTerrainMeshModel::BuildVertexBuffers()
 
 bool MipMapTerrainMeshModel::Load(std::string strTitleName, int terrainDimensions)
 {
+    const bool gradeGibraltarRunway = strTitleName == GibraltarLayout::runwayTerrainTile;
 	SRTM30HeightTerrainData srtm30heightData;
 
     _groundTextureFile = {OUTPUT_IMAGE_ROOT_FOLDER + strTitleName + ".png",
@@ -57,6 +59,19 @@ bool MipMapTerrainMeshModel::Load(std::string strTitleName, int terrainDimension
 		return false;
 
 	_scaledHeightData.Load(srtm30heightData, terrainDimensions);
+    if (gradeGibraltarRunway)
+    {
+        using namespace GibraltarLayout;
+        const GPSLocation origin(eastLat, eastLon);
+        const auto rotation = MathSupport<float>::MakeQHeading(heading);
+        const auto corner = [&](float lateral, float along) {
+            return origin + QVRotate(rotation, Vector3F(lateral, 0, -along));
+        };
+        const float halfWidth = width / 2;
+        _scaledHeightData.gradeFootprint({corner(-halfWidth, 0), corner(halfWidth, 0),
+                                         corner(halfWidth, length), corner(-halfWidth, length)},
+                                        runwayElevationMetres);
+    }
 	return true;
 }
 

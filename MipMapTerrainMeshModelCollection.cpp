@@ -8,6 +8,7 @@
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
 #include "OceanReference.h"
+#include "GibraltarLayout.h"
 #include <QOpenGLShaderProgram>
 
 size_t MipMapTerrainMeshModelCollection::size() const
@@ -95,7 +96,13 @@ void MipMapTerrainMeshModelCollection::RenderChildren(Renderer* r, unsigned int 
 bool MipMapTerrainMeshModelCollection::load(const std::string& tile, int terrainDimensions, int mipmapLevel)
 {
     auto mesh = std::make_unique<MipMapTerrainMeshModel>();
-    const auto cachePath = OUTPUT_SRTM3_ROOT_FOLDER_CACHE + tile + ".data";
+    std::string cacheName = tile;
+    if (tile == GibraltarLayout::runwayTerrainTile)
+    {
+        cacheName += std::string(".") + GibraltarLayout::runwayTerrainCacheVersion
+            + "-" + std::to_string(GibraltarLayout::runwayElevationMetres) + "m";
+    }
+    const auto cachePath = OUTPUT_SRTM3_ROOT_FOLDER_CACHE + cacheName + ".data";
     std::ifstream input(cachePath, std::ios::binary);
     if (input)
     {

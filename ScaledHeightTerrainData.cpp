@@ -1,6 +1,8 @@
 #include "HeightData.h"
 #include "stdafx.h"
 #include "ScaledHeightTerrainData.h"
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 void ScaledHeightTerrainData::Load(const HeightTerrainData & heightData, unsigned short tileDims)
@@ -37,6 +39,68 @@ void ScaledHeightTerrainData::Load(const HeightTerrainData & heightData, unsigne
 			_heightData[_dims.toArrayPos(x, z)] = PlaneF(vN.toFloat(), vTopLeft.toFloat()).Height(offSet.toFloat());
 		}
 	}
+}
+
+void ScaledHeightTerrainData::gradeFootprint(const std::array<GPSLocation, 4>& corners, short elevation)
+{
+    std::array<std::pair<double, double>, 4> footprint;
+    for (std::size_t i = 0; i < corners.size(); ++i)
+        footprint[i] = indexFromGPS(corners[i]);
+
+    double minX = footprint[0].first, maxX = minX;
+    double minZ = footprint[0].second, maxZ = minZ;
+    for (const auto& [x, z] : footprint)
+    {
+        minX = std::min(minX, x);
+        maxX = std::max(maxX, x);
+        minZ = std::min(minZ, z);
+        maxZ = std::max(maxZ, z);
+    }
+
+    const auto coversCell = [&](int x, int z)
+    {
+        // The grid-aligned axes are handled by the loop bounds. Check the
+        // other separating axes against the convex runway footprint.
+        for (std::size_t i = 0; i < footprint.size(); ++i)
+        {
+            const auto& [ax, az] = footprint[i];
+            const auto& [bx, bz] = footprint[(i + 1) % footprint.size()];
+            const double nx = bz - az;
+            const double nz = ax - bx;
+            const double padding = (std::abs(nx) + std::abs(nz)) / 2;
+            const auto side = [&](const auto& point) {
+                return nx * (point.first - x - 0.5) + nz * (point.second - z - 0.5);
+            };
+            const bool outside = std::all_of(footprint.begin(), footprint.end(),
+                [&](const auto& point) { return side(point) > padding; })
+                || std::all_of(footprint.begin(), footprint.end(),
+                [&](const auto& point) { return side(point) < -padding; });
+            if (outside)
+                return false;
+        }
+        return true;
+    };
+
+    const int lastX = _dims.getX() - 1;
+    const int lastZ = _dims.getY() - 1;
+    for (int z = std::max(0, static_cast<int>(std::floor(minZ)));
+         z <= std::min(lastZ - 1, static_cast<int>(std::floor(maxZ))); ++z)
+    {
+        for (int x = std::max(0, static_cast<int>(std::floor(minX)));
+             x <= std::min(lastX - 1, static_cast<int>(std::floor(maxX))); ++x)
+        {
+            if (!coversCell(x, z))
+                continue;
+
+            // Include both triangle stencils and the surrounding mesh vertices.
+            // Build() can read the preceding height cell, and a mesh vertex at
+            // a grid boundary can query that side of the boundary as well.
+            for (int row = std::max(0, z - 2); row <= std::min(lastZ, z + 1); ++row)
+                for (int column = std::max(0, x - 2); column <= std::min(lastX, x + 1); ++column)
+                    _heightData[_dims.toArrayPos(column, row)] = elevation;
+        }
+    }
+    _bDirty = true;
 }
 
 void ScaledHeightTerrainData::Build()
