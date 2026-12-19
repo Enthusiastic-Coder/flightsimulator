@@ -3,6 +3,7 @@ varying mediump vec2 outUV;
 uniform sampler2D texID;
 uniform int useTexID;
 uniform int debug;
+uniform int oceanReflectionMask;
 
 struct MATERIAL
 {	
@@ -36,4 +37,9 @@ void main()
     {
         gl_FragColor = vec4(1, 1, 1, 0.9);
     }
+
+    // The enhanced ocean needs foreground coverage independently of RGB lighting.
+    // Retain the original material alpha for the legacy water shader.
+    if (oceanReflectionMask != 0)
+        gl_FragColor.a = textureColor.a;
 }

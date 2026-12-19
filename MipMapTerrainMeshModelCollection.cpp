@@ -7,6 +7,8 @@
 #include "MipMapTerrainMeshModel.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
+#include "OceanReference.h"
+#include <QOpenGLShaderProgram>
 
 size_t MipMapTerrainMeshModelCollection::size() const
 {
@@ -40,13 +42,24 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
 
         for (unsigned int shadowID = args->camID + 1; shadowID <= args->camID + shadowMapCount; ++shadowID)
 		{
-			OpenGLPipeline::Get(shadowID).GetProjection().Top().m34 += fDiff;
 			OpenGLPipeline::Get(shadowID).Push();
             OpenGLPipeline::Get(shadowID).GetModel().TranslateLocation(it->GetLocation());
             OpenGLPipeline::Get(shadowID).ApplyLightBPMV(args->progId());
 		}
 
 		GPSLocation loc = it->GetLocation();
+        if (!bLand && args->progId().uniformLocation("oceanTileOrigin") >= 0)
+        {
+            const auto origin = GibraltarOcean::metres(loc._lat, loc._lng);
+            // Sea UVs are degree offsets multiplied by GetMaxDistance()/50.
+            // Undo that exact scaling and use a single regional frame across both tiles.
+            const auto span = loc.offSetTo(loc + GPSLocation(1, 1));
+            args->progId().setUniformValue("oceanTileOrigin", float(origin.x), float(origin.y));
+            args->progId().setUniformValue("oceanUVToMetres",
+                float(50.0 * GibraltarOcean::metresPerLongitudeDegree / span.x),
+                float(50.0 * GibraltarOcean::metresPerLatitudeDegree / span.z));
+        }
+
 
         mat.GetModel().TranslateLocation(loc);
 		
@@ -62,7 +75,6 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
         for (unsigned int shadowID = args->camID + 1; shadowID <= args->camID + shadowMapCount; ++shadowID)
 		{
 			OpenGLPipeline::Get(shadowID).Pop();
-			OpenGLPipeline::Get(shadowID).GetProjection().Top().m34 -= fDiff;
             OpenGLPipeline::Get(shadowID).ApplyLightBPMV(args->progId());
 		}
 

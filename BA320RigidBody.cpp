@@ -3,6 +3,7 @@
 #include "QtKeyState.h"
 #include "BA320RigidBody.h"
 #include "JSONRigidBodyBuilder.h"
+#include "A320HighLiftReference.h"
 #include "WorldSystem.h"
 #include "TrackerAircraftExterior.h"
 
@@ -288,12 +289,31 @@ void BAAirbus320JSONRigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _landingGear.update(dt);
+    constexpr float targets[] = {0, 4, 6, 8, 10}; // Clean, 1+F, 2, 3, FULL.
+    const double step = 1.4 * dt;
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        for (auto* flap : {wing->element(0)->controlSurfaceN(1), wing->element(1)->controlSurfaceN(0)})
+        {
+            const double actual = flap->getDeflection();
+            const double remaining = targets[_flapDetent] - actual;
+            if (remaining != 0.0)
+                flap->setDeflection(static_cast<float>(std::abs(remaining) <= step
+                    ? targets[_flapDetent] : actual + std::copysign(step, remaining)));
+        }
+    }
 }
 
 void BAAirbus320JSONRigidBody::reset()
 {
     JSONRigidBody::reset();
     _landingGear.reset();
+    _flapDetent = 0;
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        wing->element(0)->controlSurfaceN(1)->setDeflection(0);
+        wing->element(1)->controlSurfaceN(0)->setDeflection(0);
+    }
 }
 
 float BAAirbus320JSONRigidBody::getPower(int engine)
@@ -811,46 +831,7 @@ void BAAirbus320JSONRigidBody::airSpoilerToggle(bool bLeft)
 
 void BAAirbus320JSONRigidBody::airFlapIncr(int incr)
 {
-    AeroControlSurface* pML = _left_wing.element(0)->controlSurfaceN(1);
-    AeroControlSurface* pMR = _right_wing.element(0)->controlSurfaceN(1);
-
-    AeroControlSurface* pInnerML = _left_wing.element(1)->controlSurfaceN(0);
-    AeroControlSurface* pInnerMR = _right_wing.element(1)->controlSurfaceN(0);
-
-    float fDeflection = hydraulics().getDeflection(pML);
-
-    if(incr > 0)
-    {
-        if( fDeflection == 0.0f )
-            fDeflection = 1.0f;
-        else if( fDeflection == 1.0f )
-            fDeflection = 5.0f;
-        else if( fDeflection == 5.0f )
-            fDeflection = 10.0f;
-        else if( fDeflection == 10.0f )
-            fDeflection = 20.0f;
-        else
-            fDeflection = 40.0f;
-    }
-    else
-    {
-        if( fDeflection == 40.0f )
-            fDeflection = 20.0f;
-        else if( fDeflection == 20.0f )
-            fDeflection = 10.0f;
-        else if( fDeflection == 10.0f )
-            fDeflection = 5.0f;
-        else if( fDeflection == 5.0f )
-            fDeflection = 1.0f;
-        else
-            fDeflection = 0.0f;
-    }
-
-    float fFlapFactor = 4.0f;
-    hydraulics().setDeflection( pML, fDeflection /fFlapFactor  );
-    hydraulics().setDeflection( pMR, fDeflection /fFlapFactor );
-    hydraulics().setDeflection( pInnerML, fDeflection/fFlapFactor  );
-    hydraulics().setDeflection( pInnerMR, fDeflection /fFlapFactor );
+    _flapDetent = std::clamp(_flapDetent + incr, 0, 4);
 }
 
 void BAAirbus320JSONRigidBody::applyBrakes(bool bApply)
@@ -980,6 +961,56 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
             _left_engine.incrDrag(cd, area);
             _right_engine.incrDrag(cd, area);
 
+        }
+
+        // Distribute the whole-aircraft incremental target across the existing wing
+        // panels, retaining the original section polar at zero flap. The solver's
+        // induced-drag term continues to use the corrected local lift.
+        const auto flapWeight = [](double span) {
+            // Retain a slat contribution outboard, with more incremental lift
+            // carried by flap-covered panels nearer the fuselage.
+            return 1.35 - 0.7 * std::clamp(std::abs(span) / 17.16, 0.0, 1.0);
+        };
+        double projectedArea = 0.0, weightedArea = 0.0;
+        for (auto* wing : {&_left_wing, &_right_wing})
+            for (size_t i = 0; i < wing->size(); ++i)
+                for (size_t j = 0; j < wing->element(i)->size(); ++j)
+                {
+                    const auto* panel = wing->element(i)->element(j);
+                    const double projection = panel->getArea() * std::abs(panel->getNormal().y);
+                    projectedArea += projection;
+                    weightedArea += projection * flapWeight(panel->getContactPoint().x);
+                }
+
+        constexpr double referenceArea = 122.4;
+        const double areaScale = referenceArea / std::max(1.0, weightedArea);
+        const double profileScale = referenceArea / std::max(1.0, projectedArea);
+        for (auto* wing : {&_left_wing, &_right_wing})
+        {
+            auto* outer = wing->element(0)->controlSurfaceN(1);
+            auto* inner = wing->element(1)->controlSurfaceN(0);
+            for (auto* flap : {outer, inner})
+                flap->useExternalFlapAerodynamics();
+            const double finiteWing = std::max(1.0, M_PI * wing->getAspectRatio() * wing->element(0)->getEfficiency());
+            wing->setSectionCorrection([this, outer, inner, areaScale, profileScale, flapWeight, finiteWing]
+                (double aoa, double span, double& cl, double& cd, double&) {
+                using namespace A320HighLiftReference;
+                const double progress = std::clamp((outer->getDeflection() + inner->getDeflection()) / 4.0, 0.0, 5.0);
+                if (progress <= 0.0)
+                    return;
+                const auto clean = evaluate(0.0, aoa);
+                const auto highLift = evaluate(progress, aoa);
+                const auto lower = static_cast<size_t>(progress);
+                const auto upper = std::min(lower + 1, configurations.size() - 1);
+                const double profile = interpolate(configurations[lower].cd0, configurations[upper].cd0, progress - lower);
+                double cleanSection = 0.0, unusedCd = 0.0, unusedCm = 0.0;
+                _wingAoaData.ClCdCm(aoa, cleanSection, unusedCd, unusedCm);
+                const double nominalWing = cleanSection / (1.0 + std::abs(cleanSection) / finiteWing);
+                const double cleanMismatch = clean.cl - nominalWing / profileScale;
+                const double targetIncrement = highLift.cl - clean.cl + smooth(progress / 2.0) * cleanMismatch;
+                cl += areaScale * flapWeight(span) * targetIncrement;
+                cd += profileScale * (profile - configurations.front().cd0);
+            });
         }
 
         float area2(0.0f);

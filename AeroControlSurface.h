@@ -18,6 +18,7 @@ public:
 
 	void add( AeroSectionSubElementForceGenerator* s );
 	void setDeflection(float deflection);
+    void useExternalFlapAerodynamics() { _externalFlapAerodynamics = true; }
 	float getDeflection() const;
     const Vector3F& getShiftTranslation();
     const Vector3F& getRotAxis() const;
@@ -39,6 +40,7 @@ private:
     Vector3F _vDistDeflection;
 	QuarternionF _qDeflectionRotAxis;
 	float _distance_per_deflection;
+    bool _externalFlapAerodynamics = false;
 };
 
 /////////////////////////////////////////////////////////////////////////

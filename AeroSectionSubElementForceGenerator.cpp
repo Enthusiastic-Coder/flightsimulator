@@ -70,11 +70,6 @@ void AeroSectionSubElementForceGenerator::addControlSurfaceReference(AeroControl
     _controlSurfaceBoundaries.push_back( pControlSurfaceBoundary );
 }
 
-AoaClData* AeroSectionSubElementForceGenerator::getAoaClData()
-{
-	return parent()->parent()->parent()->getClCdCm();
-}
-
 void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt ) 
 {
 	GSRigidBody *pBody = static_cast<GSRigidBody *>(p);
@@ -88,7 +83,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	Vector3D velUnit = velocityTotalLocal.Unit();
 	Vector3D dragUnit = -velUnit;
 
-	double fVelocity = AirProperties::Airspeed( velocityTotalLocal.Magnitude(), pBody->Height(), 0 );
+	auto* wing = parent()->parent()->parent();
+    const double trueSpeed = velocityTotalLocal.Magnitude();
+    double fVelocity = wing->usesTrueAirspeed() ? trueSpeed : AirProperties::Airspeed(trueSpeed, pBody->Height(), 0);
 	velocityTotalLocal = fVelocity * velUnit;
 	double fWingSpeedVelocity2 = pow(velocityTotalLocal * normal, 2 ) + pow( velocityTotalLocal * getNormalFlow(), 2 );
 
@@ -103,10 +100,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	double fAoa = RadiansToDegrees(asin( tmp ));
 
 	double cl(0.0), cd(0.0), cm(0.0);
-	auto *pAOACLData = getAoaClData();
-	
-	if( pAOACLData ) 
-		pAOACLData->ClCdCm( fAoa, cl, cd, cm );
+    wing->lookupSection(fAoa, cl, cd, cm);
 
 	cl *= _clAdjustRatio; //Flap Control surfaces will adjust Cl.
 	cd *= _clAdjustRatio;
@@ -124,6 +118,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	}
 	else
 		cl = cd = cm = 0.0;
+
+    if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
+        wing->correctSection(fAoa, getContactPoint().x, cl, cd, cm);
 
 	double fDynamicPressureArea = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2 * dArea;
 

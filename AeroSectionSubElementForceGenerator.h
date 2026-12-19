@@ -5,7 +5,6 @@
 
 class AeroSectionElementForceGenerator;
 class AeroControlSurfaceBoundary;
-class AoaClData;
 class AeroControlSurface;
 
 #include <vector>
@@ -20,7 +19,6 @@ public:
 	AeroSectionSubElementForceGenerator(AeroSectionElementForceGenerator *parent);
 	AeroSectionElementForceGenerator * parent();
 	void addControlSurfaceReference(AeroControlSurface *pControlSurfaceRef);
-	AoaClData *getAoaClData();
 
 	void onApplyForce( Particle *p, double dt ) override;
     void drawForceGenerator(GSRigidBody *b, Renderer *r) override;

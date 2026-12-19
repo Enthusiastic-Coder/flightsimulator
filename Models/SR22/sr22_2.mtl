@@ -1,0 +1,43 @@
+#
+# Wavefront material file: C:\Project\GIT\qml-qtatcx\adsbmodels\sr22\sr22_2.mtl
+#
+# Converted by the PolyTrans geometry converter from Okino Computer Graphics, Inc.
+# Date/time of export: 09/23/2022 11:41:08
+#
+# Bounding box of geometry = (-5.98542,-0.0367678,-3.99484) to (6.04636,2.70731,3.97994).
+
+newmtl default
+	Ns 32
+	d 1
+	illum 2
+	Kd 0.4 0.4 0.4
+	Ks 0.7 0.7 0.7
+	Ka 0.3 0.3 0.3
+
+newmtl sr221
+	Ns 21
+	d 1
+	illum 2
+	Kd 0.588235 0.588235 0.588235
+	Ks 0.315 0.315 0.315
+	Ka 0.588235 0.588235 0.588235
+	map_Kd sr22.png
+
+newmtl sr22w
+	Ns 4
+	d 1
+	illum 2
+	Kd 0.588235 0.588235 0.588235
+	Ks 0.045 0.045 0.045
+	Ka 0.588235 0.588235 0.588235
+	map_Kd sr22.png
+
+newmtl white
+	Ns 32
+	d 1
+	illum 2
+	Kd 1 1 1
+	Ks 0.7 0.7 0.7
+	Ka 1 1 1
+	map_Kd white.bmp
+

@@ -32,6 +32,8 @@
 #include <vector>
 
 class TrackerAirbusRigidBody;
+class AircraftCarrierJSONRigidBody;
+class SR22RigidBody;
 class PlaybackPanel;
 
 #define Time_log(msg)
@@ -109,7 +111,7 @@ private:
     Airport _airport = Airport::EGLL;
     struct GibraltarGraphics
     {
-        std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader;
+        std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader, enhancedOceanShader;
         QOpenGLTexture shadowMap2{QOpenGLTexture::Target2D};
         QOpenGLTexture shadowMap3{QOpenGLTexture::Target2D};
         QOpenGLTexture shadowColor2{QOpenGLTexture::Target2D};
@@ -138,6 +140,7 @@ private:
     const JSONRigidBody* _pfdBody = nullptr;
     std::optional<PfdParameters> _renderedPfdParameters;
     std::optional<NdParameters> _renderedNdParameters;
+    std::optional<std::pair<int,int>> _renderedPistonInstruments;
     EngineDisplayParameters _renderedEngines;
     std::optional<ThrottleQuadrantParameters> _renderedThrottle;
     QRectF _cockpitThrottleViewport;
@@ -145,6 +148,7 @@ private:
     bool _cockpitView = false;
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
+    SR22RigidBody* _sr22 = nullptr;
     WorldSystem _WorldSystem;
     SimpleSpringModel _towTruckSpring;
     //TowTruck _towTruck;
@@ -180,6 +184,8 @@ private:
     QOpenGLTexture _shadowDepthMap1{QOpenGLTexture::Target2D};
     QOpenGLTexture _shadowTextureMap1{QOpenGLTexture::Target2D};
 
+    AircraftCarrierJSONRigidBody* _oceanCarrier = nullptr; // Owned by WorldSystem.
+    double _oceanSeconds = 0.0;
     float _nUVOffset = 0.0f;
     float g_WaterFlow = 0.02f;
 

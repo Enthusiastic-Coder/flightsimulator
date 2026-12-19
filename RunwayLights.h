@@ -18,6 +18,9 @@ public:
                  float heading, float length, float westThresholdDisplacement,
                  double glideSlopeDegrees, double eastDatumMetres, double westDatumMetres);
 
+    // Gibraltar-specific layout (separate from the Heathrow constructor).
+    RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocation& eastEnd);
+
     void render(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs,
                 float daylight) const;
     void release();

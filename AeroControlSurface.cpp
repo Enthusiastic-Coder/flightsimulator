@@ -67,6 +67,9 @@ void AeroControlSurface::onDeflectionChange()
 	if(bIsFlap)
 		_vDistDeflection = _distance_per_deflection * _deflection * Vector3F(0,0,-1);
 
+    if (_externalFlapAerodynamics)
+        return;
+
 	for( size_t i=0; i < _subElementForceGeneratorList.size(); ++i )
 	{
 		AeroSectionSubElementForceGenerator * sefg = _subElementForceGeneratorList[i];
@@ -89,8 +92,9 @@ void AeroControlSurface::onDeflectionChange()
 QuarternionF AeroControlSurface::onDeflectionChange(float front, float back)
 {
     //return MathSupport<float>::MakeQ(-_deflection * getRotAxis());
-    float deflection = DegreesToRadians(-_deflection );
-    float dBack = back + _distance_per_deflection * _deflection;
+    const float angle = _externalFlapAerodynamics ? 0.0f : _deflection;
+    float deflection = DegreesToRadians(-angle);
+    float dBack = back + _distance_per_deflection * angle;
     float phi = atan2f( dBack * sin(deflection), front + dBack * cos(deflection) );
     return MathSupport<float>::MakeQOrientation( RadiansToDegrees( phi ) * getRotAxis());
 }

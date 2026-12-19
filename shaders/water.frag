@@ -36,94 +36,65 @@ struct MATERIAL
 uniform MATERIAL material;
 
 /////////////////////////////////////////////////////
-varying mediump vec4 lightVertexPosition1;
-varying mediump vec4 lightVertexPosition2;
-varying mediump vec4 lightVertexPosition3;
+varying highp vec4 lightVertexPosition1;
+varying highp vec4 lightVertexPosition2;
+varying highp vec4 lightVertexPosition3;
 
 uniform sampler2D shadowMap1;
 uniform sampler2D shadowMap2;
 uniform sampler2D shadowMap3;
 
-float calcShadowValue()
+uniform highp vec2 shadowTexel1;
+uniform highp float shadowBias1;
+uniform highp vec2 shadowTexel2;
+uniform highp float shadowBias2;
+uniform highp vec2 shadowTexel3;
+uniform highp float shadowBias3;
+
+float areaWeight(vec4 clip, vec2 texel)
 {
-    mediump float shadowValue = 0.0;
-
-    int sampleCount = 0;
-
-    if(length(outPosition) < 2500.0)
-    {
-        mediump vec4 lightVertexPosition1W = lightVertexPosition1 / lightVertexPosition1.w;
-        mediump vec4 lightVertexPosition2W = lightVertexPosition2 / lightVertexPosition2.w;
-        mediump vec4 lightVertexPosition3W = lightVertexPosition3 / lightVertexPosition3.w;
-
-        mediump vec2 shadowUV1;
-        mediump vec2 shadowUV2;
-        mediump vec2 shadowUV3;
-
-        for(int x=-1; x <=1; ++x)
-        {
-            for(int y=-1; y<=1; ++y)
-            {
-                sampleCount++;
-
-                vec2 offset = vec2( dims.x*float(x), dims.y*float(y) );
-                shadowUV1 = lightVertexPosition1W.xy + offset;
-
-                if( shadowUV1.x >= 0.0 && shadowUV1.x <=1.0 && shadowUV1.y >= 0.0 && shadowUV1.y <= 1.0 )
-                {
-                    if(lightVertexPosition1.z > 1.0)
-                        shadowValue++;
-
-                    else if( texture2D(shadowMap1,shadowUV1).r >= (lightVertexPosition1W.z-0.001))
-                        shadowValue++;
-                }
-                else
-                {
-                    shadowUV2 = lightVertexPosition2W.xy + offset;
-                    if( shadowUV2.x >= 0.0 && shadowUV2.x <=1.0 && shadowUV2.y >= 0.0 && shadowUV2.y <= 1.0 )
-                    {
-                        if(lightVertexPosition2.z > 1.0)
-                            shadowValue++;
-                        else if( texture2D(shadowMap2,shadowUV2).r >= (lightVertexPosition2W.z-0.001))
-                            shadowValue++;
-                    }
-                    else
-                    {
-                        shadowUV3 = lightVertexPosition3W.xy + offset;
-
-                        if( shadowUV3.x >= 0.0 && shadowUV3.x <=1.0 && shadowUV3.y >= 0.0 && shadowUV3.y <= 1.0 )
-                        {
-                            if(lightVertexPosition3.z > 1.0)
-                                shadowValue++;
-                            else
-                                if( texture2D(shadowMap3,shadowUV3).r >= (lightVertexPosition3W.z-0.001))
-                                    shadowValue++;
-                        }
-                        else
-                            shadowValue++;
-                    }
-
-                }
-            }
-        }
-
-        shadowValue /= float(sampleCount);
-
-        shadowValue = max(shadowValue,0.1) + 0.05;
-        //r==1.0 not in shadow  //r==0.0 it's in shadow
-    }
-    else
-        shadowValue = 1.0;
-
-    return shadowValue;
+    if (clip.w <= 0.0) return 0.0;
+    vec3 p = clip.xyz / clip.w;
+    float edge = min(min(p.x, p.y), min(1.0-p.x,1.0-p.y));
+    float depthEdge = min(p.z, 1.0-p.z);
+    if (edge <= 1.5*max(texel.x,texel.y) || depthEdge <= 0.0) return 0.0;
+    return smoothstep(1.5*max(texel.x,texel.y), 0.055, edge)
+         * smoothstep(0.0,0.025,depthEdge);
 }
+float filteredShadow(sampler2D map, vec4 clip, vec2 texel, float bias, float facing)
+{
+    vec3 p=clip.xyz/clip.w;
+    float receiverBias=bias*(0.8+2.0*(1.0-clamp(facing,0.0,1.0)));
+    float visibility=0.0;
+    for(int x=-1; x<=1; ++x)
+        for(int y=-1; y<=1; ++y)
+            visibility += step(p.z-receiverBias, texture2D(map,p.xy+vec2(float(x),float(y))*texel).r);
+    return visibility/9.0;
+}
+
+float calcShadowValue(float facing)
+{
+    if (sunStrength <= 0.0001) return 1.0;
+    float v=1.0;
+    float w1=areaWeight(lightVertexPosition1,shadowTexel1);
+    if(w1 >= 0.999) return mix(0.15,1.0,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing));
+    float w2=areaWeight(lightVertexPosition2,shadowTexel2);
+    if(w2 >= 0.999 && w1 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing));
+    float w3=areaWeight(lightVertexPosition3,shadowTexel3);
+    if(w3 >= 0.999 && w1 <= 0.0 && w2 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing));
+    if(w3>0.0) v=mix(v,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing),w3);
+    if(w2>0.0) v=mix(v,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing),w2);
+    if(w1>0.0) v=mix(v,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing),w1);
+    return mix(0.15,1.0,clamp(v,0.0,1.0));
+}
+
 /////////////////////////////////////////////////////
 
 
 
 void main()
 {
-    mediump float shadowValue = max( 0.75, calcShadowValue());
+    mediump float shadowValue = max(0.75, calcShadowValue(max(dot(normalize(outNormal),normalize(eyeLightDirection)),0.0)));
     mediump vec4 dudvValue = texture2D(dudvMap, outUV);
     dudvValue = normalize(dudvValue * 2.0 - 1.0) / 5.0;
 

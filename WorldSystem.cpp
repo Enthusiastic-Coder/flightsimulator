@@ -5,6 +5,7 @@
 #include "JSONRigidBodyCollection.h"
 #include "JSONRigidBody.h"
 #include "WorldSystem.h"
+#include "GibraltarLayout.h"
 
 #include "MipMapTerrainMeshModelCollection.h"
 #include "HeightData.h"
@@ -474,15 +475,49 @@ void WorldSystem::loadAirportScenery(Airport airport)
     }
     else
     {
-        const auto addStrip = [&](const GPSLocation& location) {
-            auto strip = std::make_unique<RunwayMeshObject>();
-            strip->location = location;
-            strip->meshModel.setTextureName("airport_layout.png");
-            strip->meshModel.Build(-90, 380, 3200, 20.0f);
-            _runwayList.push_back(std::move(strip));
+        using namespace GibraltarLayout;
+        const GPSLocation origin(eastLat, eastLon);
+        const auto rotation = MathSupport<float>::MakeQHeading(heading);
+        const auto point = [&](float lateral, float along) {
+            return QVRotate(rotation, Vector3F(lateral, 0, -along));
         };
-        addStrip(GPSLocation(36.151149, -5.349627) + Vector3F(1000, 0, -3500));
-        addStrip(GPSLocation(36.151473, -5.339343) + Vector3F(290, 0, 35));
+        auto runway = std::make_unique<RunwayMeshObject>();
+        runway->location = origin + point(-width / 2, 0);
+        runway->meshModel.setTextureName("gibraltar_09_27.png", GL_LINEAR_MIPMAP_LINEAR);
+        runway->meshModel.Build(heading, width, length, 10.f, true);
+        _runwayList.push_back(std::move(runway));
+        _runwayEndpoints.emplace_back(origin, origin + point(0, length));
+        _runwayLights.emplace_back(*_TerrainCollection[0], origin);
+
+        const auto apron = [&](float x, float along, float w, float l) {
+            auto mesh = std::make_unique<SimpleRunwayMeshModel>();
+            mesh->setTextureName("gibraltar_apron.png", GL_LINEAR_MIPMAP_LINEAR);
+            mesh->setTextureMag(w / 12.f, l / 12.f);
+            mesh->Build(heading, w, l, 10.f, true);
+            _TerrainCollection[0]->attachModel(*mesh, origin + point(x, along), .04f);
+            _airportSurfaceMeshes.push_back(std::move(mesh));
+        };
+        // Provisional apron footprints pending aerial/terrain check.
+        apron(75, 300, 55, 380); // north/civil
+        apron(-115, 765, 48, 220); // south
+        auto taxi = std::make_unique<TaxiwayMeshModel>();
+        for (const auto& route : routes) {
+            std::vector<Vector3F> centreline;
+            centreline.push_back(point(route.points.front().lateral, route.points.front().along));
+            for (std::size_t i = 1; i < route.points.size(); ++i) {
+                const auto a = route.points[i-1], b = route.points[i];
+                const auto dx = b.lateral-a.lateral, ds = b.along-a.along;
+                const int steps = std::max(1, static_cast<int>(std::ceil(std::hypot(dx, ds) / 10.f)));
+                for (int j = 1; j <= steps; ++j) {
+                    const float f = static_cast<float>(j) / steps;
+                    centreline.push_back(point(a.lateral + f*dx, a.along + f*ds));
+                }
+            }
+            taxi->addRoute(centreline, 19.f);
+        }
+        _TerrainCollection[0]->attachModel(*taxi, origin, .07f);
+        _airportSurfaceMeshes.push_back(std::move(taxi));
+        // No fictitious ILS at LXGB. Existing ILS state remains empty.
     }
 
     for (auto& it : _runwayList)

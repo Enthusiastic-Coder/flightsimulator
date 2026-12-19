@@ -29,30 +29,49 @@ uniform MATERIAL material;
 uniform int debug;
 
 /////////////////////////////////////////////////////
-varying mediump vec4 lightVertexPosition1;
+varying highp vec4 lightVertexPosition1;
 uniform sampler2D shadowMap1;
 
+uniform highp vec2 shadowTexel1;
+uniform highp float shadowBias1;
+
+float areaWeight(vec4 clip, vec2 texel)
+{
+    if (clip.w <= 0.0) return 0.0;
+    vec3 p = clip.xyz / clip.w;
+    float edge = min(min(p.x, p.y), min(1.0-p.x,1.0-p.y));
+    float depthEdge = min(p.z, 1.0-p.z);
+    if (edge <= 1.5*max(texel.x,texel.y) || depthEdge <= 0.0) return 0.0;
+    return smoothstep(1.5*max(texel.x,texel.y), 0.055, edge)
+         * smoothstep(0.0,0.025,depthEdge);
+}
+float filteredShadow(sampler2D map, vec4 clip, vec2 texel, float bias, float facing)
+{
+    vec3 p=clip.xyz/clip.w;
+    float receiverBias=bias*(0.8+2.0*(1.0-clamp(facing,0.0,1.0)));
+    float visibility=0.0;
+    for(int x=-1; x<=1; ++x)
+        for(int y=-1; y<=1; ++y)
+            visibility += step(p.z-receiverBias, texture2D(map,p.xy+vec2(float(x),float(y))*texel).r);
+    return visibility/9.0;
+}
+
+float calcShadowValue(float facing)
+{
+    if (sunStrength <= 0.0001) return 1.0;
+    float v=1.0;
+    float w1=areaWeight(lightVertexPosition1,shadowTexel1);
+    if(w1 >= 0.999) return mix(0.15,1.0,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing));
+    if(w1>0.0) v=mix(v,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing),w1);
+    return mix(0.15,1.0,clamp(v,0.0,1.0));
+}
 void main()
 {
-    //mediump float shadowValue = calcShadowValue();
-
-    mediump vec4 lightVertexPosition1W = lightVertexPosition1/lightVertexPosition1.w;
-
-    mediump float shadowValue = 1.0;
-
-    if( lightVertexPosition1W.x >= 0.0 && lightVertexPosition1W.x <= 1.0
-            && lightVertexPosition1W.y >= 0.0 && lightVertexPosition1W.y <= 1.0)
-    {
-        if (texture2D(shadowMap1,lightVertexPosition1W.xy).r < (lightVertexPosition1W.z-0.001))
-            shadowValue = 0.0;
-    }
-    shadowValue = max(shadowValue,0.4) + 0.05;
-
-
     mediump vec3 N = normalize(outNormal);
     mediump vec3 L = normalize(eyeLightDirection);
     mediump vec3 E = normalize(-outPosition.xyz);
     mediump float NdotL = max(dot(N,L), 0.0);
+    mediump float shadowValue = calcShadowValue(NdotL);
     mediump vec3 HV = normalize( L + E);
     mediump float NdotHV = max( dot( N,HV),0.0 );
 
@@ -70,8 +89,7 @@ void main()
         textureColor.rgb = mix(textureColor.rgb, detail.rgb, detailWeight);
     }
 
-    //if( textureColor.a < 0.00001)
-      //  discard;
+    if (textureColor.a < 0.00001) discard;
 
     if( debug == 0 )
     {

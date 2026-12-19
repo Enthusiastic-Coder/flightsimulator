@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "RunwayLights.h"
+#include "GibraltarLayout.h"
 #include "MipMapTerrainMeshModel.h"
 #include "OpenGLPipeline.h"
 #include "OpenGLRenderer.h"
@@ -121,6 +122,55 @@ RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocat
     addApproach(_east, 23.0f, 1.0f, 1.0f, 0.0f, eastDatumMetres);
     const float westThreshold = length - westThresholdDisplacement;
     addApproach(_west, westThreshold, length - 1.0f, -1.0f, westThreshold, westDatumMetres);
+}
+
+RunwayLights::RunwayLights(const MipMapTerrainMeshModel& terrain, const GPSLocation& eastEnd)
+    : _origin(eastEnd), _glideSlopeDegrees(GibraltarLayout::glideSlope)
+{
+    using namespace GibraltarLayout;
+    const GPSModelTransform modelSpace(_origin);
+    const auto rotation = MathSupport<float>::MakeQHeading(heading);
+    const auto location = [&](float x, float s) {
+        return _origin + QVRotate(rotation, Vector3F(x, 0, -s));
+    };
+    const auto lamp = [&](const Lamp& l) {
+        const auto p = location(l.p.lateral, l.p.along);
+        // SALS on raised fixtures over the sea, not on terrain bathymetry.
+        const float base = l.overWater ? 3.3f : terrain.surfaceElevation(p);
+        return modelSpace.ToLocal(p + (base + l.height));
+    };
+    const auto setup = [&](Approach& approach, float threshold, float dir) {
+        const auto p = location(0, threshold);
+        approach.papiThreshold = p + terrain.surfaceElevation(p);
+        approach.threshold = modelSpace.ToLocal(approach.papiThreshold);
+        approach.inward = QVRotate(rotation, Vector3F(0, 0, -dir));
+        const auto farEnd = location(0, dir > 0 ? length : 0.f);
+        const auto axis = approach.papiThreshold.offSetTo(farEnd);
+        approach.papiInbound = Vector3F(axis.x, 0, axis.z).Unit();
+        approach.papiBeamOffset = static_cast<float>(meht / std::tan(DegreesToRadians(glideSlope)));
+    };
+    setup(_east, eastThreshold, 1.f);
+    setup(_west, westThreshold, -1.f);
+    for (const auto& l : makeLamps()) {
+        Vector3F colour = white;
+        float size = .85f, intensity = 1.f;
+        switch (l.colour) {
+        case Colour::Green: colour = green; break;
+        case Colour::Red: colour = endRed; break;
+        case Colour::Blue: colour = Vector3F(.12f, .32f, 1.f); size = .52f; intensity = .7f; break;
+        case Colour::White: break;
+        }
+        LampGate gate = LampGate::Always;
+        switch (l.gate) {
+        case Gate::EastApproach: gate = LampGate::EastApproach; break;
+        case Gate::WestApproach: gate = LampGate::WestApproach; break;
+        case Gate::EastEnd: gate = LampGate::EastEnd; break;
+        case Gate::WestEnd: gate = LampGate::WestEnd; break;
+        case Gate::Always: break;
+        }
+        add(lamp(l), colour, size, intensity, gate,
+            l.kind == Kind::Papi ? LampKind::Papi : LampKind::Steady, l.index);
+    }
 }
 
 void RunwayLights::add(const Vector3F& position, const Vector3F& colour, float size, float intensity,

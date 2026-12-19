@@ -1,0 +1,66 @@
+#pragma once
+
+#include <array>
+#include "Airport.h"
+#include "AeroForceGenerator.h"
+#include "GravityForceGenerator.h"
+#include "JSONRigidBody.h"
+#include "TrackerAircraftExterior.h"
+#include "WheelSpringForceGenerator.h"
+
+class SR22RigidBody final : public JSONRigidBody
+{
+public:
+    explicit SR22RigidBody(Airport airport);
+    TrackerAircraftExterior& exterior() { return _exterior; }
+    AircraftExteriorPose exteriorPose();
+    float rpm() const { return _propeller.rpm; }
+    double flapDegrees() const { return _flapDegrees; }
+
+    void initialiseGeometry() override;
+    void releaseGraphics() override { _exterior.release(); }
+    Matrix3x3F physicalInertia() const override;
+    std::optional<BoundingBox> renderBounds() const override;
+    void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
+    void updateCameraView() override;
+    void airResetPos() override;
+    void airFlapIncr(int increment) override;
+    void update(double dt) override;
+    float getPower(int) override { return _propeller.throttle; }
+    float getPowerOutput(int) override { return _propeller.throttle; }
+    void setPower(float percent) override;
+    bool onMouseWheel(int delta) override;
+    bool onAsyncKeyPress(IScreenMouseInfo* screen, float dt) override;
+    void applyBrakes(bool enabled) override { _brakes = enabled; }
+    void setRecorderHook(FlightRecorder& recorder) override;
+
+private:
+    class Propeller final : public GSForceGenerator
+    {
+    public:
+        FORCEGENERATOR_TYPE(Type_Custom)
+        void onApplyForce(Particle* particle, double dt) override;
+        float throttle = 0.0f;
+        float rpm = 0.0f;
+        double phase = 0.0; // Unwrapped so replay interpolation crosses revolutions continuously.
+    };
+
+    AeroControlSurface* rollSurface(AeroForceGenerator& wing);
+    AeroControlSurface* pitchSurface(AeroForceGenerator& tail);
+    void readRollPitchCommands(float& roll, float& pitch) override;
+    void positionAtAirport();
+
+    Airport _airport;
+    std::array<AoaClData, 3> _wingPolars;
+    AoaClData _tailPolar;
+    AeroForceGenerator _leftWing{&_wingPolars[0], true}, _rightWing{&_wingPolars[0], true};
+    AeroForceGenerator _leftTail{&_tailPolar}, _rightTail{&_tailPolar}, _fin{&_tailPolar};
+    GravityForceGenerator _gravity;
+    Propeller _propeller;
+    std::array<WheelSpringForceGenerator, 3> _wheels;
+    TrackerAircraftExterior _exterior{TrackerAircraftExterior::Type::SR22};
+    int _flapDetent = 0;
+    double _flapDegrees = 0.0;
+    double _visualTime = 0.0;
+    bool _brakes = false;
+};

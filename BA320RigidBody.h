@@ -90,6 +90,7 @@ public:
     void applyBrakes(float dt, bool bShift);
  
 private:
+    int _flapDetent = 0;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
 	void initSpeedAndPos();
     Airport _airport;

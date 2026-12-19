@@ -1,0 +1,53 @@
+newmtl _2___Default
+Ka 0.3 0.3 0.3
+Kd 1 1 1
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd wall.png
+
+newmtl _3___Default
+Ka 0.3 0.3 0.3
+Kd 0.19 0.30 0.39
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd glazing.bmp
+
+newmtl _7___Default
+Ka 0.3 0.3 0.3
+Kd 0.376471 0.376471 0.376471
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd white.bmp
+
+newmtl _9
+Ka 0.3 0.3 0.3
+Kd 1 1 1
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd Concrete.png
+
+newmtl dome
+Ka 0.3 0.3 0.3
+Kd 0.82 0.84 0.85
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd white.bmp
+
+newmtl gg
+Ka 0.3 0.3 0.3
+Kd 0.270588 0.254902 0.266667
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd white.bmp

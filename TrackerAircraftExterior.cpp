@@ -22,13 +22,28 @@ struct AircraftAsset
 {
     const char* directory;
     const char* stem;
-    std::array<const char*, 2> liveries;
+    std::vector<std::string> liveries;
     Vector3F alignment;
     float diameter;
 };
 
 const AircraftAsset a320Asset{"TrackerA320", "a320", {"ba", "airfrance"}, {0, 0.05f, 0.72f}, 37.5f};
 const AircraftAsset a380Asset{"TrackerA380", "a380", {"ba", "emirates"}, {0, 0.05f, -0.83f}, 81.75f};
+const AircraftAsset sr22Asset{
+    "SR22", "sr22", {
+        "neutral", "ais_flightschool", "atp_flightschoolone", "atp_flightschooltwo",
+        "belgian_airforce", "blackshape", "blue_bird", "cirrus_kadet",
+        "dhl_feeder", "fedex_feeder", "flyingdoctor", "fokker_four",
+        "french_airforce", "green_bigsmurf", "green_calimero", "grob_prefect",
+        "grob_tutor", "klm_phmlv", "klm_phmlz", "klm_vliegschool",
+        "kustwacht", "logoblue_dark", "logogrey_light", "logoocher_light",
+        "logopurple_dark", "logored_ferrari", "logoyellow_dark", "martinair_vliegschool",
+        "pilatus_italy", "pilatus_military", "pollution_control", "raytheon_texan",
+        "red_white", "red_whitestripes", "short_tucano", "transavia_school",
+        "upside_bluedark", "upside_browndark", "upside_purple", "upside_redferrari",
+        "upside_yellow", "yellow_question"
+    }, {0, 0, 0}, 11.67f
+};
 constexpr std::array<double, 5> lodBoundaries{360, 240, 150, 85, 42};
 constexpr int lodCount = static_cast<int>(lodBoundaries.size()) + 1;
 
@@ -58,7 +73,7 @@ std::unique_ptr<Geometry> importLod(const QDir& root, const AircraftAsset& asset
     const auto stem = QString::fromLatin1(asset.stem);
     const auto filename = stem + (lod == 0 ? QStringLiteral(".obj") : QStringLiteral("_%1.obj").arg(lod));
     const auto resolve = [&](const QString& name) {
-        return resolveTexture(root, QString::fromLatin1(asset.liveries[livery]), name);
+        return resolveTexture(root, QString::fromStdString(asset.liveries[livery]), name);
     };
     return AircraftObj::import(root.filePath(filename), asset.alignment, resolve, true);
 }
@@ -79,6 +94,8 @@ struct PartMotion
 {
     Vector3F hinge;
     Vector3F rotation;
+    Vector3F hingeAxis;
+    float hingeAngle = 0;
     Vector3F wheelCenter;
     Vector3F wheelRotation;
     float suspension = 0;
@@ -100,6 +117,55 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     const bool right = center.x > 0;
     const float side = right ? 1.0f : -1.0f;
     PartMotion motion{};
+    if (type == AircraftType::SR22)
+    {
+        if (name == "SR22_Propeller")
+        {
+            motion.hinge = {0.000895f, 1.15336f, -3.58f};
+            motion.rotation.z = pose.propellerAngle;
+        }
+        else if (begins("Wheel"))
+        {
+            const int wheel = name == "WheelF" ? 0 : name == "WheelL" ? 1 : 2;
+            const Vector3F centres[] = {{0.00051f, 0.11294f, -3.10483f},
+                                        {-1.5415f, 0.19547f, -1.0627f}, {1.5408f, 0.19547f, -1.0627f}};
+            motion.wheelCenter = centres[wheel];
+            motion.wheelRotation = {-pose.wheelAngle[wheel], wheel == 0 ? pose.steering : 0, 0};
+            motion.suspension = -pose.suspension[wheel];
+        }
+        else if (begins("Ailero") || begins("Flap") || begins("Elev") || name == "Rudder")
+        {
+            const bool left = name.back() == 'L';
+            const float side = left ? -1.0f : 1.0f;
+            Vector3F end;
+            if (begins("Ailero"))
+            {
+                motion.hinge = {side * 3.59f, 1.063f, -0.734f};
+                end = {side * 5.034f, 1.169f, -0.807f};
+                motion.hingeAngle = left ? pose.aileronLeft : pose.aileronRight;
+            }
+            else if (begins("Flap"))
+            {
+                motion.hinge = {side * 0.927f, 0.86f, -0.593f};
+                end = {side * 3.584f, 1.063f, -0.734f};
+                motion.hingeAngle = left ? -pose.flapLeft : -pose.flapRight;
+            }
+            else if (begins("Elev"))
+            {
+                motion.hinge = {side * 0.145f, 1.339f, 2.965f};
+                end = {side * 1.799f, 1.359f, 2.965f};
+                motion.hingeAngle = left ? pose.elevatorLeft : pose.elevatorRight;
+            }
+            else
+            {
+                motion.hinge = {0, 1.35f, 3.32f};
+                end = {0, 2.64f, 3.5f};
+                motion.hingeAngle = pose.rudder;
+            }
+            motion.hingeAxis = (end - motion.hinge).Unit() * side;
+        }
+        return motion;
+    }
     if (begins("WHEEL"))
     {
         const bool nose = large ? begins("WHEEL_nose_") : begins("WHEELFront") || begins("WHEELN");
@@ -153,7 +219,23 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
 {
     const auto hinge = motion.hinge + alignment;
     stack.Translate(hinge);
-    stack.Top().RotateModel(motion.rotation);
+    if (motion.hingeAngle != 0)
+    {
+        const double half = DegreesToRadians(-static_cast<double>(motion.hingeAngle)) / 2;
+        const auto axis = motion.hingeAxis.toDouble() * std::sin(half);
+        const QuarternionD rotation(std::cos(half), axis.x, axis.y, axis.z);
+        const auto x = QVRotate(rotation, Vector3D(1, 0, 0));
+        const auto y = QVRotate(rotation, Vector3D(0, 1, 0));
+        const auto z = QVRotate(rotation, Vector3D(0, 0, 1));
+        Matrix4x4D transform;
+        transform.LoadIdentity();
+        transform.m11 = x.x; transform.m12 = y.x; transform.m13 = z.x;
+        transform.m21 = x.y; transform.m22 = y.y; transform.m23 = z.y;
+        transform.m31 = x.z; transform.m32 = y.z; transform.m33 = z.z;
+        stack.Top() *= transform;
+    }
+    else
+        stack.Top().RotateModel(motion.rotation);
     stack.Translate(-hinge);
     const auto center = motion.wheelCenter + alignment;
     stack.Translate(center + Vector3F(0, motion.suspension, 0));
@@ -164,11 +246,13 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
 
 struct TrackerAircraftExterior::State
 {
-    explicit State(AircraftType type) : type(type), asset(type == AircraftType::A380 ? a380Asset : a320Asset) {}
+    explicit State(AircraftType type)
+        : type(type), asset(type == AircraftType::SR22 ? sr22Asset : type == AircraftType::A380 ? a380Asset : a320Asset),
+          cache(asset.liveries.size()) {}
     AircraftType type;
     const AircraftAsset& asset;
     Textures textures;
-    std::array<std::array<CacheEntry, lodCount>, 2> cache;
+    std::vector<std::array<CacheEntry, lodCount>> cache;
     std::future<std::unique_ptr<Geometry>> pending;
     LodKey pendingKey{};
     LodKey activeKey{};
@@ -228,7 +312,7 @@ void TrackerAircraftExterior::prepare(double projectedPixels)
                 auto model = std::make_unique<Model>();
                 if (model->upload(*geometry, state.textures))
                 {
-                    qInfo("Tracker %s %s LOD %d ready: %zu triangles", state.asset.stem, state.asset.liveries[livery], lod,
+                    qInfo("Tracker %s %s LOD %d ready: %zu triangles", state.asset.stem, state.asset.liveries[livery].c_str(), lod,
                           geometry->vertices.size() / 9);
                     entry.model = std::move(model);
                     if (!state.active)
@@ -286,7 +370,7 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
         const auto motion = motionFor(part, _state->type, pose);
         if (motion.hidden)
             continue;
-        const bool moving = !(motion.rotation == Vector3F::Null()) ||
+        const bool moving = motion.hingeAngle != 0 || !(motion.rotation == Vector3F::Null()) ||
             !(motion.wheelRotation == Vector3F::Null()) || motion.suspension != 0;
         if (moving)
         {
@@ -339,11 +423,15 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
     if (!_state->active)
         return;
 
-    // Canonical anchors from bounds of Tracker's LOD 0 STROBE meshes.
+    // Canonical anchors from Tracker LOD 0 and the staged SR22 geometry.
+    const bool cirrus = _state->type == AircraftType::SR22;
     const bool large = _state->type == AircraftType::A380;
-    const Vector3F left = large ? Vector3F(-40.004f, 8.431f, 8.398f) : Vector3F(-16.715f, 3.855f, 2.991f);
-    const Vector3F right = large ? Vector3F(40.028f, 8.568f, 8.398f) : Vector3F(16.719f, 3.855f, 2.991f);
-    const Vector3F beacon = large ? Vector3F(0.004f, 11.053f, -17.002f) : Vector3F(0, 5.741f, -6.269f);
+    const Vector3F left = cirrus ? Vector3F(-5.891f, 1.238f, -1.003f)
+        : large ? Vector3F(-40.004f, 8.431f, 8.398f) : Vector3F(-16.715f, 3.855f, 2.991f);
+    const Vector3F right = cirrus ? Vector3F(5.906f, 1.238f, -1.003f)
+        : large ? Vector3F(40.028f, 8.568f, 8.398f) : Vector3F(16.719f, 3.855f, 2.991f);
+    const Vector3F beacon = cirrus ? Vector3F(0, 2, -0.995f)
+        : large ? Vector3F(0.004f, 11.053f, -17.002f) : Vector3F(0, 5.741f, -6.269f);
     const Vector3F red(1, 0.04f, 0.02f), green(0.08f, 1, 0.20f), white(1, 1, 1);
     const Vector3F warm(1, 0.96f, 0.86f);
 
@@ -380,10 +468,13 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
 
     const float night = 1.0f - daylight;
     const float visibility = std::clamp(1.0f - distance / (40 * 1852.0f), 0.0f, 1.0f);
-    addGlow(left + Vector3F(-0.22f, 0, 0), red, visibility * (0.45f + 0.35f * night), 2.4f, true);
-    addGlow(right + Vector3F(0.22f, 0, 0), green, visibility * (0.45f + 0.35f * night), 2.4f, true);
-    addGlow(large ? Vector3F(0, 9.4f, 35.9f) : Vector3F(0, 4.6f, 18.9f), white,
-            visibility * (0.4f + 0.32f * night), 2.2f, true);
+    if (!cirrus)
+    {
+        addGlow(left + Vector3F(-0.22f, 0, 0), red, visibility * (0.45f + 0.35f * night), 2.4f, true);
+        addGlow(right + Vector3F(0.22f, 0, 0), green, visibility * (0.45f + 0.35f * night), 2.4f, true);
+        addGlow(large ? Vector3F(0, 9.4f, 35.9f) : Vector3F(0, 4.6f, 18.9f), white,
+                visibility * (0.4f + 0.32f * night), 2.2f, true);
+    }
 
     const float period = large ? 1.62f : 1.45f;
     const float phase = static_cast<float>(std::fmod(pose.time + (large ? 0.23 : 0.0), period));
@@ -397,12 +488,12 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
     addGlow(right, white, flash * ground * visibility, radius);
     const float redFlash = pulse(phase - 0.65f) * ground * visibility;
     addGlow(beacon, red, redFlash, radius * 0.75f);
-    if (!large)
+    if (!large && !cirrus)
         addGlow(Vector3F(0.08f, 1.55f, -1.356f), red, redFlash, radius * 0.75f);
 
     const float fadeStart = (daylight > 0.5f ? 2.0f : 3.0f) * 1852;
     const float fadeEnd = (daylight > 0.5f ? 5.0f : 7.0f) * 1852;
-    const float landing = pose.gear >= 0.98 ? smoothUnit((fadeEnd - distance) / (fadeEnd - fadeStart)) : 0;
+    const float landing = !cirrus && pose.gear >= 0.98 ? smoothUnit((fadeEnd - distance) / (fadeEnd - fadeStart)) : 0;
     const Vector3D beam(0, -0.16 / 1.5, -1);
     const Vector3F mount = large ? Vector3F(5.20f, 4.20f, -17.85f) : Vector3F(2.45f, 2.98f, -4.40f);
     const float lampForward = std::clamp(static_cast<float>(_state->asset.diameter * 0.02), 0.4f, 1.2f);
@@ -457,7 +548,8 @@ void TrackerAircraftExterior::release()
 {
     auto& state = *_state;
     state.active = nullptr;
-    state.cache = {};
+    state.cache.clear();
+    state.cache.resize(state.asset.liveries.size());
     state.textures.clear();
     state.pending = {};
 }

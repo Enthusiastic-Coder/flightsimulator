@@ -17,6 +17,7 @@ struct AircraftExteriorPose
     std::array<float, 5> suspension{};
     std::array<float, 5> wheelAngle{};
     float steering = 0;
+    float propellerAngle = 0;
     float aileronLeft = 0, aileronRight = 0;
     float elevatorLeft = 0, elevatorRight = 0;
     float rudder = 0;
@@ -26,7 +27,7 @@ struct AircraftExteriorPose
 class TrackerAircraftExterior
 {
 public:
-    enum class Type { A320, A380 };
+    enum class Type { A320, A380, SR22 };
     explicit TrackerAircraftExterior(Type type = Type::A320);
     ~TrackerAircraftExterior();
 
