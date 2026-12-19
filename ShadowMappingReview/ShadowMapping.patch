@@ -1,0 +1,213 @@
+diff --git a/MipMapTerrainMeshModelCollection.cpp b/MipMapTerrainMeshModelCollection.cpp
+index 15cc415..667852a 100644
+--- a/MipMapTerrainMeshModelCollection.cpp
++++ b/MipMapTerrainMeshModelCollection.cpp
+@@ -40,7 +40,6 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
+ 
+         for (unsigned int shadowID = args->camID + 1; shadowID <= args->camID + shadowMapCount; ++shadowID)
+ 		{
+-			OpenGLPipeline::Get(shadowID).GetProjection().Top().m34 += fDiff;
+ 			OpenGLPipeline::Get(shadowID).Push();
+             OpenGLPipeline::Get(shadowID).GetModel().TranslateLocation(it->GetLocation());
+             OpenGLPipeline::Get(shadowID).ApplyLightBPMV(args->progId());
+@@ -62,7 +61,6 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
+         for (unsigned int shadowID = args->camID + 1; shadowID <= args->camID + shadowMapCount; ++shadowID)
+ 		{
+ 			OpenGLPipeline::Get(shadowID).Pop();
+-			OpenGLPipeline::Get(shadowID).GetProjection().Top().m34 -= fDiff;
+             OpenGLPipeline::Get(shadowID).ApplyLightBPMV(args->progId());
+ 		}
+ 
+diff --git a/QtSimulatorWindow.cpp b/QtSimulatorWindow.cpp
+index f9a7be1..52c2237 100644
+--- a/QtSimulatorWindow.cpp
++++ b/QtSimulatorWindow.cpp
+@@ -2,6 +2,7 @@
+ #include "QtSimulatorWindow.h"
+ #include <QCursor>
+ #include "ShaderFiles.h"
++#include "ShadowReference.h"
+ #include "PlaybackPanel.h"
+ #include "TextureLoader.h"
+ #include <QFile>
+@@ -408,6 +409,8 @@ bool QtSimulatorWindow::createFrameBufferAndShaders()
+     }
+ 
+ 
++    _shadowDepthMap1.setMinMagFilters(QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
++
+     if (!TextureLoader::allocateRenderTexture(_shadowTextureMap1, 512 * f[0], 512 * f[0], QOpenGLTexture::RGBA8_UNorm))
+     {
+         qInfo( "Failed to be created. - Depth Color Texure Buffer Failed");
+@@ -455,6 +458,9 @@ bool QtSimulatorWindow::initialiseGibraltarGraphics()
+         qInfo("Failed to be created. - Depth Texure 3 Buffer Failed");
+         return false;
+     }
++    graphics->shadowMap2.setMinMagFilters(QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
++    graphics->shadowMap3.setMinMagFilters(QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
++
+     if (!TextureLoader::allocateRenderTexture(graphics->shadowColor2, shadowSize, shadowSize, QOpenGLTexture::RGBA8_UNorm))
+     {
+         qInfo("Failed to be created. - Depth Color Texure 2 Buffer Failed");
+@@ -1308,7 +1314,7 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
+     OpenGLMatrixStack &view = OpenGLPipeline::Get(camID).GetView();
+ 
+     const double halfSize = size * 0.5;
+-    const double lightDistance = std::max(500.0, halfSize);
++    const double lightDistance = ShadowReference::lightDistance(size);
+     auto& projection = OpenGLPipeline::Get(camID).GetProjection();
+     projection.LoadIdentity();
+     projection.SetOrthographic(-halfSize, halfSize, -halfSize, halfSize, 1, 2 * lightDistance);
+@@ -1316,7 +1322,7 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
+     Matrix4x4D cameraRotation;
+     cameraRotation.LoadIdentity();
+     cameraRotation.RotateView(_camera.localView()->getOrientation());
+-    const auto ahead = cameraRotation.Inverse() * Vector4D(0, 0, -(offset + halfSize), 0);
++    const auto ahead = cameraRotation.Inverse() * Vector4D(0, 0, -offset, 0);
+     const Vector3D center(ahead.x, ahead.y, ahead.z);
+     const auto sun = _skyConditions.sunDirection.toDouble();
+     const Vector3D up = std::abs(sun.y) > 0.98 ? Vector3D(0, 0, -1) : Vector3D(0, 1, 0);
+@@ -1324,9 +1330,49 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
+     view.LookAt(center + sun * lightDistance, center, up);
+     view.TranslateLocation(_camera.localView()->getPosition());
+ 
++    // Snap a fixed airport reference in clip space to the light texture's texel grid.
++    // Use the same SDK double-precision model/view path as the real geometry.
++    auto& lightPipeline = OpenGLPipeline::Get(camID);
++    auto& model = lightPipeline.GetModel();
++    model.Push();
++    model.TranslateLocation(_airport == Airport::LXGB
++        ? GPSLocation(36.151473, -5.339665) : GPSLocation(51.464951, -0.434115));
++    const auto clip = lightPipeline.GetMVP() * Vector4D(0, 0, 0, 1);
++    model.Pop();
++    if (std::abs(clip.w) > 1e-9)
++    {
++        projection.Top().m14 += ShadowReference::clipSnap(clip.x/clip.w, shadowMap.width());
++        projection.Top().m24 += ShadowReference::clipSnap(clip.y/clip.w, shadowMap.height());
++    }
++
+     GLint viewport[4];
+     glGetIntegerv(GL_VIEWPORT, viewport);
+ 
++    // Keep shadow-map draws independent of outer scene raster state.
++    GLboolean depthWrite;
++    glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrite);
++    const bool cull = glIsEnabled(GL_CULL_FACE), blend = glIsEnabled(GL_BLEND);
++    const bool depth = glIsEnabled(GL_DEPTH_TEST), scissor = glIsEnabled(GL_SCISSOR_TEST);
++    const bool stencil = glIsEnabled(GL_STENCIL_TEST);
++#ifdef WIN32
++    GLint polygon[2];
++    glGetIntegerv(GL_POLYGON_MODE, polygon);
++    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
++#endif
++    const auto restore = qScopeGuard([&] {
++        _openGLFrameBuffer.attachDepthTexture2D(0);
++        _openGLFrameBuffer.attachColorTexture2D(0, 0);
++        glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
++        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
++        glDepthMask(depthWrite);
++        const auto state = [](GLenum flag, bool enabled) { if (enabled) glEnable(flag); else glDisable(flag); };
++        state(GL_CULL_FACE,cull); state(GL_BLEND,blend); state(GL_DEPTH_TEST,depth);
++        state(GL_SCISSOR_TEST,scissor); state(GL_STENCIL_TEST,stencil);
++#ifdef WIN32
++        glPolygonMode(GL_FRONT, polygon[0]);
++        glPolygonMode(GL_BACK, polygon[1]);
++#endif
++    });
+     _openGLFrameBuffer.bind();
+     _openGLFrameBuffer.attachDepthTexture2D(shadowMap.textureId());
+     _openGLFrameBuffer.attachColorTexture2D(0, colorMap.textureId());
+@@ -1343,28 +1389,24 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
+ 
+     glViewport(0, 0, shadowMap.width(), shadowMap.height());
+     glEnable(GL_DEPTH_TEST);
+-
++    glDepthMask(GL_TRUE);
++    glDisable(GL_BLEND);
++    glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_STENCIL_TEST);
++    // Both sides cast: thin wings, tailplanes and gear must not vanish in the depth pass.
++    glDisable(GL_CULL_FACE);
+     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+-
+-    glEnable(GL_CULL_FACE);
+-    glCullFace(GL_FRONT);
++    glFunctions().glActiveTexture(GL_TEXTURE0);
+ 
+     _renderer->dt = frameTime();
+     _renderer->camID = camID;
+     _renderer->useProgram(*_simpleShaderProgram);
++    _simpleShaderProgram->setUniformValue("texID", 0);
++    _simpleShaderProgram->setUniformValue("useTex", 0);
+     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
+ 
+     _WorldSystem.RenderModels(_renderer, false, 0, frameTime());
+-
+-    glDisable(GL_CULL_FACE);
+-
+-    _openGLFrameBuffer.attachDepthTexture2D(0);
+-    _openGLFrameBuffer.attachColorTexture2D(0, 0);
+-
+-    glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+-
+     _renderer->releaseProgram();
+-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+ }
+ 
+ //Move to OpenGLPipeline
+@@ -1374,10 +1416,19 @@ void QtSimulatorWindow::sendDataToShader(QOpenGLShaderProgram& progID, int slot,
+     progID.setUniformValue("useTex", 1);
+     progID.setUniformValue("debug", static_cast<int>(global_fg_debug));
+     progID.setUniformValue("shadowMap1", slot);
++    const auto setShadowMap = [&progID](const char* texel, const char* bias,
++        const QOpenGLTexture& map, ShadowReference::Map spec) {
++        progID.setUniformValue(texel, 1.f/map.width(), 1.f/map.height());
++        progID.setUniformValue(bias, ShadowReference::bias(spec, map.width()));
++    };
++    setShadowMap("shadowTexel1", "shadowBias1", _shadowDepthMap1, ShadowReference::nearMap);
++
+     if (_airport == Airport::LXGB)
+     {
+         progID.setUniformValue("dims", 1.0f / _gibraltarGraphics->shadowMap2.width(),
+                                1.0f / _gibraltarGraphics->shadowMap2.height());
++        setShadowMap("shadowTexel2", "shadowBias2", _gibraltarGraphics->shadowMap2, ShadowReference::middleMap);
++        setShadowMap("shadowTexel3", "shadowBias3", _gibraltarGraphics->shadowMap3, ShadowReference::farMap);
+         progID.setUniformValue("shadowMap2", slot + 1);
+         progID.setUniformValue("shadowMap3", slot + 2);
+         progID.setUniformValue("reflectionMap", slot + 3);
+@@ -1399,11 +1450,11 @@ void QtSimulatorWindow::RenderScene()
+     if (gibraltar)
+         RenderReflection();
+ 
+-    RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, 0, 150*4);
++    RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, ShadowReference::nearMap.centreAhead, ShadowReference::nearMap.widthMetres);
+     if (gibraltar)
+     {
+-        RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, 145, 500);
+-        RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, 495, 2000);
++        RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, ShadowReference::middleMap.centreAhead, ShadowReference::middleMap.widthMetres);
++        RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, ShadowReference::farMap.centreAhead, ShadowReference::farMap.widthMetres);
+     }
+ 
+     int width, height;
+diff --git a/ShadowReference.h b/ShadowReference.h
+new file mode 100644
+index 0000000..6be32fa
+--- /dev/null
++++ b/ShadowReference.h
+@@ -0,0 +1,15 @@
++#pragma once
++#include <algorithm>
++#include <cmath>
++namespace ShadowReference {
++struct Map { int widthMetres; int centreAhead; };
++constexpr Map nearMap{600,100}, middleMap{1800,350}, farMap{5000,1200};
++inline double lightDistance(double width) {return std::max(500.,width*.75);}
++inline double clipSnap(double clip,int pixels) {
++    const double scale=pixels*.5;
++    return pixels>0 ? (std::round(clip*scale)-clip*scale)/scale : 0.;
++}
++inline float bias(Map m,int pixels) {
++    return static_cast<float>(std::clamp(.5*m.widthMetres/std::max(1,pixels)/(2*lightDistance(m.widthMetres)-1),.000015,.00075));
++}
++}

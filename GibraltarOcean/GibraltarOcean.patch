@@ -1,0 +1,234 @@
+diff --git a/MipMapTerrainMeshModelCollection.cpp b/MipMapTerrainMeshModelCollection.cpp
+index 15cc415..706d54d 100644
+--- a/MipMapTerrainMeshModelCollection.cpp
++++ b/MipMapTerrainMeshModelCollection.cpp
+@@ -7,6 +7,7 @@
+ #include "MipMapTerrainMeshModel.h"
+ #include "OpenGLRenderer.h"
+ #include "OpenGLPipeline.h"
++#include "OceanReference.h"
+ 
+ size_t MipMapTerrainMeshModelCollection::size() const
+ {
+@@ -47,6 +48,18 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
+ 		}
+ 
+ 		GPSLocation loc = it->GetLocation();
++        if (!bLand && args->progId().uniformLocation("oceanTileOrigin") >= 0)
++        {
++            const auto origin = GibraltarOcean::metres(loc._lat, loc._lng);
++            // Sea UVs are degree offsets multiplied by GetMaxDistance()/50.
++            // Undo that exact scaling and use a single regional frame across both tiles.
++            const auto span = loc.offSetTo(loc + GPSLocation(1, 1));
++            args->progId().setUniformValue("oceanTileOrigin", float(origin.x), float(origin.y));
++            args->progId().setUniformValue("oceanUVToMetres",
++                float(50.0 * GibraltarOcean::metresPerLongitudeDegree / span.x),
++                float(50.0 * GibraltarOcean::metresPerLatitudeDegree / span.z));
++        }
++
+ 
+         mat.GetModel().TranslateLocation(loc);
+ 		
+diff --git a/OceanReference.h b/OceanReference.h
+new file mode 100644
+index 0000000..7442f54
+--- /dev/null
++++ b/OceanReference.h
+@@ -0,0 +1,29 @@
++#pragma once
++#include <algorithm>
++#include <cmath>
++
++namespace GibraltarOcean {
++constexpr double period = 120.;
++constexpr double metresPerLongitudeDegree = 90000.;
++constexpr double metresPerLatitudeDegree = 111000.;
++struct XY { double x, y; };
++// Fixed regional equirectangular frame: east and north, not camera-relative.
++inline XY metres(double latitude, double longitude) {
++    return {(longitude+6.)*metresPerLongitudeDegree,(latitude-36.)*metresPerLatitudeDegree};
++}
++inline XY windTo(double windFromDegrees) {
++    const auto a = windFromDegrees * 3.14159265358979323846 / 180.;
++    return {-std::sin(a),-std::cos(a)};
++}
++inline double advanceClock(double seconds,double dt) {
++    if (!std::isfinite(seconds)) seconds=0.;
++    if (!std::isfinite(dt) || dt<0.) dt=0.;
++    return std::fmod(seconds+std::min(dt,.25),period);
++}
++inline double strength(double knots) {
++    return std::clamp((std::isfinite(knots)?knots:0.)/25.,0.,1.);
++}
++inline double wakeStrength(double speed) {
++    return std::clamp((std::isfinite(speed)?speed-0.5:0.)/5.,0.,1.);
++}
++}
+diff --git a/QtSimulatorWindow.cpp b/QtSimulatorWindow.cpp
+index f9a7be1..107b2f1 100644
+--- a/QtSimulatorWindow.cpp
++++ b/QtSimulatorWindow.cpp
+@@ -2,6 +2,7 @@
+ #include "QtSimulatorWindow.h"
+ #include <QCursor>
+ #include "ShaderFiles.h"
++#include "OceanReference.h"
+ #include "PlaybackPanel.h"
+ #include "TextureLoader.h"
+ #include <QFile>
+@@ -444,6 +445,9 @@ bool QtSimulatorWindow::initialiseGibraltarGraphics()
+     graphics->waterShader = loadShaderProgram("shaders/water.vert", "shaders/water.frag");
+     if (!graphics->waterShader)
+         return false;
++    // Keep the legacy sea renderer available if the enhanced shader cannot link.
++    graphics->enhancedOceanShader = loadShaderProgram("shaders/gibraltarOcean.vert",
++                                                     "shaders/gibraltarOcean.frag");
+     if (!TextureLoader::allocateRenderTexture(graphics->shadowMap2, shadowSize, shadowSize, QOpenGLTexture::D24))
+     {
+         qInfo("Failed to be created. - Depth Texure 2 Buffer Failed");
+@@ -704,6 +708,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
+     _renderer->releaseProgram();
+     if (airport == Airport::EGLL)
+         _gibraltarGraphics.reset();
++    _oceanCarrier = nullptr;
+     _trackerAircraft.clear();
+     _throttleDragBody = nullptr;
+     _cockpitThrottleViewport = {};
+@@ -720,6 +725,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
+     _flightDirectorFrameMs = 0;
+     _ilsRunway = IlsRunway::Off;
+     _nUVOffset = 0.0f;
++    _oceanSeconds = 0.;
+     _brakesSelected = false;
+     _gearLeverPressed = nullptr;
+     _mouseTogglePressed = false;
+@@ -734,7 +740,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
+     if (gibraltar)
+     {
+         _WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier_A_GIB", airport));
+-        _WorldSystem.addJSONBody(new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport));
++        _oceanCarrier = new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport);
++        _WorldSystem.addJSONBody(_oceanCarrier);
+     }
+     else
+     {
+@@ -798,6 +805,7 @@ void QtSimulatorWindow::releaseGraphics()
+     _renderer->unBindTexture();
+     _font.selectShader(nullptr);
+     _camera.setRemoteViewPtr(nullptr);
++    _oceanCarrier = nullptr;
+     _trackerAircraft.clear();
+     _WorldSystem.unloadAirportScene();
+     _gibraltarGraphics.reset();
+@@ -1094,7 +1102,11 @@ void QtSimulatorWindow::onUpdate()
+     _powerSliderControl.update(dt);
+ 
+     if (_airport == Airport::LXGB)
++    {
+         _nUVOffset += g_WaterFlow * dt;
++        if (isRunning())
++            _oceanSeconds = GibraltarOcean::advanceClock(_oceanSeconds, dt);
++    }
+ 
+     if(isActive())
+         processInputsForCamera();
+@@ -1274,7 +1286,12 @@ void QtSimulatorWindow::RenderReflection()
+     glDisable(GL_BLEND);
+     glEnable(GL_DEPTH_TEST);
+ 
++    GLfloat previousClear[4];
++    glGetFloatv(GL_COLOR_CLEAR_VALUE, previousClear);
++    if (_gibraltarGraphics->enhancedOceanShader)
++        glClearColor(0, 0, 0, 0); // alpha marks reflected geometry, not empty sky
+     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
++    glClearColor(previousClear[0], previousClear[1], previousClear[2], previousClear[3]);
+ 
+     OpenGLMatrixStack &view = OpenGLPipeline::Get(0).GetView();
+     view.Push();
+@@ -1444,11 +1461,51 @@ void QtSimulatorWindow::RenderScene()
+ 
+     if (gibraltar)
+     {
+-        _renderer->useProgram(*_gibraltarGraphics->waterShader);
+-        sendDataToShader(*_gibraltarGraphics->waterShader, slot, width, height);
+-        _gibraltarGraphics->waterShader->setUniformValue("nUVOffset", _nUVOffset);
+-        _gibraltarGraphics->waterShader->setUniformValue("normalMap", slot + 4);
+-        _gibraltarGraphics->waterShader->setUniformValue("dudvMap", slot + 5);
++        if (auto* enhanced = _gibraltarGraphics->enhancedOceanShader.get())
++        {
++            _renderer->useProgram(*enhanced);
++            sendDataToShader(*enhanced, slot, width, height);
++            const auto weather = _environment.weather().conditions();
++            const auto wind = GibraltarOcean::windTo(weather.windFrom);
++            enhanced->setUniformValue("oceanSeconds", static_cast<float>(_oceanSeconds));
++            enhanced->setUniformValue("oceanWindStrength", static_cast<float>(GibraltarOcean::strength(weather.windKnots)));
++            enhanced->setUniformValue("oceanWindTo", static_cast<float>(wind.x), static_cast<float>(wind.y));
++            enhanced->setUniformValue("oceanDaylight", _skyConditions.daylight);
++            enhanced->setUniformValue("oceanTwilight", _skyConditions.twilight);
++            enhanced->setUniformValue("oceanOvercast", _weatherVisibility.overcast);
++            const auto moon = OpenGLPipeline::Get(0).GetNormal() * _skyConditions.moonDirection;
++            enhanced->setUniformValue("oceanMoonEye", moon.x, moon.y, moon.z);
++            const float moonAbove = std::clamp(_skyConditions.moonDirection.y * 5.f, 0.f, 1.f);
++            enhanced->setUniformValue("oceanMoonStrength", moonAbove * (1.f-_skyConditions.daylight)
++                                       * (1.f-0.8f*_weatherVisibility.overcast));
++            GLint viewport[4];
++            glGetIntegerv(GL_VIEWPORT, viewport);
++            enhanced->setUniformValue("oceanViewport", float(viewport[0]), float(viewport[1]),
++                                      float(viewport[2]), float(viewport[3]));
++            enhanced->setUniformValue("oceanWakeStrength", 0.f);
++            enhanced->setUniformValue("oceanCarrierDirection", 0.f, 1.f);
++            if (_oceanCarrier)
++            {
++                const auto position = _oceanCarrier->getGPSLocation();
++                const auto p = GibraltarOcean::metres(position._lat, position._lng);
++                const auto velocity = QVRotate(~_oceanCarrier->getQGps(), _oceanCarrier->velocity());
++                const auto speed = std::hypot(velocity.x, velocity.z);
++                enhanced->setUniformValue("oceanCarrier", float(p.x), float(p.y));
++                if (speed > 0.5)
++                {
++                    enhanced->setUniformValue("oceanCarrierDirection", float(velocity.x/speed), float(-velocity.z/speed));
++                    enhanced->setUniformValue("oceanWakeStrength", float(GibraltarOcean::wakeStrength(speed)));
++                }
++            }
++        }
++        else
++        {
++            _renderer->useProgram(*_gibraltarGraphics->waterShader);
++            sendDataToShader(*_gibraltarGraphics->waterShader, slot, width, height);
++            _gibraltarGraphics->waterShader->setUniformValue("nUVOffset", _nUVOffset);
++            _gibraltarGraphics->waterShader->setUniformValue("normalMap", slot + 4);
++            _gibraltarGraphics->waterShader->setUniformValue("dudvMap", slot + 5);
++        }
+         _WorldSystem.RenderTerrain(_renderer, false, false, shadowCount, _camera.localView()->getPosition());
+     }
+     glEnable(GL_BLEND);
+diff --git a/QtSimulatorWindow.h b/QtSimulatorWindow.h
+index 7395853..a2f6f3f 100644
+--- a/QtSimulatorWindow.h
++++ b/QtSimulatorWindow.h
+@@ -32,6 +32,7 @@
+ #include <vector>
+ 
+ class TrackerAirbusRigidBody;
++class AircraftCarrierJSONRigidBody;
+ class PlaybackPanel;
+ 
+ #define Time_log(msg)
+@@ -109,7 +110,7 @@ private:
+     Airport _airport = Airport::EGLL;
+     struct GibraltarGraphics
+     {
+-        std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader;
++        std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader, enhancedOceanShader;
+         QOpenGLTexture shadowMap2{QOpenGLTexture::Target2D};
+         QOpenGLTexture shadowMap3{QOpenGLTexture::Target2D};
+         QOpenGLTexture shadowColor2{QOpenGLTexture::Target2D};
+@@ -180,6 +181,8 @@ private:
+     QOpenGLTexture _shadowDepthMap1{QOpenGLTexture::Target2D};
+     QOpenGLTexture _shadowTextureMap1{QOpenGLTexture::Target2D};
+ 
++    AircraftCarrierJSONRigidBody* _oceanCarrier = nullptr; // owned by WorldSystem
++    double _oceanSeconds = 0.;
+     float _nUVOffset = 0.0f;
+     float g_WaterFlow = 0.02f;
+ 

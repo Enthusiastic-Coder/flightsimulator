@@ -1,0 +1,157 @@
+{
+  "status": "provisional, unvalidated rigid-body starting parameters",
+  "units": "SI; OBJ local: +Y up, -Z nose; X signs based on authored group names",
+  "massKg": 1400,
+  "maximumMassKg": 1632.932532,
+  "cg": [
+    0,
+    1.0,
+    -1.45
+  ],
+  "inertiaDiagonalKgM2_X_pitch_Y_yaw_Z_roll": [
+    3000,
+    4650,
+    1800
+  ],
+  "projectedWingAreaM2": 13.351049999999999,
+  "wingSpanM": 11.67,
+  "wheelCentres": {
+    "WheelF": [
+      0.00051,
+      0.11294,
+      -3.10483
+    ],
+    "WheelL": [
+      -1.5415,
+      0.19547,
+      -1.0627
+    ],
+    "WheelR": [
+      1.5408,
+      0.19547,
+      -1.0627
+    ]
+  },
+  "wheelRadii": {
+    "WheelF": 0.156,
+    "WheelL": 0.1935,
+    "WheelR": 0.1935
+  },
+  "propeller": {
+    "group": "SR22_Propeller",
+    "pivot": [
+      0.000895,
+      1.15336,
+      -3.58
+    ],
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "ratedRPM": 2700
+  },
+  "controlHinges": {
+    "AileroR": [
+      [
+        3.59,
+        1.063,
+        -0.734
+      ],
+      [
+        5.034,
+        1.169,
+        -0.807
+      ]
+    ],
+    "FlapR": [
+      [
+        0.927,
+        0.86,
+        -0.593
+      ],
+      [
+        3.584,
+        1.063,
+        -0.734
+      ]
+    ],
+    "ElevR": [
+      [
+        0.145,
+        1.339,
+        2.965
+      ],
+      [
+        1.799,
+        1.359,
+        2.965
+      ]
+    ],
+    "Rudder": [
+      [
+        0,
+        1.35,
+        3.32
+      ],
+      [
+        0,
+        2.64,
+        3.5
+      ]
+    ],
+    "AileroL": [
+      [
+        -3.59,
+        1.063,
+        -0.734
+      ],
+      [
+        -5.034,
+        1.169,
+        -0.807
+      ]
+    ],
+    "FlapL": [
+      [
+        -0.927,
+        0.86,
+        -0.593
+      ],
+      [
+        -3.584,
+        1.063,
+        -0.734
+      ]
+    ],
+    "ElevL": [
+      [
+        -0.145,
+        1.339,
+        2.965
+      ],
+      [
+        -1.799,
+        1.359,
+        2.965
+      ]
+    ]
+  },
+  "strobeAnchors": {
+    "STROBER_": [
+      0,
+      2,
+      -0.995
+    ],
+    "STROBEWO_l": [
+      -5.891,
+      1.238,
+      -1.003
+    ],
+    "STROBEWO_r": [
+      5.906,
+      1.238,
+      -1.003
+    ]
+  }
+}
