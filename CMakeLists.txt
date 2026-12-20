@@ -130,6 +130,7 @@ set(FLIGHTSIM_SOURCES
 	TextureLoader.cpp
 	TextureManager.cpp
 	ThrottleQuadrantRenderer.cpp
+	SR22CockpitRenderer.cpp
 	TileNode.cpp
 	TriangleFanQuadNode.cpp
 	TurnDirection.cpp
@@ -187,7 +188,6 @@ set(FLIGHTSIM_RUNTIME_ASSETS
 	Models
 	RigidBodies
 	Scenery
-	shaders
 	skyboxes
 	Sounds
 	Terrain
@@ -221,3 +221,14 @@ add_custom_command(TARGET FlightSimulator POST_BUILD
 		"$<TARGET_FILE:FlightSimulator>"
 	VERBATIM
 )
+
+# Synchronise shaders on every build.
+add_custom_target(FlightSimulatorShaders
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${FLIGHTSIM_ROOT}/shaders"
+        "$<TARGET_FILE_DIR:FlightSimulator>/shaders"
+    COMMENT "Synchronising simulator shaders"
+    VERBATIM
+)
+
+add_dependencies(FlightSimulator FlightSimulatorShaders)

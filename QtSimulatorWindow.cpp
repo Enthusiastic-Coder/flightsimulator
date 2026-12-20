@@ -68,6 +68,8 @@ constexpr int displaySize = PfdRenderer::DesignSize;
 constexpr int flightDisplaysWidth = 3 * displaySize;
 constexpr int cockpitPanelWidth = flightDisplaysWidth + ThrottleQuadrantRenderer::Width;
 const QRectF throttleDesignViewport(flightDisplaysWidth, 0, ThrottleQuadrantRenderer::Width, displaySize);
+static_assert(SR22CockpitRenderer::Width == cockpitPanelWidth &&
+              SR22CockpitRenderer::Height == displaySize, "SR22 panel must preserve throttle mapping");
 constexpr qreal gearPanelWidth = 158;
 constexpr qreal gearPanelHeight = 78;
 const QRectF gearLeverRect(109, 8, 41, 62);
@@ -1552,8 +1554,16 @@ void QtSimulatorWindow::RenderScene()
     const unsigned int shadowCount = gibraltar ? 3 : 1;
     _WorldSystem.RenderTerrain(_renderer, true, false, shadowCount, _camera.localView()->getPosition());
     glEnable(GL_BLEND);
-    _WorldSystem.RenderModels(_renderer, false, shadowCount, frameTime(), _cockpitView
-        ? dynamic_cast<const TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody()) : nullptr);
+
+    const auto* focus = _WorldSystem.focusedRigidBody();
+
+    const bool hideExterior = _cockpitView &&
+                              (dynamic_cast<const TrackerAirbusRigidBody*>(focus) ||
+                               dynamic_cast<const SR22RigidBody*>(focus));
+
+    _WorldSystem.RenderModels(_renderer, false, shadowCount,
+                              frameTime(), hideExterior ? focus : nullptr);
+
     glDisable(GL_BLEND);
 
     if (gibraltar)
@@ -2106,9 +2116,12 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         }
     }
 
-    std::optional<std::pair<int,int>> pistonInstruments;
+    std::optional<SR22CockpitParameters> pistonInstruments;
     if (_sr22 && focus == _sr22)
-        pistonInstruments.emplace(qRound(_sr22->rpm()), qRound(_sr22->flapDegrees()));
+        pistonInstruments = SR22CockpitParameters{
+            std::isfinite(_sr22->rpm()) ? qRound(_sr22->rpm()) : -1,
+            std::isfinite(_sr22->flapDegrees()) ? qRound(_sr22->flapDegrees()) : -1,
+            _pfdBody == focus, _airport};
 
     if (!_renderedPfdParameters || !(*_renderedPfdParameters == pfdParameters) ||
         !_renderedNdParameters || !(*_renderedNdParameters == _ndParameters) ||
@@ -2121,39 +2134,28 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             painter.scale(1, -1);
             painter.fillRect(_cockpitPanelImage.rect(), QColor(20, 24, 27));
 
-            constexpr int bezel = 10;
-            constexpr int aperture = displaySize - 2 * bezel;
-            const QRectF pfd(bezel, bezel, aperture, aperture);
-            const QRectF nd(displaySize + bezel, bezel, aperture, aperture);
-            const QRectF ewd(2 * displaySize + bezel, bezel, aperture, aperture);
-            PfdRenderer::render(painter, pfd, pfdParameters);
-            NavigationDisplayRenderer::render(painter, nd, _ndParameters);
             if (pistonInstruments)
             {
-                painter.save();
-                painter.fillRect(ewd, QColor(10, 14, 18));
-                QFont font = painter.font();
-                font.setPixelSize(aperture / 13);
-                font.setWeight(QFont::DemiBold);
-                painter.setFont(font);
-                painter.setPen(QColor(235, 243, 251));
-                painter.drawText(QRectF(ewd.left(), ewd.top() + aperture * 0.12, aperture, aperture * 0.2),
-                                 Qt::AlignCenter, QStringLiteral("ENGINE"));
-                painter.setPen(QColor(104, 234, 133));
-                painter.drawText(QRectF(ewd.left(), ewd.top() + aperture * 0.35, aperture, aperture * 0.22),
-                                 Qt::AlignCenter, QStringLiteral("%1 RPM").arg(pistonInstruments->first));
-                painter.drawText(QRectF(ewd.left(), ewd.top() + aperture * 0.58, aperture, aperture * 0.22),
-                                 Qt::AlignCenter, QStringLiteral("FLAPS %1\u00b0").arg(pistonInstruments->second));
-                painter.restore();
+                SR22CockpitRenderer::render(painter, QRectF(0, 0, cockpitPanelWidth, displaySize),
+                                            pfdParameters, _ndParameters, *pistonInstruments, throttle);
             }
             else
+            {
+                constexpr int bezel = 10;
+                constexpr int aperture = displaySize - 2 * bezel;
+                const QRectF pfd(bezel, bezel, aperture, aperture);
+                const QRectF nd(displaySize + bezel, bezel, aperture, aperture);
+                const QRectF ewd(2 * displaySize + bezel, bezel, aperture, aperture);
+                PfdRenderer::render(painter, pfd, pfdParameters);
+                NavigationDisplayRenderer::render(painter, nd, _ndParameters);
                 EngineDisplayRenderer::render(painter, ewd, engines);
-            ThrottleQuadrantRenderer::render(painter, throttleDesignViewport, throttle);
-            painter.setPen(QPen(QColor(58, 67, 72), 2));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRect(pfd);
-            painter.drawRect(nd);
-            painter.drawRect(ewd);
+                ThrottleQuadrantRenderer::render(painter, throttleDesignViewport, throttle);
+                painter.setPen(QPen(QColor(58, 67, 72), 2));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRect(pfd);
+                painter.drawRect(nd);
+                painter.drawRect(ewd);
+            }
         }
 
         _cockpitPanelTexture.setData(0, QOpenGLTexture::RGBA, QOpenGLTexture::UInt8,

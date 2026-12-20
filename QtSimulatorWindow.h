@@ -15,6 +15,7 @@
 #include "PfdRenderer.h"
 #include "NavigationDisplayRenderer.h"
 #include "ThrottleQuadrantRenderer.h"
+#include "SR22CockpitRenderer.h"
 #include "EngineDisplayRenderer.h"
 #include "EnvironmentControls.h"
 #include "EnvironmentSky.h"
@@ -140,7 +141,7 @@ private:
     const JSONRigidBody* _pfdBody = nullptr;
     std::optional<PfdParameters> _renderedPfdParameters;
     std::optional<NdParameters> _renderedNdParameters;
-    std::optional<std::pair<int,int>> _renderedPistonInstruments;
+    std::optional<SR22CockpitParameters> _renderedPistonInstruments;
     EngineDisplayParameters _renderedEngines;
     std::optional<ThrottleQuadrantParameters> _renderedThrottle;
     QRectF _cockpitThrottleViewport;
