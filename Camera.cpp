@@ -40,28 +40,30 @@ void Camera::moveUp(float fDist)
 
 void Camera::incrOrientation(float x, float y, float z)
 {
-    if( _remoteView ==0)
+    if (!_remoteView)
         return;
 
     Vector3F orientation = _remoteView->getOrientation();
 
-    _remoteView->incrOrientation(x, y, z);
-
-    if (_remoteView->getOrientation().y < 0)
+    // Prevent manual camera pitch from crossing the poles.
+    if (x != 0.0f)
     {
-        orientation.y += 360;
-        _remoteView->incrOrientation(orientation);
-    }
-    if (_remoteView->getOrientation().y > 359)
-    {
-        orientation.y = 360 - orientation.y;
-        _remoteView->setOrientation(orientation);
+        orientation.x = std::clamp(
+            orientation.x + x, -85.0f, 85.0f);
     }
 
-	const Vector3F& locOrient = _localView.getOrientation();
+    // Normalize heading to 0–360 degrees.
+    orientation.y = std::fmod(orientation.y + y, 360.0f);
 
-	if (fabs(locOrient.y - orientation.y) > 45.0f)
-		_localView.setOrientation(orientation);
+    if (orientation.y < 0.0f)
+        orientation.y += 360.0f;
+
+    orientation.z += z;
+
+    _remoteView->setOrientation(orientation);
+
+    if (!_remoteView->getSmoothMode())
+        fastForwardLocalView();
 }
 
 void Camera::incrZoom(float fZoom)
