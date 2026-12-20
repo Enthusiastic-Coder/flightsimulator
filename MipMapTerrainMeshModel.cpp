@@ -125,6 +125,18 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
 {
     constexpr int groundDetailUnit = 1;
     auto& shader = r->progId();
+    const auto location = GetLocation();
+    const bool gibraltarLand = bLand && location._lng == -6.0 &&
+        (location._lat == 36.0 || location._lat == 35.0);
+    const bool enhancedLand = gibraltarLand && shader.uniformLocation("gibraltarLandEnabled") >= 0;
+    if (enhancedLand)
+    {
+        shader.setUniformValue("gibraltarLandEnabled", 1);
+        shader.setUniformValue("gibraltarLandTexel",
+            1.0f / std::max(1, _groundTexture.width()),
+            1.0f / std::max(1, _groundTexture.height()));
+    }
+
     const bool renderGroundDetail = bLand && _groundDetail.isCreated() &&
         shader.uniformLocation("groundDetailEnabled") >= 0;
     if (renderGroundDetail)
@@ -155,7 +167,9 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
 		{
 			Vector2I diffIDX = Vector2I(_chunkDims.toMatrixPos(i)) - centralIDX;
             level = std::max(abs(diffIDX.x), abs(diffIDX.z));
-            level = std::max(level - 1, 0);
+            // Keep the highest existing mesh LOD for one additional chunk ring
+            // near the camera at Gibraltar. No new height or collision data.
+            level = std::max(level - (gibraltarLand ? 2 : 1), 0);
             level = std::max(0, _iMaxLevel - level);
 		}
 
@@ -164,6 +178,10 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
         if(terrainMeshModel->InFrustum(mat.GetFrustum()))
             terrainMeshModel->RenderIndex(r, i);
 	}
+
+    // The shader is shared with aircraft, runway meshes and other scenery.
+    if (enhancedLand)
+        shader.setUniformValue("gibraltarLandEnabled", 0);
 
     if (renderGroundDetail)
     {

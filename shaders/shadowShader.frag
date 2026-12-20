@@ -5,6 +5,9 @@ varying highp vec2 outUV;
 uniform int useTex;
 uniform sampler2D texID;
 uniform int groundDetailEnabled;
+// Enabled only for the two Gibraltar terrain tiles, not attached meshes.
+uniform int gibraltarLandEnabled;
+uniform highp vec2 gibraltarLandTexel;
 uniform sampler2D groundDetailTexture;
 uniform highp vec2 groundDetailOrigin;
 uniform highp vec2 groundDetailU;
@@ -85,6 +88,26 @@ float calcShadowValue(float facing)
 
 /////////////////////////////////////////////////////
 
+// Low-amplitude material detail, not geographic imagery. Fade each octave
+// as its cell size falls below the pixel footprint to suppress shimmer.
+float landHash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float landNoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(mix(landHash(i), landHash(i+vec2(1.0,0.0)),f.x),
+               mix(landHash(i+vec2(0.0,1.0)),landHash(i+vec2(1.0,1.0)),f.x),f.y);
+}
+float filteredLandNoise(vec2 p, vec2 footprint)
+{
+    float weight = 1.0-smoothstep(0.35,1.25,max(footprint.x,footprint.y));
+    return (landNoise(p)-0.5)*weight;
+}
+
 void main()
 {
 
@@ -99,6 +122,43 @@ void main()
     mediump vec4 textureColor = texture2D(texID,outUV);
     if( useTex == 0)
         textureColor = vec4(1,1,1,1);
+
+    float terrainSpecular = 1.0;
+    if (gibraltarLandEnabled != 0)
+    {
+        // Sample derivatives before any per-fragment discard.
+        highp vec2 metres = outUV * vec2(90000.0,111000.0);
+        highp vec2 footprint = fwidth(metres);
+        float detail = 0.12*filteredLandNoise(metres/32.0,footprint/32.0)
+                     + 0.08*filteredLandNoise(metres/7.0,footprint/7.0);
+        float detailFade = 1.0-smoothstep(1800.0,9000.0,length(outPosition));
+        // Transparent sea texels must not mark the land stencil. At filtered
+        // coastline pixels prefer opaque land colours over white/transparent
+        // neighbours. Preserve fully opaque source pixels.
+        // Fetch before divergent discard/branches so implicit mip derivatives
+        // remain valid at the shoreline.
+        vec4 east = texture2D(texID,outUV+vec2(gibraltarLandTexel.x,0.0));
+        vec4 west = texture2D(texID,outUV-vec2(gibraltarLandTexel.x,0.0));
+        vec4 north = texture2D(texID,outUV+vec2(0.0,gibraltarLandTexel.y));
+        vec4 south = texture2D(texID,outUV-vec2(0.0,gibraltarLandTexel.y));
+        if (textureColor.a < 0.55)
+            discard;
+        if (textureColor.a < 0.995)
+        {
+            vec4 w = smoothstep(vec4(0.88),vec4(0.995),
+                                vec4(east.a,west.a,north.a,south.a));
+            float total = dot(w,vec4(1.0));
+            if (total > 0.001)
+            {
+                vec3 solid = (east.rgb*w.x+west.rgb*w.y+north.rgb*w.z+south.rgb*w.w)/total;
+                textureColor.rgb = mix(textureColor.rgb,solid,
+                                       (1.0-textureColor.a)*1.8);
+            }
+        }
+        textureColor.a = 1.0;
+        textureColor.rgb = clamp(textureColor.rgb*(1.0+detail*detailFade),0.0,1.0);
+        terrainSpecular = 0.035;
+    }
 
     mediump float detailWeight = 0.0;
     if (groundDetailEnabled != 0)
@@ -117,7 +177,7 @@ void main()
     {
         gl_FragColor = material.ambient * textureColor * vec4(environmentTint, 1.0);
         gl_FragColor += sunStrength * shadowValue * material.diffuse * NdotL * textureColor;
-        gl_FragColor += (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
+        gl_FragColor += terrainSpecular * (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
         highp float distanceMetres = length(outPosition);
         mediump float nearFog = smoothstep(0.18, 0.8, weatherFog);
         mediump float haze = weatherHaze * smoothstep(mix(10000.0, 400.0, nearFog),
