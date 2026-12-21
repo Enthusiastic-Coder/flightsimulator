@@ -2,8 +2,8 @@
 
 class AeroForceGenerator;
 class AeroControlSurface;
-class AeroSectionElementForceGenerator;
 
+#include "AeroSectionElementForceGenerator.h"
 #include "CompositeListForceGenerator.h"
 #include "AeroControlSurface.h"
 #include "AeroControlSurfaceBoundary.h"

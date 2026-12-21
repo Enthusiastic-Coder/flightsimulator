@@ -1,10 +1,10 @@
 #pragma once
 
+#include "AeroSectionSubElementForceGenerator.h"
 #include "CompositeListForceGenerator.h"
 #include <jibbs/boundary/BoundaryHelperT.h>
 
 class AeroSectionForceGenerator;
-class AeroSectionSubElementForceGenerator;
 
 class AeroSectionElementForceGenerator : 
 	public CompositeListForceGenerator<AeroSectionElementForceGenerator,AeroSectionSubElementForceGenerator,AeroSectionForceGenerator>,
