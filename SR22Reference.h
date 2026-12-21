@@ -1,4 +1,5 @@
 #pragma once
+#include "AircraftHighLift.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,6 +14,8 @@ inline constexpr double span = 11.67;
 inline constexpr double powerRated = 310 * 745.699872;
 inline constexpr double propDiameter = 78 * .0254;
 inline constexpr double rpmRated = 2700;
+inline constexpr double idleRpm = 700;
+inline constexpr double idlePowerFraction = 0.025;
 inline constexpr double knot = .514444;
 inline constexpr double ar = span*span/area;
 inline constexpr double oswald = .745; // matches existing AeroSectionForceGenerator
@@ -62,15 +65,16 @@ inline double updateFlap(double actual,int detent,double dt) {
     actual=std::clamp(actual,0.,32.);
     double target=16.*std::clamp(detent,0,2);
     constexpr double degreesPerSecond=4.; // assumed 8 seconds full travel
-    return actual+std::clamp(target-actual,-degreesPerSecond*dt,degreesPerSecond*dt);
+    return advanceHighLiftSurface(actual,target,degreesPerSecond*dt);
 }
 // Power-limited actuator disk approximation; not a blade-element/engine map.
-// rho in kg/m^3, air-relative speed along propeller axis in m/s, throttle [0,1].
-inline double thrust(double throttle,double rho,double axialSpeed) {
-    if(!std::isfinite(throttle)||!std::isfinite(rho)||!std::isfinite(axialSpeed)||rho<=0||throttle<=0) return 0;
+// rho in kg/m^3, air-relative speed along the propeller axis in m/s,
+// and shaft power fraction before the normally aspirated density lapse.
+inline double thrust(double shaftPowerFraction,double rho,double axialSpeed) {
+    if(!std::isfinite(shaftPowerFraction)||!std::isfinite(rho)||!std::isfinite(axialSpeed)||rho<=0||shaftPowerFraction<=0) return 0;
     const double V=std::max(0.,axialSpeed);
     const double A=pi*propDiameter*propDiameter/4;
-    const double shaft=powerRated*std::clamp(rho/rho0,0.,1.)*std::clamp(throttle,0.,1.);
+    const double shaft=powerRated*std::clamp(rho/rho0,0.,1.)*std::clamp(shaftPowerFraction,0.,1.);
     const double P=.78*shaft;
     double lo=0,hi=std::cbrt(P/(2*rho*A));
     for(int k=0;k<48;++k) {

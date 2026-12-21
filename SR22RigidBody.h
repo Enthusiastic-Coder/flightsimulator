@@ -5,6 +5,7 @@
 #include "AeroForceGenerator.h"
 #include "GravityForceGenerator.h"
 #include "JSONRigidBody.h"
+#include "SR22Reference.h"
 #include "TrackerAircraftExterior.h"
 #include "WheelSpringForceGenerator.h"
 
@@ -16,6 +17,7 @@ public:
     AircraftExteriorPose exteriorPose();
     float rpm() const { return _propeller.rpm; }
     double flapDegrees() const { return _flapDegrees; }
+    int flapDetent(bool playback) const;
 
     void initialiseGeometry() override;
     void releaseGraphics() override { _exterior.release(); }
@@ -27,7 +29,7 @@ public:
     void airFlapIncr(int increment) override;
     void update(double dt) override;
     float getPower(int) override { return _propeller.throttle; }
-    float getPowerOutput(int) override { return _propeller.throttle; }
+    float getPowerOutput(int) override;
     void setPower(float percent) override;
     bool onMouseWheel(int delta) override;
     bool onAsyncKeyPress(IScreenMouseInfo* screen, float dt) override;
@@ -41,13 +43,17 @@ private:
         FORCEGENERATOR_TYPE(Type_Custom)
         void onApplyForce(Particle* particle, double dt) override;
         float throttle = 0.0f;
-        float rpm = 0.0f;
+        float rpm = SR22Reference::idleRpm;
+        double powerFraction = SR22Reference::idlePowerFraction;
+        double thrustNewtons = 0;
+        int engineSample = 0;
         double phase = 0.0; // Unwrapped so replay interpolation crosses revolutions continuously.
     };
 
     AeroControlSurface* rollSurface(AeroForceGenerator& wing);
     AeroControlSurface* pitchSurface(AeroForceGenerator& tail);
     void readRollPitchCommands(float& roll, float& pitch) override;
+    void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     void positionAtAirport();
 
     Airport _airport;

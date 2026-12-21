@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SR22RigidBody.h"
+#include "EngineResponse.h"
 
 #include "AirProperties.h"
 #include "GibraltarLayout.h"
@@ -91,14 +92,22 @@ SR22RigidBody::SR22RigidBody(Airport airport)
     positionAtAirport();
 }
 
-void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double)
+void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
 {
     auto& body = *static_cast<GSRigidBody*>(particle);
     const auto relative = body.getTotalBodyVelocity(propellerHub)
         - body.toLocalGroundFrame(getWeather()->getWindFromPosition(propellerHub));
-    const double thrust = SR22Reference::thrust(throttle / 100.0, AirProperties::Density(body.Height()), -relative.z);
+    constexpr double idlePower = SR22Reference::idlePowerFraction;
+    constexpr double idleRpm = SR22Reference::idleRpm;
+    const double target = idlePower + (1 - idlePower) * std::pow(std::clamp(throttle / 100.0, 0.0, 1.0), 1.18);
+    powerFraction = advanceEngineResponse(powerFraction, target, dt, 0.28, 0.42);
+    const double normalizedPower = std::clamp((powerFraction - idlePower) / (1 - idlePower), 0.0, 1.0);
+    const double rpmTarget = idleRpm + (SR22Reference::rpmRated - idleRpm) * std::sqrt(normalizedPower);
+    rpm = static_cast<float>(advanceEngineResponse(rpm, rpmTarget, dt, 0.24, 0.34));
+    thrustNewtons = SR22Reference::thrust(powerFraction, AirProperties::Density(body.Height()), -relative.z);
+    engineSample = 1;
     body.setBodyFrame();
-    applyForce(particle, Vector3D(0, 0, -thrust));
+    applyForce(particle, Vector3D(0, 0, -thrustNewtons));
 }
 
 void SR22RigidBody::initialiseGeometry()
@@ -146,6 +155,10 @@ void SR22RigidBody::airResetPos()
     _flapDetent = 0;
     _flapDegrees = 0.0;
     _propeller.throttle = 0.0f;
+    _propeller.rpm = SR22Reference::idleRpm;
+    _propeller.powerFraction = SR22Reference::idlePowerFraction;
+    _propeller.thrustNewtons = 0;
+    _propeller.engineSample = 1;
     _brakes = false;
 }
 
@@ -215,14 +228,26 @@ bool SR22RigidBody::onAsyncKeyPress(IScreenMouseInfo* screen, float dt)
 
 void SR22RigidBody::airFlapIncr(int increment)
 {
-    _flapDetent = std::clamp(_flapDetent + increment, 0, 2);
+    if (getState() != STATE::PLAYBACK)
+        _flapDetent = std::clamp(_flapDetent + increment, 0, 2);
+}
+
+int SR22RigidBody::flapDetent(bool playback) const
+{
+    return playback && !_propeller.engineSample ? std::clamp(static_cast<int>(std::lround(_flapDegrees / 16)), 0, 2)
+                                                 : _flapDetent;
+}
+
+float SR22RigidBody::getPowerOutput(int)
+{
+    return getState() == STATE::PLAYBACK && !_propeller.engineSample ? _propeller.throttle
+        : static_cast<float>(100 * _propeller.powerFraction);
 }
 
 void SR22RigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _flapDegrees = SR22Reference::updateFlap(_flapDegrees, _flapDetent, dt);
-    _propeller.rpm = static_cast<float>(700 + (SR22Reference::rpmRated - 700) * _propeller.throttle / 100);
     _propeller.phase += 6 * _propeller.rpm * dt;
     _visualTime += dt;
 }
@@ -235,6 +260,15 @@ void SR22RigidBody::setRecorderHook(FlightRecorder& recorder)
     recorder.addDataRef(_propeller.rpm);
     recorder.addDataRef(_propeller.phase);
     recorder.addDataRef(_visualTime);
+}
+
+void SR22RigidBody::hookAdditionalReplayChannels(FlightRecorder& recorder)
+{
+    constexpr unsigned int version = 6;
+    recorder.addOptionalDataRef(_flapDetent, true, version, 2);
+    recorder.addOptionalDataRef(_propeller.powerFraction, false, version);
+    recorder.addOptionalDataRef(_propeller.thrustNewtons, false, version);
+    recorder.addOptionalDataRef(_propeller.engineSample, true, version);
 }
 
 AircraftExteriorPose SR22RigidBody::exteriorPose()
