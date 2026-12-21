@@ -25,6 +25,17 @@ public:
 
 /////////////////////////////////////////////////////////
 
+class A380HighLiftWing final : public AeroForceGenerator
+{
+public:
+    using AeroForceGenerator::AeroForceGenerator;
+    void onApplyForce(Particle* particle, double dt) override;
+    const Vector3D& additionalWake() const { return _additionalWake; }
+
+private:
+    Vector3D _additionalWake;
+};
+
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
 {
 public:
@@ -64,8 +75,10 @@ public:
                       Engine{Engine::ThrustResponse::A380Trent970}, Engine{Engine::ThrustResponse::A380Trent970}};
 
 	AeroForceGenerator _vertical_tail;
-	AeroForceGenerator _left_wing;
-	AeroForceGenerator _right_wing;
+    // Keep wings before tails in object layout. The 15 Hz force
+    // group orders equal-rate generators by address, so their wake is ready.
+	A380HighLiftWing _left_wing;
+	A380HighLiftWing _right_wing;
 	AeroForceGenerator _left_tail_wing;
 	AeroForceGenerator _right_tail_wing;
 
@@ -91,6 +104,7 @@ private:
                                     &_left_back_wheel, &_right_back_wheel};
     HighLiftPosition _highLift;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    void configureHighLiftAerodynamics();
     bool mainGearOnGround();
     double highLiftAirspeed();
 	void initSpeedAndPos();

@@ -27,10 +27,12 @@ public:
 	void rotateNormal( Vector3F& normal );
 	void setClAdjustRatio(float ratio);
 	const Vector3D& getDownWash() const;
+    const Vector3D& additionalDownwash() const { return _additionalDownwash; }
 
 private:
 	AeroSectionElementForceGenerator* _parent;
     std::vector<AeroControlSurfaceBoundary*> _controlSurfaceBoundaries;
 	Vector3D _downWash;
+    Vector3D _additionalDownwash;
 	float _clAdjustRatio;
 };

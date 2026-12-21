@@ -1,10 +1,41 @@
 #include "stdafx.h"
 #include "AirProperties.h"
+#include "A380HighLiftAerodynamics.h"
+#include "AeroSectionElementForceGenerator.h"
+#include "AeroSectionSubElementForceGenerator.h"
 #include "QtKeyState.h"
 #include "BA380RigidBody.h"
 #include "JSONRigidBodyBuilder.h"
 #include <iostream>
 #include "WorldSystem.h"
+#include <algorithm>
+#include <cmath>
+
+void A380HighLiftWing::onApplyForce(Particle* particle, double dt)
+{
+    AeroForceGenerator::onApplyForce(particle, dt);
+    _additionalWake.Reset();
+    if (!hasPanelPolarCorrection())
+        return;
+    double area = 0;
+    for (std::size_t section = 0; section < size(); ++section)
+        for (std::size_t strip = 0; strip < element(section)->size(); ++strip)
+        {
+            auto* elementStrip = element(section)->element(strip);
+            for (std::size_t index = 0; index < elementStrip->size(); ++index)
+            {
+                const auto* panel = elementStrip->element(index);
+                const auto& wake = panel->additionalDownwash();
+                if (std::isfinite(wake.x) && std::isfinite(wake.y) && std::isfinite(wake.z))
+                {
+                    _additionalWake += wake * static_cast<double>(panel->getArea());
+                    area += panel->getArea();
+                }
+            }
+        }
+    if (area > 0)
+        _additionalWake /= area;
+}
 
 BAAirbus380CustomForceGenerator::BAAirbus380CustomForceGenerator() {}
 
@@ -764,7 +795,6 @@ void BAAirbus380JSONRigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _landingGear.update(dt);
-    // No active A380 flap/slat aerodynamic panels exist in the current body data.
     const bool flightIdle = !mainGearOnGround();
     for (auto& engine : _engine)
         engine.setFlightIdle(flightIdle);
@@ -868,12 +898,49 @@ void BAAirbus380JSONRigidBody::initSpeedAndPos()
     }
 }
 
+void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
+{
+    const auto correct = [this](double aoa, const AeroSectionSubElementForceGenerator& panel,
+                                double& cl, double& cd, double& cm) {
+        if (_highLift.flap <= 0 && _highLift.slat <= 0)
+            return;
+
+        // Integrate the covered fraction of the existing trapezoidal strip.
+        // Use both chord endpoints so crossing a device edge does not depend
+        // on the force point, especially with the different left/right slice counts.
+        const double a = std::abs(0.5 * (panel[0].x + panel[3].x));
+        const double b = std::abs(0.5 * (panel[1].x + panel[2].x));
+        const double chordA = std::abs(panel[0].z - panel[3].z);
+        const double chordB = std::abs(panel[1].z - panel[2].z);
+        const A380HighLiftAerodynamics::Strip strip = a <= b
+            ? A380HighLiftAerodynamics::Strip{a, b, chordA, chordB}
+            : A380HighLiftAerodynamics::Strip{b, a, chordB, chordA};
+        const auto cleanLift = [this](double shiftedAoA) {
+            double lift, drag, moment;
+            _wingAoaData.ClCdCm(shiftedAoA, lift, drag, moment);
+            return lift;
+        };
+        A380HighLiftAerodynamics::apply(aoa, _highLift.flap, _highLift.slat, strip, cleanLift, cl, cd, cm);
+    };
+    _left_wing.setPanelPolarCorrection(correct);
+    _right_wing.setPanelPolarCorrection(correct);
+    // The A380 previously had no tail wake. Feed only the change due to the
+    // devices so clean-flight tail forces and trim retain their baseline.
+    _left_tail_wing.setInducedAirflow([this] {
+        return _left_wing.isActive(this) ? _left_wing.additionalWake() : Vector3D();
+    });
+    _right_tail_wing.setInducedAirflow([this] {
+        return _right_wing.isActive(this) ? _right_wing.additionalWake() : Vector3D();
+    });
+}
+
 void BAAirbus380JSONRigidBody::addForceGenerators()
 {
     std::string path = getPath();
 
-	if( !_wingAoaData.load( path + "a380.afl" ) )
-        std::cout << "Failed to load WingData  :  a380.afl";
+    const bool wingPolarLoaded = _wingAoaData.load(path + "A380.afl");
+    if (!wingPolarLoaded)
+        std::cout << "Failed to load WingData: A380.afl";
 
 	if( !_rudderAoaData.load( path + "NACA 0009 (symmetrical).afl" ) )
         std::cout << "Failed to load NACA 0009 (symmetrical).afl  : NACA 0009 (symmetrical)";
@@ -935,6 +1002,8 @@ void BAAirbus380JSONRigidBody::addForceGenerators()
 	JSONRigidBodyBuilder body(this);
 
 	body.build(path + "BAAirbusA380.body");
+    if (wingPolarLoaded)
+        configureHighLiftAerodynamics();
 
 	float fResponseRate = 80.0f;
 	hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

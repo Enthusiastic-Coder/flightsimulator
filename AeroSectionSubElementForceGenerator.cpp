@@ -80,10 +80,15 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	Vector3D velocityTotalLocal = pBody->getTotalBodyVelocity(getContactPoint());
 	velocityTotalLocal -= pBody->toLocalGroundFrame( getWeather()->getWindFromPosition( getContactPoint()) );
 
+    auto* wing = parent()->parent()->parent();
+    // Wing wake is actual air motion in body axes, so subtract it from the
+    // surface velocity. The local angular-velocity term remains in that velocity.
+    const auto wake = wing->inducedAirflow();
+    velocityTotalLocal -= wake;
+
 	Vector3D velUnit = velocityTotalLocal.Unit();
 	Vector3D dragUnit = -velUnit;
 
-	auto* wing = parent()->parent()->parent();
     const double trueSpeed = velocityTotalLocal.Magnitude();
     // Control deflection can move the normal away from the original chord
     // direction. Project the chord onto the deflected section plane first.
@@ -105,6 +110,11 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	double cl(0.0), cd(0.0), cm(0.0);
     wing->lookupSection(fAoa, cl, cd, cm);
+
+    const double cleanSectionCl = cl * _clAdjustRatio;
+    const bool hasPanelPolar = wing->hasPanelPolarCorrection();
+    if (hasPanelPolar)
+        wing->correctPanelPolar(fAoa, *this, cl, cd, cm);
 
 	cl *= _clAdjustRatio; //Flap Control surfaces will adjust Cl.
 	cd *= _clAdjustRatio;
@@ -156,8 +166,23 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	if( parent()->parent()->parent()->isWashing() )
 	{
-		double angle = 2 * cl / dAspectRatio / M_PI;
-		_downWash = -sqrt(fWingSpeedVelocity2) * (liftNormal * sin(angle) + velUnit * (1 - cos(angle)) );
+        const double projectedSpeed = sqrt(fWingSpeedVelocity2);
+        const auto wakeForLift = [&](double sectionCl) {
+            const double angle = 2 * sectionCl / dAspectRatio / M_PI;
+            return -projectedSpeed * (liftNormal * sin(angle) + velUnit * (1 - cos(angle)));
+        };
+        _downWash = wakeForLift(cl);
+        if (hasPanelPolar)
+        {
+            _additionalDownwash = {};
+            if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
+            {
+                const double cleanFactor = M_PI * dAspectRatio * dEfficiency * (cleanSectionCl > 0 ? 1 : -1);
+                const double cleanLift = cleanSectionCl / (1.0 + cleanSectionCl / cleanFactor) / spdOfSoundFactor;
+                if (cl != cleanLift)
+                    _additionalDownwash = _downWash - wakeForLift(cleanLift);
+            }
+        }
 	}
 }
 
