@@ -12,12 +12,13 @@ struct SR22CockpitParameters
 {
     int rpm = 0;
     int flapDegrees = 0;
+    int flapDetent = 0;
     bool flightDataAvailable = false;
     Airport airport = Airport::EGLL;
 
     bool operator==(const SR22CockpitParameters& other) const noexcept
     {
-        return rpm == other.rpm && flapDegrees == other.flapDegrees &&
+        return rpm == other.rpm && flapDegrees == other.flapDegrees && flapDetent == other.flapDetent &&
                flightDataAvailable == other.flightDataAvailable && airport == other.airport;
     }
     bool operator!=(const SR22CockpitParameters& other) const noexcept { return !(*this == other); }

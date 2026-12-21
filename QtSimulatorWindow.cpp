@@ -782,6 +782,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _renderedNdParameters.reset();
     _renderedThrottle.reset();
     _renderedEngines = {};
+    _renderedHighLift.reset();
     _renderedPistonInstruments.reset();
     _flightDirector = {};
     _flightDirectorFrameMs = 0;
@@ -2228,6 +2229,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     };
     ThrottleQuadrantParameters throttle;
     EngineDisplayParameters engines;
+    std::optional<HighLiftDisplayReading> highLift;
     if (focus)
     {
         throttle.available = true;
@@ -2242,7 +2244,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         for (int index = 0; index < 2; ++index)
         {
             const auto spool = a320->engineState(index == 0, playback);
-            auto& engine = (*engines)[index];
+            auto& engine = engines->values[index];
             engine.n1Tenths = qRound(spool.n1 * 10);
             engine.n2Tenths = qRound(spool.n2 * 10);
             if (!playback || spool.recorded)
@@ -2251,17 +2253,62 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
                 throttle.command = qRound(spool.throttlePercent);
         }
     }
+    else if (const auto* a380 = dynamic_cast<const BAAirbus380JSONRigidBody*>(focus))
+    {
+        engines.emplace();
+        engines->layout = EngineDisplaySet::Layout::AirbusFour;
+        const bool playback = focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+        for (int index = 0; index < 4; ++index)
+        {
+            const auto spool = a380->engineState(index, playback);
+            auto& engine = engines->values[index];
+            engine.available = !playback || spool.recorded;
+            engine.n1Tenths = qRound(spool.n1 * 10);
+            engine.n2Tenths = qRound(spool.n2 * 10);
+            engine.n3Tenths = qRound(spool.n3 * 10);
+            if (engine.available)
+                engine.commandedN1Tenths = qRound(spool.commandedN1 * 10);
+            if (playback && spool.recorded && index == 0)
+                throttle.command = qRound(spool.throttlePercent);
+        }
+        if (engines->values[0].available)
+        {
+            const auto& state = a380->highLiftState();
+            const auto f = a380->targetFlap(state.configuration), s = a380->targetSlat(state.configuration);
+            highLift = HighLiftDisplayReading{state.configuration, qRound(state.flap * 10),
+                qRound(state.slat * 10), qRound(f * 10), qRound(s * 10), state.flap != f || state.slat != s};
+        }
+    }
+    else if (const auto* harrier = dynamic_cast<const HarrierJSONRigidBody*>(focus))
+    {
+        engines.emplace();
+        engines->layout = EngineDisplaySet::Layout::Pegasus;
+        const bool playback = focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+        const auto spool = harrier->engineState(playback);
+        auto& engine = engines->values[0];
+        engine.available = !playback || spool.recorded;
+        engine.n1Tenths = qRound(spool.n1 * 10);
+        engine.n2Tenths = qRound(spool.n2 * 10);
+        if (engine.available)
+            engine.commandedN1Tenths = qRound(spool.commandedN1 * 10);
+        if (playback && spool.recorded)
+            throttle.command = qRound(spool.throttlePercent);
+        engines->nozzleTenths = qRound(harrier->nozzleDegrees(playback) * 10);
+        highLift = HighLiftDisplayReading{engine.available ? harrier->flapDetent() : -1,
+            qRound(harrier->flapDegrees() * 10), 0, 0, 0, false};
+    }
 
     std::optional<SR22CockpitParameters> pistonInstruments;
     if (_sr22 && focus == _sr22)
         pistonInstruments = SR22CockpitParameters{
             std::isfinite(_sr22->rpm()) ? qRound(_sr22->rpm()) : -1,
             std::isfinite(_sr22->flapDegrees()) ? qRound(_sr22->flapDegrees()) : -1,
+            _sr22->flapDetent(focus->getState() == JSONRigidBody::STATE::PLAYBACK),
             _pfdBody == focus, _airport};
 
     if (!_renderedPfdParameters || !(*_renderedPfdParameters == pfdParameters) ||
         !_renderedNdParameters || !(*_renderedNdParameters == _ndParameters) ||
-        _renderedPistonInstruments != pistonInstruments || _renderedEngines != engines || !_renderedThrottle || !(*_renderedThrottle == throttle))
+        _renderedPistonInstruments != pistonInstruments || _renderedEngines != engines || _renderedHighLift != highLift || !_renderedThrottle || !(*_renderedThrottle == throttle))
     {
         {
             QPainter painter(&_cockpitPanelImage);
@@ -2284,7 +2331,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
                 const QRectF ewd(2 * displaySize + bezel, bezel, aperture, aperture);
                 PfdRenderer::render(painter, pfd, pfdParameters);
                 NavigationDisplayRenderer::render(painter, nd, _ndParameters);
-                EngineDisplayRenderer::render(painter, ewd, engines);
+                EngineDisplayRenderer::render(painter, ewd, engines, highLift);
                 ThrottleQuadrantRenderer::render(painter, throttleDesignViewport, throttle);
                 painter.setPen(QPen(QColor(58, 67, 72), 2));
                 painter.setBrush(Qt::NoBrush);
@@ -2299,6 +2346,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         _renderedPfdParameters = pfdParameters;
         _renderedNdParameters = _ndParameters;
         _renderedEngines = engines;
+        _renderedHighLift = highLift;
         _renderedPistonInstruments = pistonInstruments;
         _renderedThrottle = throttle;
     }

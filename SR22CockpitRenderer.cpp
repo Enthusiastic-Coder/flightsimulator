@@ -296,7 +296,9 @@ void engine(QPainter& p, const SR22CockpitParameters& s)
     label(p, QRectF(1274, 250, 232, 38),
           s.rpm >= 0 ? QString::number(s.rpm) : QStringLiteral("---"), 30, green);
     label(p, QRectF(1274, 289, 232, 22), QStringLiteral("RPM"), 17, muted);
-    label(p, QRectF(1274, 324, 232, 26), QStringLiteral("FLAPS"), 18, muted);
+    const char* selected[] = {"UP", "50%", "100%"};
+    label(p, QRectF(1274, 324, 232, 26), QStringLiteral("FLAPS %1")
+          .arg(QLatin1String(selected[std::clamp(s.flapDetent, 0, 2)])), 18, muted);
     const double actual = std::clamp(static_cast<double>(s.flapDegrees), 0.0, 32.0);
     p.setPen(QPen(border, 4, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(QPointF(1299, 376), QPointF(1481, 376));

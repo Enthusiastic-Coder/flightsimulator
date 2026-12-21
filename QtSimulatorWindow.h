@@ -150,6 +150,7 @@ private:
     std::optional<NdParameters> _renderedNdParameters;
     std::optional<SR22CockpitParameters> _renderedPistonInstruments;
     EngineDisplayParameters _renderedEngines;
+    std::optional<HighLiftDisplayReading> _renderedHighLift;
     std::optional<ThrottleQuadrantParameters> _renderedThrottle;
     QRectF _cockpitThrottleViewport;
     JSONRigidBody* _throttleDragBody = nullptr;
