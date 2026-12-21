@@ -702,12 +702,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         hydraulics().setDeflection( _left_tail_wing.element(0)->controlSurfaceN(0), -dy );
         hydraulics().setDeflection( _right_tail_wing.element(0)->controlSurfaceN(0), -dy );
 
-        float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
-        deflection_l -= dt * dy/20;
-
-        float MAX_DEFL = 10;
-        if( deflection_l < -MAX_DEFL )
-            deflection_l = -MAX_DEFL;
+        const float stabiliser = _left_tail_wing.controlSurface0()->getDeflection();
+        const float deflection_l = std::clamp(stabiliser - dt * dy / 20.0f, -10.0f, 10.0f);
 
         _left_tail_wing.controlSurface0()->setDeflection(deflection_l);
         _right_tail_wing.controlSurface0()->setDeflection(deflection_l);
