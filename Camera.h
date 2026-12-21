@@ -21,6 +21,7 @@ public:
 
     void setRemoteViewPtr(CameraView *view);
     CameraView *localView();
+    CameraView renderView(bool handheld, double seconds) const;
     CameraView* remoteView();
     void fastForwardLocalView();
 

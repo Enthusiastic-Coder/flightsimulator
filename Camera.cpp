@@ -197,6 +197,30 @@ CameraView* Camera::localView()
     return &_localView;
 }
 
+CameraView Camera::renderView(bool handheld, double seconds) const
+{
+    CameraView view = _localView;
+    if (!handheld)
+        return view;
+
+    // Absolute-time, continuous offsets keep the same framing at any frame rate
+    // and never feed perturbed values back into the tracking camera.
+    const auto motion = [seconds](double speed, double phase) {
+        const double t = seconds * speed;
+        return 0.65 * std::sin(t + phase)
+             + 0.25 * std::sin(2.31 * t + 1.7 * phase)
+             + 0.10 * std::sin(5.13 * t - 0.8 * phase);
+    };
+    const double scale = 1.0 / std::sqrt(std::clamp(view.getZoom(), 1.0, 12.0));
+    view.incrOrientation(float(0.35 * scale * motion(2.15, 0.4)),
+                         float(0.46 * scale * motion(1.72, 2.3)),
+                         float(0.24 * scale * motion(2.84, 1.1)));
+    view.setPosition(view.getPosition() + Vector3D(0.055 * motion(1.4, 2.1),
+                                                  0.036 * motion(2.3, 0.6),
+                                                  0.030 * motion(1.8, 3.2)));
+    return view;
+}
+
 CameraView *Camera::remoteView()
 {
     return _remoteView;

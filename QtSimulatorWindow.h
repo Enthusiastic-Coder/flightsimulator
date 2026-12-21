@@ -173,6 +173,7 @@ private:
 
     ////////////////////////////////
     Camera _camera;
+    CameraView _renderCameraView;
     //////////////////////////////////
 
     std::unique_ptr<QOpenGLShaderProgram> _simpleShaderProgram;

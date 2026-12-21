@@ -42,6 +42,7 @@ public:
 
     WorldSystem();
     bool isCockpitCamera() const;
+    bool isHandheldCamera() const;
 
 	bool onInitialise(Airport airport = Airport::EGLL);
     void resetAirportCamera();
@@ -152,11 +153,13 @@ private:
     std::vector<std::unique_ptr<MeshModel>> _airportSurfaceMeshes;
 	GPSLocation _simplePlaneLocation;
 
-    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Count };
+    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Handheld, Count };
     bool isChaseCamera() const;
     CameraMode _cameraMode = CameraMode::Free;
     CameraViewProvider _cameraProvider;
     std::array<CameraView, 2> _chaseViews;
+    CameraView _handheldView;
+    bool _handheldPlaced = false;
     double _chaseAngle = 0.0;
     double _chaseHeight = 0.0;
     double _chaseDistance = 30.0;

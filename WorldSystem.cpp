@@ -59,6 +59,8 @@ WorldSystem::WorldSystem() :
    _cameraProvider.getCameraView(Free)->setFixedTrackingMode(false);
    _chaseViews[0].setDescription("World:Chase");
    _chaseViews[1].setDescription("World:ChaseRotate");
+   _handheldView.setDescription("World:Handheld");
+   _handheldView.setFixedTrackingMode(true);
 
 }
 
@@ -131,6 +133,7 @@ void WorldSystem::resetAirportCamera()
         view->setOrientation(MathSupport<float>::MakeEulerFromLookAt(position.offSetTo(aircraft->getGPSLocation())));
         view->setZoom(1.0);
     }
+    _handheldPlaced = false;
     updateCameraView();
 }
 
@@ -179,6 +182,11 @@ bool WorldSystem::isCockpitCamera() const
     return _cameraMode == CameraMode::Cockpit && _rigidBodyCollection.focusedRigidBody();
 }
 
+bool WorldSystem::isHandheldCamera() const
+{
+    return _cameraMode == CameraMode::Handheld;
+}
+
 bool WorldSystem::isChaseCamera() const
 {
     return _cameraMode == CameraMode::Chase || _cameraMode == CameraMode::ChaseRotate;
@@ -213,6 +221,15 @@ void WorldSystem::updateCameraView()
         return;
     }
 
+    if (isHandheldCamera() && !_handheldPlaced)
+    {
+        const auto* station = _cameraProvider.getCameraView(FreeLooking);
+        _handheldView.setPosition(station->getPosition());
+        _handheldView.setOrientation(station->getOrientation());
+        _handheldView.setZoom(station->getZoom());
+        _handheldPlaced = true;
+    }
+
     auto* view = getCameraView();
     if (body && isChaseCamera())
     {
@@ -226,7 +243,7 @@ void WorldSystem::updateCameraView()
     }
 
     view->setSmoothMode(true);
-    if (body && _cameraMode == CameraMode::FreeLooking)
+    if (body && (_cameraMode == CameraMode::FreeLooking || isHandheldCamera()))
     {
         const auto lookAt = view->getPosition().offSetTo(body->getGPSLocation());
         if (lookAt.MagnitudeXZ() > 0.1f)
@@ -250,6 +267,8 @@ CameraView* WorldSystem::getCameraView()
         if (isChaseCamera())
             return &_chaseViews[_cameraMode == CameraMode::ChaseRotate];
     }
+    if (isHandheldCamera())
+        return &_handheldView;
     return _cameraProvider.getCameraView(_cameraMode == CameraMode::FreeLooking ? FreeLooking : Free);
 }
 
@@ -590,6 +609,9 @@ void WorldSystem::persistReadState(const QJsonObject& doc)
     _cameraProvider.persistReadState(doc);
     for (auto& view : _chaseViews)
         view.persistReadState(doc);
+    _handheldPlaced = doc.value(QStringLiteral("cameraView")).toObject().contains(QStringLiteral("World:Handheld"));
+    if (_handheldPlaced)
+        _handheldView.persistReadState(doc);
     const auto camera = doc.value(QStringLiteral("ActiveCamera")).toObject();
     const int mode = camera.value(QStringLiteral("Mode")).toInt(curViewIdx());
     if (mode >= 0 && mode < static_cast<int>(CameraMode::Count))
@@ -606,6 +628,8 @@ void WorldSystem::persistWriteState(QJsonObject& doc)
     _cameraProvider.persistWriteState(doc);
     for (auto& view : _chaseViews)
         view.persistWriteState(doc);
+    if (_handheldPlaced)
+        _handheldView.persistWriteState(doc);
     doc.insert(QStringLiteral("ActiveCamera"), QJsonObject{
         {QStringLiteral("Mode"), curViewIdx()},
         {QStringLiteral("ChaseAngle"), _chaseAngle},

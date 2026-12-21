@@ -1384,7 +1384,7 @@ void QtSimulatorWindow::RenderReflection()
     OpenGLMatrixStack &view = OpenGLPipeline::Get(0).GetView();
     view.Push();
         view.LoadIdentity();
-        OpenGLPipeline::Get(0).setViewZoom(_camera.localView()->getZoom());
+        OpenGLPipeline::Get(0).setViewZoom(_renderCameraView.getZoom());
         setupCameraOrientation();
         setupCameraPosition(true);
 
@@ -1422,14 +1422,14 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
 
     Matrix4x4D cameraRotation;
     cameraRotation.LoadIdentity();
-    cameraRotation.RotateView(_camera.localView()->getOrientation());
+    cameraRotation.RotateView(_renderCameraView.getOrientation());
     const auto ahead = cameraRotation.Inverse() * Vector4D(0, 0, -offset, 0);
     const Vector3D center(ahead.x, ahead.y, ahead.z);
     const auto sun = _skyConditions.sunDirection.toDouble();
     const Vector3D up = std::abs(sun.y) > 0.98 ? Vector3D(0, 0, -1) : Vector3D(0, 1, 0);
     view.LoadIdentity();
     view.LookAt(center + sun * lightDistance, center, up);
-    view.TranslateLocation(_camera.localView()->getPosition());
+    view.TranslateLocation(_renderCameraView.getPosition());
 
     // Snap a fixed airport reference in clip space to the light texture's texel grid.
     // Use the same SDK double-precision model/view path as the real geometry.
@@ -1600,7 +1600,7 @@ void QtSimulatorWindow::RenderScene()
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
     const unsigned int shadowCount = gibraltar ? 3 : 1;
-    _WorldSystem.RenderTerrain(_renderer, true, false, shadowCount, _camera.localView()->getPosition());
+    _WorldSystem.RenderTerrain(_renderer, true, false, shadowCount, _renderCameraView.getPosition());
     glEnable(GL_BLEND);
 
     const auto* focus = _WorldSystem.focusedRigidBody();
@@ -1661,7 +1661,7 @@ void QtSimulatorWindow::RenderScene()
             _gibraltarGraphics->waterShader->setUniformValue("normalMap", slot + 4);
             _gibraltarGraphics->waterShader->setUniformValue("dudvMap", slot + 5);
         }
-        _WorldSystem.RenderTerrain(_renderer, false, false, shadowCount, _camera.localView()->getPosition());
+        _WorldSystem.RenderTerrain(_renderer, false, false, shadowCount, _renderCameraView.getPosition());
     }
     glEnable(GL_BLEND);
 
@@ -1687,6 +1687,7 @@ void QtSimulatorWindow::onRender()
     if (cx <= 0 || cy <= 0)
         return;
     _cockpitView = _WorldSystem.isCockpitCamera();
+    _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), elapsedMilliseconds() * 0.001);
     _cockpitThrottleViewport = {};
     if (!_cockpitView)
         _throttleDragBody = nullptr;
@@ -1696,7 +1697,7 @@ void QtSimulatorWindow::onRender()
     pipeline.Push();
 
     pipeline.GetView().LoadIdentity();
-    pipeline.setViewZoom(_camera.localView()->getZoom());
+    pipeline.setViewZoom(_renderCameraView.getZoom());
 
     // Keep the full-window vertical framing when the cockpit panel reduces the viewport height.
     // Using the smaller height for the field of view magnifies every pitch change.
@@ -1756,7 +1757,7 @@ void QtSimulatorWindow::onRender()
         _renderer->useProgram(*_runwayLightsShader);
         _runwayLightsShader->setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
         _runwayLightsShader->setUniformValue("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
-        _WorldSystem.renderRunwayLights(*_renderer, _camera.localView()->getPosition(), elapsedMilliseconds(),
+        _WorldSystem.renderRunwayLights(*_renderer, _renderCameraView.getPosition(), elapsedMilliseconds(),
                                         _skyConditions.daylight);
     }
     _renderer->useProgram(*_aircraftLightsShader);
@@ -2377,8 +2378,8 @@ void QtSimulatorWindow::RenderInfo()
     sprintf( text, "Object [%s], Running [%d]", strFocus.c_str(), isRunning() );
     _font.renderText(15, 60, text );
 
-    GPSLocation cameraGPS(_camera.localView()->getPosition());
-    Vector3F orientation = _camera.localView()->getOrientation();
+    GPSLocation cameraGPS(_renderCameraView.getPosition());
+    Vector3F orientation = _renderCameraView.getOrientation();
 
     sprintf( text, "FPS :%d: Q: [%.2f,%.2f,%.2f]",
                         int(fps / FPS_RESOLUTION),
@@ -2459,7 +2460,7 @@ void QtSimulatorWindow::RenderInfo()
 
         _font.renderText(15, 150, text );
 
-        sprintf(text, "View [%d]:%s: Zoom :%.2f:", _WorldSystem.curViewIdx(), _WorldSystem.getCameraDescription().c_str(), _camera.localView()->getZoom());
+        sprintf(text, "View [%d]:%s: Zoom :%.2f:", _WorldSystem.curViewIdx(), _WorldSystem.getCameraDescription().c_str(), _renderCameraView.getZoom());
         _font.renderText(15, 165, text );
 
         Vector3D acceleration = pRigidBody->getForce() / pRigidBody->getMass();
@@ -2472,7 +2473,7 @@ void QtSimulatorWindow::RenderInfo()
             state ==JSONRigidBody::STATE::NORMAL ? "Normal": (state ==JSONRigidBody::STATE::RECORDING ? "Recording": "Playback" ) );
         _font.renderText(15, 180, text );
 
-        sprintf( text, "Camera-Object distance :%.2f: miles", _WorldSystem.focusedRigidBody()->getGPSLocation().distanceTo( _camera.localView()->getPosition() )*3.2808/5280 );
+        sprintf( text, "Camera-Object distance :%.2f: miles", _WorldSystem.focusedRigidBody()->getGPSLocation().distanceTo( _renderCameraView.getPosition() )*3.2808/5280 );
         _font.renderText(15, 195, text );
 
         if (state == JSONRigidBody::STATE::PLAYBACK)
@@ -2507,14 +2508,14 @@ void QtSimulatorWindow::RenderInfo()
 void QtSimulatorWindow::setupCameraOrientation()
 {
     OpenGLMatrixStack & mat = OpenGLPipeline::Get(0).GetView();
-    mat.Rotate(_camera.localView()->getOrientation());
+    mat.Rotate(_renderCameraView.getOrientation());
 }
 
 void QtSimulatorWindow::setupCameraPosition(bool bReflection)
 {
     OpenGLMatrixStack & mv = OpenGLPipeline::Get(0).GetView();
 
-    GPSLocation pos = _camera.localView()->getPosition();
+    GPSLocation pos = _renderCameraView.getPosition();
 
     if (bReflection)
     {
@@ -2710,14 +2711,14 @@ void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
     weather.update(position);
     const auto elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
     _cloudClock.start();
-    _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _camera.localView()->getPosition(),
+    _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _renderCameraView.getPosition(),
                                                     position, weather.conditions(), _skyConditions, weather.opacity, elapsed);
 
     // Astronomy is evaluated at the aircraft. Express its directions in the
     // camera's tangent basis for both the sky shader and the shadow camera.
     Matrix4x4D tangent;
     tangent.LoadIdentity();
-    tangent.ApplyViewMatrix(_camera.localView()->getPosition(), true);
+    tangent.ApplyViewMatrix(_renderCameraView.getPosition(), true);
     tangent.ApplyModelMatrix(position, true);
     const auto reorient = [&tangent](const Vector3F& direction) {
         const auto rotated = tangent * Vector4D(direction.x, direction.y, direction.z, 0);
