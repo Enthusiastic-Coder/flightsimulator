@@ -52,12 +52,13 @@ WorldSystem::WorldSystem() :
     _sceneryManager(this),
     _cameraProvider(ViewPosition::ViewPositionEnd-1)
 {
-    _cameraProvider.nextView();//GO to first view
    _cameraProvider.getCameraView(FreeLooking)->setDescription("World:FreeLooking");
    _cameraProvider.getCameraView(FreeLooking)->setFixedTrackingMode(true);
 
    _cameraProvider.getCameraView(Free)->setDescription("World:Free");
    _cameraProvider.getCameraView(Free)->setFixedTrackingMode(false);
+   _chaseViews[0].setDescription("World:Chase");
+   _chaseViews[1].setDescription("World:ChaseRotate");
 
 }
 
@@ -120,8 +121,7 @@ void WorldSystem::resetAirportCamera()
     if (!aircraft)
         return;
 
-    while (_cameraProvider.curViewIdx() != Free)
-        _cameraProvider.nextView();
+    _cameraMode = CameraMode::Free;
 
     const auto position = aircraft->getGPSLocation() + Vector3F(0, 10, 100);
     for (const auto mode : {Free, FreeLooking})
@@ -156,110 +156,106 @@ bool WorldSystem::onMouseWheel( int wheelDelta)
 
 bool WorldSystem::nextView()
 {
-    if( _rigidBodyCollection.curViewIdx())
-    {
-        if( !_rigidBodyCollection.nextView())
-            while( !_cameraProvider.nextView());//Force World Camera
-    }
-    else
-    {
-        if( !_cameraProvider.nextView())
-            while( !_rigidBodyCollection.nextView());//Force RigidBody Camera
-    }
-
+    _cameraMode = static_cast<CameraMode>((curViewIdx() + 1) % static_cast<int>(CameraMode::Count));
+    updateCameraView();
     return true;
 }
 
 bool WorldSystem::prevView()
 {
-    if( _rigidBodyCollection.curViewIdx())
-    {
-        if( !_rigidBodyCollection.prevView())
-            while( !_cameraProvider.prevView());//Force World Camera
-    }
-    else
-    {
-        if( !_cameraProvider.prevView())
-            while( !_rigidBodyCollection.prevView());//Force RigidBody Camera
-    }
-
+    const int count = static_cast<int>(CameraMode::Count);
+    _cameraMode = static_cast<CameraMode>((curViewIdx() + count - 1) % count);
+    updateCameraView();
     return true;
 }
 
 int WorldSystem::curViewIdx() const
 {
-    return _cameraProvider.curViewIdx() + _rigidBodyCollection.curViewIdx();
+    return static_cast<int>(_cameraMode);
 }
 
-void WorldSystem::incrChaseAngle(float fDiff)
+bool WorldSystem::isCockpitCamera() const
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        _rigidBodyCollection.incrChaseAngle(fDiff);
+    return _cameraMode == CameraMode::Cockpit && _rigidBodyCollection.focusedRigidBody();
 }
 
-void WorldSystem::incrChaseDistance(float fDiff)
+bool WorldSystem::isChaseCamera() const
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        _rigidBodyCollection.incrChaseDistance(fDiff);
+    return _cameraMode == CameraMode::Chase || _cameraMode == CameraMode::ChaseRotate;
 }
 
-void WorldSystem::incrChaseHeight(float fDiff)
+void WorldSystem::incrChaseAngle(float diff)
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        _rigidBodyCollection.incrChaseHeight(fDiff);
+    if (isChaseCamera())
+        _chaseAngle = std::remainder(_chaseAngle + diff, 360.0);
+}
+
+void WorldSystem::incrChaseDistance(float diff)
+{
+    if (isChaseCamera())
+        _chaseDistance = std::max(1.0, _chaseDistance + diff);
+}
+
+void WorldSystem::incrChaseHeight(float diff)
+{
+    if (isChaseCamera())
+        _chaseHeight += diff;
 }
 
 void WorldSystem::updateCameraView()
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        _rigidBodyCollection.updateCameraView();
-    else
+    auto* body = focusedRigidBody();
+    if (body && _cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear)
     {
-        ViewPosition pos = (ViewPosition) _cameraProvider.curViewIdx();
-        JSONRigidBody* pBody = focusedRigidBody();
-        CameraView* view = _cameraProvider.getCameraView();
-
-        view->setSmoothMode(true);
-
-        if( pos == View_Delegate)
-        {
-            _cameraProvider.nextView();
-            pos = (ViewPosition)_cameraProvider.curViewIdx();
-        }
-
-        if( pBody != 0 && pos == FreeLooking )
-        {
-            const auto lookAt = view->getPosition().offSetTo(pBody->getGPSLocation());
-            if (lookAt.MagnitudeXZ() > 0.1f)
-                view->setOrientation(MathSupport<float>::MakeEulerFromLookAt(lookAt));
-            else if (std::abs(lookAt.y) > 0.1f)
-                view->setOrientation(Vector3F(lookAt.y > 0 ? -90.0f : 90.0f, view->getOrientation().y, 0));
-
-            CameraView* otherView = _cameraProvider.getCameraView(Free);
-            otherView->setPosition(view->getPosition());
-        }
-        else if( pos == Free)
-        {
-            CameraView* otherView = _cameraProvider.getCameraView(FreeLooking);
-            otherView->setPosition(view->getPosition());
-        }
+        const int offset = curViewIdx() - static_cast<int>(CameraMode::Cockpit);
+        body->selectCameraAttachment(static_cast<JSONRigidBody::ViewPosition>(JSONRigidBody::CockpitForwards + offset));
+        body->updateCameraView();
+        return;
     }
+
+    auto* view = getCameraView();
+    if (body && isChaseCamera())
+    {
+        const double heading = (_cameraMode == CameraMode::Chase ? body->getEuler().y : 0.0) - _chaseAngle;
+        const auto offset = QVRotate(MathSupport<double>::MakeQOrientation(0, heading, 0),
+                                     Vector3D(0, _chaseHeight, _chaseDistance));
+        view->setPosition(body->getGPSLocation() + offset);
+        view->setYOrientation(static_cast<float>(heading));
+        view->setSmoothMode(false);
+        return;
+    }
+
+    view->setSmoothMode(true);
+    if (body && _cameraMode == CameraMode::FreeLooking)
+    {
+        const auto lookAt = view->getPosition().offSetTo(body->getGPSLocation());
+        if (lookAt.MagnitudeXZ() > 0.1f)
+            view->setOrientation(MathSupport<float>::MakeEulerFromLookAt(lookAt));
+        else if (std::abs(lookAt.y) > 0.1f)
+            view->setOrientation(Vector3F(lookAt.y > 0 ? -90.0f : 90.0f, view->getOrientation().y, 0));
+
+        if (_cameraMode == CameraMode::FreeLooking)
+            _cameraProvider.getCameraView(Free)->setPosition(view->getPosition());
+    }
+    else if (_cameraMode == CameraMode::Free)
+        _cameraProvider.getCameraView(FreeLooking)->setPosition(view->getPosition());
 }
 
-CameraView *WorldSystem::getCameraView()
+CameraView* WorldSystem::getCameraView()
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        return _rigidBodyCollection.getCameraView();
-    else
-        return _cameraProvider.getCameraView();
+    if (auto* body = focusedRigidBody())
+    {
+        if (_cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear)
+            return body->getCameraView();
+        if (isChaseCamera())
+            return &_chaseViews[_cameraMode == CameraMode::ChaseRotate];
+    }
+    return _cameraProvider.getCameraView(_cameraMode == CameraMode::FreeLooking ? FreeLooking : Free);
 }
 
 std::string WorldSystem::getCameraDescription() const
 {
-    if( _rigidBodyCollection.curViewIdx() != 0)
-        return _rigidBodyCollection.getCameraDescription();
-    else
-        return _cameraProvider.getCameraDescription();
+    return const_cast<WorldSystem*>(this)->getCameraView()->getDescription();
 }
 
 void WorldSystem::setLightDirection(float pitch, float hdg)
@@ -592,6 +588,15 @@ void WorldSystem::persistReadState(const QJsonObject& doc)
     _fLightingFraction = doc.value(QStringLiteral("LightingFraction")).toDouble(_fLightingFraction);
     _rigidBodyCollection.persistReadState(doc);
     _cameraProvider.persistReadState(doc);
+    for (auto& view : _chaseViews)
+        view.persistReadState(doc);
+    const auto camera = doc.value(QStringLiteral("ActiveCamera")).toObject();
+    const int mode = camera.value(QStringLiteral("Mode")).toInt(curViewIdx());
+    if (mode >= 0 && mode < static_cast<int>(CameraMode::Count))
+        _cameraMode = static_cast<CameraMode>(mode);
+    _chaseAngle = camera.value(QStringLiteral("ChaseAngle")).toDouble(_chaseAngle);
+    _chaseHeight = camera.value(QStringLiteral("ChaseHeight")).toDouble(_chaseHeight);
+    _chaseDistance = std::max(1.0, camera.value(QStringLiteral("ChaseDistance")).toDouble(_chaseDistance));
 }
 
 void WorldSystem::persistWriteState(QJsonObject& doc)
@@ -599,6 +604,14 @@ void WorldSystem::persistWriteState(QJsonObject& doc)
     doc.insert(QStringLiteral("LightingFraction"), _fLightingFraction);
     _rigidBodyCollection.persistWriteState(doc);
     _cameraProvider.persistWriteState(doc);
+    for (auto& view : _chaseViews)
+        view.persistWriteState(doc);
+    doc.insert(QStringLiteral("ActiveCamera"), QJsonObject{
+        {QStringLiteral("Mode"), curViewIdx()},
+        {QStringLiteral("ChaseAngle"), _chaseAngle},
+        {QStringLiteral("ChaseHeight"), _chaseHeight},
+        {QStringLiteral("ChaseDistance"), _chaseDistance}
+    });
 }
 
 JSONRigidBody *WorldSystem::focusedRigidBody()
@@ -609,11 +622,13 @@ JSONRigidBody *WorldSystem::focusedRigidBody()
 void WorldSystem::prevFocusedRigidBody()
 {
     _rigidBodyCollection.prevFocusedRigidBody();
+    updateCameraView();
 }
 
 void WorldSystem::nextFocusedRigidBody()
 {
     _rigidBodyCollection.nextFocusedRigidBody();
+    updateCameraView();
 }
 
 void WorldSystem::setLightFraction(float f)

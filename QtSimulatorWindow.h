@@ -95,6 +95,7 @@ protected:
     void paintLandingGearPanel(QPainter& painter, TrackerAirbusRigidBody& aircraft) const;
     void updateEnvironment(const QDateTime& utc);
     void ensureCameraAboveGround();
+    void refreshActiveCamera();
     void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
 
     void setupCameraOrientation();

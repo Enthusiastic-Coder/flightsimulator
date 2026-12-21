@@ -233,27 +233,6 @@ bool JSONRigidBodyCollection::prevView()
 	return body->prevView();
 }
 
-void JSONRigidBodyCollection::incrChaseAngle(float fDiff)
-{
-    JSONRigidBody* pBody = focusedRigidBody();
-    if( pBody )
-        pBody->incrChaseAngle(fDiff);
-}
-
-void JSONRigidBodyCollection::incrChaseDistance(float fDiff)
-{
-    JSONRigidBody* pBody = focusedRigidBody();
-    if( pBody )
-        pBody->incrChaseDistance(fDiff);
-}
-
-void JSONRigidBodyCollection::incrChaseHeight(float fDiff)
-{
-    JSONRigidBody* pBody = focusedRigidBody();
-    if( pBody )
-        pBody->incrChaseHeight(fDiff);
-}
-
 int JSONRigidBodyCollection::curViewIdx() const
 {
 	const JSONRigidBody* body = activeRigidBody();

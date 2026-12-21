@@ -1,7 +1,6 @@
 #ifndef __CAMERA_VIEW__
 #define __CAMERA_VIEW__
 
-#include <map>
 #include <string>
 #include <jibbs/vector/vector3.h>
 #include <jibbs/gps/GPSLocation.h>
@@ -9,32 +8,8 @@
 
 class CameraView : public IFilePersist, public IJsonPersist
 {
-private:
-    class GroupCameraView
-    {
-    public:
-        ~GroupCameraView();
-
-        CameraView* getView(unsigned int idx);
-    private:
-        std::map<unsigned int,CameraView*> _cameraViews;
-    };
-
 public:
     virtual ~CameraView() = default;
-
-    class Manager
-    {
-    public:
-        static Manager* get();
-
-        CameraView* getView(void* thiz, unsigned int idx);
-        void releaseView(void* thiz);
-
-    private:
-        Manager() { }
-        std::map<void*,GroupCameraView> _groupView;
-    };
 
     void setDescription(std::string str);
     void setPosition(const Vector3D& loc);

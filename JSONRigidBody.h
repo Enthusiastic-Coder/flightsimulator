@@ -25,7 +25,6 @@ class JSONRigidBody :
     public ISceneryEnvironment,
     public IMeshModel,
     public ICameraViewProvider,
-    public ICameraChaseable,
     public IFilePersist,
     public IJsonPersist
 {
@@ -137,6 +136,7 @@ public:
     bool nextView() override;
     bool prevView() override;
     int curViewIdx() const override;
+    void selectCameraAttachment(ViewPosition mode) { _cameraPositionProvider.selectView(mode); }
     CameraView* getCameraView() override;
     void updateCameraView() override;
     std::string getCameraDescription() const override;
@@ -153,9 +153,6 @@ public:
     void togglePlayback();
 
 // ICameraChaseable
-    void incrChaseAngle(float fDiff) override;
-    void incrChaseDistance(float fDiff) override;
-    void incrChaseHeight(float fDiff) override;
 
 // IFilePersist
     void persistReadState(FILE* fPersistFile ) override;
@@ -209,9 +206,6 @@ private:
     Vector3D _euler;
 	GPSLocation _lastGPSPosition;
     CameraViewProvider _cameraPositionProvider;
-    double _chaseAngle;
-    double _chaseHeight;
-    double _chaseDistance;
 
 };
 

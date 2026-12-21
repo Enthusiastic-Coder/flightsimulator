@@ -206,11 +206,13 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     if (action == Action::PreviousCamera)
     {
         _WorldSystem.prevView();
+        refreshActiveCamera();
         return;
     }
     if (action == Action::NextCamera)
     {
         _WorldSystem.nextView();
+        refreshActiveCamera();
         return;
     }
 
@@ -246,7 +248,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         }
         else if (_airport == Airport::EGLL)
             body->airResetApproachPos();
-        update();
+        refreshActiveCamera();
         break;
     }
     case Action::Brakes:
@@ -704,6 +706,19 @@ bool QtSimulatorWindow::onInitialise()
     return true;
 }
 
+void QtSimulatorWindow::refreshActiveCamera()
+{
+    _WorldSystem.updateCameraView();
+    auto* view = _WorldSystem.getCameraView();
+    _camera.setRemoteViewPtr(view);
+    if (!isRunning() || !view->getSmoothMode())
+    {
+        _camera.fastForwardLocalView();
+        ensureCameraAboveGround();
+    }
+    update();
+}
+
 void QtSimulatorWindow::ensureCameraAboveGround()
 {
     HeightData data;
@@ -1073,6 +1088,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
             _WorldSystem.prevFocusedRigidBody();
         else
             _WorldSystem.nextFocusedRigidBody();
+        refreshActiveCamera();
     }
 
     if( _WorldSystem.onSyncKeyPress())
@@ -1117,6 +1133,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
             _WorldSystem.prevView();
         else
             _WorldSystem.nextView();
+        refreshActiveCamera();
     }
 
     if( key == Qt::Key_F8 )
@@ -1669,9 +1686,7 @@ void QtSimulatorWindow::onRender()
     GetScreenDims(cx, cy);
     if (cx <= 0 || cy <= 0)
         return;
-    std::string desc = _WorldSystem.getCameraDescription();
-    std::transform(desc.begin(), desc.end(), desc.begin(), ::tolower);
-    _cockpitView = desc.find("cockpit") != std::string::npos;
+    _cockpitView = _WorldSystem.isCockpitCamera();
     _cockpitThrottleViewport = {};
     if (!_cockpitView)
         _throttleDragBody = nullptr;

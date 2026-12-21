@@ -3,44 +3,6 @@
 #include "JsonState.h"
 #include <QJsonObject>
 
-CameraView::GroupCameraView::~GroupCameraView()
-{
-    for( std::map<unsigned int, CameraView*>::iterator it = _cameraViews.begin(); it != _cameraViews.end(); ++it)
-        if( it->second != 0)
-            delete it->second;
-
-    _cameraViews.clear();
-}
-
-CameraView::Manager *CameraView::Manager::get()
-{
-    static Manager manager;
-    return &manager;
-}
-
-CameraView *CameraView::Manager::getView(void *thiz, unsigned int idx)
-{
-    return _groupView[thiz].getView(idx);
-}
-
-void CameraView::Manager::releaseView(void *thiz)
-{
-    _groupView.erase(thiz);
-}
-
-CameraView *CameraView::GroupCameraView::getView(unsigned int idx)
-{
-    CameraView* view = _cameraViews[idx];
-
-    if( view == 0)
-    {
-        view = new CameraView;
-        _cameraViews[idx] = view;
-    }
-
-    return view;
-}
-
 void CameraView::setDescription(std::string str)
 {
     _description = str;

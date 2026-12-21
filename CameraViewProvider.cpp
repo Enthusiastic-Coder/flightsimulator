@@ -2,19 +2,19 @@
 #include "CameraViewProvider.h"
 #include "CameraView.h"
 
-CameraViewProvider::CameraViewProvider(int count)
+CameraViewProvider::CameraViewProvider(int count) : _views(count + 1), _maxViewCount(count)
 {
-    _maxViewCount = count;
 }
 
-CameraViewProvider::~CameraViewProvider()
+void CameraViewProvider::selectView(int index)
 {
-    CameraView::Manager::get()->releaseView(this);
+    if (index >= 0 && index <= _maxViewCount)
+        _viewIdx = index;
 }
 
-CameraView *CameraViewProvider::getCameraView(unsigned int idx)
+CameraView* CameraViewProvider::getCameraView(unsigned int idx)
 {
-    return CameraView::Manager::get()->getView(this, idx);
+    return &_views.at(idx);
 }
 
 bool CameraViewProvider::nextView()
@@ -47,31 +47,31 @@ CameraView *CameraViewProvider::getCameraView()
 
 std::string CameraViewProvider::getCameraDescription() const
 {
-    return CameraView::Manager::get()->getView(const_cast<CameraViewProvider*>(this), curViewIdx())->getDescription();
+    return _views[curViewIdx()].getDescription();
 }
 
 void CameraViewProvider::persistReadState(FILE *fPersistFile)
 {
     for( int i = 1; i <= _maxViewCount; ++i)
-        CameraView::Manager::get()->getView(this, i)->persistReadState(fPersistFile);
+        _views[i].persistReadState(fPersistFile);
 
 }
 
 void CameraViewProvider::persistWriteState(FILE *fPersistFile)
 {
     for( int i = 1; i <= _maxViewCount; ++i)
-        CameraView::Manager::get()->getView(this, i)->persistWriteState(fPersistFile);
+        _views[i].persistWriteState(fPersistFile);
 
 }
 
 void CameraViewProvider::persistReadState(const QJsonObject& doc)
 {
     for( int i = 1; i <= _maxViewCount; ++i)
-        CameraView::Manager::get()->getView(this, i)->persistReadState(doc);
+        _views[i].persistReadState(doc);
 }
 
 void CameraViewProvider::persistWriteState(QJsonObject& doc)
 {   
     for( int i = 1; i <= _maxViewCount; ++i)
-        CameraView::Manager::get()->getView(this, i)->persistWriteState(doc);
+        _views[i].persistWriteState(doc);
 }

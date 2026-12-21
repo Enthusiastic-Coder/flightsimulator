@@ -11,8 +11,7 @@ class JSONRigidBodyCollection :
         public IJsonPersist,
         public IInputHandlerReceiver,
         public ISceneryEnvironment,
-        public ICameraViewProvider,
-        public ICameraChaseable
+        public ICameraViewProvider
 {
 public:
     JSONRigidBodyCollection();
@@ -70,10 +69,6 @@ public:
     CameraView *getCameraView() override;
     std::string getCameraDescription() const override;
 
-// ICameraChaseable
-    void incrChaseAngle(float fDiff) override;
-    void incrChaseDistance(float fDiff) override;
-    void incrChaseHeight(float fDiff) override;
 
 protected:
     void unLoadAll();

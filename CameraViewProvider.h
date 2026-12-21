@@ -3,6 +3,8 @@
 #include <jibbs/gps/GPSLocation.h>
 #include <jibbs/vector/vector3.h>
 #include "interfaces.h"
+#include "CameraView.h"
+#include <vector>
 
 class CameraViewProvider :
         public ICameraViewProvider,
@@ -11,7 +13,7 @@ class CameraViewProvider :
 {
 public:
     CameraViewProvider(int count);
-    ~CameraViewProvider();
+    void selectView(int index);
 
     CameraView* getCameraView(unsigned int idx);
 
@@ -32,6 +34,7 @@ public:
     void persistWriteState(QJsonObject& doc) override;
 
 private:
+    std::vector<CameraView> _views;
     int _viewIdx = 0;
     int _maxViewCount = 0;
 };

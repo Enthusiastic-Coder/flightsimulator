@@ -16,10 +16,7 @@ JSONRigidBody::JSONRigidBody(std::string sName, JSONRigidBody::Type typeFlags) :
     _bShow(true),
     _bDrivingByMouse(false),
     _typeFlags(typeFlags),
-    _cameraPositionProvider(ViewPosition::ViewPositionEnd-1),
-    _chaseAngle(0.0f),
-    _chaseHeight(0.0f),
-    _chaseDistance(30.0f)
+    _cameraPositionProvider(ViewPosition::ViewPositionEnd-1)
 {
     std::string::size_type pos = sName.find(':');
     if (pos != std::string::npos)
@@ -540,35 +537,11 @@ int JSONRigidBody::curViewIdx() const
     return _cameraPositionProvider.curViewIdx();
 }
 
-void JSONRigidBody::incrChaseAngle(float fDiff)
-{
-    if( _cameraPositionProvider.curViewIdx() == Chase ||  _cameraPositionProvider.curViewIdx() == ChaseRotate)
-        _chaseAngle += fDiff;
-}
-
-void JSONRigidBody::incrChaseDistance(float fDiff)
-{
-    if( _cameraPositionProvider.curViewIdx() == Chase || _cameraPositionProvider.curViewIdx() == ChaseRotate)
-    {
-        _chaseDistance += fDiff;
-
-        if( _chaseDistance < 1 )
-            _chaseDistance = 1;
-    }
-}
-
-void JSONRigidBody::incrChaseHeight(float fDiff)
-{
-    if( _cameraPositionProvider.curViewIdx() == Chase || _cameraPositionProvider.curViewIdx() == ChaseRotate)
-    _chaseHeight += fDiff;
-}
-
 void JSONRigidBody::updateCameraView()
 {
     CameraView* view = getCameraProvider()->getCameraView();
     view->setFixedTrackingMode(false);
     view->setSmoothMode(false);
-    Vector3F viewOr = view->getOrientation();
 
     switch((ViewPosition)getCameraProvider()->curViewIdx())
     {
@@ -587,23 +560,8 @@ void JSONRigidBody::updateCameraView()
         view->setOrientation(getEuler().toFloat());
         view->setDescription("RightGear");
         break;
-    case Chase:
-    {
-        Vector3D eul = getEuler();
-        Vector3D rot = QVRotate( MathSupport<double>::MakeQOrientation(0, (eul.y-_chaseAngle), 0), Vector3D(0, _chaseHeight, _chaseDistance));
-        view->setPosition(getGPSLocation()+rot);
-        view->setOrientation(Vector3F(viewOr.x,eul.y-_chaseAngle,viewOr.z));
-        view->setDescription("Chase");
-        //view->setSmoothMode(true);
-        break;
-    }
-    case ChaseRotate:
-        Vector3D rot = QVRotate( MathSupport<double>::MakeQOrientation(0, -_chaseAngle, 0), Vector3D(0, _chaseHeight, _chaseDistance));
-        view->setPosition(getGPSLocation()+rot);
-        view->setOrientation(Vector3F(viewOr.x,-_chaseAngle,viewOr.z));
-        view->setDescription("ChaseRotate");
-        //view->setSmoothMode(true);
-        break;
+    default:
+        return;
     }
 
     view->setDescription( getID() + ":" +  getCameraProvider()->getCameraDescription());
