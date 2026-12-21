@@ -4,19 +4,19 @@
 #include "GSRigidBody.h"
 
 AircraftEngineNozzleFeeder::AircraftEngineNozzleFeeder() :
+    AircraftEngineForceGenerator(ThrustResponse::HarrierPegasus408),
 	_fThrustLeft(0.0f),
 	_bBleedOn(false),
 	_fEnergy(0.0f)
 {
 }
 
-void AircraftEngineNozzleFeeder::onBeforeUpdate(Particle *p, double dt)
-{
-	_fThrustLeft = getCurrentThrust(p);
-}
-
 void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
 {
+    auto& body = *static_cast<GSRigidBody*>(p);
+    // Each solver evaluation has a fresh budget. The rotating nozzles decide
+    // where this thrust acts, while reaction controls consume a share.
+    _fThrustLeft = static_cast<float>(advanceTurbofan(body, dt));
 	_bBleedOn = true;
 	for (auto&it : _nozzles)
 	{
@@ -24,14 +24,7 @@ void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
 	}
 	_bBleedOn = false;
 
-	updateRotorVelPos(dt);
-	GSRigidBody *pBody = static_cast<GSRigidBody*>(p);
-	pBody->setBodyFrame();
-	if (_fThrustLeft > 1.0f)
-	{
-		int __iBad;
-		__iBad = 0;
-	}
+	body.setBodyFrame();
 	applyForce(p, (_fThrustLeft * getEngineDir()).toDouble());
 }
 

@@ -113,7 +113,7 @@ endAeroWheelSpringFG
 
 beginEngineFG
 engine
-110000
+105000
 //name left_engine
 //contactPt -5.82 1.71 -5.07
 //maxThrust 120000

@@ -19,7 +19,6 @@ public:
 protected:
 	float requestThrust(float fThrust);
 
-	void onBeforeUpdate(Particle *p, double dt) override;
 	void onApplyForce(Particle *p, double dt) override;
 
 private:

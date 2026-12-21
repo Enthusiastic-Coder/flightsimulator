@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "QtKeyState.h"
 #include "HarrierRigidBody.h"
+#include "AirProperties.h"
+#include "OpenGLPipeline.h"
 #include <QDir>
 #include <QFileInfo>
 #include "JSONRigidBodyBuilder.h"
@@ -119,7 +121,23 @@ void HarrierJSONRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMap
     for (std::size_t i = 0; i < _exterior->parts.size(); ++i)
     {
         auto& part = _exterior->parts[i];
-        if (auto* pivot = _exteriorPivots[i])
+        const AircraftEngineNozzleBleeder* nozzle = nullptr;
+        if (part.name == "a_8Bnozzle_0_0_0") nozzle = &_leftEngineBackBleed;
+        else if (part.name == "a_8Bnozzle_1_0_0") nozzle = &_rightEngineBackBleed;
+        else if (part.name == "a_8Bnozzle_2_0_2_0") nozzle = &_rightEngineFrontBleed;
+        else if (part.name == "a_8Bnozzle_c_2_0") nozzle = &_leftEngineFrontBleed;
+        if (nozzle)
+        {
+            const auto point = nozzle->getContactPoint();
+            const float pitch = -nozzleDegrees(getState() == STATE::PLAYBACK);
+            _exterior->draw(*renderer, part, shadowMaps, [point, pitch](unsigned int cam) {
+                auto& matrix = OpenGLPipeline::Get(cam).GetModel();
+                matrix.Translate(point);
+                matrix.Rotate(pitch, 0, 0);
+                matrix.Translate(-point);
+            });
+        }
+        else if (auto* pivot = _exteriorPivots[i])
             _exterior->draw(*renderer, part, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
         else
             _exterior->draw(*renderer, part, shadowMaps);
@@ -320,6 +338,8 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 ///////////////////////////////////////// Bleed system sin(THETA)
 
 	setNozzleAngle(90.0f);
+    for (auto* nozzle : {&_leftEngineFrontBleed, &_rightEngineFrontBleed, &_leftEngineBackBleed, &_rightEngineBackBleed})
+        nozzle->setPitch(-90);
 
 	_leftEngineFrontBleed.setThrustPercentage(0.25f);
 	_rightEngineFrontBleed.setThrustPercentage(0.33333f);
@@ -367,13 +387,67 @@ void HarrierJSONRigidBody::setPower(float value)
     _engineFG._thrust_percent = value;
 }
 
-float HarrierJSONRigidBody::getPowerOutput(int engine)
+float HarrierJSONRigidBody::getPowerOutput(int)
 {
-	//if (engine < 0 || engine >= _engines.size())
-		//return 0.0f;
+    return _engineFG.getThrustOutputPercent(getState() == STATE::PLAYBACK);
+}
 
-	//return _engines[engine]->_actual_thrust_percent;
-	return _engineFG._actual_thrust_percent;
+float HarrierJSONRigidBody::flapDegrees() const
+{
+    return (_left_wing.element(1)->controlSurfaceN(0)->getDeflection()
+          + _right_wing.element(1)->controlSurfaceN(0)->getDeflection()) * 0.5f;
+}
+
+float HarrierJSONRigidBody::nozzleDegrees(bool playback) const
+{
+    return -(playback ? _recordedNozzlePitch : _leftEngineFrontBleed.pitch());
+}
+
+void HarrierJSONRigidBody::hookAdditionalReplayChannels(FlightRecorder& recorder)
+{
+    constexpr unsigned int version = 6;
+    _engineFG.hookTurbofanRecorder(recorder, version);
+    recorder.addOptionalDataRef(_flapDetent, true, version, 2);
+    recorder.addOptionalDataRef(_recordedNozzlePitch, false, version);
+}
+
+void HarrierJSONRigidBody::airFlapIncr(int increment)
+{
+    if (getState() != STATE::PLAYBACK)
+        _flapDetent = std::clamp(_flapDetent + increment, 0, 2);
+}
+
+void HarrierJSONRigidBody::update(double dt)
+{
+    JSONRigidBody::update(dt);
+    _engineFG.setFlightIdle(!_front_wheel.spring().isGroundContact() && !_middle_wheel.spring().isGroundContact());
+    _recordedNozzlePitch = _leftEngineFrontBleed.pitch();
+    // The simulated gear is fixed down. Retain the existing hydraulic rate and
+    // drive both existing flap elements from the selected schedule.
+    float target = _flapDetent == 0 ? 5.0f : 25.0f;
+    if (_flapDetent == 2)
+    {
+        auto relative = velocityBody();
+        if (auto* weather = _engineFG.getWeather())
+            relative -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+        const double ias = AirProperties::Airspeed(relative.Magnitude() / 0.514444, Height(), 0);
+        if (ias < 165)
+            target += 37 * std::clamp((nozzleDegrees() - 25) / 25, 0.0f, 1.0f);
+    }
+    hydraulics().setDeflection(_left_wing.element(1)->controlSurfaceN(0), target);
+    hydraulics().setDeflection(_right_wing.element(1)->controlSurfaceN(0), target);
+}
+
+void HarrierJSONRigidBody::reset()
+{
+    JSONRigidBody::reset();
+    _flapDetent = 0;
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        auto* flap = wing->element(1)->controlSurfaceN(0);
+        flap->setDeflection(5);
+        hydraulics().setDeflection(flap, 5);
+    }
 }
 
 bool HarrierJSONRigidBody::onSyncKeyPress()
@@ -403,32 +477,6 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
 		double dSpeed = 160 * 1.15f * 1.609334f / 3600 * 1000 ;
         setVelocity(toNonLocalFrame( Vector3D(0, 0, -dSpeed) ) );
 		setAngularVelocity( 0, 0, 0 );
-		return true;
-	}
-
-    if( simulatorKeyDown(Qt::Key_F1) || simulatorKeyDown(Qt::Key_F2) ) //Flaps
-	{
-		AeroControlSurface* pInnerML = _left_wing.element(1)->controlSurfaceN(0);
-		AeroControlSurface* pInnerMR = _right_wing.element(1)->controlSurfaceN(0);
-
-		float fDeflection = hydraulics().getDeflection(pInnerML);
-
-        if( simulatorKeyDown(Qt::Key_F1) )
-		{
-			fDeflection -= 5.0f;
-			if (fDeflection <= 0.0f)
-				fDeflection = 0.0f;
-		}
-		else
-		{
-			fDeflection += 5.0f;
-			if (fDeflection >= 40.0f)
-				fDeflection = 40.0f;
-		}
-
-		hydraulics().setDeflection( pInnerML, fDeflection  );
-		hydraulics().setDeflection( pInnerMR, fDeflection  );
-
 		return true;
 	}
 
@@ -878,58 +926,9 @@ void HarrierJSONRigidBody::addForceGenerators()
 
 	JSONRigidBodyBuilder body(this);
 
-	_engineFG.setMaxSpd(0.85f);
-	double cl, cd, cm;
-
 	try
 	{
 		body.build(path + "setup.json");
-
-		float area(0.0f);
-		// Total Area : test.
-		{
-
-			for (size_t i = 0; i < _left_wing.size(); i++)
-				area += _left_wing.element(i)->getArea();
-
-			for (size_t i = 0; i < _right_wing.size(); i++)
-				area += _right_wing.element(i)->getArea();
-
-			_wingAoaData.ClCdCm(0, cl, cd, cm);
-			_engineFG.incrDrag(cd, area);
-
-		}
-
-		float area2(0.0f);
-		// Total Area : test.
-		{
-
-			for (size_t i = 0; i < _left_tail_wing.size(); i++)
-				area2 += _left_tail_wing.element(i)->getArea();
-
-			for (size_t i = 0; i < _right_tail_wing.size(); i++)
-				area2 += _right_tail_wing.element(i)->getArea();
-
-			_elevatorAoaData.ClCdCm(0, cl, cd, cm);
-			_engineFG.incrDrag(cd, area2);
-		}
-
-		float area3(0.0f);
-		// Total Area : test.
-		{
-
-			for (size_t i = 0; i < _vertical_tail.size(); i++)
-				area3 += _vertical_tail.element(i)->getArea();
-
-			for (size_t i = 0; i < _vertical_tail.size(); i++)
-				area3 += _vertical_tail.element(i)->getArea();
-
-			_rudderAoaData.ClCdCm(0, cl, cd, cm);
-			_engineFG.incrDrag(cd, area3);
-		}
-
-		float totArea = area + area2 + area3;
-
 
 		float fResponseRate = 160.0f;
 		hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

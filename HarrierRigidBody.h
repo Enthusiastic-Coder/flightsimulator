@@ -68,6 +68,13 @@ public:
     bool onSyncKeyPress() override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
     void updateCameraView() override;
+    void airFlapIncr(int increment) override;
+    void update(double dt) override;
+    void reset() override;
+    int flapDetent() const { return _flapDetent; }
+    float flapDegrees() const;
+    float nozzleDegrees(bool playback = false) const;
+    TurbofanDynamics::State engineState(bool playback) const { return _engineFG.turbofanState(playback); }
     void readRollPitchCommands(float& roll, float& pitch) override;
 
 	float getPower(int engine) override;
@@ -86,10 +93,13 @@ private:
     Matrix3x3F physicalInertia() const override;
     std::optional<BoundingBox> renderBounds() const override;
     void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
+    void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
 
     AircraftObj::Textures _exteriorTextures;
     std::unique_ptr<AircraftObj::Model> _exterior;
     std::vector<GSForceGenerator::PivotObject*> _exteriorPivots;
+    int _flapDetent = 0;
+    float _recordedNozzlePitch = 0;
 
 	void initSpeedAndPos();
     Airport _airport;

@@ -15,6 +15,8 @@ public:
 	void setDirection(float x, float y, float z);
 	void setDw(Vector3F);
 	void setThrustPercentage(float);
+    float pitch() const { return _currentRotation.x; }
+    void setPitch(float pitch);
 
 protected:
 	void updateNozzleAngle(float dt);

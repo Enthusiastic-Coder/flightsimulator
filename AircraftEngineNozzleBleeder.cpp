@@ -4,9 +4,10 @@
 #include "AircraftEngineNozzleFeeder.h"
 
 AircraftEngineNozzleBleeder::AircraftEngineNozzleBleeder() :
+    _pNozzleFeeder(nullptr),
     _bThrustPercentage(false),
 	_rateOfRotation(Vector3F(70,70,70)),
-    _currentDirection(Vector3F(-180,0,0))
+    _currentDirection(Vector3F(0,0,-1))
 {
 }
 
@@ -24,6 +25,12 @@ void AircraftEngineNozzleBleeder::setDw(Vector3F dw)
 void AircraftEngineNozzleBleeder::setDirection(float x, float y, float z)
 {
 	_desiredRotation = Vector3F(x, y, z);
+}
+
+void AircraftEngineNozzleBleeder::setPitch(float pitch)
+{
+    _currentRotation.x = pitch;
+    _currentDirection = QVRotate(MathSupport<float>::MakeQOrientation(_currentRotation), Vector3F(0, 0, -1));
 }
 
 void AircraftEngineNozzleBleeder::setThrustPercentage(float f)
@@ -46,24 +53,18 @@ void AircraftEngineNozzleBleeder::onApplyForce(Particle* p, double dt)
 	float forceApplied(0.0f);
 
 	float fSpeed = (float)p->velocity().Magnitude();
-	if (fSpeed <= 50.0f)
+    if (_bThrustPercentage)
+        forceApplied = _pNozzleFeeder->requestThrust(_pNozzleFeeder->availableThrust() * _dW.x);
+	else if (fSpeed <= 50.0f && dt > 0.0)
 	{
 		float fFraction = (50.0f - fSpeed) / 50.0f;
 		fFraction *= fFraction;
 		fFraction *= _pNozzleFeeder->getEnergy();
 
-		if (_bThrustPercentage)
-		{
-			forceApplied = _pNozzleFeeder->requestThrust(_pNozzleFeeder->availableThrust() * _dW.x);
-		}
-		else
-		{
-			Vector3F r = getContactPointCG(pBody->cg()).toFloat();
-			float rMag = r.Magnitude();
-			Vector3F f = pBody->physicalInertia() / (rMag * rMag) * (_dW ^ r) / float(dt);
-
-			forceApplied = _pNozzleFeeder->requestThrust(fFraction * f * _currentDirection);
-		}
+        Vector3F r = getContactPointCG(pBody->cg()).toFloat();
+        float rMag = r.Magnitude();
+        Vector3F f = pBody->physicalInertia() / (rMag * rMag) * (_dW ^ r) / float(dt);
+        forceApplied = _pNozzleFeeder->requestThrust(fFraction * f * _currentDirection);
 	}
 
 	pBody->setBodyFrame();
