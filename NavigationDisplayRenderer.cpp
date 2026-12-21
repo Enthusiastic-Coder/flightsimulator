@@ -43,7 +43,8 @@ bool NdParameters::operator==(const NdParameters& other) const
 {
     return available == other.available && headingDegrees == other.headingDegrees &&
         trackDegrees == other.trackDegrees && groundSpeedKnots == other.groundSpeedKnots &&
-        trueAirspeedKnots == other.trueAirspeedKnots && heathrowRunways == other.heathrowRunways;
+        trueAirspeedKnots == other.trueAirspeedKnots && heathrowRunways == other.heathrowRunways &&
+        airport == other.airport && approachExtension == other.approachExtension;
 }
 
 void NavigationDisplayRenderer::render(QPainter& painter, const QRectF& viewport, const NdParameters& parameters)
@@ -75,6 +76,12 @@ void NavigationDisplayRenderer::render(QPainter& painter, const QRectF& viewport
         painter.translate(ownship);
         painter.rotate(-heading);
         const double pixelsPerMetre = radius / (rangeNm * 1852.0);
+        if (parameters.approachExtension)
+        {
+            painter.setPen(QPen(QColor(235, 80, 235), 1.5, Qt::DashLine));
+            painter.drawLine(parameters.approachExtension->p1() * pixelsPerMetre,
+                             parameters.approachExtension->p2() * pixelsPerMetre);
+        }
         const auto& runways = parameters.heathrowRunways;
         if (!runways.empty())
         {
@@ -92,7 +99,7 @@ void NavigationDisplayRenderer::render(QPainter& painter, const QRectF& viewport
             airport /= static_cast<qreal>(runways.size());
             painter.translate(airport);
             painter.rotate(heading);
-            label(painter, QRectF(8, 5, 72, 22), QStringLiteral("EGLL"), 17, cyan,
+            label(painter, QRectF(8, 5, 72, 22), parameters.airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL"), 17, cyan,
                   Qt::AlignLeft | Qt::AlignVCenter);
         }
         painter.restore();

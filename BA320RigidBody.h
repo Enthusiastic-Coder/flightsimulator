@@ -76,7 +76,7 @@ public:
 
     void airResetPos() override;
     void airResetApproachPos() override;
-    void airResetApproachPos(const GPSLocation& position, float heading);
+    void airResetApproachPos(const GPSLocation& position, float heading, double descentDegrees = 0.0);
     void airSpoilerToggle(bool bLeft) override;
     void airFlapIncr(int incr) override;
     float airGetAileron() const override;

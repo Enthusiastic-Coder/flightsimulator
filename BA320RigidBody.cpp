@@ -783,13 +783,14 @@ void BAAirbus320JSONRigidBody::airResetApproachPos()
         + Vector3D(-fMilesOut * 5280 / 3.2808f, 0, rand()%500-250), 90);
 }
 
-void BAAirbus320JSONRigidBody::airResetApproachPos(const GPSLocation& position, float heading)
+void BAAirbus320JSONRigidBody::airResetApproachPos(const GPSLocation& position, float heading, double descentDegrees)
 {
     reset();
     setPosition(position);
     setEuler(0, heading, 0);
     double dSpeed = 160 * 1.15f * 1.609334f / 3600 * 1000 ;
-    setVelocity(toNonLocalFrame( Vector3D(0, 0, -dSpeed) ) );
+    const double slope = DegreesToRadians(descentDegrees);
+    setVelocity(toNonLocalFrame(Vector3D(0, -dSpeed * std::sin(slope), -dSpeed * std::cos(slope))));
     setAngularVelocity( 0, 0, 0 );
 }
 

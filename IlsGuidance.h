@@ -2,7 +2,13 @@
 
 #include <optional>
 
-enum class IlsRunway { Off, R27R, R27L, R09L, R09R, Count };
+// Keep existing numeric values stable for persisted Heathrow settings.
+enum class IlsRunway { Off, R27R, R27L, R09L, R09R, R27, R09, Count };
+
+inline constexpr bool isGibraltarIls(IlsRunway runway)
+{
+    return runway == IlsRunway::R27 || runway == IlsRunway::R09;
+}
 
 struct IlsGuidance
 {

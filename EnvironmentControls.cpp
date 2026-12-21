@@ -153,8 +153,6 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
     for (int i = 0; i < actionButtonCount; ++i)
     {
         const auto& button = actionButtons[i];
-        if (button.action == Action::ResetApproach && airport != Airport::EGLL)
-            continue;
         const bool selected = (button.action == Action::Brakes && brakes)
                            || (button.action == Action::ToggleInfo && info);
         drawBadge(painter, layout.actionRect(i), QString::fromLatin1(button.label), selected);
@@ -224,8 +222,6 @@ bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& wind
         if (!layout.actionRect(i).contains(actionPoint))
             continue;
         const auto candidate = actionButtons[i].action;
-        if (candidate == Action::ResetApproach && requestedAirport != Airport::EGLL)
-            break;
         action = candidate;
         _pressed = true;
         return true;

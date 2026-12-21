@@ -362,10 +362,11 @@ void PfdRenderer::drawFlightDirector(QPainter &painter, const PfdParameters &par
 
 void PfdRenderer::drawIls(QPainter &painter, const IlsGuidance &guidance)
 {
-    if (guidance.runway == IlsRunway::Off)
+    const int runwayIndex = static_cast<int>(guidance.runway);
+    if (runwayIndex <= 0 || runwayIndex >= static_cast<int>(IlsRunway::Count))
         return;
 
-    static constexpr std::array<const char*, 5> runwayLabels{"", "27R", "27L", "09L", "09R"};
+    static constexpr std::array<const char*, static_cast<int>(IlsRunway::Count)> runwayLabels{"", "27R", "27L", "09L", "09R", "27", "09"};
     const QPointF localizer(horizCenterX, horizCenterY + horiz_radius + 23);
     const QPointF glideSlope(horizCenterX + horiz_radius - 7, horizCenterY);
     painter.save();
@@ -399,7 +400,7 @@ void PfdRenderer::drawIls(QPainter &painter, const IlsGuidance &guidance)
     painter.setFont(cockpitDisplayFont(17));
     painter.setPen(ilsMagenta);
     painter.drawText(QRectF(10, 414, 100, 25), Qt::AlignLeft | Qt::AlignVCenter,
-                     QStringLiteral("ILS %1").arg(QLatin1String(runwayLabels[static_cast<int>(guidance.runway)])));
+                     (isGibraltarIls(guidance.runway) ? QStringLiteral("S-ILS %1") : QStringLiteral("ILS %1")).arg(QLatin1String(runwayLabels[runwayIndex])));
     if (guidance.thresholdDistanceTenthsNm)
     {
         painter.setFont(cockpitDisplayFont(14));

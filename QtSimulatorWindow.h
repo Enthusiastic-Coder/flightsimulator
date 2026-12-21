@@ -30,6 +30,7 @@
 #include "OpenGLTextureRenderer2D.h"
 #include "OpenGLSliderControl.h"
 
+#include <array>
 #include <vector>
 
 class TrackerAirbusRigidBody;
@@ -134,6 +135,7 @@ private:
 
     PfdParameters _pfdParameters;
     IlsRunway _ilsRunway = IlsRunway::Off;
+    std::array<IlsRunway, 2> _airportIls{};
     FlightDirectorIndication _flightDirector;
     const JSONRigidBody* _flightDirectorBody = nullptr;
     qint64 _flightDirectorFrameMs = 0;

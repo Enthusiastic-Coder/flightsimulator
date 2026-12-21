@@ -43,6 +43,7 @@
 #include "BA320RigidBody.h"
 #include "HeathrowTower.h"
 #include "GibraltarTower.h"
+#include "GibraltarLayout.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "SR22RigidBody.h"
@@ -226,9 +227,28 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         body->airResetPos();
         break;
     case Action::ResetApproach:
-        if (_airport == Airport::EGLL)
+    {
+        auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(body);
+        if (body->getState() == JSONRigidBody::STATE::PLAYBACK || (_airport == Airport::LXGB && !a320))
+            break;
+        _flightDirector = {};
+        if (a320)
+        {
+            // When no ILS is selected, use RWY 09 at Gibraltar.
+            if (_airport == Airport::LXGB && !_WorldSystem.hasIlsApproach(_ilsRunway))
+                _ilsRunway = IlsRunway::R09;
+
+            if (const auto approach = _WorldSystem.ilsApproachStart(_ilsRunway))
+                a320->airResetApproachPos(approach->first, approach->second,
+                    isGibraltarIls(_ilsRunway) ? GibraltarLayout::glideSlope : 0.0);
+            else if (_airport == Airport::EGLL)
+                a320->airResetApproachPos();
+        }
+        else if (_airport == Airport::EGLL)
             body->airResetApproachPos();
+        update();
         break;
+    }
     case Action::Brakes:
         body->applyBrakes(_brakesSelected);
         break;
@@ -738,7 +758,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _renderedPistonInstruments.reset();
     _flightDirector = {};
     _flightDirectorFrameMs = 0;
-    _ilsRunway = IlsRunway::Off;
+    _airportIls[static_cast<int>(_airport)] = _ilsRunway;
     _nUVOffset = 0.0f;
     _oceanSeconds = 0.0;
     _brakesSelected = false;
@@ -794,6 +814,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     }
 
     _airport = airport;
+    const auto previousIls = _airportIls[static_cast<int>(airport)];
+    _ilsRunway = _WorldSystem.hasIlsApproach(previousIls) ? previousIls : IlsRunway::Off;
     _environment.weather().refreshForAirport();
     _cloudClock.invalidate();
     _WorldSystem.loadBodyRecorderedData();
@@ -968,11 +990,24 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (!e->isAutoRepeat())
         {
-            _ilsRunway = _airport != Airport::EGLL || e->modifiers().testFlag(Qt::ShiftModifier) ? IlsRunway::Off :
-                static_cast<IlsRunway>((static_cast<int>(_ilsRunway) + 1) % static_cast<int>(IlsRunway::Count));
+            if (e->modifiers().testFlag(Qt::ShiftModifier))
+                _ilsRunway = IlsRunway::Off;
+            else
+            {
+                do
+                {
+                    _ilsRunway = static_cast<IlsRunway>((static_cast<int>(_ilsRunway) + 1) % static_cast<int>(IlsRunway::Count));
+                } while (_ilsRunway != IlsRunway::Off && !_WorldSystem.hasIlsApproach(_ilsRunway));
+            }
             _flightDirector = {};
             update();
         }
+        return;
+    }
+    if (key == Qt::Key_F7)
+    {
+        if (!e->isAutoRepeat())
+            handleSimulatorAction(EnvironmentControls::Action::ResetApproach);
         return;
     }
     JSONRigidBody *pBody = _WorldSystem.focusedRigidBody();
@@ -1007,17 +1042,6 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if( key == Qt::Key_F5)
             pBody->airResetPos();
-
-        if (key == Qt::Key_F7 && _airport == Airport::EGLL)
-        {
-            _flightDirector = {};
-            auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(pBody);
-            const auto approach = _WorldSystem.ilsApproachStart(_ilsRunway);
-            if (a320 && approach)
-                a320->airResetApproachPos(approach->first, approach->second);
-            else
-                pBody->airResetApproachPos();
-        }
 
         if( key == Qt::Key_F3)
             pBody->airSpoilerToggle(true);
@@ -1258,6 +1282,7 @@ void QtSimulatorWindow::onUpdate()
             if (std::isfinite(groundSpeed) && std::isfinite(trueAirspeedKnots) && std::isfinite(parameters.headingDegrees))
             {
                 _ndParameters.available = true;
+                _ndParameters.airport = _airport;
                 _ndParameters.headingDegrees = parameters.headingDegrees;
                 _ndParameters.groundSpeedKnots = groundSpeed;
                 _ndParameters.trueAirspeedKnots = trueAirspeedKnots;
@@ -1271,6 +1296,12 @@ void QtSimulatorWindow::onUpdate()
                     const auto from = aircraft.offSetTo(east);
                     const auto to = aircraft.offSetTo(west);
                     _ndParameters.heathrowRunways.emplace_back(from.x, from.z, to.x, to.z);
+                }
+                if (const auto extension = _WorldSystem.ilsApproachExtension(_ilsRunway))
+                {
+                    const auto from = aircraft.offSetTo(extension->first);
+                    const auto to = aircraft.offSetTo(extension->second);
+                    _ndParameters.approachExtension = QLineF(from.x, from.z, to.x, to.z);
                 }
             }
 
@@ -2546,6 +2577,8 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
         {QStringLiteral("IsRunning"), isRunning()},
         {QStringLiteral("IlsRunway"), static_cast<int>(_ilsRunway)},
+        {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
+        {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
@@ -2588,9 +2621,13 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
 {
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
-    const int ilsRunway = state.value(QStringLiteral("IlsRunway")).toInt(static_cast<int>(IlsRunway::Off));
-    if (_airport == Airport::EGLL && ilsRunway >= static_cast<int>(IlsRunway::Off) && ilsRunway < static_cast<int>(IlsRunway::Count))
-        _ilsRunway = static_cast<IlsRunway>(ilsRunway);
+    const int oldIls = state.value(QStringLiteral("IlsRunway")).toInt(static_cast<int>(IlsRunway::Off));
+    _airportIls[0] = static_cast<IlsRunway>(state.value(QStringLiteral("IlsRunwayEGLL"))
+        .toInt(_airport == Airport::EGLL ? oldIls : 0));
+    _airportIls[1] = static_cast<IlsRunway>(state.value(QStringLiteral("IlsRunwayLXGB"))
+        .toInt(_airport == Airport::LXGB ? oldIls : 0));
+    const auto savedIls = _airportIls[static_cast<int>(_airport)];
+    _ilsRunway = _WorldSystem.hasIlsApproach(savedIls) ? savedIls : IlsRunway::Off;
     global_fg_debug = state.value(QStringLiteral("global_fg_debug")).toBool(global_fg_debug);
     global_info = state.value(QStringLiteral("global_info")).toBool(global_info);
     const int forceLines = state.value(QStringLiteral("global_force_lines_debug")).toInt(-1);

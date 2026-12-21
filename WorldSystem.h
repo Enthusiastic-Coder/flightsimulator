@@ -83,6 +83,8 @@ public:
     const std::vector<std::pair<GPSLocation, GPSLocation>>& runwayEndpoints() const;
     IlsGuidance ilsGuidance(IlsRunway runway, const GPSLocation& aircraft,
                            const Vector3D& groundVelocity) const;
+    bool hasIlsApproach(IlsRunway runway) const;
+    std::optional<std::pair<GPSLocation, GPSLocation>> ilsApproachExtension(IlsRunway runway) const;
     std::optional<std::pair<GPSLocation, float>> ilsApproachStart(IlsRunway runway) const;
 
 	MipMapTerrainMeshModelCollection _TerrainCollection;

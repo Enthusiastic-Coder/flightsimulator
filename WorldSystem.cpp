@@ -517,7 +517,16 @@ void WorldSystem::loadAirportScenery(Airport airport)
         }
         _TerrainCollection[0]->attachModel(*taxi, origin, .07f);
         _airportSurfaceMeshes.push_back(std::move(taxi));
-        // No fictitious ILS at LXGB. Existing ILS state remains empty.
+        // Synthetic simulator-only ILS, using the same thresholds and PAPI
+        // geometry as Gibraltar's existing scenery (not a published ILS).
+        const auto east = origin + point(0, eastThreshold);
+        const auto west = origin + point(0, westThreshold);
+        _ilsApproaches[static_cast<int>(IlsRunway::R27)] = IlsApproach{
+            east + _TerrainCollection[0]->surfaceElevation(east),
+            origin + point(0, length), meht};
+        _ilsApproaches[static_cast<int>(IlsRunway::R09)] = IlsApproach{
+            west + _TerrainCollection[0]->surfaceElevation(west),
+            origin, meht};
     }
 
     for (auto& it : _runwayList)
@@ -682,9 +691,9 @@ IlsGuidance WorldSystem::ilsGuidance(IlsRunway runway, const GPSLocation& aircra
 {
     IlsGuidance guidance;
     guidance.runway = runway;
-    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
-    if (!approach)
+    if (!hasIlsApproach(runway))
         return guidance;
+    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
 
     const double thresholdDistance = approach->threshold.distanceTo(aircraft);
     if (!std::isfinite(thresholdDistance))
@@ -749,18 +758,36 @@ IlsGuidance WorldSystem::ilsGuidance(IlsRunway runway, const GPSLocation& aircra
     return guidance;
 }
 
+bool WorldSystem::hasIlsApproach(IlsRunway runway) const
+{
+    const int index = static_cast<int>(runway);
+    return index > 0 && index < static_cast<int>(IlsRunway::Count) &&
+        _ilsApproaches[index].has_value();
+}
+
+std::optional<std::pair<GPSLocation, GPSLocation>> WorldSystem::ilsApproachExtension(IlsRunway runway) const
+{
+    if (!hasIlsApproach(runway))
+        return std::nullopt;
+    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
+    const auto rotation = MathSupport<double>::MakeQHeading(approach->threshold.bearingTo(approach->farEnd));
+    return std::make_pair(approach->threshold,
+        approach->threshold + QVRotate(rotation, Vector3D(0, 0, 10.0 * nauticalMile)));
+}
+
 std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachStart(IlsRunway runway) const
 {
-    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
-    if (!approach)
+    if (!hasIlsApproach(runway))
         return std::nullopt;
+    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
 
     constexpr double finalDistance = 3.5 * nauticalMile;
     const float heading = approach->threshold.bearingTo(approach->farEnd);
     const auto rotation = MathSupport<double>::MakeQHeading(heading);
     const double height = approach->referenceDatumMetres +
         finalDistance * std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
-    return std::make_pair(approach->threshold + QVRotate(rotation, Vector3D(0, height, finalDistance)), heading);
+    const auto start = approach->threshold + QVRotate(rotation, Vector3D(0, height, finalDistance));
+    return std::make_pair(start, isGibraltarIls(runway) ? start.bearingTo(approach->threshold) : heading);
 }
 
 void WorldSystem::attachModel(int idx, MeshModel & m, const GPSLocation & loc)

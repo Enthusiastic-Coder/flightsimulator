@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Airport.h"
 #include <QLineF>
+#include <optional>
 #include <vector>
 
 class QPainter;
@@ -13,7 +15,9 @@ struct NdParameters
     double trackDegrees = 0;
     double groundSpeedKnots = 0;
     double trueAirspeedKnots = 0;
-    std::vector<QLineF> heathrowRunways;
+    std::vector<QLineF> heathrowRunways; // Existing name; holds active airport runways.
+    Airport airport = Airport::EGLL;
+    std::optional<QLineF> approachExtension;
 
     bool operator==(const NdParameters& other) const;
 };
