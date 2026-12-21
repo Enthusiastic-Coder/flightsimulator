@@ -8,6 +8,7 @@
 #include "AeroSectionForceGenerator.h"
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AirProperties.h"
+#include "AerodynamicDiagnostics.h"
 #include "OpenGLRenderer.h"
 
 AeroSectionSubElementForceGenerator::AeroSectionSubElementForceGenerator(AeroSectionElementForceGenerator *parent) :
@@ -140,13 +141,18 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	Vector3D liftNormal = (dragUnit ^ normal) ^ dragUnit;
 
 	pBody->setBodyFrame();
-    applyForce(p, fForce * liftNormal + (fDrag + fInducedDrag) * dragUnit);
+    auto aerodynamicForce = fForce * liftNormal + (fDrag + fInducedDrag) * dragUnit;
+    applyForce(p, aerodynamicForce);
 
     // Positive Cm turns the leading edge toward the section normal. With
     // forward -Z and upward +Y this is +X (nose-up) on a horizontal section.
     // q*S*c*Cm is a body-frame couple, independent of the force arm or CG.
     const auto momentAxis = (chordwise ^ normal).Unit();
-    pBody->setTorque(pBody->getTorque() + fDynamicPressureArea * getChord() * cm * momentAxis);
+    const auto intrinsic = fDynamicPressureArea * getChord() * cm * momentAxis;
+    pBody->setTorque(pBody->getTorque() + intrinsic);
+    if (auto* capture = pBody->aerodynamicCapture())
+        capture->addPanel(*pBody, getContactPoint(), intrinsic, Vector3D(), dArea, fAoa,
+                          aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit);
 
 	if( parent()->parent()->parent()->isWashing() )
 	{

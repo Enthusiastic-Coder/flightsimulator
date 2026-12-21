@@ -1,0 +1,67 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <jibbs/vector/vector3.h>
+
+enum class ForceGroup : std::size_t
+{
+    LeftWing, RightWing, LeftTail, RightTail, Fin, LeftEngine, RightEngine,
+    GearDrag, Ground, Other, Gravity, Count
+};
+
+inline constexpr std::array<const char*, static_cast<std::size_t>(ForceGroup::Count)> forceGroupNames{
+    "Left wing", "Right wing", "Left tail", "Right tail", "Fin", "Left engine", "Right engine",
+    "Gear drag", "Ground / suspension", "Other", "Gravity"
+};
+
+struct DiagnosticWrench
+{
+    Vector3D force, moment;
+    DiagnosticWrench operator-(const DiagnosticWrench& rhs) const
+    {
+        return {force - rhs.force, moment - rhs.moment};
+    }
+};
+
+struct DiagnosticComponent
+{
+    DiagnosticWrench wrench;
+    Vector3D intrinsicMoment, positionSum, wakeSum;
+    double positionWeight = 0, area = 0, aoaSum = 0, lift = 0, drag = 0;
+};
+
+struct AerodynamicSnapshot
+{
+    std::array<DiagnosticComponent, forceGroupNames.size()> components{};
+    DiagnosticWrench total, residual, integrationAdjustment;
+    double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;
+    double ias = 0, tas = 0, groundSpeed = 0, mach = 0, aoa = 0, sideslip = 0, mass = 0;
+    std::optional<double> flap, slat;
+    double elevatorLeft = 0, elevatorRight = 0, trimLeft = 0, trimRight = 0;
+    double throttleLeft = 0, throttleRight = 0, gearExtension = 0;
+    int flapLever = 0, flapConfiguration = 0, gearCommandedDown = 0;
+    Vector3D cg, rates;
+};
+
+class GSRigidBody;
+
+class AerodynamicCapture
+{
+public:
+    void begin() { snapshot = {}; }
+    void select(ForceGroup group) { _group = group; _gear = {}; }
+    static DiagnosticWrench worldWrench(const GSRigidBody& body);
+    void finishGenerator(DiagnosticWrench delta, const Vector3D& point);
+    void addPanel(const GSRigidBody& body, const Vector3D& point, const Vector3D& intrinsic,
+                  const Vector3D& wake, double area, double aoa, double lift, double drag);
+    void addGearDrag(DiagnosticWrench delta, const Vector3D& point);
+    void resolveComponents(const GSRigidBody& body);
+    void finishStep(const GSRigidBody& body);
+    AerodynamicSnapshot snapshot;
+
+private:
+    ForceGroup _group = ForceGroup::Other;
+    DiagnosticWrench _gear, _componentSum, _beforeIntegration;
+};

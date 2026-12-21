@@ -43,6 +43,8 @@ class PlaybackPanel;
   //      fprintf(_fTimeLog, msg##" - %.6f\n", timer.ElapsedMilliSeconds());
 
 
+class AerodynamicDiagnosticsWindow;
+
 class QtSimulatorWindow : public QtGameLoop
 {
 public:
@@ -126,6 +128,7 @@ private:
     };
 
     std::unique_ptr<GibraltarGraphics> _gibraltarGraphics;
+    std::unique_ptr<AerodynamicDiagnosticsWindow> _aerodynamicWindow;
     int _wheelDelta = 0;
     bool _showCursor;
     //bool _paused;

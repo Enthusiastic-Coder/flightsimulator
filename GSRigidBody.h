@@ -4,12 +4,19 @@
 #include "Interfaces.h"
 #include "RigidBody.h"
 
+class AerodynamicCapture;
+
 class GSRigidBody :
         public RigidBody, public GPSReferenceFrame, public IDataRecordable<FlightRecorder>
 	//public IRigidBodyAttachable,
 {
 public:
 	GSRigidBody();
+
+    AerodynamicCapture* aerodynamicCapture() const
+    {
+        return _aerodynamicCaptureBody == this ? _aerodynamicCapture : nullptr;
+    }
 	
 	virtual void setRecorderHook(FlightRecorder& a) override;
 	virtual void reset() override;
@@ -55,6 +62,8 @@ public:
     }
 
 protected:
+    inline static thread_local const GSRigidBody* _aerodynamicCaptureBody = nullptr;
+    inline static thread_local AerodynamicCapture* _aerodynamicCapture = nullptr;
     void updateGravity();
 
 //  GPSReferenceFrame

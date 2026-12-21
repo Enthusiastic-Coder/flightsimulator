@@ -12,12 +12,14 @@
 #include "WindTunnelForceGenerator.h"
 
 #include <set>
+#include <cstddef>
 #include <map>
 #include <vector>
 #include <optional>
 #include <jibbs/boundary/BoundingBox.h>
 
 class MeshModel;
+enum class ForceGroup : std::size_t;
 
 class JSONRigidBody :
 	public GSRigidBody, 
@@ -163,14 +165,19 @@ public:
     void persistWriteState(QJsonObject& doc) override;
 
 protected:
+    virtual AerodynamicCapture* takeAerodynamicCapture() { return nullptr; }
+    virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
+    virtual void readAerodynamicState(AerodynamicCapture&, double) {}
+    virtual void publishAerodynamicCapture() {}
     virtual void readRollPitchCommands(float& roll, float& pitch);
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;
     virtual std::optional<BoundingBox> renderBounds() const;
 
-	void onUpdateFinal(double dt);
+	void onUpdateFinal(double dt, AerodynamicCapture* capture);
+    void applyObservedForce(GSForceGenerator& generator, double dt, AerodynamicCapture* capture);
 	void onForceGeneratorAction( void (GSForceGenerator::*pActor)(Particle*,double), double dt );
-    void onUpdateHelper(const std::map<int, std::vector<GSForceGenerator*>>::iterator &it, double dt );
+    void onUpdateHelper(const std::map<int, std::vector<GSForceGenerator*>>::iterator &it, double dt, AerodynamicCapture* capture );
 	void applyModelMatrix(OpenGLMatrixStack& mv);
 	
 	void buildMapList();

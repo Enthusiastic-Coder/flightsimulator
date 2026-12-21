@@ -2,6 +2,7 @@
 #include "AeroWheelSpringForceGenerator.h"
 #include "GSRigidBody.h"
 #include "AirProperties.h"
+#include "AerodynamicDiagnostics.h"
 
 void AeroWheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
 {
@@ -22,7 +23,11 @@ void AeroWheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
 	double fDrag = 0.05 * fDensity * fVelocity * fVelocity;
 
 	pBody->setBodyFrame();
+    auto* capture = pBody->aerodynamicCapture();
+    const auto before = capture ? AerodynamicCapture::worldWrench(*pBody) : DiagnosticWrench{};
 	applyForce(p, fDrag * dragUnit);
+    if (capture)
+        capture->addGearDrag(AerodynamicCapture::worldWrench(*pBody) - before, cp);
 }
 
 void AeroWheelSpringForceGenerator::setGearContactEnabled(bool enabled)

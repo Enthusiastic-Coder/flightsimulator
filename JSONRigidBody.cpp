@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "JSONRigidBody.h"
+#include "AerodynamicDiagnostics.h"
 #include "JsonState.h"
 #include <QJsonObject>
 #include <QtLogging>
@@ -201,20 +202,59 @@ void JSONRigidBody::addForceGenerator(std::string sName, GSForceGenerator* pGene
 	buildMapList();
 }
 
-void JSONRigidBody::onUpdateFinal(double dt)
+ForceGroup JSONRigidBody::aerodynamicGroup(const GSForceGenerator&) const
+{
+    return ForceGroup::Other;
+}
+
+void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, AerodynamicCapture* capture)
+{
+    if (!capture)
+    {
+        generator.onApplyForce(this, dt);
+        return;
+    }
+
+    const auto before = AerodynamicCapture::worldWrench(*this);
+    capture->select(aerodynamicGroup(generator));
+    // Shared leaf generators can observe only the owning body's serial force pass.
+    struct RestoreObserver
+    {
+        const GSRigidBody*& body;
+        AerodynamicCapture*& capture;
+        const GSRigidBody* previousBody = body;
+        AerodynamicCapture* previousCapture = capture;
+        ~RestoreObserver() { body = previousBody; capture = previousCapture; }
+    } restore{_aerodynamicCaptureBody, _aerodynamicCapture};
+    _aerodynamicCaptureBody = this;
+    _aerodynamicCapture = capture;
+    generator.onApplyForce(this, dt);
+    capture->finishGenerator(AerodynamicCapture::worldWrench(*this) - before, generator.getContactPoint());
+}
+
+void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
 {
 	for(auto& it : _endList )
-        it->onApplyForce( this, dt );
+        applyObservedForce(*it, dt, capture);
 
+    if (capture)
+    {
+        readAerodynamicState(*capture, dt);
+        // Resolve using the orientation used to evaluate the loads. Integration
+        // updates orientation and may limit the accumulated torque.
+        capture->resolveComponents(*this);
+    }
 	update( dt );
+    if (capture)
+        capture->finishStep(*this);
 	_hydraulics.update(dt);
 }
 
-void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenerator*>>::iterator &it, double dt )
+void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenerator*>>::iterator &it, double dt, AerodynamicCapture* capture )
 {
 	if( it == _cookedMapList.end() )
 	{
-		onUpdateFinal(dt);
+		onUpdateFinal(dt, capture);
 		return;
 	}
 
@@ -226,14 +266,16 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
 	{
 		push();
 
+        // The solver publishes its last branch, not a sum over every substep.
+        auto* finalBranch = i == divides - 1 ? capture : nullptr;
         for( auto& it2 : it->second )
-			it2->onApplyForce( this, dt );
+            applyObservedForce(*it2, dt, finalBranch);
 	
         ++(currentit = it);
 
         if( currentit == _cookedMapList.end() )
 		{
-			onUpdateFinal(dt);
+			onUpdateFinal(dt, finalBranch);
 			
 			if( i == divides-1 )
 			{
@@ -242,7 +284,7 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
 			}
 		}
 		else
-            onUpdateHelper(currentit, dt);
+            onUpdateHelper(currentit, dt, finalBranch);
 
 		pop();
 	}
@@ -264,9 +306,14 @@ void JSONRigidBody::onUpdate(double dt)
 	
     setTorque(Vector3D());
     setForce(Vector3D());
-	onUpdateHelper( _cookedMapList.begin(), dt );
+    auto* capture = takeAerodynamicCapture();
+    if (capture)
+        capture->begin();
+	onUpdateHelper( _cookedMapList.begin(), dt, capture );
 	setForce( _totalForceCache );
 	setTorque( _totalTorqueCache );
+    if (capture)
+        publishAerodynamicCapture();
 
 	if( _state == STATE::RECORDING )
 	{

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "AerodynamicDiagnosticsWindow.h"
 #include <QCursor>
 #include "ShaderFiles.h"
 #include "OceanReference.h"
@@ -738,6 +739,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
         return false;
 
+    if (_aerodynamicWindow)
+        _aerodynamicWindow->clearSnapshot();
     releasePlaybackPanel();
     _camera.setRemoteViewPtr(nullptr);
     _renderer->unBindTexture();
@@ -864,6 +867,7 @@ void QtSimulatorWindow::switchAirport(Airport airport)
 
 void QtSimulatorWindow::onUnInitialise()
 {
+    _aerodynamicWindow.reset();
     saveSettings();
     releaseGraphics();
 }
@@ -977,6 +981,25 @@ void QtSimulatorWindow::paintLandingGearPanel(QPainter& painter, TrackerAirbusRi
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (key == Qt::Key_F11)
+    {
+        if (e->isAutoRepeat())
+            return;
+        if (!_aerodynamicWindow)
+        {
+            _aerodynamicWindow = std::make_unique<AerodynamicDiagnosticsWindow>(
+                [this]() -> std::optional<AerodynamicSnapshot> {
+                    auto* body = dynamic_cast<BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
+                    if (!body || !isRunning() || body->getState() == JSONRigidBody::STATE::PLAYBACK)
+                        return std::nullopt;
+                    auto sample = body->consumeAerodynamicSnapshot();
+                    body->requestAerodynamicSnapshot();
+                    return sample;
+                });
+        }
+        _aerodynamicWindow->setVisible(!_aerodynamicWindow->isVisible());
+        return;
+    }
     if (key == Qt::Key_G)
     {
         if (e->isAutoRepeat())

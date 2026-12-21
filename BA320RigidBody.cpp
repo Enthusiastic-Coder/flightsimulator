@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include <algorithm>
+#include <cmath>
+#include "AirProperties.h"
 #include "QtKeyState.h"
 #include "BA320RigidBody.h"
 #include "JSONRigidBodyBuilder.h"
@@ -285,10 +287,84 @@ AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
     return pose;
 }
 
+AerodynamicCapture* BAAirbus320JSONRigidBody::takeAerodynamicCapture()
+{
+    if (!_diagnosticRequested)
+        return nullptr;
+    _diagnosticRequested = false;
+    return &_diagnostics;
+}
+
+std::optional<AerodynamicSnapshot> BAAirbus320JSONRigidBody::consumeAerodynamicSnapshot()
+{
+    if (!_diagnosticReady)
+        return std::nullopt;
+    _diagnosticReady = false;
+    return _diagnostics.snapshot;
+}
+
+ForceGroup BAAirbus320JSONRigidBody::aerodynamicGroup(const GSForceGenerator& generator) const
+{
+    const std::pair<const GSForceGenerator*, ForceGroup> known[] = {
+        {&_left_wing, ForceGroup::LeftWing}, {&_right_wing, ForceGroup::RightWing},
+        {&_left_tail_wing, ForceGroup::LeftTail}, {&_right_tail_wing, ForceGroup::RightTail},
+        {&_vertical_tail, ForceGroup::Fin}, {&_left_engine, ForceGroup::LeftEngine},
+        {&_right_engine, ForceGroup::RightEngine}, {&_gravityFG, ForceGroup::Gravity},
+        {&_front_wheel, ForceGroup::Ground}, {&_left_wheel, ForceGroup::Ground}, {&_right_wheel, ForceGroup::Ground},
+        {&_left_engine_under_pod, ForceGroup::Ground}, {&_right_engine_under_pod, ForceGroup::Ground},
+        {&_lower_rear_body, ForceGroup::Ground}, {&_left_wing_horiz, ForceGroup::Ground},
+        {&_right_wing_horiz, ForceGroup::Ground}, {&_left_tail_horiz, ForceGroup::Ground},
+        {&_right_tail_horiz, ForceGroup::Ground}, {&_above_nose, ForceGroup::Ground},
+        {&_above_vtail, ForceGroup::Ground}, {&_front_nose, ForceGroup::Ground}, {&_rear_body, ForceGroup::Ground}
+    };
+    for (const auto& entry : known)
+        if (entry.first == &generator)
+            return entry.second;
+    return ForceGroup::Other;
+}
+
+void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture, double dt)
+{
+    auto& sample = capture.snapshot;
+    auto relativeAir = velocityBody();
+    if (auto* weather = _custom_fg.getWeather())
+        relativeAir -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    sample.simulationSeconds = _diagnosticSimulationSeconds + dt;
+    sample.altitude = Height();
+    sample.density = AirProperties::Density(sample.altitude);
+    sample.tas = relativeAir.Magnitude();
+    constexpr double metresPerSecondPerKnot = 0.514444;
+    sample.ias = AirProperties::Airspeed(sample.tas / metresPerSecondPerKnot, sample.altitude, 0) * metresPerSecondPerKnot;
+    const auto ground = QVRotate(~getQGps(), velocity());
+    sample.groundSpeed = std::hypot(ground.x, ground.z);
+    sample.mach = sample.tas / AirProperties::SpeedOfSound(sample.altitude, 0);
+    sample.dynamicPressure = 0.5 * sample.density * sample.tas * sample.tas;
+    if (sample.tas > 1e-6)
+    {
+        sample.aoa = RadiansToDegrees(std::atan2(-relativeAir.y, -relativeAir.z));
+        sample.sideslip = RadiansToDegrees(std::asin(std::clamp(relativeAir.x / sample.tas, -1.0, 1.0)));
+    }
+    sample.mass = getMass();
+    sample.cg = cg();
+    sample.rates = angularVelocity();
+    sample.flapLever = _flapDetent;
+    sample.flapConfiguration = _flapDetent == 0 ? 0 : _flapDetent + 1;
+    sample.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    sample.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    sample.trimLeft = _left_tail_wing.controlSurface0()->getDeflection();
+    sample.trimRight = _right_tail_wing.controlSurface0()->getDeflection();
+    sample.throttleLeft = getPower(1) * 0.01;
+    sample.throttleRight = getPower(0) * 0.01;
+    const auto gear = _landingGear.state(false);
+    sample.gearExtension = gear.extension;
+    sample.gearCommandedDown = gear.commandedDown;
+}
+
 void BAAirbus320JSONRigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _landingGear.update(dt);
+    _diagnosticSimulationSeconds += dt;
     constexpr float targets[] = {0, 4, 6, 8, 10}; // Clean, 1+F, 2, 3, FULL.
     const double step = 1.4 * dt;
     for (auto* wing : {&_left_wing, &_right_wing})
@@ -306,6 +382,8 @@ void BAAirbus320JSONRigidBody::update(double dt)
 
 void BAAirbus320JSONRigidBody::reset()
 {
+    _diagnosticRequested = false;
+    _diagnosticReady = false;
     JSONRigidBody::reset();
     _landingGear.reset();
     _flapDetent = 0;

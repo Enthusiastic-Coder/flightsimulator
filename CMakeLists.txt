@@ -38,6 +38,8 @@ set(FLIGHTSIM_SOURCES
 	AeroControlSurface.cpp
 	AeroControlSurfaceBoundary.cpp
 	AeroForceGenerator.cpp
+	AerodynamicDiagnostics.cpp
+	AerodynamicDiagnosticsWindow.cpp
 	AeroSectionElementForceGenerator.cpp
 	AeroSectionForceGenerator.cpp
 	AeroSectionSubElementForceGenerator.cpp
