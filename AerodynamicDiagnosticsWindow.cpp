@@ -160,6 +160,17 @@ void AerodynamicDiagnosticsWindow::paintEvent(QPaintEvent*)
                 .arg(vectorText(tail.wakeSum * (1.0 / tail.area)), signedNumber(tail.aoaSum / tail.area));
         text(16, left ? 121 : 141, (left ? tr("Left tail   ") : tr("Right tail  ")) + detail);
     }
+    text(681, 101, tr("ENG  LEVER   CMD N1      N1      N2    THRUST"), accent);
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto& engine = s.engines[i];
+        text(681, 121 + 20 * i, tr("%1    %2%   %3%   %4%   %5%   %6 kN")
+             .arg(i + 1).arg(number(engine.throttlePercent, 0).rightJustified(3),
+                             number(engine.commandedN1, 1).rightJustified(5),
+                             number(engine.n1, 1).rightJustified(5),
+                             number(engine.n2, 1).rightJustified(5),
+                             number(engine.thrustNewtons * .001, 1).rightJustified(5)));
+    }
 
     separator(153);
     text(16, 174, tr("COMPONENT"), accent);
@@ -271,9 +282,9 @@ void AerodynamicDiagnosticsWindow::paintEvent(QPaintEvent*)
     balance(624, tr("Residual"), s.residual, 3);
     balance(644, tr("Torque limit"), s.integrationAdjustment, 3);
     balance(664, tr("Unexplained"), s.residual - s.integrationAdjustment, 3);
-    text(661, 685, tr("Lever %1   Throttle L/R %2% / %3%   Gear %4%")
-         .arg(s.flapLever).arg(number(s.throttleLeft * 100, 0), number(s.throttleRight * 100, 0),
-                            number(s.gearExtension * 100, 0)), muted);
+    text(661, 685, tr("Flap lever %1   Gear %2%   Thrust Mx %3 kN·m")
+         .arg(s.flapLever).arg(number(s.gearExtension * 100, 0),
+             signedNumber(subtotal(s, {ForceGroup::LeftEngine, ForceGroup::RightEngine}).moment.x * .001)), muted);
     text(16, 706, tr("Positive moments: X nose up, Y nose left, Z right wing up. Body axes: X right, Y up, −Z forward."), muted);
 }
 
@@ -303,7 +314,9 @@ void AerodynamicDiagnosticsWindow::toggleCsv()
            "fx_n,fy_n,fz_n,mx_nm,my_nm,mz_nm,cm_x_nm,cm_y_nm,cm_z_nm,lift_n,drag_n,point_x_m,point_y_m,point_z_m,"
            "tail_aoa_deg,wake_x_mps,wake_y_mps,wake_z_mps,net_fx_n,net_fy_n,net_fz_n,net_mx_nm,net_my_nm,net_mz_nm,"
            "residual_fx_n,residual_fy_n,residual_fz_n,residual_mx_nm,residual_my_nm,residual_mz_nm,"
-           "integration_fx_n,integration_fy_n,integration_fz_n,integration_mx_nm,integration_my_nm,integration_mz_nm\n";
+           "integration_fx_n,integration_fy_n,integration_fz_n,integration_mx_nm,integration_my_nm,integration_mz_nm,"
+           "left_commanded_n1_pct,left_n1_pct,left_n2_pct,left_thrust_n,left_engine_mx_nm,"
+           "right_commanded_n1_pct,right_n1_pct,right_n2_pct,right_thrust_n,right_engine_mx_nm\n";
     _csvButton->setText(tr("Stop CSV"));
 }
 
@@ -336,7 +349,8 @@ void AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
         if (s.slat)
             csv << *s.slat;
         csv << ',' << s.elevatorLeft << ',' << s.elevatorRight << ',' << s.trimLeft << ',' << s.trimRight << ','
-            << s.throttleLeft << ',' << s.throttleRight << ',' << s.gearExtension << ',' << s.gearCommandedDown << ','
+            << s.engines[0].throttlePercent * 0.01 << ',' << s.engines[1].throttlePercent * 0.01 << ','
+            << s.gearExtension << ',' << s.gearCommandedDown << ','
             << forceGroupNames[i] << ',';
         vector(c.wrench.force);
         csv << ',';
@@ -379,6 +393,13 @@ void AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
         vector(s.integrationAdjustment.force);
         csv << ',';
         vector(s.integrationAdjustment.moment);
+        for (int engineIndex = 0; engineIndex < 2; ++engineIndex)
+        {
+            const auto& engine = s.engines[engineIndex];
+            const auto group = engineIndex == 0 ? ForceGroup::LeftEngine : ForceGroup::RightEngine;
+            csv << ',' << engine.commandedN1 << ',' << engine.n1 << ',' << engine.n2 << ',' << engine.thrustNewtons
+                << ',' << component(s, group).wrench.moment.x;
+        }
         csv << '\n';
     }
     csv.flush();

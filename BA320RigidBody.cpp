@@ -253,12 +253,7 @@ BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name, Airport air
 
 bool BAAirbus320JSONRigidBody::onMouseWheel(int wheelDelta)
 {
-    //void incrPower(int engine) from UI
-
-    //engine =-1 all engines
-
-    _left_engine._thrust_percent += wheelDelta;
-    _right_engine._thrust_percent += wheelDelta;
+    setPower(getPower(0) + wheelDelta);
     return true;
 }
 
@@ -276,6 +271,12 @@ void BAAirbus320JSONRigidBody::setRecorderHook(FlightRecorder& recorder)
 {
     JSONRigidBody::setRecorderHook(recorder);
     _landingGear.setRecorderHook(recorder);
+}
+
+void BAAirbus320JSONRigidBody::hookAdditionalReplayChannels(FlightRecorder& recorder)
+{
+    _left_engine.hookA320EngineRecorder(recorder);
+    _right_engine.hookA320EngineRecorder(recorder);
 }
 
 AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
@@ -353,8 +354,7 @@ void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture,
     sample.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     sample.trimLeft = _left_tail_wing.controlSurface0()->getDeflection();
     sample.trimRight = _right_tail_wing.controlSurface0()->getDeflection();
-    sample.throttleLeft = getPower(1) * 0.01;
-    sample.throttleRight = getPower(0) * 0.01;
+    sample.engines = {engineState(true), engineState(false)};
     const auto gear = _landingGear.state(false);
     sample.gearExtension = gear.extension;
     sample.gearCommandedDown = gear.commandedDown;
@@ -364,6 +364,9 @@ void BAAirbus320JSONRigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _landingGear.update(dt);
+    const bool flightIdle = !mainGearOnGround();
+    _left_engine.setFlightIdle(flightIdle);
+    _right_engine.setFlightIdle(flightIdle);
     _diagnosticSimulationSeconds += dt;
     constexpr float targets[] = {0, 4, 6, 8, 10}; // Clean, 1+F, 2, 3, FULL.
     const double step = 1.4 * dt;
@@ -394,6 +397,12 @@ void BAAirbus320JSONRigidBody::reset()
     }
 }
 
+bool BAAirbus320JSONRigidBody::mainGearOnGround()
+{
+    return _landingGear.state(false).downLocked()
+        && (_left_wheel.spring().isGroundContact() || _right_wheel.spring().isGroundContact());
+}
+
 float BAAirbus320JSONRigidBody::getPower(int engine)
 {
     if (engine < 0 || engine > 1)
@@ -411,31 +420,24 @@ float BAAirbus320JSONRigidBody::getPowerOutput(int engine)
         return 0.0f;
 
     if (engine == 1)
-        return _left_engine.getThrustOutputPercent();
+        return _left_engine.getThrustOutputPercent(getState() == STATE::PLAYBACK);
 
-    return _right_engine.getThrustOutputPercent();
+    return _right_engine.getThrustOutputPercent(getState() == STATE::PLAYBACK);
 }
 
-BAAirbus320JSONRigidBody::EngineSpeeds BAAirbus320JSONRigidBody::engineSpeeds(bool left) const
+A320EngineState BAAirbus320JSONRigidBody::engineState(bool left, bool playback) const
 {
     const auto& engine = left ? _left_engine : _right_engine;
-    const auto normalized = [](float percent) {
-        return std::clamp(percent * 0.01f, 0.0f, 1.0f);
-    };
-    const auto fanSpeed = [](float spool) {
-        return 22.0f + 78.0f * spool;
-    };
-    const float spool = normalized(engine._actual_thrust_percent);
-    // Approximate normal running speeds from the simulated spool state.
-    // The core runs at a higher fraction of rated speed at low thrust.
-    const float coreSpeed = 60.0f + 41.0f * spool * (1.6f - 0.6f * spool);
-    return {fanSpeed(spool), coreSpeed, fanSpeed(normalized(engine._thrust_percent))};
+    return engine.a320EngineState(playback);
 }
 
 void BAAirbus320JSONRigidBody::setPower(float value)
 {
-    _left_engine._thrust_percent = value;
-    _right_engine._thrust_percent = value;
+    if (std::isfinite(value) && getState() != STATE::PLAYBACK)
+    {
+        _left_engine._thrust_percent = std::clamp(value, 0.0f, 100.0f);
+        _right_engine._thrust_percent = _left_engine._thrust_percent;
+    }
 }
 
 void BAAirbus320JSONRigidBody::applyBrakes(float dt, bool bShift)
@@ -519,13 +521,10 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
         fThrust = std::fabs(joy->joyGetV()) > 0.2f ? joy->joyGetV() : 0.0f;
 #endif
-        _right_engine._thrust_percent -= fThrust;
-
-        fThrust = _right_engine._thrust_percent;
+        setPower(getPower(0) - fThrust);
 
         _front_wheel.spring().setSteeringAngle(fYaw * 55.0f);
         hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f );
-        _right_engine._thrust_percent = fThrust;
 
         hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), fAileron * 15.0f );
         hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -fAileron * 15.0f );
@@ -550,11 +549,6 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
         _left_tail_wing.controlSurface0()->setDeflection(deflection_l);
         _right_tail_wing.controlSurface0()->setDeflection(deflection_l);
-
-        if( _right_engine._thrust_percent > 100 ) _right_engine._thrust_percent  = 100;
-        if( _right_engine._thrust_percent < 0 ) _right_engine._thrust_percent = 0;
-
-        _left_engine._thrust_percent = _right_engine._thrust_percent;
 
         if( joy->numberofButtonsPressed())
         {
@@ -719,16 +713,10 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     }
 
     if( simulatorKeyDown(Qt::Key_PageDown) )
-    {
-        _left_engine._thrust_percent -= dt*20;
-        _right_engine._thrust_percent -= dt*20;
-    }
+        setPower(getPower(0) - dt * 20);
 
     if( simulatorKeyDown(Qt::Key_PageUp) )
-    {
-        _left_engine._thrust_percent += dt*20;
-        _right_engine._thrust_percent += dt*20;
-    }
+        setPower(getPower(0) + dt * 20);
 
     if( simulatorKeyDown(Qt::Key_B) )
         applyBrakes(dt, simulatorKeyDown(Qt::Key_Shift));
@@ -804,12 +792,6 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
     if( _front_wheel.spring().getSteeringAngle() < -75 )	_front_wheel.spring().setSteeringAngle( -75);
     if( _front_wheel.spring().getSteeringAngle() > 75 )	_front_wheel.spring().setSteeringAngle(75);
-
-    if( _left_engine._thrust_percent <0 )		_left_engine._thrust_percent = 0.0f;
-    if( _right_engine._thrust_percent <0 )		_right_engine._thrust_percent = 0.0f;
-    if( _left_engine._thrust_percent >100 )		_left_engine._thrust_percent = 100.0f;
-    if( _right_engine._thrust_percent >100 )		_right_engine._thrust_percent = 100.0f;
-
 
     return true;
 }
@@ -1014,29 +996,9 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
 
     JSONRigidBodyBuilder body(this);
 
-    _left_engine.setMaxSpd(0.82f);
-    _right_engine.setMaxSpd(0.82f);
-    double cl, cd, cm;
-
     try
     {
         body.build(path + "BAAirbusA320.body");
-
-        float area(0.0f);
-        // Total Area : test.
-        {
-
-            for( size_t i=0; i < _left_wing.size(); i++ )
-                area += _left_wing.element(i)->getArea();
-
-            for( size_t i=0; i < _right_wing.size(); i++ )
-                area += _right_wing.element(i)->getArea();
-
-            _wingAoaData.ClCdCm(0, cl, cd, cm);
-            _left_engine.incrDrag(cd, area);
-            _right_engine.incrDrag(cd, area);
-
-        }
 
         // Distribute the whole-aircraft incremental target across the existing wing
         // panels, retaining the original section polar at zero flap. The solver's
@@ -1087,41 +1049,6 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
                 cd += profileScale * (profile - configurations.front().cd0);
             });
         }
-
-        float area2(0.0f);
-        // Total Area : test.
-        {
-
-            for (size_t i = 0; i < _left_tail_wing.size(); i++)
-                area2 += _left_tail_wing.element(i)->getArea();
-
-            for (size_t i = 0; i < _right_tail_wing.size(); i++)
-                area2 += _right_tail_wing.element(i)->getArea();
-
-            _elevatorAoaData.ClCdCm(0, cl, cd, cm);
-            _left_engine.incrDrag(cd, area2);
-            _right_engine.incrDrag(cd, area2);
-        }
-
-        float area3(0.0f);
-        // Total Area : test.
-        {
-
-            for (size_t i = 0; i < _vertical_tail.size(); i++)
-                area3 += _vertical_tail.element(i)->getArea();
-
-            for (size_t i = 0; i < _vertical_tail.size(); i++)
-                area3 += _vertical_tail.element(i)->getArea();
-
-            _rudderAoaData.ClCdCm(0, cl, cd, cm);
-            _left_engine.incrDrag(cd, area3);
-            _right_engine.incrDrag(cd, area3);
-
-        }
-
-
-
-        float totArea = area + area2 + area3;
 
         float fResponseRate = 80.0f;
         hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

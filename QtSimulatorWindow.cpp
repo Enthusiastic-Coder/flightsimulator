@@ -2175,14 +2175,17 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     if (const auto* a320 = dynamic_cast<const BAAirbus320JSONRigidBody*>(focus))
     {
         engines.emplace();
+        const bool playback = focus->getState() == JSONRigidBody::STATE::PLAYBACK;
         for (int index = 0; index < 2; ++index)
         {
-            const auto speeds = a320->engineSpeeds(index == 0);
+            const auto spool = a320->engineState(index == 0, playback);
             auto& engine = (*engines)[index];
-            engine.n1Tenths = qRound(speeds.n1 * 10);
-            engine.n2Tenths = qRound(speeds.n2 * 10);
-            if (focus->getState() != JSONRigidBody::STATE::PLAYBACK)
-                engine.commandedN1Tenths = qRound(speeds.commandedN1 * 10);
+            engine.n1Tenths = qRound(spool.n1 * 10);
+            engine.n2Tenths = qRound(spool.n2 * 10);
+            if (!playback || spool.recorded)
+                engine.commandedN1Tenths = qRound(spool.commandedN1 * 10);
+            if (playback && spool.recorded && index == 1)
+                throttle.command = qRound(spool.throttlePercent);
         }
     }
 

@@ -151,6 +151,7 @@ void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 	_flightRecorder.hookEuler(_euler);
 	setRecorderHook(_flightRecorder);
     _flightRecorder.hookMouseJoystick(_recordedMouseJoystick);
+    hookAdditionalReplayChannels(_flightRecorder);
 }
 
 void JSONRigidBody::sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed)

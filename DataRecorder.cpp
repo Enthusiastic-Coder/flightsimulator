@@ -21,9 +21,9 @@
 namespace
 {
 const QByteArray magic("FSIMREC\0", 8);
-// Version 2 appends joystick channels to the version 1 payload. Both versions
-// authenticate the header and disk records before filling any missing channels.
-constexpr quint32 formatVersion = 2;
+// Versions 2 and 4 add joystick and A320 engine channels.
+// Versioned files authenticate the header and disk records before filling missing channels.
+constexpr quint32 latestFormatVersion = 4;
 constexpr int digestSize = 32;
 constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
 
@@ -255,6 +255,7 @@ bool DataRecorder::save(std::string filename)
         return true;
     };
 
+    const auto formatVersion = std::max(2u, _schema.back().sinceVersion);
     QByteArray header = magic;
     appendLittleEndian(header, formatVersion);
     appendLittleEndian(header, quint32(_blockSize + sizeof(double)));
@@ -293,7 +294,7 @@ bool DataRecorder::load(std::string filename) try
         if (header.size() != headerSize)
             return false;
         const auto version = qFromLittleEndian<quint32>(header.constData() + 8);
-        if (version != 1 && version != formatVersion)
+        if (version < 1 || version > latestFormatVersion || version > std::max(2u, _schema.back().sinceVersion))
             return false;
         payloadSize = payloadSizeForVersion(version);
         if (qFromLittleEndian<quint32>(header.constData() + 12) != payloadSize + sizeof(double)

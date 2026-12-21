@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GSForceGenerator.h"
+#include "A320EngineModel.h"
 
 class AircraftEngineForceGenerator : public GSForceGenerator
 {
@@ -22,13 +23,17 @@ public:
 	explicit AircraftEngineForceGenerator(ThrustResponse response = ThrustResponse::Linear);
 
 	void setRecorderHook(FlightRecorder& a) override;
+    void hookA320EngineRecorder(FlightRecorder& recorder);
+    void reset() override;
 	void setMaxThrust(float value);
 	void setMaxSpd(float maxMach);
 	void incrDrag(float cd, float area, float n1=0.92f);
 	void setEngineDir(Vector3F value);
     void setAngle(float value);
 	Vector3F getEngineDir();
-	float getThrustOutputPercent() const;
+	float getThrustOutputPercent(bool playback = false) const;
+    A320EngineState a320EngineState(bool playback) const;
+    void setFlightIdle(bool flightIdle) { _flightIdle = flightIdle; }
 
 	float _angle_position;
 	float _angle_velocity;
@@ -42,7 +47,9 @@ protected:
 	void updateRotorVelPos(double dt);
 
 private:
-	float a320ThrustFraction() const;
+    void applyA320Thrust(GSRigidBody& body, double dt);
+    A320EngineState _a320Engine, _recordedA320Engine;
+    bool _flightIdle = false;
 	ThrustResponse _thrustResponse;
 	float _max_thrust;
 	float _max_drag;

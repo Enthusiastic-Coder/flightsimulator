@@ -37,14 +37,7 @@ public:
     void update(double dt) override;
     void reset() override;
 
-	struct EngineSpeeds
-	{
-		float n1;
-		float n2;
-		float commandedN1;
-	};
-
-	EngineSpeeds engineSpeeds(bool left) const;
+    A320EngineState engineState(bool left, bool playback = false) const;
 
 	BAAirbus320CustomForceGenerator _custom_fg;
 
@@ -101,6 +94,8 @@ private:
     AerodynamicCapture _diagnostics;
     bool _diagnosticRequested = false, _diagnosticReady = false;
     double _diagnosticSimulationSeconds = 0.0;
+    void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    bool mainGearOnGround();
     int _flapDetent = 0;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
 	void initSpeedAndPos();

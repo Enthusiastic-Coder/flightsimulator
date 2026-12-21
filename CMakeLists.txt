@@ -46,6 +46,7 @@ set(FLIGHTSIM_SOURCES
 	AeroWheelSpringForceGenerator.cpp
 	AircraftCarrierRigidBody.cpp
 	AircraftEngineForceGenerator.cpp
+	A320EngineModel.cpp
 	AircraftEngineNozzleBleeder.cpp
 	AircraftEngineNozzleFeeder.cpp
 	AircraftObjMesh.cpp

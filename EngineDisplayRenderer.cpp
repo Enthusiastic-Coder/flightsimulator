@@ -1,4 +1,5 @@
 #include "EngineDisplayRenderer.h"
+#include "A320EngineModel.h"
 #include "CockpitDisplayFont.h"
 
 #include <QPainter>
@@ -11,9 +12,8 @@ namespace
 constexpr double designSize = 512;
 constexpr double startAngle = 210;
 constexpr double sweep = 225;
-constexpr double scaleMaximum = 105;
-// CFM56-5B LP rotor limit, EASA TCDS E.003 section IV.2.1.
-constexpr double n1Redline = 104;
+constexpr double scaleMaximum = A320EngineModel::n2Limit;
+constexpr double n1Redline = A320EngineModel::n1Limit;
 const QColor white(235, 242, 243);
 const QColor green(104, 233, 113);
 const QColor cyan(69, 212, 234);
@@ -39,13 +39,13 @@ void label(QPainter& painter, const QRectF& field, const QString& text, int size
     painter.drawText(field, Qt::AlignCenter, text);
 }
 
-void digitalValue(QPainter& painter, const QRectF& field, std::optional<int> tenths)
+void digitalValue(QPainter& painter, const QRectF& field, std::optional<int> tenths, double limit)
 {
     painter.setPen(QPen(dim, 1.5));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(field);
     label(painter, field, tenths ? QString::number(*tenths / 10.0, 'f', 1) : QStringLiteral("XX"),
-          35, tenths ? green : amber);
+          35, tenths ? (*tenths > limit * 10 ? red : green) : amber);
 }
 
 void drawN1(QPainter& painter, const QPointF& center, const EngineDisplayReading* engine)
@@ -78,13 +78,19 @@ void drawN1(QPainter& painter, const QPointF& center, const EngineDisplayReading
         {
             const double command = *engine->commandedN1Tenths / 10.0;
             painter.setPen(QPen(cyan, 3));
-            painter.drawLine(dialPoint(center, 94, command), dialPoint(center, 104, command));
+            const auto tip = dialPoint(center, 94, command);
+            const auto back = dialPoint(center, 104, command);
+            const QPointF axis = (back - tip) / 10.0;
+            const QPointF side(-axis.y() * 4, axis.x() * 4);
+            painter.drawLine(tip, back + side);
+            painter.drawLine(tip, back - side);
         }
     }
 
     digitalValue(painter, QRectF(center.x() - 56, center.y() + 23, 112, 49),
-                 engine ? std::optional(engine->n1Tenths) : std::nullopt);
+                 engine ? std::optional(engine->n1Tenths) : std::nullopt, n1Redline);
 }
+
 }
 
 void EngineDisplayRenderer::render(QPainter& painter, const QRectF& viewport,
@@ -112,7 +118,7 @@ void EngineDisplayRenderer::render(QPainter& painter, const QRectF& viewport,
         label(painter, QRectF(x - 25, 50, 50, 29), QString::number(index + 1), 19, white);
         drawN1(painter, QPointF(x, 185), engine);
         digitalValue(painter, QRectF(x - 56, 309, 112, 49),
-                     engine ? std::optional(engine->n2Tenths) : std::nullopt);
+                     engine ? std::optional(engine->n2Tenths) : std::nullopt, A320EngineModel::n2Limit);
     }
 
     painter.restore();

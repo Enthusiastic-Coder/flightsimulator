@@ -93,10 +93,10 @@ endAeroWheelSpringFG
 
 beginEngineFG
 left_engine
-120000
+120100
 //name left_engine
 //contactPt -5.82 1.71 -5.07
-//maxThrust 120000
+//maxThrust 120100
 //direction -1 0 0
 addPivot
 LeftEngineFan
@@ -106,7 +106,7 @@ endEngineFG
 
 beginEngineFG
 right_engine
-120000
+120100
 addPivot
 RightEngineFan
 0 0 1

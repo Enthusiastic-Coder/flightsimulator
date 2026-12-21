@@ -1,5 +1,7 @@
 #pragma once
 
+#include "A320EngineModel.h"
+
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -40,7 +42,8 @@ struct AerodynamicSnapshot
     double ias = 0, tas = 0, groundSpeed = 0, mach = 0, aoa = 0, sideslip = 0, mass = 0;
     std::optional<double> flap, slat;
     double elevatorLeft = 0, elevatorRight = 0, trimLeft = 0, trimRight = 0;
-    double throttleLeft = 0, throttleRight = 0, gearExtension = 0;
+    std::array<A320EngineState, 2> engines;
+    double gearExtension = 0;
     int flapLever = 0, flapConfiguration = 0, gearCommandedDown = 0;
     Vector3D cg, rates;
 };

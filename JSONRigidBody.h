@@ -169,6 +169,7 @@ protected:
     virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
     virtual void readAerodynamicState(AerodynamicCapture&, double) {}
     virtual void publishAerodynamicCapture() {}
+    virtual void hookAdditionalReplayChannels(FlightRecorder&) {}
     virtual void readRollPitchCommands(float& roll, float& pitch);
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;
