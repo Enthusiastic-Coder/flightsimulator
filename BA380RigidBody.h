@@ -11,6 +11,7 @@
 #include "AeroWheelSpringForceGenerator.h"
 #include "AircraftEngineForceGenerator.h"
 #include "AircraftLandingGear.h"
+#include "AircraftHighLift.h"
 #include "TrackerAirbusRigidBody.h"
 
 class BAAirbus380CustomForceGenerator : public GSForceGenerator
@@ -35,6 +36,10 @@ public:
     void update(double dt) override;
     void reset() override;
     void airFlapIncr(int increment) override;
+    const HighLiftPosition& highLiftState() const { return _highLift; }
+    static double targetFlap(int configuration);
+    static double targetSlat(int configuration);
+    TurbofanDynamics::State engineState(int index, bool playback) const;
 
 	BAAirbus380CustomForceGenerator _custom_fg;
 
@@ -54,7 +59,9 @@ public:
 	SpringForceGenerator _left_wing_horiz, _right_wing_horiz;
 	SpringForceGenerator _left_tail_horiz, _right_tail_horiz;
 
-	AircraftEngineForceGenerator _engine[4];
+    using Engine = AircraftEngineForceGenerator;
+    Engine _engine[4]{Engine{Engine::ThrustResponse::A380Trent970}, Engine{Engine::ThrustResponse::A380Trent970},
+                      Engine{Engine::ThrustResponse::A380Trent970}, Engine{Engine::ThrustResponse::A380Trent970}};
 
 	AeroForceGenerator _vertical_tail;
 	AeroForceGenerator _left_wing;
@@ -82,8 +89,10 @@ public:
 private:
     AircraftLandingGear _landingGear{&_front_wheel, &_left_front_wheel, &_right_front_wheel,
                                     &_left_back_wheel, &_right_back_wheel};
-    int _visualFlapDetent = 0;
-    float _visualFlapAngle = 0;
+    HighLiftPosition _highLift;
+    void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    bool mainGearOnGround();
+    double highLiftAirspeed();
 	void initSpeedAndPos();
     Airport _airport;
 	void addForceGenerators();

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "AirProperties.h"
 #include "QtKeyState.h"
 #include "BA380RigidBody.h"
 #include "JSONRigidBodyBuilder.h"
@@ -705,6 +706,47 @@ void BAAirbus380JSONRigidBody::setRecorderHook(FlightRecorder& recorder)
     _landingGear.setRecorderHook(recorder);
 }
 
+namespace
+{
+// Airbus Flight Deck and Systems Briefing for Pilots, table 1.6.
+constexpr double a380FlapAngles[] = {0, 0, 8, 17, 26, 33};
+constexpr double a380SlatAngles[] = {0, 20, 20, 20, 23, 23};
+}
+
+double BAAirbus380JSONRigidBody::targetFlap(int configuration) { return a380FlapAngles[configuration]; }
+double BAAirbus380JSONRigidBody::targetSlat(int configuration) { return a380SlatAngles[configuration]; }
+
+void BAAirbus380JSONRigidBody::hookAdditionalReplayChannels(FlightRecorder& recorder)
+{
+    constexpr unsigned int version = 6;
+    for (auto& engine : _engine)
+        engine.hookTurbofanRecorder(recorder, version);
+    recorder.addOptionalDataRef(_highLift.lever, true, version, 4);
+    recorder.addOptionalDataRef(_highLift.configuration, true, version, 5);
+    recorder.addOptionalDataRef(_highLift.flap, false, version);
+    recorder.addOptionalDataRef(_highLift.slat, false, version);
+}
+
+TurbofanDynamics::State BAAirbus380JSONRigidBody::engineState(int index, bool playback) const
+{
+    return _engine[index].turbofanState(playback);
+}
+
+bool BAAirbus380JSONRigidBody::mainGearOnGround()
+{
+    return _landingGear.state(false).downLocked() &&
+        (_left_front_wheel.spring().isGroundContact() || _right_front_wheel.spring().isGroundContact() ||
+         _left_back_wheel.spring().isGroundContact() || _right_back_wheel.spring().isGroundContact());
+}
+
+double BAAirbus380JSONRigidBody::highLiftAirspeed()
+{
+    auto air = velocityBody();
+    if (auto* weather = _custom_fg.getWeather())
+        air -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    return AirProperties::Airspeed(air.Magnitude() / 0.514444, Height(), 0);
+}
+
 AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
 {
     auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
@@ -713,7 +755,8 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
-    pose.flapLeft = pose.flapRight = _visualFlapAngle;
+    pose.flapLeft = pose.flapRight = static_cast<float>(_highLift.flap);
+    pose.slatLeft = pose.slatRight = static_cast<float>(_highLift.slat);
     return pose;
 }
 
@@ -721,24 +764,35 @@ void BAAirbus380JSONRigidBody::update(double dt)
 {
     JSONRigidBody::update(dt);
     _landingGear.update(dt);
-    // The A380's current aerodynamic model has no flap deflection channel.
-    const float step = static_cast<float>(12.0 * dt);
-    const float target = _visualFlapDetent * 10.0f;
-    _visualFlapAngle += std::clamp(target - _visualFlapAngle, -step, step);
+    // No active A380 flap/slat aerodynamic panels exist in the current body data.
+    const bool flightIdle = !mainGearOnGround();
+    for (auto& engine : _engine)
+        engine.setFlightIdle(flightIdle);
+    if (_highLift.lever == 1 && _highLift.configuration == 2 && highLiftAirspeed() >= 212.0)
+        _highLift.configuration = 1;
+    _highLift.flap = advanceHighLiftSurface(_highLift.flap, targetFlap(_highLift.configuration), 3.0 * dt);
+    _highLift.slat = advanceHighLiftSurface(_highLift.slat, targetSlat(_highLift.configuration), 2.5 * dt);
 }
 
 void BAAirbus380JSONRigidBody::reset()
 {
     JSONRigidBody::reset();
     _landingGear.reset();
-    _visualFlapDetent = 0;
-    _visualFlapAngle = 0;
+    _highLift = {};
 }
 
 void BAAirbus380JSONRigidBody::airFlapIncr(int increment)
 {
-    if (getState() != STATE::PLAYBACK)
-        _visualFlapDetent = std::clamp(_visualFlapDetent + increment, 0, 4);
+    if (getState() == STATE::PLAYBACK)
+        return;
+    const int previous = _highLift.lever;
+    const int selected = std::clamp(previous + increment, 0, 4);
+    if (selected == previous)
+        return;
+    _highLift.lever = selected;
+    _highLift.configuration = selected == 0 ? 0 : selected + 1;
+    if (selected == 1 && (highLiftAirspeed() >= 212.0 || (previous == 0 && !mainGearOnGround())))
+        _highLift.configuration = 1;
 }
 
 float BAAirbus380JSONRigidBody::getPowerOutput(int engine)
@@ -746,7 +800,7 @@ float BAAirbus380JSONRigidBody::getPowerOutput(int engine)
 	if (engine < 0 || engine > 3)
 		return 0.0f;
 
-	return _engine[engine]._actual_thrust_percent;
+	return _engine[engine].getThrustOutputPercent(getState() == STATE::PLAYBACK);
 
 }
 
@@ -881,60 +935,6 @@ void BAAirbus380JSONRigidBody::addForceGenerators()
 	JSONRigidBodyBuilder body(this);
 
 	body.build(path + "BAAirbusA380.body");
-
-	for (int i = 0; i < 4; ++i)
-		_engine[i].setMaxSpd(0.82f);
-	
-	double cl, cd, cm;
-
-
-	float area(0.0f);
-	// Total Area : test.
-	{
-
-		for (size_t i = 0; i < _left_wing.size(); i++)
-			area += _left_wing.element(i)->getArea();
-
-		for (size_t i = 0; i < _right_wing.size(); i++)
-			area += _right_wing.element(i)->getArea();
-
-		_wingAoaData.ClCdCm(0, cl, cd, cm);
-
-		for (int i = 0; i < 4; ++i)
-			_engine[i].incrDrag(cd, area);
-	}
-
-	float area2(0.0f);
-	// Total Area : test.
-	{
-
-		for (size_t i = 0; i < _left_tail_wing.size(); i++)
-			area2 += _left_tail_wing.element(i)->getArea();
-
-		for (size_t i = 0; i < _right_tail_wing.size(); i++)
-			area2 += _right_tail_wing.element(i)->getArea();
-
-		_elevatorAoaData.ClCdCm(0, cl, cd, cm);
-		for (int i = 0; i < 4; ++i)
-			_engine[i].incrDrag(cd, area2);
-	}
-
-	float area3(0.0f);
-	// Total Area : test.
-	{
-
-		for (size_t i = 0; i < _vertical_tail.size(); i++)
-			area3 += _vertical_tail.element(i)->getArea();
-
-		for (size_t i = 0; i < _vertical_tail.size(); i++)
-			area3 += _vertical_tail.element(i)->getArea();
-
-		_rudderAoaData.ClCdCm(0, cl, cd, cm);
-		for (int i = 0; i < 4; ++i)
-			_engine[i].incrDrag(cd, area3);
-	}
-
-	float totArea = area + area2 + area3;
 
 	float fResponseRate = 80.0f;
 	hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

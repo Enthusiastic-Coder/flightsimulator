@@ -34,6 +34,7 @@ struct AircraftExteriorPose
     float elevatorLeft = 0, elevatorRight = 0;
     float rudder = 0;
     float flapLeft = 0, flapRight = 0;
+    float slatLeft = 0, slatRight = 0;
 };
 
 class TrackerAircraftExterior

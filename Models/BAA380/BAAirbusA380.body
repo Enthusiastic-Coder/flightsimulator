@@ -288,7 +288,7 @@ endAeroWheelSpringFG
 
 beginEngineFG
 engine_1
-320000
+334290
 
 addPivot
 a380_RightEngine2Blades__1_0
@@ -304,7 +304,7 @@ endEngineFG
 
 beginEngineFG
 engine_2
-320000
+334290
 
 addPivot
 a380_RightEngine1Blades__1_0
@@ -320,7 +320,7 @@ endEngineFG
 
 beginEngineFG
 engine_3
-320000
+334290
 
 addPivot
 a380_RightEngine1Blades
@@ -336,7 +336,7 @@ endEngineFG
 
 beginEngineFG
 engine_4
-320000
+334290
 
 addPivot
 a380_RightEngine2Blades
