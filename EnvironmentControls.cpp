@@ -85,6 +85,12 @@ struct ControlsLayout
                       0, navigationWidth, 23);
     }
 
+    QRectF landingLightsRect() const
+    {
+        constexpr qreal width = 130;
+        return QRectF(navigationRect(0).left() - 4 - width, 0, width, 23);
+    }
+
     Action navigationAt(QPointF point) const
     {
         for (int i = 0; i < navigationCount; ++i)
@@ -146,6 +152,8 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
     painter.save();
     painter.translate(layout.actionOrigin);
     painter.scale(layout.actionScale, layout.actionScale);
+    drawBadge(painter, layout.landingLightsRect(), _landingLightsOn
+        ? QStringLiteral("LAND LIGHTS ON") : QStringLiteral("LAND LIGHTS OFF"), _landingLightsOn);
     drawBadge(painter, layout.navigationRect(0), QStringLiteral("\u2039 CAM"),
               _navigationPressed == Action::PreviousCamera);
     drawBadge(painter, layout.navigationRect(1), QStringLiteral("CAM \u203a"),
@@ -211,6 +219,12 @@ bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& wind
 {
     const ControlsLayout layout(outsideView);
     const QPointF actionPoint = (point - layout.actionOrigin) / layout.actionScale;
+    if (layout.landingLightsRect().contains(actionPoint))
+    {
+        toggleLandingLights();
+        _pressed = true;
+        return true;
+    }
     _navigationPressed = layout.navigationAt(actionPoint);
     if (_navigationPressed != Action::None)
     {
@@ -434,6 +448,7 @@ QJsonObject EnvironmentControls::save() const
     state.insert(QStringLiteral("Weather"), _weather.save());
     state.insert(QStringLiteral("Visible"), _visible);
     state.insert(QStringLiteral("RunwayLights"), _runwayLightsVisible);
+    state.insert(QStringLiteral("LandingLights"), _landingLightsOn);
     state.insert(QStringLiteral("Timeline"), _timeline);
     return state;
 }
@@ -447,5 +462,6 @@ void EnvironmentControls::restore(const QJsonObject& state)
         _preset = preset;
     _visible = state.value(QStringLiteral("Visible")).toBool(true);
     _runwayLightsVisible = state.value(QStringLiteral("RunwayLights")).toBool(true);
+    _landingLightsOn = state.value(QStringLiteral("LandingLights")).toBool(false);
     _timeline = state.value(QStringLiteral("Timeline")).toBool(false);
 }

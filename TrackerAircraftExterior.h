@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <array>
 #include <jibbs/vector/vector3.h>
@@ -8,6 +9,17 @@
 class Renderer;
 class QOpenGLShaderProgram;
 class JSONRigidBody;
+
+struct AircraftSpotlight
+{
+    Vector3F position;
+    Vector3F direction;
+    float innerDegrees;
+    float outerDegrees;
+    float intensity;
+    float rangeMetres;
+    float falloffMetres;
+};
 
 struct AircraftExteriorPose
 {
@@ -37,7 +49,8 @@ public:
     bool render(Renderer& renderer, const AircraftExteriorPose& pose = {}, unsigned int shadowMaps = 0);
     void renderLights(Renderer& renderer, QOpenGLShaderProgram& shader, const AircraftExteriorPose& pose,
                       int width, int height, float daylight, double heightAboveGround,
-                      const Vector3D& groundUp) const;
+                      const Vector3D& groundUp, bool landingLightsOn) const;
+    std::optional<std::array<AircraftSpotlight, 2>> landingSpotlights() const;
     bool isLoading() const;
     void release();
     std::string diagnosticLabel() const;

@@ -1,9 +1,14 @@
 varying mediump vec2 outUV;
+varying mediump vec3 outPosition;
+varying mediump vec3 outNormal;
+
+#include "aircraftSpotlights.glsl"
 
 uniform sampler2D texID;
 uniform int useTexID;
 uniform int debug;
 uniform int oceanReflectionMask;
+uniform highp float weatherVisibility;
 
 struct MATERIAL
 {	
@@ -32,6 +37,9 @@ void main()
     {
         gl_FragColor = material.ambient * textureColor;
         gl_FragColor += material.diffuse * textureColor;
+        if (aircraftSpotlightCount > 0 && dot(outNormal, outNormal) > 0.0)
+            gl_FragColor.rgb += material.diffuse.rgb * textureColor.rgb * aircraftSpotlightMaterialScale *
+                aircraftSpotlightIrradiance(outPosition, normalize(outNormal), weatherVisibility);
     }
     else
     {

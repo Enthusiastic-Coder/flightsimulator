@@ -99,6 +99,7 @@ protected:
     void ensureCameraAboveGround();
     void refreshActiveCamera();
     void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
+    void sendAircraftSpotlights(QOpenGLShaderProgram& shader);
 
     void setupCameraOrientation();
     void setupCameraPosition(bool bReflection=false);

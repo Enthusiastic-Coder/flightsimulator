@@ -416,9 +416,24 @@ double TrackerAircraftExterior::projectionDiameter() const
     return _state->asset.diameter;
 }
 
+std::optional<std::array<AircraftSpotlight, 2>> TrackerAircraftExterior::landingSpotlights() const
+{
+    if (_state->type != AircraftType::A320)
+        return std::nullopt;
+
+    // Tracker wing-root mounts with the same alignment baked into every OBJ LOD.
+    const Vector3F alignment = _state->asset.alignment;
+    const Vector3F downAndForward(0, -0.14f, -1);
+    const AircraftSpotlight left{Vector3F(-2.45f, 2.98f, -5.15f) + alignment,
+                                downAndForward.Unit(), 7, 15, 5.5f, 1050, 155};
+    auto right = left;
+    right.position.x = 2.45f + alignment.x;
+    return std::array<AircraftSpotlight, 2>{left, right};
+}
+
 void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProgram& shader,
     const AircraftExteriorPose& pose, int width, int height, float daylight,
-    double heightAboveGround, const Vector3D& groundUp) const
+    double heightAboveGround, const Vector3D& groundUp, bool landingLightsOn) const
 {
     if (!_state->active)
         return;
@@ -449,9 +464,9 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
     const auto project = [&](const Vector3D& point) {
         return mvp * Vector4D(point.x, point.y, point.z, 1);
     };
-    const auto addGlow = [&](const Vector3F& position, const Vector3F& tint, float strength,
-                             float radius, bool core = false) {
-        const auto center = project((position + _state->asset.alignment).toDouble());
+    const auto addBodyGlow = [&](const Vector3F& position, const Vector3F& tint, float strength,
+                                 float radius, bool core) {
+        const auto center = project(position.toDouble());
         if (strength <= 0 || center.w <= 0 || std::abs(center.z) > center.w)
             return;
         radius *= core ? 1.0f : (daylight > 0.5f ? 0.8f : 1.5f);
@@ -464,6 +479,10 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
             colors.emplace_back(tint.x, tint.y, tint.z, strength);
             uv.insert(uv.end(), {float(corner[0]), float(corner[1]) - (core ? 3.0f : 0.0f)});
         }
+    };
+    const auto addGlow = [&](const Vector3F& position, const Vector3F& tint, float strength,
+                             float radius, bool core = false) {
+        addBodyGlow(position + _state->asset.alignment, tint, strength, radius, core);
     };
 
     const float night = 1.0f - daylight;
@@ -493,11 +512,26 @@ void TrackerAircraftExterior::renderLights(Renderer& renderer, QOpenGLShaderProg
 
     const float fadeStart = (daylight > 0.5f ? 2.0f : 3.0f) * 1852;
     const float fadeEnd = (daylight > 0.5f ? 5.0f : 7.0f) * 1852;
-    const float landing = !cirrus && pose.gear >= 0.98 ? smoothUnit((fadeEnd - distance) / (fadeEnd - fadeStart)) : 0;
+    const float landing = smoothUnit((fadeEnd - distance) / (fadeEnd - fadeStart));
+    if (landingLightsOn && landing > 0)
+    {
+        if (const auto lamps = landingSpotlights())
+        {
+            for (const auto& lamp : *lamps)
+            {
+                const auto toEye = (eyePosition - lamp.position.toDouble()).Unit();
+                const auto facing = smoothUnit(static_cast<float>((toEye * lamp.direction.toDouble()) / 0.65));
+                addBodyGlow(lamp.position, white, landing * facing, 3.0f, true);
+                addBodyGlow(lamp.position, white, landing * facing * (0.55f + 0.25f * night), 9.0f, false);
+            }
+        }
+    }
+
+    // Retain the existing A380 lighting; the A320 pools are evaluated by the surface shaders.
     const Vector3D beam(0, -0.16 / 1.5, -1);
-    const Vector3F mount = large ? Vector3F(5.20f, 4.20f, -17.85f) : Vector3F(2.45f, 2.98f, -4.40f);
+    const Vector3F mount(5.20f, 4.20f, -17.85f);
     const float lampForward = std::clamp(static_cast<float>(_state->asset.diameter * 0.02), 0.4f, 1.2f);
-    if (landing > 0)
+    if (large && pose.gear >= 0.98 && landing > 0)
     {
         for (float side : {-1.0f, 1.0f})
         {

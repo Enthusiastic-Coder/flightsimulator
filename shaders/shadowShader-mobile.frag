@@ -2,6 +2,8 @@ varying mediump vec3 outPosition;
 varying mediump vec3 outNormal;
 varying highp vec2 outUV;
 
+#include "aircraftSpotlights.glsl"
+
 uniform int useTex;
 uniform sampler2D texID;
 uniform int groundDetailEnabled;
@@ -96,6 +98,9 @@ void main()
         gl_FragColor = material.ambient * textureColor * vec4(environmentTint, 1.0);
         gl_FragColor += sunStrength * shadowValue * material.diffuse * NdotL * textureColor;
         gl_FragColor += (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
+        if (aircraftSpotlightCount > 0)
+            gl_FragColor.rgb += material.diffuse.rgb * textureColor.rgb * aircraftSpotlightMaterialScale *
+                aircraftSpotlightIrradiance(outPosition, N, weatherVisibility);
         highp float distanceMetres = length(outPosition);
         mediump float nearFog = smoothstep(0.18, 0.8, weatherFog);
         mediump float haze = weatherHaze * smoothstep(mix(10000.0, 400.0, nearFog),

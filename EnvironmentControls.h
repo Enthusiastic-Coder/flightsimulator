@@ -18,6 +18,8 @@ public:
 
     const EnvironmentalClock& clock() const { return _clock; }
     bool runwayLightsVisible() const { return _runwayLightsVisible; }
+    bool landingLightsOn() const { return _landingLightsOn; }
+    void toggleLandingLights() { _landingLightsOn = !_landingLightsOn; }
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
     qreal bottomEdge(QSizeF outsideView) const;
@@ -41,6 +43,7 @@ private:
     QString _preset = QStringLiteral("SkyLive");
     bool _visible = true;
     bool _runwayLightsVisible = true;
+    bool _landingLightsOn = false;
     bool _timeline = false;
     bool _dragging = false;
     bool _pressed = false;

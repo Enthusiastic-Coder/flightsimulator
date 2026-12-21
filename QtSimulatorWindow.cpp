@@ -16,6 +16,7 @@
 #include <QOpenGLContext>
 #include <QSaveFile>
 #include <QScopeGuard>
+#include <QVector4D>
 #include <QMessageBox>
 #include <QMenu>
 #include <QAction>
@@ -80,6 +81,14 @@ QRectF landingGearLeverAt(const QRectF& panel)
 {
     const qreal scale = panel.width() / gearPanelWidth;
     return QRectF(panel.topLeft() + gearLeverRect.topLeft() * scale, gearLeverRect.size() * scale);
+}
+
+void applyAircraftLightTransform(OpenGLMatrixStack& model, const JSONRigidBody& body)
+{
+    model.TranslateLocation(body.getGPSLocation());
+    model.Translate(body.cg());
+    model.Rotate(body.getEuler());
+    model.Translate(-body.cg());
 }
 }
 
@@ -981,6 +990,15 @@ void QtSimulatorWindow::paintLandingGearPanel(QPainter& painter, TrackerAirbusRi
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (key == Qt::Key_F12)
+    {
+        if (!e->isAutoRepeat())
+        {
+            _environment.toggleLandingLights();
+            update();
+        }
+        return;
+    }
     if (key == Qt::Key_F11)
     {
         if (e->isAutoRepeat())
@@ -1416,6 +1434,7 @@ void QtSimulatorWindow::RenderReflection()
         auto& shader = *_gibraltarGraphics->reflectionShader;
         _renderer->useProgram(shader);
         shader.setUniformValue("oceanReflectionMask", static_cast<int>(enhancedOcean));
+        sendAircraftSpotlights(shader);
 
         _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
@@ -1580,6 +1599,51 @@ void QtSimulatorWindow::sendDataToShader(QOpenGLShaderProgram& progID, int slot,
     progID.setUniformValue("weatherMist", _weatherVisibility.tint.x, _weatherVisibility.tint.y, _weatherVisibility.tint.z);
 }
 
+void QtSimulatorWindow::sendAircraftSpotlights(QOpenGLShaderProgram& shader)
+{
+    if (_environment.landingLightsOn())
+    {
+        for (auto* body : _trackerAircraft)
+        {
+            const auto lamps = body->exterior().landingSpotlights();
+            if (!lamps || !body->getShowState())
+                continue;
+
+            auto& pipeline = OpenGLPipeline::Get(0);
+            auto& model = pipeline.GetModel();
+            model.Push();
+            applyAircraftLightTransform(model, *body);
+            const auto bodyToEye = pipeline.GetModelView();
+            model.Pop();
+
+            const float depthScale = _renderCameraView.getZoom();
+            std::array<QVector4D, 2> origins, axes, cones;
+            for (std::size_t i = 0; i < lamps->size(); ++i)
+            {
+                const auto& lamp = (*lamps)[i];
+                const auto p = bodyToEye * Vector4D(lamp.position.x, lamp.position.y, lamp.position.z, 1);
+                const auto axis = bodyToEye * Vector4D(lamp.direction.x, lamp.direction.y, lamp.direction.z, 0);
+                const auto direction = Vector3D(axis.x, axis.y, axis.z * depthScale).Unit();
+                origins[i] = QVector4D(p.x, p.y, p.z, lamp.rangeMetres);
+                axes[i] = QVector4D(direction.x, direction.y, direction.z, std::cos(DegreesToRadians(lamp.outerDegrees)));
+                cones[i] = QVector4D(std::cos(DegreesToRadians(lamp.innerDegrees)), lamp.intensity,
+                                    1.0f / (lamp.falloffMetres * lamp.falloffMetres), 0);
+            }
+            const int count = static_cast<int>(lamps->size());
+            shader.setUniformValue("aircraftSpotlightCount", count);
+            shader.setUniformValueArray("aircraftSpotlightOriginRange[0]", origins.data(), count);
+            shader.setUniformValueArray("aircraftSpotlightDirectionOuter[0]", axes.data(), count);
+            shader.setUniformValueArray("aircraftSpotlightConeFalloff[0]", cones.data(), count);
+            shader.setUniformValue("aircraftSpotlightEyeDepthScale", depthScale);
+            // The renderer's material diffuse already includes the ambient light fraction.
+            shader.setUniformValue("aircraftSpotlightMaterialScale", 1.0f / _WorldSystem.getLightFraction());
+            shader.setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
+            return;
+        }
+    }
+    shader.setUniformValue("aircraftSpotlightCount", 0);
+}
+
 void QtSimulatorWindow::RenderScene()
 {
     const bool gibraltar = _airport == Airport::LXGB;
@@ -1620,6 +1684,7 @@ void QtSimulatorWindow::RenderScene()
     _renderer->camID = 0;
     _renderer->useProgram(shadowShader);
     sendDataToShader(shadowShader, slot, width, height);
+    sendAircraftSpotlights(shadowShader);
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
     const unsigned int shadowCount = gibraltar ? 3 : 1;
@@ -1792,16 +1857,14 @@ void QtSimulatorWindow::onRender()
             return;
         auto& model = pipeline.GetModel();
         model.Push();
-        model.TranslateLocation(body->getGPSLocation());
-        model.Translate(body->cg());
-        model.Rotate(body->getEuler());
-        model.Translate(-body->cg());
+        applyAircraftLightTransform(model, *body);
         HeightData terrain;
         const double agl = _WorldSystem.getHeightFromPosition(body->getGPSLocation(), terrain)
             ? terrain.Height() : -1.0;
         exterior.renderLights(*_renderer, *_aircraftLightsShader, pose, cx, outsideHeight,
                               _skyConditions.daylight, agl,
-                              body->toLocalFrame(body->position().Unit()));
+                              body->toLocalFrame(body->position().Unit()),
+                              _environment.landingLightsOn() && body->getShowState());
         model.Pop();
     };
     for (auto* body : _trackerAircraft)
