@@ -18,12 +18,13 @@ public:
 		AircraftEngineForceGenerator* _pEngine;
 	};
 
-	enum class ThrustResponse { Linear, A320Turbofan };
+	enum class ThrustResponse { Linear, A320Turbofan, A380Trent970, HarrierPegasus408 };
 
 	explicit AircraftEngineForceGenerator(ThrustResponse response = ThrustResponse::Linear);
 
 	void setRecorderHook(FlightRecorder& a) override;
     void hookA320EngineRecorder(FlightRecorder& recorder);
+    void hookTurbofanRecorder(FlightRecorder& recorder, unsigned int version);
     void reset() override;
 	void setMaxThrust(float value);
 	void setMaxSpd(float maxMach);
@@ -33,6 +34,7 @@ public:
 	Vector3F getEngineDir();
 	float getThrustOutputPercent(bool playback = false) const;
     A320EngineState a320EngineState(bool playback) const;
+    TurbofanDynamics::State turbofanState(bool playback) const;
     void setFlightIdle(bool flightIdle) { _flightIdle = flightIdle; }
 
 	float _angle_position;
@@ -45,10 +47,11 @@ protected:
 	float getMaxThrustAvailable(float spd, float fHeight);
 	float getCurrentThrust(Particle* p);
 	void updateRotorVelPos(double dt);
+    double advanceTurbofan(GSRigidBody& body, double dt);
 
 private:
-    void applyA320Thrust(GSRigidBody& body, double dt);
-    A320EngineState _a320Engine, _recordedA320Engine;
+    const TurbofanDynamics::Profile* engineProfile() const;
+    TurbofanDynamics::State _engineState, _recordedEngine;
     bool _flightIdle = false;
 	ThrustResponse _thrustResponse;
 	float _max_thrust;

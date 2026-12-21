@@ -18,14 +18,32 @@ AircraftEngineForceGenerator::AircraftEngineForceGenerator(ThrustResponse respon
     _density0(AirProperties::Density(0)),
     _max_spd(0.0f),
 	_engine_direction(Vector3F(0,0,-1))
-{ }
+{
+    if (const auto* profile = engineProfile())
+    {
+        _max_thrust = static_cast<float>(profile->ratingNewtons);
+        _engineState = TurbofanDynamics::idle(*profile);
+    }
+}
+
+const TurbofanDynamics::Profile* AircraftEngineForceGenerator::engineProfile() const
+{
+    switch (_thrustResponse)
+    {
+    case ThrustResponse::A380Trent970: return &TurbofanDynamics::trent970;
+    case ThrustResponse::HarrierPegasus408: return &TurbofanDynamics::pegasus408;
+    default: return nullptr;
+    }
+}
 
 void AircraftEngineForceGenerator::onApplyForce(Particle *p, double dt)
 {
     auto& body = *static_cast<GSRigidBody*>(p);
-    if (_thrustResponse == ThrustResponse::A320Turbofan)
+    if (_thrustResponse != ThrustResponse::Linear)
     {
-        applyA320Thrust(body, dt);
+        const double thrust = advanceTurbofan(body, dt);
+        body.setBodyFrame();
+        applyForce(p, thrust * _engine_direction.toDouble());
         return;
     }
 	updateRotorVelPos(dt);
@@ -33,7 +51,7 @@ void AircraftEngineForceGenerator::onApplyForce(Particle *p, double dt)
 	applyForce(p, (getCurrentThrust(p) * _engine_direction).toDouble());
 }
 
-void AircraftEngineForceGenerator::applyA320Thrust(GSRigidBody& body, double dt)
+double AircraftEngineForceGenerator::advanceTurbofan(GSRigidBody& body, double dt)
 {
     auto relativeAir = body.getTotalBodyVelocity(getContactPoint());
     if (auto* weather = getWeather())
@@ -42,27 +60,34 @@ void AircraftEngineForceGenerator::applyA320Thrust(GSRigidBody& body, double dt)
     // The simulator's physics weather interface supplies wind. Use ISA for
     // pressure and temperature, including the tropopause at 11 km.
     const double temperature = AirProperties::Temperature(std::clamp(altitude, 0.0, 11000.0));
-    A320EngineModel::advance(_a320Engine, _thrust_percent, _flightIdle, dt, AirProperties::Pressure(altitude),
-                             temperature, relativeAir.Magnitude(), _max_thrust);
-    _a320Engine.recorded = 1;
-    _recordedA320Engine = _a320Engine;
+    const auto* profile = engineProfile();
+    const double pressure = AirProperties::Pressure(altitude);
+    const double speed = relativeAir.Magnitude();
+    if (profile)
+        TurbofanDynamics::advance(_engineState, *profile, _thrust_percent, _flightIdle, dt,
+                                  pressure, temperature, speed, _max_thrust);
+    else
+        A320EngineModel::advance(_engineState, _thrust_percent, _flightIdle, dt, pressure, temperature, speed, _max_thrust);
+    _engineState.recorded = 1;
+    _recordedEngine = _engineState;
     // Keep the historic recorder fields at their original positions and types.
-    constexpr double idleN1 = A320EngineModel::groundIdleN1;
-    _actual_thrust_percent = static_cast<float>(100 * std::clamp((_a320Engine.n1 - idleN1) / (100 - idleN1), 0.0, 1.0));
-    _angle_velocity = static_cast<float>(_a320Engine.n1 * 0.01 * A320EngineModel::n1ReferenceRpm * 6);
+    const double idleN1 = profile ? profile->fan.groundIdle : A320EngineModel::groundIdleN1;
+    _actual_thrust_percent = static_cast<float>(100 * std::clamp((_engineState.n1 - idleN1) / (100 - idleN1), 0.0, 1.0));
+    const double fanRpm = profile ? profile->fanRpm : A320EngineModel::n1ReferenceRpm;
+    _angle_velocity = static_cast<float>(_engineState.n1 * 0.01 * fanRpm * 6);
     if (std::isfinite(dt) && dt > 0)
         _angle_position = static_cast<float>(std::fmod(_angle_position + _angle_velocity * dt, 360.0));
-    body.setBodyFrame();
-    applyForce(&body, _a320Engine.thrustNewtons * _engine_direction.toDouble());
+    return _engineState.thrustNewtons;
 }
 
 void AircraftEngineForceGenerator::reset()
 {
     GSForceGenerator::reset();
-    if (_thrustResponse == ThrustResponse::A320Turbofan)
+    if (_thrustResponse != ThrustResponse::Linear)
     {
-        _a320Engine = {};
-        _recordedA320Engine = {};
+        const auto* profile = engineProfile();
+        _engineState = profile ? TurbofanDynamics::idle(*profile) : TurbofanDynamics::State{};
+        _recordedEngine = {};
         _flightIdle = false;
         _actual_thrust_percent = 0;
         _angle_position = 0;
@@ -79,15 +104,21 @@ void AircraftEngineForceGenerator::setRecorderHook(FlightRecorder& a)
 
 void AircraftEngineForceGenerator::hookA320EngineRecorder(FlightRecorder& recorder)
 {
-    constexpr unsigned int version = 4;
-    _recordedA320Engine = {};
-    recorder.addOptionalDataRef(_recordedA320Engine.throttlePercent, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.commandedN1, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.n1, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.n2, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.thrustNewtons, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.availableThrustNewtons, false, version);
-    recorder.addOptionalDataRef(_recordedA320Engine.recorded, true, version);
+    hookTurbofanRecorder(recorder, 4);
+}
+
+void AircraftEngineForceGenerator::hookTurbofanRecorder(FlightRecorder& recorder, unsigned int version)
+{
+    _recordedEngine = {};
+    recorder.addOptionalDataRef(_recordedEngine.throttlePercent, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.commandedN1, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.n1, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.n2, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.thrustNewtons, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.availableThrustNewtons, false, version);
+    recorder.addOptionalDataRef(_recordedEngine.recorded, true, version);
+    if (_thrustResponse == ThrustResponse::A380Trent970)
+        recorder.addOptionalDataRef(_recordedEngine.n3, false, version);
 }
 
 void AircraftEngineForceGenerator::setMaxThrust(float value)
@@ -126,12 +157,15 @@ float AircraftEngineForceGenerator::getMaxThrustAvailable(float spd, float fHeig
 	return (1.0f - spd / _vInvFrac) * AirProperties::Density(fHeight) / _density0 * _max_thrust;
 }
 
+TurbofanDynamics::State AircraftEngineForceGenerator::turbofanState(bool playback) const
+{
+    return playback ? _recordedEngine : _engineState;
+}
+
 A320EngineState AircraftEngineForceGenerator::a320EngineState(bool playback) const
 {
-    if (!playback)
-        return _a320Engine;
-    if (_recordedA320Engine.recorded)
-        return _recordedA320Engine;
+    if (!playback || _recordedEngine.recorded)
+        return turbofanState(playback);
 
     // Older flights recorded only the normalized legacy spool proxy.
     const double spool = std::clamp(_actual_thrust_percent * 0.01, 0.0, 1.0);
@@ -143,14 +177,16 @@ A320EngineState AircraftEngineForceGenerator::a320EngineState(bool playback) con
 
 float AircraftEngineForceGenerator::getThrustOutputPercent(bool playback) const
 {
-    if (_thrustResponse != ThrustResponse::A320Turbofan)
+    if (_thrustResponse == ThrustResponse::Linear)
         return _actual_thrust_percent;
-    if (playback && !_recordedA320Engine.recorded)
+    if (playback && !_recordedEngine.recorded)
     {
+        if (_thrustResponse != ThrustResponse::A320Turbofan)
+            return _actual_thrust_percent;
         const double spool = std::clamp(_actual_thrust_percent * 0.01, 0.0, 1.0);
         return static_cast<float>(2.5 + 97.5 * spool * spool);
     }
-    const auto& state = playback ? _recordedA320Engine : _a320Engine;
+    const auto& state = playback ? _recordedEngine : _engineState;
     return state.availableThrustNewtons > 0
         ? static_cast<float>(100 * state.thrustNewtons / state.availableThrustNewtons) : 0;
 }

@@ -21,9 +21,10 @@
 namespace
 {
 const QByteArray magic("FSIMREC\0", 8);
-// Versions 2 and 4 add joystick and A320 engine channels.
+// Versions 2, 4 and 5 add joystick and A320 channels. Version 6 adds
+// aircraft-specific engine and high-lift channels for the A380, Harrier and SR22.
 // Versioned files authenticate the header and disk records before filling missing channels.
-constexpr quint32 latestFormatVersion = 4;
+constexpr quint32 latestFormatVersion = 6;
 constexpr int digestSize = 32;
 constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
 
@@ -68,11 +69,12 @@ int DataRecorder::addDataRef(DataValue data)
     return static_cast<int>(offset);
 }
 
-void DataRecorder::addOptionalDataRef(DataValue data, bool discrete, unsigned int sinceVersion)
+void DataRecorder::addOptionalDataRef(DataValue data, bool discrete, unsigned int sinceVersion, int discreteMax)
 {
     addDataRef(data);
     _schema.back().discrete = discrete;
     _schema.back().sinceVersion = sinceVersion;
+    _schema.back().discreteMax = discreteMax;
     _legacyDefaults.insert(_legacyDefaults.end(), data.data(), data.data() + data.size());
 }
 
@@ -205,7 +207,7 @@ bool DataRecorder::validPayload(const std::vector<unsigned char>& payload) const
             return false;
         if (field.value.Type == DataValue::__DOUBLE && !std::isfinite(readValue<double>(bytes)))
             return false;
-        if (field.discrete && readValue<int>(bytes) != 0 && readValue<int>(bytes) != 1)
+        if (field.discrete && (readValue<int>(bytes) < 0 || readValue<int>(bytes) > field.discreteMax))
             return false;
         bytes += field.value.size();
     }
@@ -222,6 +224,8 @@ QByteArray DataRecorder::schemaDigest(unsigned int version) const
         schema.append(static_cast<char>(field.value.Type));
         schema.append(static_cast<char>(field.value.size()));
         schema.append(static_cast<char>(field.discrete));
+        if (version >= 5 && field.discrete)
+            schema.append(static_cast<char>(field.discreteMax));
     }
     return QCryptographicHash::hash(schema, QCryptographicHash::Sha256);
 }

@@ -142,7 +142,7 @@ public:
 	}
 
 	int addDataRef(DataValue data);
-    void addOptionalDataRef(DataValue data, bool discrete = false, unsigned int sinceVersion = 1);
+    void addOptionalDataRef(DataValue data, bool discrete = false, unsigned int sinceVersion = 1, int discreteMax = 1);
     bool hasRecording() const { return !_records.empty(); }
 	void record(double dt);
 	virtual bool moveFirst();
@@ -168,6 +168,7 @@ private:
         DataValue value;
         bool discrete = false;
         unsigned int sinceVersion = 1;
+        int discreteMax = 1;
     };
 
     void apply(const Record& record);
