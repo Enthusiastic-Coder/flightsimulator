@@ -76,7 +76,6 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	Vector3D normal = getNormal().toDouble();
 
-	Vector3D radialDist = getContactPointCG(pBody->cg());
 	Vector3D velocityTotalLocal = pBody->getTotalBodyVelocity(getContactPoint());
 	velocityTotalLocal -= pBody->toLocalGroundFrame( getWeather()->getWindFromPosition( getContactPoint()) );
 
@@ -85,9 +84,13 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	auto* wing = parent()->parent()->parent();
     const double trueSpeed = velocityTotalLocal.Magnitude();
-    double fVelocity = wing->usesTrueAirspeed() ? trueSpeed : AirProperties::Airspeed(trueSpeed, pBody->Height(), 0);
-	velocityTotalLocal = fVelocity * velUnit;
-	double fWingSpeedVelocity2 = pow(velocityTotalLocal * normal, 2 ) + pow( velocityTotalLocal * getNormalFlow(), 2 );
+    // Control deflection can move the normal away from the original chord
+    // direction. Project the chord onto the deflected section plane first.
+    const auto& referenceChord = getNormalFlow();
+    const auto chordwise = (referenceChord - normal * (referenceChord * normal)).Unit();
+    const double normalSpeed = velocityTotalLocal * normal;
+    const double chordwiseSpeed = velocityTotalLocal * chordwise;
+    const double fWingSpeedVelocity2 = normalSpeed * normalSpeed + chordwiseSpeed * chordwiseSpeed;
 
 	double dAspectRatio = parent()->parent()->parent()->getAspectRatio();
 	double dArea = getArea();
@@ -106,7 +109,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	cd *= _clAdjustRatio;
 
 	double spdOfSound = AirProperties::SpeedOfSound(pBody->Height(), 0 );
-    double fVelSpdSoundRatio = std::min(1.0,fVelocity/spdOfSound);
+    double fVelSpdSoundRatio = std::min(1.0,trueSpeed/spdOfSound);
 	double spdOfSoundFactor = sqrt(1 - pow(fVelSpdSoundRatio, 2 ));
 	double factor = M_PI * dAspectRatio * dEfficiency * ((cl > 0) ? 1 : -1);
 
@@ -125,7 +128,6 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	double fDynamicPressureArea = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2 * dArea;
 
 	double fForce = fDynamicPressureArea * cl ;
-	double fMomentForce = fDynamicPressureArea * cm * getChord() / radialDist.Magnitude();
 
 	double fDrag = fDynamicPressureArea * cd;
 	double fInducedDrag = fDynamicPressureArea * cl*cl / (M_PI * dAspectRatio * dEfficiency);
@@ -138,7 +140,13 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	Vector3D liftNormal = (dragUnit ^ normal) ^ dragUnit;
 
 	pBody->setBodyFrame();
-	applyForce( p, (fForce + fMomentForce) * liftNormal + (fDrag+fInducedDrag) * dragUnit);
+    applyForce(p, fForce * liftNormal + (fDrag + fInducedDrag) * dragUnit);
+
+    // Positive Cm turns the leading edge toward the section normal. With
+    // forward -Z and upward +Y this is +X (nose-up) on a horizontal section.
+    // q*S*c*Cm is a body-frame couple, independent of the force arm or CG.
+    const auto momentAxis = (chordwise ^ normal).Unit();
+    pBody->setTorque(pBody->getTorque() + fDynamicPressureArea * getChord() * cm * momentAxis);
 
 	if( parent()->parent()->parent()->isWashing() )
 	{

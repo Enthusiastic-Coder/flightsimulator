@@ -72,8 +72,6 @@ SR22RigidBody::SR22RigidBody(Airport airport)
         _fin.element(0)->controlSurfaceCount() != 1)
         throw std::runtime_error("SR22 aerodynamic geometry is incomplete");
 
-    for (auto* wing : {&_leftWing, &_rightWing, &_leftTail, &_rightTail, &_fin})
-        wing->useTrueAirspeed();
     for (auto* wing : {&_leftWing, &_rightWing})
         wing->setSectionLookup([this](double aoa, double& cl, double& cd, double& cm) {
             const double progress = std::clamp(_flapDegrees / 16.0, 0.0, 2.0);

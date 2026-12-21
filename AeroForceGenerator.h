@@ -40,13 +40,10 @@ public:
         if (_correction)
             _correction(aoa, span, cl, cd, cm);
     }
-    void useTrueAirspeed() { _trueAirspeed = true; }
-    bool usesTrueAirspeed() const { return _trueAirspeed; }
 
 private:
     CoefficientModel _lookup;
     SectionCorrection _correction;
-    bool _trueAirspeed = false;
 	AoaClData *_pAoaClData;
 	AeroControlSurface* _controlSurface0;
 	double _fAspectRatio;
