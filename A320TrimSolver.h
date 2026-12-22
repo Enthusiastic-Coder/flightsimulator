@@ -103,6 +103,10 @@ struct A320TrimResult
 };
 
 class A320TrimAircraft;
+class QString;
+enum class A320DynamicCase;
+enum class A320Disturbance;
+struct A320DynamicResult;
 
 class A320TrimSolver
 {
@@ -113,6 +117,8 @@ public:
     ~A320TrimSolver();
     A320TrimResult solve(A320TrimCase test, double massKg, double approachIasKnots = a320DefaultApproachIasKnots,
                          int approachConfiguration = a320DefaultApproachConfiguration);
+    A320DynamicResult runDynamics(A320DynamicCase test, A320Disturbance disturbance,
+                                  const QString& directory, bool recordReplay);
 
 private:
     std::unique_ptr<A320TrimAircraft> _aircraft;

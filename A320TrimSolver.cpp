@@ -1,9 +1,11 @@
 #include "stdafx.h"
 #include "A320TrimSolver.h"
+#include "A320DynamicValidation.h"
 #include "A320HighLiftReference.h"
 #include "AirProperties.h"
 #include "BA320RigidBody.h"
 #include "WorldSystem.h"
+#include <QDateTime>
 
 #include <algorithm>
 #include <cmath>
@@ -76,6 +78,18 @@ public:
     }
 
     bool ready() const { return _ready; }
+
+    void setTestElevator(double degrees) { _elevatorCommand = static_cast<float>(degrees); }
+
+    void advanceTestStep(double dt, bool observe)
+    {
+        if (observe)
+            requestAerodynamicSnapshot();
+        onForceGeneratorCheckActive();
+        onBeforeUpdate(dt);
+        onUpdate(dt);
+        onAfterUpdate(dt);
+    }
 
     void clearLimiterDiagnostics()
     {
@@ -556,6 +570,105 @@ A320TrimSolver::A320TrimSolver()
 }
 
 A320TrimSolver::~A320TrimSolver() = default;
+
+A320DynamicResult A320TrimSolver::runDynamics(A320DynamicCase test, A320Disturbance disturbance,
+                                              const QString& directory, bool recordReplay)
+{
+    A320DynamicResult result;
+    if (!_aircraft || !_aircraft->ready())
+    {
+        result.error = QStringLiteral("A320 force geometry or aerofoil tables are unavailable.");
+        return result;
+    }
+    const bool cruise = test == A320DynamicCase::Cruise62500;
+    const bool light = test == A320DynamicCase::Approach42800;
+    const auto condition = conditionFor(cruise ? A320TrimCase::Cruise : A320TrimCase::Approach,
+                                        light ? 42800 : 62500, light ? 120 : 135, a320DefaultApproachConfiguration);
+    const auto stamp = QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd_HHmmss_zzz'Z'"));
+    A320TrimAttempt neutral, sustained;
+    searchTrim(*_aircraft, condition, neutral, sustained);
+    const auto& solution = neutral.converged ? neutral : sustained;
+    if (!solution.converged || !solution.point)
+    {
+        result.error = QStringLiteral("This preset did not converge. No dynamic test was started.");
+        return result;
+    }
+    if (!neutral.converged && disturbance == A320Disturbance::ElevatorPulse)
+    {
+        result.error = QStringLiteral("The elevator pulse needs a neutral-elevator equilibrium to return to neutral.");
+        return result;
+    }
+    const auto& equilibrium = *solution.point;
+    const GPSLocation start(51.464951, -0.434115, static_cast<float>(condition.altitudeM));
+    if (!_aircraft->initialiseTrimState(condition, equilibrium, start, 0))
+    {
+        result.error = QStringLiteral("Could not initialise the isolated aircraft.");
+        return result;
+    }
+    if (disturbance == A320Disturbance::PositiveAoA || disturbance == A320Disturbance::NegativeAoA)
+    {
+        const double delta = disturbance == A320Disturbance::PositiveAoA ? 1 : -1;
+        _aircraft->setOrientation(start.makeQOrientation() * MathSupport<double>::MakeQ(equilibrium.pitchDeg + delta, 0, 0));
+    }
+    if (disturbance == A320Disturbance::PitchRate)
+        _aircraft->setAngularVelocity(radians, 0, 0);
+    if (disturbance == A320Disturbance::Airspeed)
+        _aircraft->setVelocity(_aircraft->velocity() * ((condition.tasMps + 5 * knot) / condition.tasMps));
+    _aircraft->GSRigidBody::update(0);
+    auto* replay = recordReplay ? &_aircraft->getFlightRecorder() : nullptr;
+    if (replay)
+        replay->reset();
+
+    constexpr int stepsPerSecond = 60;
+    constexpr double dt = 1.0 / stepsPerSecond;
+    constexpr int sampleInterval = 3; // 20 Hz force and attitude log.
+    const int duration = cruise ? 180 : 60;
+    const int finalStep = duration * stepsPerSecond;
+    std::vector<A320DynamicSample> samples;
+    samples.reserve(finalStep / sampleInterval + 1);
+    QString stopReason;
+    double completedSeconds = 0;
+    for (int frame = 0; frame <= finalStep; ++frame)
+    {
+        if (disturbance == A320Disturbance::ElevatorPulse)
+            _aircraft->setTestElevator(frame <= stepsPerSecond / 2 ? 2.0 : 0.0);
+        const bool observe = frame % sampleInterval == 0;
+        _aircraft->advanceTestStep(frame == 0 ? 0 : dt, observe);
+        const double seconds = frame * dt;
+        const double altitude = _aircraft->Height();
+        const double speed = _aircraft->velocity().Magnitude();
+        if (!(altitude > 30 && altitude < 20000) || !std::isfinite(speed) ||
+            speed >= AirProperties::SpeedOfSound(altitude, 0) || !finite(_aircraft->getEuler()) ||
+            !finite(_aircraft->angularVelocity()))
+        {
+            stopReason = QStringLiteral("Stopped outside the test envelope before ground contact or transonic flight.");
+            break;
+        }
+        if (observe)
+        {
+            auto sample = _aircraft->consumeAerodynamicSnapshot();
+            if (!sample || !finite(sample->total.force) || !finite(sample->total.moment))
+            {
+                stopReason = QStringLiteral("Stopped after an invalid force or moment sample.");
+                break;
+            }
+            // The empty world supplies the sea-level datum.
+            if (component(*sample, ForceGroup::Ground).wrench.force.Magnitude() > 1.0)
+            {
+                stopReason = QStringLiteral("Stopped after detecting ground-contact forces.");
+                break;
+            }
+            samples.push_back({seconds, std::move(*sample)});
+        }
+        // Use the aircraft's registered native channels after accepting the
+        // step. An invalid terminal state must not enter the BIN.
+        if (replay && frame > 0)
+            replay->record(dt);
+        completedSeconds = seconds;
+    }
+    return exportA320Dynamics(condition, equilibrium, test, disturbance, directory, stamp,
+        samples, completedSeconds, stopReason, replay);
+}
 
 A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double approachIasKnots, int approachConfiguration)
 {

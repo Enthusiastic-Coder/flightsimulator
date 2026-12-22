@@ -426,6 +426,10 @@ void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture,
     sample.ias = AirProperties::Airspeed(sample.tas / metresPerSecondPerKnot, sample.altitude, 0) * metresPerSecondPerKnot;
     const auto ground = QVRotate(~getQGps(), velocity());
     sample.groundSpeed = std::hypot(ground.x, ground.z);
+    sample.flightPathDeg = RadiansToDegrees(std::atan2(ground.y, sample.groundSpeed));
+    sample.verticalSpeedMps = ground.y;
+    const auto& attitude = getEuler();
+    sample.attitudeDeg = {-attitude.x, attitude.z, attitude.y};
     sample.mach = sample.tas / AirProperties::SpeedOfSound(sample.altitude, 0);
     sample.dynamicPressure = 0.5 * sample.density * sample.tas * sample.tas;
     if (sample.tas > 1e-6)

@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QCheckBox>
+#include <QPlainTextEdit>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -340,8 +341,13 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory, A
       _approach(new QPushButton(tr("Run Approach Trim Test"), this)),
       _export(new QPushButton(tr("Export CSV"), this)),
       _apply(new QPushButton(tr("Apply Trim Solution"), this)),
+      _runDynamics(new QPushButton(tr("Run Dynamic Test"), this)),
       _placeOnIls(new QCheckBox(tr("Place on selected ILS"), this)),
+      _recordDynamics(new QCheckBox(tr("Save native BIN"), this)),
+      _dynamicCase(new QComboBox(this)),
+      _disturbance(new QComboBox(this)),
       _status(new QLabel(this)),
+      _dynamicStatus(new QPlainTextEdit(this)),
       _poll(new QTimer(this)),
       _results(new QTreeWidget(this))
 {
@@ -380,11 +386,31 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory, A
     controls->addWidget(_export, 3, 2, Qt::AlignRight);
     controls->addWidget(_apply, 4, 0);
     controls->addWidget(_placeOnIls, 4, 1, 1, 2);
+    for (const auto test : {A320DynamicCase::Cruise62500, A320DynamicCase::Approach62500, A320DynamicCase::Approach42800})
+        _dynamicCase->addItem(tr(a320DynamicCaseName(test)), static_cast<int>(test));
+    for (const auto disturbance : {A320Disturbance::None, A320Disturbance::PositiveAoA, A320Disturbance::NegativeAoA,
+                                  A320Disturbance::ElevatorPulse, A320Disturbance::PitchRate, A320Disturbance::Airspeed})
+        _disturbance->addItem(tr(a320DisturbanceName(disturbance)), static_cast<int>(disturbance));
+    auto* dynamicLabel = new QLabel(tr("Dynamic test preset"), this);
+    dynamicLabel->setBuddy(_dynamicCase);
+    controls->addWidget(dynamicLabel, 5, 0);
+    controls->addWidget(_dynamicCase, 5, 1, 1, 2);
+    auto* disturbanceLabel = new QLabel(tr("Disturbance"), this);
+    disturbanceLabel->setBuddy(_disturbance);
+    controls->addWidget(disturbanceLabel, 6, 0);
+    controls->addWidget(_disturbance, 6, 1);
+    controls->addWidget(_runDynamics, 6, 2);
+    controls->addWidget(_recordDynamics, 7, 1);
+    _runDynamics->setToolTip(tr("Runs 180 seconds of cruise or up to 60 seconds of approach and saves a timestamped CSV."));
     _apply->setToolTip(tr("Initialise the focused live A320 from the converged result and pause."));
     layout->addLayout(controls);
     _status->setWordWrap(true);
     _status->setTextFormat(Qt::PlainText);
     layout->addWidget(_status);
+    _dynamicStatus->setReadOnly(true);
+    _dynamicStatus->setMaximumHeight(120);
+    _dynamicStatus->hide();
+    layout->addWidget(_dynamicStatus);
     _results->setHeaderLabels({tr("Quantity"), tr("Result"), tr("Units"), tr("Perturbation / sweep AoA")});
     _results->header()->setSectionResizeMode(QHeaderView::Stretch);
     _results->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -398,12 +424,18 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory, A
     connect(_approach, &QPushButton::clicked, this, [this] { start(A320TrimCase::Approach); });
     connect(_export, &QPushButton::clicked, this, [this] { exportCsv(); });
     connect(_apply, &QPushButton::clicked, this, [this] { this->applyTrim(); });
-    connect(_poll, &QTimer::timeout, this, [this] { finish(); });
+    connect(_runDynamics, &QPushButton::clicked, this, [this] { startDynamics(); });
+    connect(_poll, &QTimer::timeout, this, [this] {
+        if (_dynamicRun.valid())
+            finishDynamics();
+        else
+            finish();
+    });
 }
 
 void A320CalibrationPanel::start(A320TrimCase test)
 {
-    if (_run.valid())
+    if (_run.valid() || _dynamicRun.valid())
         return;
     const double mass = _mass->value();
     const double approachIas = _approachIas->value();
@@ -448,7 +480,8 @@ void A320CalibrationPanel::finish()
 
 void A320CalibrationPanel::setBusy(bool busy)
 {
-    for (auto* widget : std::array<QWidget*, 5>{_mass, _approachIas, _approachConfiguration, _cruise, _approach})
+    for (auto* widget : std::array<QWidget*, 9>{_mass, _approachIas, _approachConfiguration,
+            _cruise, _approach, _runDynamics, _dynamicCase, _disturbance, _recordDynamics})
         widget->setEnabled(!busy);
     _export->setEnabled(!busy && _result.has_value());
     const bool applicable = !busy && _result && (_result->neutral.converged || _result->sustained.converged);
@@ -458,7 +491,7 @@ void A320CalibrationPanel::setBusy(bool busy)
 
 void A320CalibrationPanel::applyTrim()
 {
-    if (!_result || _run.valid())
+    if (!_result || _run.valid() || _dynamicRun.valid())
         return;
     const auto& attempt = _result->neutral.converged ? _result->neutral : _result->sustained;
     if (!attempt.converged || !attempt.point)
@@ -467,6 +500,59 @@ void A320CalibrationPanel::applyTrim()
     const auto error = _applyTrim(_result->condition, *attempt.point, ils);
     setStatus(error.isEmpty() ? tr("Trim applied. Simulator paused. Press R in the simulator to resume.") : error,
               error.isEmpty() ? "#7cdfb1" : "#ff8790");
+}
+
+void A320CalibrationPanel::startDynamics()
+{
+    if (_run.valid() || _dynamicRun.valid())
+        return;
+    _dynamicStatus->show();
+    try
+    {
+        const auto test = static_cast<A320DynamicCase>(_dynamicCase->currentData().toInt());
+        const auto disturbance = static_cast<A320Disturbance>(_disturbance->currentData().toInt());
+        const auto directory = _directory();
+        const bool replay = _recordDynamics->isChecked();
+        auto solver = std::make_unique<A320TrimSolver>();
+        _dynamicRun = std::async(std::launch::async,
+            [solver = std::move(solver), test, disturbance, directory, replay] {
+                return solver->runDynamics(test, disturbance, directory, replay);
+            });
+    }
+    catch (const std::exception& error)
+    {
+        _dynamicStatus->setPlainText(tr("Could not start dynamic test. %1").arg(QString::fromUtf8(error.what())));
+        return;
+    }
+    _dynamicStatus->setPlainText(tr("Solving trim and integrating the isolated A320…"));
+    setBusy(true);
+    _poll->start();
+}
+
+void A320CalibrationPanel::finishDynamics()
+{
+    if (_dynamicRun.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    _poll->stop();
+    try
+    {
+        const auto result = _dynamicRun.get();
+        QStringList details;
+        if (!result.summary.isEmpty())
+            details << result.summary;
+        if (!result.csvPath.isEmpty())
+            details << tr("CSV — %1").arg(QDir::toNativeSeparators(result.csvPath));
+        if (!result.replayPath.isEmpty())
+            details << tr("BIN — %1").arg(QDir::toNativeSeparators(result.replayPath));
+        if (!result.error.isEmpty())
+            details << result.error;
+        _dynamicStatus->setPlainText(details.join(QLatin1Char('\n')));
+    }
+    catch (const std::exception& error)
+    {
+        _dynamicStatus->setPlainText(tr("Dynamic test failed. %1").arg(QString::fromUtf8(error.what())));
+    }
+    setBusy(false);
 }
 
 void A320CalibrationPanel::showResult()

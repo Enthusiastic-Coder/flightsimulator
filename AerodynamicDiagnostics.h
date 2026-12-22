@@ -44,6 +44,8 @@ struct AerodynamicSnapshot
     double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;
     std::optional<double> nativeRecordingSeconds;
     double ias = 0, tas = 0, groundSpeed = 0, mach = 0, aoa = 0, sideslip = 0, mass = 0;
+    double flightPathDeg = 0, verticalSpeedMps = 0;
+    Vector3D attitudeDeg;
     std::optional<double> flap, slat;
     double elevatorLeft = 0, elevatorRight = 0, trimLeft = 0, trimRight = 0;
     double elevatorCommand = 0;

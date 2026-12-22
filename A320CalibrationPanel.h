@@ -1,6 +1,6 @@
 #pragma once
 
-#include "A320TrimSolver.h"
+#include "A320DynamicValidation.h"
 
 #include <QWidget>
 #include <functional>
@@ -11,6 +11,7 @@ class QComboBox;
 class QCheckBox;
 class QDoubleSpinBox;
 class QLabel;
+class QPlainTextEdit;
 class QPushButton;
 class QTimer;
 class QTreeWidget;
@@ -24,6 +25,8 @@ public:
 private:
     void start(A320TrimCase test);
     void finish();
+    void startDynamics();
+    void finishDynamics();
     void applyTrim();
     void setBusy(bool busy);
     void showResult();
@@ -33,14 +36,17 @@ private:
     std::function<QString()> _directory;
     ApplyTrim _applyTrim;
     std::future<A320TrimResult> _run;
+    std::future<A320DynamicResult> _dynamicRun;
     std::optional<A320TrimResult> _result;
     QDoubleSpinBox* _mass;
     QDoubleSpinBox* _approachIas;
     QComboBox* _approachConfiguration;
     QPushButton *_cruise, *_approach, *_export;
-    QPushButton* _apply;
-    QCheckBox* _placeOnIls;
+    QPushButton *_apply, *_runDynamics;
+    QCheckBox *_placeOnIls, *_recordDynamics;
+    QComboBox *_dynamicCase, *_disturbance;
     QLabel* _status;
+    QPlainTextEdit* _dynamicStatus;
     QTimer* _poll;
     QTreeWidget* _results;
 };
