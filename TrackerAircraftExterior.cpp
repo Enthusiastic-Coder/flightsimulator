@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QtLogging>
+#include <QtEnvironmentVariables>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -46,6 +47,19 @@ const AircraftAsset sr22Asset{
 };
 constexpr std::array<double, 5> lodBoundaries{360, 240, 150, 85, 42};
 constexpr int lodCount = static_cast<int>(lodBoundaries.size()) + 1;
+
+int aircraftShadowMode()
+{
+    static const int mode = [] {
+        const auto value = qgetenv("FLIGHTSIM_AIRCRAFT_SHADOWS");
+        if (value == "off")
+            return 2;
+        if (value == "legacy")
+            return 0;
+        return 1;
+    }();
+    return mode;
+}
 
 QString resolveTexture(const QDir& root, const QString& livery, const QString& name)
 {
@@ -422,6 +436,10 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
         return false;
 
     model->bind(renderer);
+    auto& shader = renderer.progId();
+    const int shadowMode = shadowMaps > 0 ? shader.uniformLocation("aircraftShadowMode") : -1;
+    if (shadowMode >= 0)
+        shader.setUniformValue(shadowMode, aircraftShadowMode());
     for (auto& part : model->parts)
     {
         const auto motion = motionFor(part, _state->type, pose);
@@ -438,6 +456,8 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
         else
             model->draw(renderer, part, shadowMaps);
     }
+    if (shadowMode >= 0)
+        shader.setUniformValue(shadowMode, 0);
     renderer.unBindBuffers();
     renderer.unBindTexture();
     return true;

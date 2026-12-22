@@ -61,30 +61,25 @@ float areaWeight(vec4 clip, vec2 texel)
     return smoothstep(1.5*max(texel.x,texel.y), 0.055, edge)
          * smoothstep(0.0,0.025,depthEdge);
 }
-float filteredShadow(sampler2D map, vec4 clip, vec2 texel, float bias, float facing)
-{
-    vec3 p=clip.xyz/clip.w;
-    float receiverBias=bias*(0.8+2.0*(1.0-clamp(facing,0.0,1.0)));
-    float visibility=0.0;
-    for(int x=-1; x<=1; ++x)
-        for(int y=-1; y<=1; ++y)
-            visibility += step(p.z-receiverBias, texture2D(map,p.xy+vec2(float(x),float(y))*texel).r);
-    return visibility/9.0;
-}
+#include "aircraftShadowSampling.glsl"
 
 float calcShadowValue(float facing)
 {
-    if (sunStrength <= 0.0001) return 1.0;
+    if (sunStrength <= 0.0001 || aircraftShadowMode == 2) return 1.0;
+    // Evaluate before the per-fragment cascade branches.
+    vec2 gradient1 = aircraftShadowMode == 1 ? receiverDepthGradient(lightVertexPosition1) : vec2(0.0);
+    vec2 gradient2 = aircraftShadowMode == 1 ? receiverDepthGradient(lightVertexPosition2) : vec2(0.0);
+    vec2 gradient3 = aircraftShadowMode == 1 ? receiverDepthGradient(lightVertexPosition3) : vec2(0.0);
     float v=1.0;
     float w1=areaWeight(lightVertexPosition1,shadowTexel1);
-    if(w1 >= 0.999) return mix(0.15,1.0,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing));
+    if(w1 >= 0.999) return mix(0.15,1.0,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing,gradient1));
     float w2=areaWeight(lightVertexPosition2,shadowTexel2);
-    if(w2 >= 0.999 && w1 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing));
+    if(w2 >= 0.999 && w1 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing,gradient2));
     float w3=areaWeight(lightVertexPosition3,shadowTexel3);
-    if(w3 >= 0.999 && w1 <= 0.0 && w2 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing));
-    if(w3>0.0) v=mix(v,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing),w3);
-    if(w2>0.0) v=mix(v,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing),w2);
-    if(w1>0.0) v=mix(v,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing),w1);
+    if(w3 >= 0.999 && w1 <= 0.0 && w2 <= 0.0) return mix(0.15,1.0,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing,gradient3));
+    if(w3>0.0) v=mix(v,filteredShadow(shadowMap3,lightVertexPosition3,shadowTexel3,shadowBias3,facing,gradient3),w3);
+    if(w2>0.0) v=mix(v,filteredShadow(shadowMap2,lightVertexPosition2,shadowTexel2,shadowBias2,facing,gradient2),w2);
+    if(w1>0.0) v=mix(v,filteredShadow(shadowMap1,lightVertexPosition1,shadowTexel1,shadowBias1,facing,gradient1),w1);
     return mix(0.15,1.0,clamp(v,0.0,1.0));
 }
 
