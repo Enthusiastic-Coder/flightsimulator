@@ -3,6 +3,7 @@
 #include "A320CleanAerodynamics.h"
 
 #include <QColor>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -18,6 +19,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <exception>
@@ -31,6 +33,14 @@ struct CalibrationRow
     QString section, quantity, display, raw, unit, input, low, high;
     QString sweepAoA;
 };
+
+QString configurationName(int index)
+{
+    if (index == 0)
+        return QObject::tr("Clean");
+    const auto name = QString::fromLatin1(A320HighLiftReference::configurations[index].name);
+    return name == QStringLiteral("FULL") ? QObject::tr("FULL") : QObject::tr("CONF %1").arg(name);
+}
 
 QString attemptStatus(const A320TrimAttempt& attempt)
 {
@@ -74,12 +84,14 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
     value(QObject::tr("True airspeed"), c.tasMps, QStringLiteral("m/s"));
     value(QObject::tr("Mach"), c.mach, {}, 3);
     value(QObject::tr("Flight-path angle"), c.flightPathDeg, QStringLiteral("deg"));
-    text(QObject::tr("Configuration"), c.configuration == 0 ? QObject::tr("Clean") : QObject::tr("CONF 3"));
+    text(QObject::tr("Configuration"), configurationName(c.configuration));
     value(QObject::tr("Flaps"), c.flapDeg, QStringLiteral("deg"));
     value(QObject::tr("Slats"), c.slatDeg, QStringLiteral("deg"));
     text(QObject::tr("Landing gear"), c.gearDown ? QObject::tr("Extended") : QObject::tr("Retracted"));
     value(QObject::tr("A320 coefficient reference area"), referenceArea, QStringLiteral("m²"));
     value(QObject::tr("Approach test and low-speed sweep IAS"), result.approachIasKnots, QStringLiteral("kt"), 1);
+    if (!result.approaches.empty())
+        text(QObject::tr("Approach grid basis"), QObject::tr("Gear down, 3° descent, test mass. Simulator estimates only."));
     text(QObject::tr("Clean aerodynamic model"), A320CleanAerodynamics::enabled
         ? QObject::tr("Bounded swept-wing calibration") : QObject::tr("Legacy coefficient correction"));
     value(QObject::tr("Evaluations rejected for limiter adjustment"), result.rejectedLimiterEvaluations, {}, 0);
@@ -205,7 +217,7 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
                                         : QObject::tr("%1 · Derivatives at unsuccessful candidate").arg(title);
             const auto& derivatives = *attempt.derivatives;
             if (attempt.converged && result.nearOrBeyondStall)
-                text(QObject::tr("Flight condition"), QObject::tr("Near/beyond reference stall or non-positive lift slope."));
+                text(QObject::tr("Flight condition"), QObject::tr("Near/beyond the sampled lift peak or non-positive lift slope."));
             if (derivatives[0].value)
                 text(QObject::tr("Local pitch slope"), *derivatives[0].value < 0 ? QObject::tr("Restoring") : QObject::tr("Non-restoring"));
             if (derivatives[1].value)
@@ -226,15 +238,32 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
     for (const auto& sweep : result.sweeps)
     {
         const auto& condition = sweep.condition;
-        const auto* config = A320HighLiftReference::configurations[condition.configuration].name;
         section = QObject::tr("Sweep · %1 speed · %2").arg(
             sweep.speedCase == A320TrimCase::Cruise ? QObject::tr("cruise") : QObject::tr("approach"),
-            condition.configuration == 0 ? QObject::tr("clean") : QString::fromLatin1(config));
+            configurationName(condition.configuration));
         text(QObject::tr("Fixed controls"), QObject::tr("Gear up, elevator and stabiliser neutral, flight idle, level path"));
         value(QObject::tr("Altitude"), condition.altitudeM, QStringLiteral("m"));
         value(QObject::tr("True airspeed"), condition.tasMps, QStringLiteral("m/s"));
         value(QObject::tr("Flaps"), condition.flapDeg, QStringLiteral("deg"));
         value(QObject::tr("Slats"), condition.slatDeg, QStringLiteral("deg"));
+        if (sweep.peak)
+        {
+            value(QObject::tr("Sampled peak aircraft CL"), sweep.peak->cl, {}, 4);
+            value(QObject::tr("Peak body AoA"), sweep.peak->aoaDeg, QStringLiteral("deg"));
+            value(QObject::tr("Aerodynamic pitch moment at peak"), sweep.peak->aerodynamicPitchNm, QStringLiteral("N m"));
+            if (sweep.speedCase == A320TrimCase::Approach)
+            {
+                text(QObject::tr("Stall estimate basis"), QObject::tr("Simulator only · gear-up, neutral controls, 1 g. Not VAPP."));
+                for (const auto mass : {42800.0, 62500.0})
+                    value(QObject::tr("Estimated stall IAS at %1 kg").arg(mass), a320EstimatedStallIas(sweep, mass),
+                          QStringLiteral("kt"), 1);
+                if (condition.massKg != 42800 && condition.massKg != 62500)
+                    value(QObject::tr("Estimated stall IAS at test mass"),
+                          a320EstimatedStallIas(sweep, condition.massKg), QStringLiteral("kt"), 1);
+            }
+        }
+        else
+            text(QObject::tr("Sampled peak"), QObject::tr("No resolved interior lift peak."));
         for (const auto& s : sweep.samples)
         {
             sweepAoA = QString::number(s.aoaDeg, 'g', 12);
@@ -262,6 +291,35 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
         }
         sweepAoA.clear();
     }
+    for (const auto& approach : result.approaches)
+    {
+        section = QObject::tr("Approach grid · %1 · %2 kt").arg(configurationName(approach.configuration))
+            .arg(approach.iasKnots, 0, 'f', 1);
+        text(QObject::tr("Status"), approach.converged ? QObject::tr("Converged")
+            : approach.point ? QObject::tr("Not converged · candidate values") : QObject::tr("No valid candidate"));
+        if (!approach.point)
+            continue;
+        const auto& p = *approach.point;
+        value(QObject::tr("Body AoA"), p.aoaDeg, QStringLiteral("deg"));
+        value(QObject::tr("Pitch attitude"), p.pitchDeg, QStringLiteral("deg"));
+        value(QObject::tr("Stabiliser trim"), p.trimDeg, QStringLiteral("deg"));
+        value(QObject::tr("Sustained elevator"), p.elevatorDeg, QStringLiteral("deg"));
+        value(QObject::tr("Net pitch residual"), p.pitchNm, QStringLiteral("N m"));
+        value(QObject::tr("Flight-path force residual"), p.alongN, QStringLiteral("N"));
+        value(QObject::tr("Normal force residual"), p.normalN, QStringLiteral("N"));
+        value(QObject::tr("Combined thrust"), p.thrustN, QStringLiteral("N"));
+        value(QObject::tr("Left engine N1"), p.engineN1[0], QStringLiteral("%"));
+        value(QObject::tr("Right engine N1"), p.engineN1[1], QStringLiteral("%"));
+        value(QObject::tr("Combined wing pitch moment"), p.wingPitchNm[0] + p.wingPitchNm[1], QStringLiteral("N m"));
+        value(QObject::tr("Combined tail pitch moment"), p.tailPitchNm[0] + p.tailPitchNm[1], QStringLiteral("N m"));
+        const auto& sweep = result.sweeps[1 + approach.configuration];
+        if (sweep.peak)
+        {
+            value(QObject::tr("AoA margin to fixed-control peak"), sweep.peak->aoaDeg - p.aoaDeg, QStringLiteral("deg"));
+            value(QObject::tr("IAS margin to 1 g stall estimate"),
+                  approach.iasKnots - a320EstimatedStallIas(sweep, sweep.condition.massKg), QStringLiteral("kt"));
+        }
+    }
     return rows;
 }
 
@@ -275,6 +333,7 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     : _directory(std::move(directory)),
       _mass(new QDoubleSpinBox(this)),
       _approachIas(new QDoubleSpinBox(this)),
+      _approachConfiguration(new QComboBox(this)),
       _cruise(new QPushButton(tr("Run Cruise Trim Test"), this)),
       _approach(new QPushButton(tr("Run Approach Trim Test"), this)),
       _export(new QPushButton(tr("Export CSV"), this)),
@@ -303,10 +362,18 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     _approachIas->setToolTip(tr("Also sets the low-speed sweep IAS. Cruise remains FL380 / Mach 0.78."));
     controls->addWidget(approachLabel, 1, 0);
     controls->addWidget(_approachIas, 1, 1);
+    auto* configLabel = new QLabel(tr("Approach configuration"), this);
+    configLabel->setBuddy(_approachConfiguration);
+    for (int index = 0; index < static_cast<int>(A320HighLiftReference::configurations.size()); ++index)
+        _approachConfiguration->addItem(configurationName(index));
+    _approachConfiguration->setCurrentIndex(a320DefaultApproachConfiguration);
+    _approachConfiguration->setToolTip(tr("Selects the detailed approach test. The grid also runs all configurations at the selected IAS ±5 kt."));
+    controls->addWidget(configLabel, 2, 0);
+    controls->addWidget(_approachConfiguration, 2, 1);
     controls->setColumnStretch(2, 1);
-    controls->addWidget(_cruise, 2, 0);
-    controls->addWidget(_approach, 2, 1);
-    controls->addWidget(_export, 2, 2, Qt::AlignRight);
+    controls->addWidget(_cruise, 3, 0);
+    controls->addWidget(_approach, 3, 1);
+    controls->addWidget(_export, 3, 2, Qt::AlignRight);
     layout->addLayout(controls);
     _status->setWordWrap(true);
     _status->setTextFormat(Qt::PlainText);
@@ -317,7 +384,7 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     _results->setAlternatingRowColors(true);
     _results->setStyleSheet("QTreeWidget { alternate-background-color: #1a2a3a; }");
     layout->addWidget(_results, 1);
-    _export->setEnabled(false);
+    setBusy(false);
     setStatus(tr("Isolated still-air tests. Convergence requires residuals within 25 N along and normal to the flight path, and 100 N·m in pitch."), "#a1b4c6");
     _poll->setInterval(50);
     connect(_cruise, &QPushButton::clicked, this, [this] { start(A320TrimCase::Cruise); });
@@ -332,11 +399,12 @@ void A320CalibrationPanel::start(A320TrimCase test)
         return;
     const double mass = _mass->value();
     const double approachIas = _approachIas->value();
+    const int approachConfiguration = _approachConfiguration->currentIndex();
     try
     {
         auto solver = std::make_unique<A320TrimSolver>();
-        _run = std::async(std::launch::async, [solver = std::move(solver), test, mass, approachIas] {
-            return solver->solve(test, mass, approachIas);
+        _run = std::async(std::launch::async, [solver = std::move(solver), test, mass, approachIas, approachConfiguration] {
+            return solver->solve(test, mass, approachIas, approachConfiguration);
         });
     }
     catch (const std::exception& error)
@@ -346,11 +414,7 @@ void A320CalibrationPanel::start(A320TrimCase test)
     }
     _result.reset();
     _results->clear();
-    _mass->setEnabled(false);
-    _approachIas->setEnabled(false);
-    _cruise->setEnabled(false);
-    _approach->setEnabled(false);
-    _export->setEnabled(false);
+    setBusy(true);
     setStatus(tr("Evaluating the isolated A320…"), "#f7b972");
     _poll->start();
 }
@@ -360,21 +424,25 @@ void A320CalibrationPanel::finish()
     if (!_run.valid() || _run.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
         return;
     _poll->stop();
-    _mass->setEnabled(true);
-    _approachIas->setEnabled(true);
-    _cruise->setEnabled(true);
-    _approach->setEnabled(true);
     try
     {
         _result = _run.get();
     }
     catch (const std::exception& error)
     {
+        setBusy(false);
         setStatus(tr("Trim test failed. %1").arg(QString::fromUtf8(error.what())), "#ff8790");
         return;
     }
     showResult();
-    _export->setEnabled(true);
+    setBusy(false);
+}
+
+void A320CalibrationPanel::setBusy(bool busy)
+{
+    for (auto* widget : std::array<QWidget*, 5>{_mass, _approachIas, _approachConfiguration, _cruise, _approach})
+        widget->setEnabled(!busy);
+    _export->setEnabled(!busy && _result.has_value());
 }
 
 void A320CalibrationPanel::showResult()
@@ -401,7 +469,7 @@ void A320CalibrationPanel::showResult()
             section = entry.section;
             parent = new QTreeWidgetItem(_results, QStringList{section});
             parent->setFirstColumnSpanned(true);
-            parent->setExpanded(!section.startsWith(tr("Sweep ·")));
+            parent->setExpanded(!section.startsWith(tr("Sweep ·")) && !section.startsWith(tr("Approach grid ·")));
         }
         const auto perturbation = !entry.sweepAoA.isEmpty() ? tr("AoA %1°").arg(entry.sweepAoA)
             : entry.input.isEmpty() ? QString() : tr("%1 / %2 %3").arg(entry.low, entry.high, entry.input);

@@ -10,6 +10,7 @@
 
 enum class A320TrimCase { Cruise, Approach };
 inline constexpr double a320DefaultApproachIasKnots = 160.0;
+inline constexpr int a320DefaultApproachConfiguration = 4; // CONF 3
 inline constexpr double a320MinApproachIasKnots = 105.0;
 inline constexpr double a320MaxApproachIasKnots = 200.0;
 
@@ -64,11 +65,27 @@ struct A320SweepSample
     double aerodynamicPitchNm = 0;
 };
 
+struct A320SweepPeak
+{
+    double cl, aoaDeg, aerodynamicPitchNm;
+};
+
 struct A320AerodynamicSweep
 {
     A320TrimCase speedCase;
     A320TrimCondition condition;
     std::vector<A320SweepSample> samples;
+    std::optional<A320SweepPeak> peak;
+};
+
+double a320EstimatedStallIas(const A320AerodynamicSweep& sweep, double massKg);
+
+struct A320ApproachSample
+{
+    int configuration;
+    double iasKnots;
+    std::optional<A320TrimPoint> point;
+    bool converged;
 };
 
 struct A320TrimResult
@@ -78,6 +95,7 @@ struct A320TrimResult
     double approachIasKnots = a320DefaultApproachIasKnots;
     A320TrimAttempt neutral, sustained;
     std::vector<A320AerodynamicSweep> sweeps;
+    std::vector<A320ApproachSample> approaches;
     bool nearOrBeyondStall = false;
     unsigned rejectedLimiterEvaluations = 0;
     double maxLimiterAdjustmentNm = 0;
@@ -93,7 +111,8 @@ public:
     // one subsequent solve can run on a worker without touching the live scene.
     A320TrimSolver();
     ~A320TrimSolver();
-    A320TrimResult solve(A320TrimCase test, double massKg, double approachIasKnots = a320DefaultApproachIasKnots);
+    A320TrimResult solve(A320TrimCase test, double massKg, double approachIasKnots = a320DefaultApproachIasKnots,
+                         int approachConfiguration = a320DefaultApproachConfiguration);
 
 private:
     std::unique_ptr<A320TrimAircraft> _aircraft;

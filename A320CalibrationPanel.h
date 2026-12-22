@@ -7,6 +7,7 @@
 #include <future>
 #include <optional>
 
+class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
@@ -21,6 +22,7 @@ public:
 private:
     void start(A320TrimCase test);
     void finish();
+    void setBusy(bool busy);
     void showResult();
     void exportCsv();
     void setStatus(const QString& message, const char* color);
@@ -30,6 +32,7 @@ private:
     std::optional<A320TrimResult> _result;
     QDoubleSpinBox* _mass;
     QDoubleSpinBox* _approachIas;
+    QComboBox* _approachConfiguration;
     QPushButton *_cruise, *_approach, *_export;
     QLabel* _status;
     QTimer* _poll;

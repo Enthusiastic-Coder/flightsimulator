@@ -427,7 +427,7 @@ void stability(A320TrimAircraft& aircraft, const A320TrimCondition& condition, A
            [](const A320TrimPoint& point) { return point.dragN; });
 }
 
-A320TrimCondition conditionFor(A320TrimCase test, double massKg, double approachIasKnots)
+A320TrimCondition conditionFor(A320TrimCase test, double massKg, double approachIasKnots, int approachConfiguration)
 {
     A320TrimCondition c;
     c.massKg = massKg;
@@ -446,16 +446,17 @@ A320TrimCondition conditionFor(A320TrimCase test, double massKg, double approach
         c.mach = c.tasMps / AirProperties::SpeedOfSound(c.altitudeM, 0);
         c.flightPathDeg = -3;
         c.gearDown = true;
-        c.configuration = 4;
-        c.flapDeg = 20;
-        c.slatDeg = 22;
+        c.configuration = approachConfiguration;
+        const auto& config = A320HighLiftReference::configurations[c.configuration];
+        c.flapDeg = config.flapDeg;
+        c.slatDeg = config.slatDeg;
     }
     return c;
 }
 
 void addSweep(A320TrimAircraft& aircraft, A320TrimResult& result, A320TrimCase speedCase, int index)
 {
-    auto c = conditionFor(speedCase, result.condition.massKg, result.approachIasKnots);
+    auto c = conditionFor(speedCase, result.condition.massKg, result.approachIasKnots, index);
     const auto& config = A320HighLiftReference::configurations[index];
     // Fixed gear-up, level flight path, neutral controls and flight idle
     // isolate the aerodynamic comparison across the flap/slat settings.
@@ -464,7 +465,7 @@ void addSweep(A320TrimAircraft& aircraft, A320TrimResult& result, A320TrimCase s
     c.slatDeg = config.slatDeg;
     c.flightPathDeg = 0;
     c.gearDown = false;
-    A320AerodynamicSweep sweep{speedCase, c, {}};
+    A320AerodynamicSweep sweep{speedCase, c, {}, {}};
     for (int alpha = -10; alpha <= 26; ++alpha)
     {
         A320SweepSample sample;
@@ -493,8 +494,56 @@ void addSweep(A320TrimAircraft& aircraft, A320TrimResult& result, A320TrimCase s
         }
         sweep.samples.push_back(std::move(sample));
     }
+    // Require a resolved interior maximum. A sweep boundary or a gap
+    // in valid samples does not establish a stall boundary.
+    const auto cl = [](const A320SweepSample& sample) {
+        return sample.point && sample.qPa > 0
+            ? sample.point->liftN / (sample.qPa * A320HighLiftReference::referenceAreaM2)
+            : -std::numeric_limits<double>::infinity();
+    };
+    const auto peak = std::max_element(sweep.samples.cbegin(), sweep.samples.cend(),
+        [&](const auto& left, const auto& right) { return cl(left) < cl(right); });
+    if (peak != sweep.samples.cbegin() && peak + 1 != sweep.samples.cend() && cl(*peak) > 0 &&
+        std::isfinite(cl(*(peak - 1))) && std::isfinite(cl(*(peak + 1))) && cl(*peak) > cl(*(peak + 1)))
+        sweep.peak = A320SweepPeak{cl(*peak), peak->aoaDeg, peak->aerodynamicPitchNm};
     result.sweeps.push_back(std::move(sweep));
 }
+
+void searchTrim(A320TrimAircraft& aircraft, const A320TrimCondition& c,
+                A320TrimAttempt& neutral, A320TrimAttempt& sustained)
+{
+    const std::vector<Triple> starts{{2, 0, 40}, {6, 2, 25}, {0, -3, 65}, {10, -6, 75}, {-4, 6, 20}, {15, 0, 90}};
+    neutral = findRoot(aircraft, c, 0.0, starts);
+    if (!neutral.converged && neutral.point)
+    {
+        const std::vector<Triple> fallback{coordinates(*neutral.point), starts[1], starts[3]};
+        const double weight = c.massKg * gravity;
+        for (double elevator : {2., -2., 5., -5., 10., -10., 20., -20., 35., -35.})
+        {
+            const auto attempt = findRoot(aircraft, c, elevator, fallback);
+            const int iterations = sustained.iterations + attempt.iterations;
+            const int count = sustained.starts + attempt.starts;
+            if (attempt.converged || (attempt.point && (!sustained.point ||
+                squared(residual(*attempt.point, weight)) < squared(residual(*sustained.point, weight)))))
+                sustained = attempt;
+            sustained.iterations = iterations;
+            sustained.starts = count;
+            if (sustained.converged)
+                break;
+        }
+    }
+}
+
+}
+
+double a320EstimatedStallIas(const A320AerodynamicSweep& sweep, double massKg)
+{
+    if (!sweep.peak || !(massKg > 0))
+        return std::numeric_limits<double>::quiet_NaN();
+    const double altitude = sweep.condition.altitudeM;
+    const double tas = std::sqrt(2 * massKg * gravity /
+        (AirProperties::Density(altitude) * A320HighLiftReference::referenceAreaM2 * sweep.peak->cl));
+    return AirProperties::Airspeed(tas / knot, altitude, 0);
 }
 
 A320TrimSolver::A320TrimSolver()
@@ -508,7 +557,7 @@ A320TrimSolver::A320TrimSolver()
 
 A320TrimSolver::~A320TrimSolver() = default;
 
-A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double approachIasKnots)
+A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double approachIasKnots, int approachConfiguration)
 {
     A320TrimResult result{};
     result.test = test;
@@ -518,8 +567,13 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double ap
         result.error = "Approach test IAS must be in the 105–200 kt test range.";
         return result;
     }
+    if (approachConfiguration < 0 || approachConfiguration >= static_cast<int>(A320HighLiftReference::configurations.size()))
+    {
+        result.error = "Invalid approach flap and slat configuration.";
+        return result;
+    }
     result.approachIasKnots = approachIasKnots;
-    result.condition = conditionFor(test, massKg, approachIasKnots);
+    result.condition = conditionFor(test, massKg, approachIasKnots, approachConfiguration);
     const auto& c = result.condition;
 
     if (!_aircraft || !_aircraft->ready())
@@ -534,26 +588,7 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double ap
     }
 
     _aircraft->clearLimiterDiagnostics();
-    const std::vector<Triple> starts{{2, 0, 40}, {6, 2, 25}, {0, -3, 65}, {10, -6, 75}, {-4, 6, 20}, {15, 0, 90}};
-    result.neutral = findRoot(*_aircraft, c, 0.0, starts);
-    if (!result.neutral.converged && result.neutral.point)
-    {
-        const std::vector<Triple> fallback{coordinates(*result.neutral.point), starts[1], starts[3]};
-        const double weight = massKg * gravity;
-        for (double elevator : {2., -2., 5., -5., 10., -10., 20., -20., 35., -35.})
-        {
-            const auto attempt = findRoot(*_aircraft, c, elevator, fallback);
-            const int iterations = result.sustained.iterations + attempt.iterations;
-            const int count = result.sustained.starts + attempt.starts;
-            if (attempt.converged || (attempt.point && (!result.sustained.point ||
-                squared(residual(*attempt.point, weight)) < squared(residual(*result.sustained.point, weight)))))
-                result.sustained = attempt;
-            result.sustained.iterations = iterations;
-            result.sustained.starts = count;
-            if (result.sustained.converged)
-                break;
-        }
-    }
+    searchTrim(*_aircraft, c, result.neutral, result.sustained);
     for (auto* attempt : {&result.neutral, &result.sustained})
     {
         if (!attempt->point)
@@ -565,18 +600,47 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double ap
         stability(*_aircraft, c, *attempt);
     }
     const auto& solution = result.neutral.converged ? result.neutral : result.sustained;
-    if (solution.converged)
-    {
-        const double referenceStall = A320HighLiftReference::configurations[c.configuration].stallDeg;
-        const auto& derivatives = *solution.derivatives;
-        result.nearOrBeyondStall = solution.point->aoaDeg >= referenceStall - 1.0
-            || (derivatives[5].value && *derivatives[5].value <= 0);
-    }
-    else if (!result.neutral.point)
+    if (!result.neutral.point)
         result.error = "No valid force samples. Check geometry, pose and torque-limiter intervention.";
     addSweep(*_aircraft, result, A320TrimCase::Cruise, 0);
     for (int index = 0; index < static_cast<int>(A320HighLiftReference::configurations.size()); ++index)
         addSweep(*_aircraft, result, A320TrimCase::Approach, index);
+
+    if (solution.converged)
+    {
+        const auto& sweep = result.sweeps[test == A320TrimCase::Cruise ? 0 : 1 + c.configuration];
+        const auto& derivatives = *solution.derivatives;
+        result.nearOrBeyondStall = (sweep.peak && solution.point->aoaDeg >= sweep.peak->aoaDeg - 1.0)
+            || (derivatives[5].value && *derivatives[5].value <= 0);
+    }
+    if (test == A320TrimCase::Approach)
+    {
+        const double speeds[] = {std::max(a320MinApproachIasKnots, approachIasKnots - 5.0),
+            approachIasKnots, std::min(a320MaxApproachIasKnots, approachIasKnots + 5.0)};
+        for (int index = 0; index < static_cast<int>(A320HighLiftReference::configurations.size()); ++index)
+        {
+            double previous = 0;
+            for (const double ias : speeds)
+            {
+                if (ias == previous)
+                    continue;
+                previous = ias;
+                if (index == c.configuration && ias == approachIasKnots)
+                {
+                    result.approaches.push_back({index, ias, solution.point ? solution.point : result.neutral.point,
+                                                 solution.converged});
+                }
+                else
+                {
+                    A320TrimAttempt neutral, sustained;
+                    const auto condition = conditionFor(A320TrimCase::Approach, massKg, ias, index);
+                    searchTrim(*_aircraft, condition, neutral, sustained);
+                    const auto& candidate = neutral.converged || !sustained.point ? neutral : sustained;
+                    result.approaches.push_back({index, ias, candidate.point, candidate.converged});
+                }
+            }
+        }
+    }
     result.rejectedLimiterEvaluations = _aircraft->rejectedLimiterEvaluations;
     result.maxLimiterAdjustmentNm = _aircraft->maxLimiterAdjustmentNm;
     return result;
