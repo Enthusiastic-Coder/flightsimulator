@@ -191,6 +191,7 @@ void DataRecorder::interpolate(const Record& start, const Record& end)
         }
         offset += field.value.size();
     }
+    interpolateChannels(start.payload.data(), end.payload.data(), fraction);
 }
 
 double DataRecorder::interpolateDouble(int, double start, double end, double fraction) const

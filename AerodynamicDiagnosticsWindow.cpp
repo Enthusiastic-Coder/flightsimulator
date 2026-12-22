@@ -309,9 +309,10 @@ enum Tab { Overview, Forces, Engines, Recordings, Controls };
 }
 
 AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
-    std::function<JSONRigidBody*()> focusedBody, std::function<QString()> recordingPrefix, QString directory)
+    std::function<JSONRigidBody*()> focusedBody, std::function<QString()> recordingPrefix, QString directory,
+    std::function<void()> exportVideo)
     : _simulator(simulator), _aircraft(std::move(aircraft)), _focusedBody(std::move(focusedBody)),
-      _recordingPrefix(std::move(recordingPrefix)), _directory(std::move(directory))
+      _recordingPrefix(std::move(recordingPrefix)), _exportVideo(std::move(exportVideo)), _directory(std::move(directory))
 {
     setWindowTitle(tr("FlightSimulator | Aerodynamic diagnostics"));
     setWindowModality(Qt::NonModal);
@@ -522,12 +523,14 @@ void AerodynamicDiagnosticsWindow::buildRecordings()
     auto* chooseFolder = new QPushButton(tr("Set Recording Folder…"));
     auto* openFolder = new QPushButton(tr("Open Recordings Folder"));
     auto* loadReplay = new QPushButton(tr("Open Native Flight Replay…"));
+    auto* exportVideo = new QPushButton(tr("Export Replay Video…"));
     loadReplay->setToolTip(tr("Load a replay recorded for the focused aircraft or vehicle."));
     actions->addWidget(_csvButton, 0, 0);
     actions->addWidget(_saveAsButton, 0, 1);
     actions->addWidget(loadReplay, 0, 2);
     actions->addWidget(chooseFolder, 1, 0);
-    actions->addWidget(openFolder, 1, 1, 1, 2);
+    actions->addWidget(openFolder, 1, 1);
+    actions->addWidget(exportVideo, 1, 2);
     note(tr("%1 starts or stops paired CSV and native recording from the simulator. Recording continues when this window is closed.")
              .arg(keyText(SimulatorShortcuts::csvRecord, SimulatorShortcuts::csvModifier)), panel);
     connect(_csvButton, &QPushButton::clicked, this, [this] { toggleRecording(false); });
@@ -538,6 +541,7 @@ void AerodynamicDiagnosticsWindow::buildRecordings()
             showNotice(tr("Could not open the recordings folder."), _directory);
     });
     connect(loadReplay, &QPushButton::clicked, this, [this] { openReplay(); });
+    connect(exportVideo, &QPushButton::clicked, this, [this] { _exportVideo(); });
     root->addStretch();
     refreshRecordings();
 }

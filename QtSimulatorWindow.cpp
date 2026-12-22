@@ -402,6 +402,7 @@ QtSimulatorWindow::QtSimulatorWindow() :
 
 QtSimulatorWindow::~QtSimulatorWindow()
 {
+    _videoDialog.reset();
     stopDiagnosticRecording();
     delete _renderer;
 }
@@ -892,6 +893,11 @@ void QtSimulatorWindow::switchAirport(Airport airport)
 
 void QtSimulatorWindow::onUnInitialise()
 {
+    if (_videoDialog)
+    {
+        _videoDialog->abortForShutdown();
+        _videoDialog.reset();
+    }
     stopDiagnosticRecording();
     saveSettings();
     _aerodynamicWindow.reset();
@@ -1019,7 +1025,7 @@ AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
             },
             [this] { return _WorldSystem.focusedRigidBody(); },
             [this] { return _airport == Airport::LXGB ? QStringLiteral("A320_LXGB") : QStringLiteral("A320_EGLL"); },
-            _diagnosticsDirectory);
+            _diagnosticsDirectory, [this] { showVideoExport(); });
     }
     return *_aerodynamicWindow;
 }
@@ -1232,6 +1238,8 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 
 void QtSimulatorWindow::onUpdate()
 {
+    if (_videoCapture)
+        return;
     float dt = frameTime();
 
     if( dt >= std::numeric_limits<float>::epsilon())
@@ -1338,104 +1346,115 @@ void QtSimulatorWindow::onUpdate()
         ensureCameraAboveGround();
     }
 
+    updateInstruments(dt);
+}
+
+void QtSimulatorWindow::updateInstruments(float dt)
+{
+    JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
+    _ndParameters = {};
+    if( pRigidBody )
     {
-        JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
-        _ndParameters = {};
-        if( pRigidBody )
+        const Vector3D& euler = pRigidBody->getEuler();
+        const Vector3D& pos = pRigidBody->position();
+        const Vector3D& vel = pRigidBody->velocity();
+
+        PfdParameters parameters;
+        parameters.pitchDegrees = -euler.x;
+        parameters.bankDegrees = euler.z;
+        parameters.headingDegrees = std::fmod(euler.y, 360.0);
+        if (parameters.headingDegrees < 0)
+            parameters.headingDegrees += 360.0;
+
+        HeightData data;
+        parameters.altitudeFeet = pRigidBody->Height() * 3.2808 - 2;
+
+        if (parameters.altitudeFeet < 762.0 && _WorldSystem.getHeightFromPosition(pRigidBody->getGPSLocation(), data))
+            parameters.altitudeFeet = data.Height() * 3.2808 - 2;
+
+        Vector3D vWind = _WorldSystem.getWeather()->getWindFromPosition(Vector3D());
+        const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
+        parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
+        parameters.verticalSpeedFeetPerMinute = vel * pos.Unit() * 3.2808 * 60.0;
+        if (pRigidBody->getMass() > 0.0 && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
         {
-            const Vector3D& euler = pRigidBody->getEuler();
-            const Vector3D& pos = pRigidBody->position();
-            const Vector3D& vel = pRigidBody->velocity();
-
-            PfdParameters parameters;
-            parameters.pitchDegrees = -euler.x;
-            parameters.bankDegrees = euler.z;
-            parameters.headingDegrees = std::fmod(euler.y, 360.0);
-            if (parameters.headingDegrees < 0)
-                parameters.headingDegrees += 360.0;
-
-            HeightData data;
-            parameters.altitudeFeet = pRigidBody->Height() * 3.2808 - 2;
-
-            if (parameters.altitudeFeet < 762.0 && _WorldSystem.getHeightFromPosition(pRigidBody->getGPSLocation(), data))
-                parameters.altitudeFeet = data.Height() * 3.2808 - 2;
-
-            Vector3D vWind = _WorldSystem.getWeather()->getWindFromPosition(Vector3D());
-            const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
-            parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
-            parameters.verticalSpeedFeetPerMinute = vel * pos.Unit() * 3.2808 * 60.0;
-            if (pRigidBody->getMass() > 0.0 && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
+            constexpr double standardGravity = 9.80665;
+            const auto specificForce = pRigidBody->getForce() / pRigidBody->getMass() + pos.Unit() * standardGravity;
+            const double slip = -pRigidBody->toLocalFrame(specificForce).x / standardGravity;
+            if (std::isfinite(slip))
             {
-                constexpr double standardGravity = 9.80665;
-                const auto specificForce = pRigidBody->getForce() / pRigidBody->getMass() + pos.Unit() * standardGravity;
-                const double slip = -pRigidBody->toLocalFrame(specificForce).x / standardGravity;
-                if (std::isfinite(slip))
-                {
-                    const double target = std::clamp(slip, -0.3, 0.3);
-                    const double previous = _pfdBody == pRigidBody ? _pfdParameters.slipSkidG : 0.0;
-                    parameters.slipSkidG = previous + (target - previous) * -std::expm1(-std::max(dt, 0.0f) / 0.18);
-                }
+                const double target = std::clamp(slip, -0.3, 0.3);
+                const double previous = _pfdBody == pRigidBody ? _pfdParameters.slipSkidG : 0.0;
+                parameters.slipSkidG = previous + (target - previous) * -std::expm1(-std::max(dt, 0.0f) / 0.18);
             }
+        }
 
-            const Vector3D groundVelocity = QVRotate(~pRigidBody->getQGps(), vel);
-            const double groundSpeed = groundVelocity.MagnitudeXZ() * 3600.0 / 1852.0;
-            if (std::isfinite(groundSpeed) && std::isfinite(trueAirspeedKnots) && std::isfinite(parameters.headingDegrees))
+        const Vector3D groundVelocity = QVRotate(~pRigidBody->getQGps(), vel);
+        const double groundSpeed = groundVelocity.MagnitudeXZ() * 3600.0 / 1852.0;
+        if (std::isfinite(groundSpeed) && std::isfinite(trueAirspeedKnots) && std::isfinite(parameters.headingDegrees))
+        {
+            _ndParameters.available = true;
+            _ndParameters.airport = _airport;
+            _ndParameters.headingDegrees = parameters.headingDegrees;
+            _ndParameters.groundSpeedKnots = groundSpeed;
+            _ndParameters.trueAirspeedKnots = trueAirspeedKnots;
+            const double track = GPSLocation::calcBearingXZ(Vector3D(), groundVelocity);
+            _ndParameters.trackDegrees = std::fmod(track + 360.0, 360.0);
+            const GPSLocation aircraft = pRigidBody->getGPSLocation();
+            for (const auto& [east, west] : _WorldSystem.runwayEndpoints())
             {
-                _ndParameters.available = true;
-                _ndParameters.airport = _airport;
-                _ndParameters.headingDegrees = parameters.headingDegrees;
-                _ndParameters.groundSpeedKnots = groundSpeed;
-                _ndParameters.trueAirspeedKnots = trueAirspeedKnots;
-                const double track = GPSLocation::calcBearingXZ(Vector3D(), groundVelocity);
-                _ndParameters.trackDegrees = std::fmod(track + 360.0, 360.0);
-                const GPSLocation aircraft = pRigidBody->getGPSLocation();
-                for (const auto& [east, west] : _WorldSystem.runwayEndpoints())
-                {
-                    if (aircraft.distanceTo(east) > 40.0 * 1852.0)
-                        continue;
-                    const auto from = aircraft.offSetTo(east);
-                    const auto to = aircraft.offSetTo(west);
-                    _ndParameters.heathrowRunways.emplace_back(from.x, from.z, to.x, to.z);
-                }
-                if (const auto extension = _WorldSystem.ilsApproachExtension(_ilsRunway))
-                {
-                    const auto from = aircraft.offSetTo(extension->first);
-                    const auto to = aircraft.offSetTo(extension->second);
-                    _ndParameters.approachExtension = QLineF(from.x, from.z, to.x, to.z);
-                }
+                if (aircraft.distanceTo(east) > 40.0 * 1852.0)
+                    continue;
+                const auto from = aircraft.offSetTo(east);
+                const auto to = aircraft.offSetTo(west);
+                _ndParameters.heathrowRunways.emplace_back(from.x, from.z, to.x, to.z);
             }
+            if (const auto extension = _WorldSystem.ilsApproachExtension(_ilsRunway))
+            {
+                const auto from = aircraft.offSetTo(extension->first);
+                const auto to = aircraft.offSetTo(extension->second);
+                _ndParameters.approachExtension = QLineF(from.x, from.z, to.x, to.z);
+            }
+        }
 
-            if (std::isfinite(parameters.pitchDegrees) && std::isfinite(parameters.bankDegrees) &&
-                std::isfinite(parameters.headingDegrees) && std::isfinite(parameters.altitudeFeet) &&
-                std::isfinite(parameters.airspeedKnots) && std::isfinite(parameters.verticalSpeedFeetPerMinute))
-            {
-                if (_pfdBody == pRigidBody && dt > std::numeric_limits<float>::epsilon())
-                    parameters.accelerationKnotsPerSecond = (parameters.airspeedKnots - _pfdParameters.airspeedKnots) / dt;
-                _pfdParameters = parameters;
-                _pfdBody = pRigidBody;
-            }
-            else
-            {
-                _pfdBody = nullptr;
-            }
+        if (std::isfinite(parameters.pitchDegrees) && std::isfinite(parameters.bankDegrees) &&
+            std::isfinite(parameters.headingDegrees) && std::isfinite(parameters.altitudeFeet) &&
+            std::isfinite(parameters.airspeedKnots) && std::isfinite(parameters.verticalSpeedFeetPerMinute))
+        {
+            if (_pfdBody == pRigidBody && dt > std::numeric_limits<float>::epsilon())
+                parameters.accelerationKnotsPerSecond = (parameters.airspeedKnots - _pfdParameters.airspeedKnots) / dt;
+            _pfdParameters = parameters;
+            _pfdBody = pRigidBody;
         }
         else
         {
             _pfdBody = nullptr;
         }
     }
-
-    //_WorldSystem.updateCameraView(_camera.getView());
+    else
+    {
+        _pfdBody = nullptr;
+    }
 }
 
 void QtSimulatorWindow::RenderReflection()
 {
+    GLint drawFramebuffer, readFramebuffer;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
     GLint viewport[4];
     glGetIntegerv(GL_VIEWPORT, viewport);
 
     _openGLFrameBuffer.bind();
     _openGLFrameBuffer.attachDepthRenderBuffer(_gibraltarGraphics->reflectionDepth);
     _openGLFrameBuffer.attachColorTexture2D(0, _gibraltarGraphics->reflectionTexture.textureId());
+    const auto restore = qScopeGuard([&] {
+        _openGLFrameBuffer.attachColorTexture2D(0, 0);
+        _openGLFrameBuffer.attachDepthRenderBuffer(0);
+        glFunctions().glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+        glFunctions().glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    });
 
     if (_openGLFrameBuffer.checkFrameBufferStatusComplete() != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -1471,7 +1490,7 @@ void QtSimulatorWindow::RenderReflection()
         setupCameraOrientation();
         setupCameraPosition(true);
 
-        _renderer->dt = frameTime();
+        _renderer->dt = renderStepSeconds();
         _renderer->camID = 0;
         auto& shader = *_gibraltarGraphics->reflectionShader;
         _renderer->useProgram(shader);
@@ -1480,18 +1499,13 @@ void QtSimulatorWindow::RenderReflection()
 
         _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
-        //_WorldSystem.RenderTerrain(true, false , _gibraltarGraphics->reflectionShader, 0, 0, _camera._location, frameTime());
-        _WorldSystem.RenderModels(_renderer, false, 0, frameTime());
+        //_WorldSystem.RenderTerrain(true, false , _gibraltarGraphics->reflectionShader, 0, 0, _camera._location, renderStepSeconds());
+        _WorldSystem.RenderModels(_renderer, false, 0, renderStepSeconds());
         _renderer->releaseProgram();
 
     view.Pop();
 
-    _openGLFrameBuffer.attachColorTexture2D(0, 0);
-    _openGLFrameBuffer.attachDepthRenderBuffer(0);
-    glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
     glEnable(GL_BLEND);
-
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
 void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap, QOpenGLTexture& colorMap, int offset, int size)
@@ -1534,8 +1548,9 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
     glGetIntegerv(GL_VIEWPORT, viewport);
 
     // Keep shadow-map draws independent of outer scene raster state.
-    GLint framebuffer, activeTexture, depthFunction;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+    GLint drawFramebuffer, readFramebuffer, activeTexture, depthFunction;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
     glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
     glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
     GLboolean depthWrite, colourWrite[4];
@@ -1552,7 +1567,8 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
     const auto restore = qScopeGuard([&] {
         _openGLFrameBuffer.attachDepthTexture2D(0);
         _openGLFrameBuffer.attachColorTexture2D(0, 0);
-        glFunctions().glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
+        glFunctions().glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+        glFunctions().glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
         glFunctions().glActiveTexture(static_cast<GLenum>(activeTexture));
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         glDepthFunc(static_cast<GLenum>(depthFunction));
@@ -1595,14 +1611,14 @@ void QtSimulatorWindow::RenderDepthTextures(int camID, QOpenGLTexture& shadowMap
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     glFunctions().glActiveTexture(GL_TEXTURE0);
 
-    _renderer->dt = frameTime();
+    _renderer->dt = renderStepSeconds();
     _renderer->camID = camID;
     _renderer->useProgram(*_simpleShaderProgram);
     _simpleShaderProgram->setUniformValue("texID", 0);
     _simpleShaderProgram->setUniformValue("useTex", 0);
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
-    _WorldSystem.RenderModels(_renderer, false, 0, frameTime());
+    _WorldSystem.RenderModels(_renderer, false, 0, renderStepSeconds());
     _renderer->releaseProgram();
 }
 
@@ -1611,7 +1627,7 @@ void QtSimulatorWindow::sendDataToShader(QOpenGLShaderProgram& progID, int slot,
 {
     progID.setUniformValue("texID", 0);
     progID.setUniformValue("useTex", 1);
-    progID.setUniformValue("debug", static_cast<int>(global_fg_debug));
+    progID.setUniformValue("debug", static_cast<int>(!_videoCapture && global_fg_debug));
     progID.setUniformValue("shadowMap1", slot);
     const auto setShadowMap = [&progID](const char* texel, const char* bias,
         const QOpenGLTexture& map, ShadowReference::Map spec) {
@@ -1722,7 +1738,7 @@ void QtSimulatorWindow::RenderScene()
     glFunctions().glActiveTexture(GL_TEXTURE0);
 
     auto& shadowShader = gibraltar ? *_gibraltarGraphics->shadowShader : *_shadowShaderProgram;
-    _renderer->dt = frameTime();
+    _renderer->dt = renderStepSeconds();
     _renderer->camID = 0;
     _renderer->useProgram(shadowShader);
     sendDataToShader(shadowShader, slot, width, height);
@@ -1740,7 +1756,7 @@ void QtSimulatorWindow::RenderScene()
                                dynamic_cast<const SR22RigidBody*>(focus));
 
     _WorldSystem.RenderModels(_renderer, false, shadowCount,
-                              frameTime(), hideExterior ? focus : nullptr);
+                              renderStepSeconds(), hideExterior ? focus : nullptr);
 
     glDisable(GL_BLEND);
 
@@ -1750,7 +1766,7 @@ void QtSimulatorWindow::RenderScene()
         {
             _renderer->useProgram(*enhanced);
             sendDataToShader(*enhanced, slot, width, height);
-            const auto weather = _environment.weather().conditions();
+            const auto weather = _videoCapture ? _videoCapture->weather : _environment.weather().conditions();
             const auto wind = GibraltarOcean::windTo(weather.windFrom);
             enhanced->setUniformValue("oceanSeconds", static_cast<float>(_oceanSeconds));
             enhanced->setUniformValue("oceanWindStrength", static_cast<float>(GibraltarOcean::strength(weather.windKnots)));
@@ -1803,41 +1819,35 @@ void QtSimulatorWindow::RenderScene()
 
     _renderer->useProgram(*_simplePrimitiveShaderProgram);
 
-    if (global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force ||
-        global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force_and_wind_tunnel)
+    if (!_videoCapture && (global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force ||
+        global_force_lines_debug == __global_force_lines_debug::force_lines_aero_force_and_wind_tunnel))
         _WorldSystem.RenderModelForceGenerators(_renderer);
 }
 
-void QtSimulatorWindow::onRender()
+bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const QDateTime& utc)
 {
     OpenGLPipeline& pipeline = OpenGLPipeline::Get(0);
-
-    int cx, cy;
-    GetScreenDims(cx, cy);
-    if (cx <= 0 || cy <= 0)
-        return;
-    _cockpitView = _WorldSystem.isCockpitCamera();
-    _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), elapsedMilliseconds() * 0.001);
-    _cockpitThrottleViewport = {};
-    if (!_cockpitView)
-        _throttleDragBody = nullptr;
-    const int panelHeight = _cockpitView ? cy / 2 : 0;
+    auto* cameraBody = _WorldSystem.focusedRigidBody();
+    const double cameraSeconds = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK
+        ? cameraBody->getFlightRecorder().timeSoFar() : renderSeconds();
+    _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), cameraSeconds);
     const int outsideHeight = cy - panelHeight;
 
     pipeline.Push();
+    const auto restore = qScopeGuard([&pipeline] { pipeline.Pop(); });
 
     pipeline.GetView().LoadIdentity();
     pipeline.setViewZoom(_renderCameraView.getZoom());
 
     // Keep the full-window vertical framing when the cockpit panel reduces the viewport height.
-    // Using the smaller height for the field of view magnifies every pitch change.
-    const double verticalFov = std::min(70.0 * cy / cx, 120.0);
+    const int framingHeight = _videoCapture && _videoCapture->options.framing == ReplayVideoOptions::Framing::Native
+        ? cy + _videoCapture->panelHeight : cy;
+    const double verticalFov = std::min(70.0 * framingHeight / cx, _videoCapture ? 100.0 : 120.0);
     pipeline.GetProjection().LoadIdentity();
     pipeline.GetProjection().SetPerspective(verticalFov, static_cast<double>(cx) / outsideHeight, 0.1f, 1000000);
     glViewport(0, panelHeight, cx, outsideHeight);
 
     setupCameraOrientation();
-    const auto utc = _environment.clock().utc();
     updateEnvironment(utc);
     glClearColor(80.0/255, 121.0/255, 168.0/255, 1);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -1854,7 +1864,7 @@ void QtSimulatorWindow::onRender()
         model.TranslateLocation(body->getGPSLocation());
         const auto clip = pipeline.GetMVP() * Vector4D(0, 0, 0, 1);
         model.Pop();
-        // Project the aircraft's conservative diameter at the main camera's eye depth.
+        // Project the aircraft diameter at the main camera's eye depth.
         const double focalPixels = 0.5 * outsideHeight * pipeline.GetProjection().Top().m22;
         exterior.prepare(exterior.projectionDiameter() * focalPixels / std::max(1.0, std::abs(clip.w)));
         loadingAircraft |= exterior.isLoading();
@@ -1863,12 +1873,18 @@ void QtSimulatorWindow::onRender()
         prepareAircraft(body, body->exterior());
     if (_sr22)
         prepareAircraft(_sr22, _sr22->exterior());
-    if (!isRunning() && loadingAircraft)
-        QTimer::singleShot(16, this, [this] { update(); });
+    if (loadingAircraft)
+    {
+        if (_videoCapture)
+            return false;
+        if (!isRunning())
+            QTimer::singleShot(16, this, [this] { update(); });
+    }
 
     RenderScene();
 
     GLboolean writeDepth;
+
     glGetBooleanv(GL_DEPTH_WRITEMASK, &writeDepth);
     const bool blending = glIsEnabled(GL_BLEND);
     const bool testingDepth = glIsEnabled(GL_DEPTH_TEST);
@@ -1887,7 +1903,7 @@ void QtSimulatorWindow::onRender()
         _renderer->useProgram(*_runwayLightsShader);
         _runwayLightsShader->setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
         _runwayLightsShader->setUniformValue("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
-        _WorldSystem.renderRunwayLights(*_renderer, _renderCameraView.getPosition(), elapsedMilliseconds(),
+        _WorldSystem.renderRunwayLights(*_renderer, _renderCameraView.getPosition(), qRound64(renderSeconds() * 1000),
                                         _skyConditions.daylight);
     }
     _renderer->useProgram(*_aircraftLightsShader);
@@ -1924,7 +1940,27 @@ void QtSimulatorWindow::onRender()
 
     _renderer->releaseProgram();
 
-    glViewport(0,0, cx, cy);
+    glViewport(0, 0, cx, cy);
+    return true;
+}
+
+void QtSimulatorWindow::onRender()
+{
+    if (_videoCapture)
+        return;
+    int cx, cy;
+    GetScreenDims(cx, cy);
+    if (cx <= 0 || cy <= 0)
+        return;
+    _cockpitView = _WorldSystem.isCockpitCamera();
+    _cockpitThrottleViewport = {};
+    if (!_cockpitView)
+        _throttleDragBody = nullptr;
+    const int panelHeight = _cockpitView ? cy / 2 : 0;
+    const auto utc = _environment.clock().utc();
+    auto& pipeline = OpenGLPipeline::Get(0);
+    pipeline.Push();
+    renderSceneFrame(cx, cy, panelHeight, utc);
 
     if (_cockpitView)
         renderCockpitPanel(cx, cy, panelHeight);
@@ -2106,6 +2142,10 @@ bool QtSimulatorWindow::pressPlaybackPanel(QPointF point)
         resetTimer();
         break;
     }
+    case Control::Export:
+        releasePlaybackPanel();
+        showVideoExport();
+        break;
     case Control::None:
         break;
     }
@@ -2260,13 +2300,14 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         const auto groundVelocity = QVRotate(~focus->getQGps(), focus->velocity());
         pfdParameters.ils = _WorldSystem.ilsGuidance(_ilsRunway, focus->getGPSLocation(), groundVelocity);
     }
-    const qint64 frameMs = elapsedMilliseconds();
+    const qint64 frameMs = qRound64(renderSeconds() * 1000);
     const qint64 elapsedMs = frameMs - _flightDirectorFrameMs;
     if (focus != _flightDirectorBody || elapsedMs < 0 || elapsedMs > 300)
         _flightDirector = {};
     _flightDirectorFrameMs = frameMs;
     _flightDirectorBody = focus;
-    _flightDirector.update(pfdParameters.ils, pfdParameters.bankDegrees, elapsedMs * 0.001);
+    const double directorStep = _videoCapture ? _videoCapture->step : elapsedMs * 0.001;
+    _flightDirector.update(pfdParameters.ils, pfdParameters.bankDegrees, directorStep);
     pfdParameters.flightDirector = _flightDirector;
     const auto roundPower = [](float value)
     {
@@ -2524,11 +2565,11 @@ void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
     constexpr qreal margin = 10, gap = 8, padding = 12;
     constexpr qreal headerHeight = 49, tileHeight = 46, rowHeight = 21;
     const auto viewport = environmentViewport();
-    qreal top = _environment.bottomEdge(viewport) + gap;
+    qreal top = _videoCapture ? gap : _environment.bottomEdge(viewport) + gap;
     // Reserve the middle of the screen for the mouse joystick and playback.
     qreal panelWidth = std::min(368.0, viewport.width() * 0.4 - 2 * margin);
     const auto state = focus ? focus->getState() : JSONRigidBody::STATE::NORMAL;
-    if (state == JSONRigidBody::STATE::PLAYBACK)
+    if (!_videoCapture && state == JSONRigidBody::STATE::PLAYBACK)
     {
         const auto replay = playbackPanel().bounds();
         if (!replay.isEmpty() && replay.left() < margin + panelWidth + gap)
@@ -2548,7 +2589,7 @@ void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
     const QColor cyan(112, 223, 239), border(90, 119, 143, 150);
     QString stateLabel = QStringLiteral("RUNNING");
     QColor stateColor(120, 229, 176);
-    if (!isRunning() || (state == JSONRigidBody::STATE::PLAYBACK && focus->playbackPaused()))
+    if (!_videoCapture && (!isRunning() || (state == JSONRigidBody::STATE::PLAYBACK && focus->playbackPaused())))
     {
         stateLabel = QStringLiteral("PAUSED");
         stateColor = QColor(246, 191, 111);
@@ -2860,7 +2901,7 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
 void QtSimulatorWindow::OnInitPolyMode()
 {
 #ifdef WIN32
-    if( _bUserPolygonLineView )
+    if( !_videoCapture && _bUserPolygonLineView )
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE );
     else
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL );
@@ -2896,6 +2937,8 @@ bool QtSimulatorWindow::mouseControlNeutral() const
 
 QSizeF QtSimulatorWindow::environmentViewport() const
 {
+    if (_videoCapture && _videoViewport.isValid())
+        return QSizeF(_videoViewport.width(), _videoViewport.height() - _videoCapture->panelHeight);
     return QSizeF(width(), _cockpitView ? height() * 0.5 : height());
 }
 
@@ -2912,11 +2955,16 @@ void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
     const auto position = aircraft ? aircraft->getGPSLocation() : GPSLocation(51.47, -0.4543);
     _skyConditions = calculateSky(utc, position._lat, position._lng);
     auto& weather = _environment.weather();
-    weather.update(position);
-    const auto elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
-    _cloudClock.start();
+    double elapsed = renderStepSeconds();
+    if (!_videoCapture)
+    {
+        weather.update(position);
+        elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
+        _cloudClock.start();
+    }
     _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _renderCameraView.getPosition(),
-                                                    position, weather.conditions(), _skyConditions, weather.opacity, elapsed);
+                                                    position, _videoCapture ? _videoCapture->weather : weather.conditions(),
+                                                    _skyConditions, _videoCapture ? _videoCapture->cloudOpacity : weather.opacity, elapsed);
 
     // Astronomy is evaluated at the aircraft. Express its directions in the
     // camera's tangent basis for both the sky shader and the shadow camera.

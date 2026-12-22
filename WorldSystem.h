@@ -41,6 +41,19 @@ public:
     };
 
     WorldSystem();
+    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Handheld, Count };
+    struct ReplayCameraState
+    {
+        CameraMode mode;
+        CameraViewProvider worldViews;
+        std::array<CameraView, 2> chaseViews;
+        CameraView handheld;
+        bool handheldPlaced;
+        CameraViewProvider attachments;
+    };
+    ReplayCameraState captureReplayCamera(JSONRigidBody& body) const;
+    void restoreReplayCamera(JSONRigidBody& body, const ReplayCameraState& snapshot);
+    void selectCamera(CameraMode mode);
     bool isCockpitCamera() const;
     bool isHandheldCamera() const;
 
@@ -153,7 +166,6 @@ private:
     std::vector<std::unique_ptr<MeshModel>> _airportSurfaceMeshes;
 	GPSLocation _simplePlaneLocation;
 
-    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Handheld, Count };
     bool isChaseCamera() const;
     CameraMode _cameraMode = CameraMode::Free;
     CameraViewProvider _cameraProvider;

@@ -7,7 +7,7 @@ class QPainter;
 class PlaybackPanel
 {
 public:
-    enum class Control { None, Start, Back, PlayPause, Forward, End, Speed, Timeline };
+    enum class Control { None, Start, Back, PlayPause, Forward, End, Speed, Export, Timeline };
 
     PlaybackPanel(QSizeF viewport, qreal top);
     QRectF bounds() const { return _bounds; }

@@ -157,6 +157,27 @@ bool WorldSystem::onMouseWheel( int wheelDelta)
     return _rigidBodyCollection.onMouseWheel( wheelDelta );
 }
 
+WorldSystem::ReplayCameraState WorldSystem::captureReplayCamera(JSONRigidBody& body) const
+{
+    return {_cameraMode, _cameraProvider, _chaseViews, _handheldView, _handheldPlaced, *body.getCameraProvider()};
+}
+
+void WorldSystem::restoreReplayCamera(JSONRigidBody& body, const ReplayCameraState& snapshot)
+{
+    _cameraMode = snapshot.mode;
+    _cameraProvider = snapshot.worldViews;
+    _chaseViews = snapshot.chaseViews;
+    _handheldView = snapshot.handheld;
+    _handheldPlaced = snapshot.handheldPlaced;
+    *body.getCameraProvider() = snapshot.attachments;
+}
+
+void WorldSystem::selectCamera(CameraMode mode)
+{
+    _cameraMode = mode;
+    updateCameraView();
+}
+
 bool WorldSystem::nextView()
 {
     _cameraMode = static_cast<CameraMode>((curViewIdx() + 1) % static_cast<int>(CameraMode::Count));

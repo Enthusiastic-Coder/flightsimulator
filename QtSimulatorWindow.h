@@ -4,8 +4,10 @@
 
 #include <QtGui/qopengl.h>
 #include "QtGameLoop.h"
+#include "ReplayVideoExportDialog.h"
 
 #include "WorldSystem.h"
+#include <QOpenGLFramebufferObject>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLTexture>
 #include "OpenGLFrameBuffer.h"
@@ -54,6 +56,7 @@ public:
     ~QtSimulatorWindow();
     bool mouseControlNeutral() const override;
     void GetMousePos(int& x, int& y) const override;
+    void GetScreenDims(int& w, int& h) const override;
 
 protected:
     bool onInitialise() override;
@@ -70,6 +73,14 @@ protected:
     bool createFrameBufferAndShaders();
     void OnInitPolyMode();
     void RenderScene();
+    void updateInstruments(float dt);
+    bool renderSceneFrame(int width, int height, int panelHeight, const QDateTime& utc);
+    double renderSeconds() const;
+    float renderStepSeconds() const;
+    void showVideoExport();
+    QString beginVideoCapture(const ReplayVideoOptions& options);
+    QImage captureVideoFrame(double seconds, QString& error);
+    void endVideoCapture();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void paintMouseJoystick(QPainter& painter, const RecordedMouseJoystick* replay = nullptr);
@@ -118,6 +129,41 @@ protected:
     void releaseGraphics();
 
 private:
+    struct VideoCaptureState
+    {
+        ReplayVideoOptions options;
+        JSONRigidBody* body = nullptr;
+        std::optional<WorldSystem::ReplayCameraState> worldCamera;
+        Camera camera;
+        CameraView renderCamera;
+        PfdParameters pfd;
+        NdParameters nd;
+        FlightDirectorIndication flightDirector;
+        const JSONRigidBody *pfdBody = nullptr, *directorBody = nullptr;
+        qint64 directorMilliseconds = 0;
+        bool running = false, cockpit = false;
+        QRectF throttleViewport;
+        QDateTime utc;
+        QElapsedTimer loading;
+        EnvironmentClouds::Drift cloudDrift;
+        SkyConditions sky;
+        WeatherVisibility visibility;
+        WeatherConditions weather;
+        float cloudOpacity = 1;
+        Vector3F lightDirection;
+        float lightFraction = 0;
+        double savedSeconds = 0, oceanSeconds = 0;
+        float waterOffset = 0;
+        double seconds = 0, step = 0;
+        std::optional<double> previousSeconds;
+        int panelHeight = 0;
+        QSize viewSize;
+        std::unique_ptr<QOpenGLFramebufferObject> scene, multisample, output, blur;
+    };
+    std::unique_ptr<VideoCaptureState> _videoCapture;
+    std::unique_ptr<ReplayVideoExportDialog> _videoDialog;
+    QSize _videoViewport;
+
     Airport _airport = Airport::EGLL;
     struct GibraltarGraphics
     {

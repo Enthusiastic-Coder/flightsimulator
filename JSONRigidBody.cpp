@@ -119,12 +119,15 @@ void JSONRigidBody::onPlayRecording(double dt)
         setEuler(_euler.x, _euler.y, _euler.z);
 }
 
-bool JSONRigidBody::seekPlayback(double seconds)
+bool JSONRigidBody::seekPlayback(double seconds, bool videoSample)
 {
-    if (_state != STATE::PLAYBACK || !_flightRecorder.seek(seconds))
+    if (_state != STATE::PLAYBACK || !(videoSample ? _flightRecorder.seekForVideo(seconds) : _flightRecorder.seek(seconds)))
         return false;
 
-    setEuler(_euler.x, _euler.y, _euler.z);
+    if (videoSample && _flightRecorder.videoOrientation())
+        setOrientation(getGPSLocation().makeQOrientation() * *_flightRecorder.videoOrientation());
+    else
+        setEuler(_euler.x, _euler.y, _euler.z);
     return true;
 }
 

@@ -155,6 +155,7 @@ public:
 	bool load(std::string sfilename);
 
 protected:
+    virtual void interpolateChannels(const unsigned char*, const unsigned char*, double) {}
     virtual double interpolateDouble(int offset, double start, double end, double fraction) const;
 
 private:

@@ -27,7 +27,7 @@ public:
     using Aircraft = std::function<BAAirbus320JSONRigidBody*(const std::string&)>;
     AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
                                 std::function<JSONRigidBody*()> focusedBody,
-                                std::function<QString()> recordingPrefix, QString directory);
+                                std::function<QString()> recordingPrefix, QString directory, std::function<void()> exportVideo);
     void clearSnapshot();
     void toggleRecording(bool paired);
     void stopRecording();
@@ -67,6 +67,7 @@ private:
     Aircraft _aircraft;
     std::function<JSONRigidBody*()> _focusedBody;
     std::function<QString()> _recordingPrefix;
+    std::function<void()> _exportVideo;
     QString _directory;
     QString _replayPath;
     QString _lastNotice;

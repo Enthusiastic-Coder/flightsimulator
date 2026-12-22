@@ -1,5 +1,35 @@
 #include "stdafx.h"
 #include "FlightRecorder.h"
+#include <jibbs/math/MathSupport.h>
+#include <glm/gtc/quaternion.hpp>
+#include <cstring>
+
+bool FlightRecorder::seekForVideo(double seconds)
+{
+    _videoOrientation.reset();
+    _sampleVideoOrientation = true;
+    const bool applied = seek(seconds);
+    _sampleVideoOrientation = false;
+    return applied;
+}
+
+void FlightRecorder::interpolateChannels(const unsigned char* start, const unsigned char* end, double fraction)
+{
+    if (!_sampleVideoOrientation || _pitchOffset < 0 || _headingOffset < 0 || _bankOffset < 0)
+        return;
+
+    const auto orientation = [this](const unsigned char* sample) {
+        const auto read = [sample](int offset) {
+            double angle;
+            std::memcpy(&angle, sample + offset, sizeof(angle));
+            return angle;
+        };
+        const auto q = MathSupport<double>::MakeQOrientation(read(_pitchOffset), read(_headingOffset), read(_bankOffset));
+        return glm::dquat(q.n, q.v.x, q.v.y, q.v.z);
+    };
+    const auto q = glm::normalize(glm::slerp(orientation(start), orientation(end), fraction));
+    _videoOrientation.emplace(q.w, q.x, q.y, q.z);
+}
 
 void FlightRecorder::hookEuler(const Vector3D& euler)
 {

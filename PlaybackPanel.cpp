@@ -8,7 +8,7 @@
 namespace
 {
 using Control = PlaybackPanel::Control;
-constexpr qreal panelWidth = 468;
+constexpr qreal panelWidth = 566;
 constexpr qreal panelHeight = 82;
 constexpr qreal trackLeft = 14;
 constexpr qreal trackRight = panelWidth - trackLeft;
@@ -28,6 +28,7 @@ const Button buttons[] = {
     {Control::Forward, {152, 7, 44, 23}},
     {Control::End, {200, 7, 32, 23}},
     {Control::Speed, speedButton},
+    {Control::Export, {312, 7, 105, 23}},
 };
 
 QString timeLabel(double seconds, int decimals)
@@ -123,7 +124,8 @@ void PlaybackPanel::paint(QPainter& painter, double elapsed, double duration, bo
         QStringLiteral("|\u2039"), QStringLiteral("\u22125 s"),
         paused ? QStringLiteral("PLAY") : QStringLiteral("PAUSE"),
         QStringLiteral("+5 s"), QStringLiteral("\u203a|"),
-        QString::number(speed) + QStringLiteral("\u00d7")
+        QString::number(speed) + QStringLiteral("\u00d7"),
+        QStringLiteral("EXPORT VIDEO")
     };
     for (std::size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i)
     {
@@ -135,7 +137,7 @@ void PlaybackPanel::paint(QPainter& painter, double elapsed, double duration, bo
         painter.drawText(buttons[i].rect, Qt::AlignCenter, labels[i]);
     }
     const int decimals = duration < 1 ? 2 : duration < 10 ? 1 : 0;
-    painter.drawText(QRectF(312, 7, 145, 23), Qt::AlignRight | Qt::AlignVCenter,
+    painter.drawText(QRectF(422, 7, 132, 23), Qt::AlignRight | Qt::AlignVCenter,
                      timeLabel(elapsed, decimals) + QStringLiteral(" / ") + timeLabel(duration, decimals));
 
     const double fraction = duration > 0 ? std::clamp(elapsed / duration, 0.0, 1.0) : 0.0;

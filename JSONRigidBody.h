@@ -100,7 +100,7 @@ public:
     const RecordedMouseJoystick& recordedMouseJoystick() const { return _recordedMouseJoystick; }
     void sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed);
 	void onPlayRecording(double dt);
-    bool seekPlayback(double seconds);
+    bool seekPlayback(double seconds, bool videoSample = false);
     bool playbackPaused() const { return _playbackPaused; }
     void setPlaybackPaused(bool paused) { _playbackPaused = paused; }
     void setPlaybackScrubbing(bool scrubbing) { _playbackScrubbing = scrubbing; }
@@ -165,6 +165,7 @@ public:
     void persistWriteState(QJsonObject& doc) override;
 
 protected:
+    friend class WorldSystem;
     virtual AerodynamicCapture* takeAerodynamicCapture() { return nullptr; }
     virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
     virtual void readAerodynamicState(AerodynamicCapture&, double) {}

@@ -97,6 +97,8 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentSky.cpp
 	EnvironmentControls.cpp
 	PlaybackPanel.cpp
+	ReplayVideoExportDialog.cpp
+	QtSimulatorVideo.cpp
 	EnvironmentWeather.cpp
 	EnvironmentClouds.cpp
 	OpenGLFontMeshBuilder.cpp
