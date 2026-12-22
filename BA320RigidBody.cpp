@@ -1,15 +1,43 @@
 #include "stdafx.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "AirProperties.h"
 #include "QtKeyState.h"
 #include "BA320RigidBody.h"
+#include "AircraftHighLift.h"
 #include "JSONRigidBodyBuilder.h"
 #include "A320HighLiftReference.h"
 #include "WorldSystem.h"
 #include "TrackerAircraftExterior.h"
 
 #include <iostream>
+namespace
+{
+using Config = A320HighLiftConfig;
+constexpr float fullFlapDegrees = 35.0f; // CFM56-5B. Use 40 degrees for the V2500 variant.
+constexpr std::array<float, 6> flapAngles{0, 0, 10, 15, 20, fullFlapDegrees};
+constexpr std::array<float, 6> slatAngles{0, 18, 18, 22, 22, 27};
+constexpr float actuatorTravelSeconds = 10.0f / 1.4f; // Previous full-travel timing.
+
+double aerodynamicProgress(const A320HighLiftState& state)
+{
+    // Map actual angles to the existing reference curve stations. Repeated
+    // targets allow slats-only CONF 1 and the shared slat position of 2/3.
+    const auto progress = [](float angle, const auto& stations) {
+        angle = std::clamp(angle, stations.front(), stations.back());
+        for (std::size_t i = 1; i < stations.size(); ++i)
+            if (angle < stations[i])
+                return i - 1 + double(angle - stations[i - 1]) / (stations[i] - stations[i - 1]);
+        return double(stations.size() - 1);
+    };
+    return std::min(progress(state.flap, flapAngles), progress(state.slat, slatAngles));
+}
+}
+
+float A320HighLiftState::targetFlap() const { return flapAngles[configuration]; }
+float A320HighLiftState::targetSlat() const { return slatAngles[configuration]; }
+
 BAAirbus320CustomForceGenerator::BAAirbus320CustomForceGenerator() {}
 
 void BAAirbus320CustomForceGenerator::onApplyForce(Particle *p, double dt)
@@ -277,6 +305,32 @@ void BAAirbus320JSONRigidBody::hookAdditionalReplayChannels(FlightRecorder& reco
 {
     _left_engine.hookA320EngineRecorder(recorder);
     _right_engine.hookA320EngineRecorder(recorder);
+    constexpr unsigned int version = 5;
+    const auto live = _highLift;
+    _highLift = {}; // Missing channels in older files must use the legacy reconstruction.
+    recorder.addOptionalDataRef(_highLift.lever, true, version, 4);
+    recorder.addOptionalDataRef(_highLift.configuration, true, version, 5);
+    recorder.addOptionalDataRef(_highLift.flap, false, version);
+    recorder.addOptionalDataRef(_highLift.slat, false, version);
+    recorder.addOptionalDataRef(_highLift.available, true, version);
+    _highLift = live;
+}
+
+A320HighLiftState BAAirbus320JSONRigidBody::highLiftState() const
+{
+    if (_highLift.available)
+        return _highLift;
+
+    // Tracks without high-lift channels only stored the former scaled flap actuator.
+    // Reconstruct its historical combined configuration for display/replay.
+    const float progress = std::clamp((_left_wing.element(0)->controlSurfaceN(1)->getDeflection()
+        + _left_wing.element(1)->controlSurfaceN(0)->getDeflection()) / 4.0f, 0.0f, 5.0f);
+    const int low = static_cast<int>(progress);
+    const int high = std::min(low + 1, 5);
+    const int configuration = static_cast<int>(std::round(progress));
+    return {std::max(0, configuration - 1), configuration,
+            static_cast<float>(A320HighLiftReference::interpolate(flapAngles[low], flapAngles[high], progress - low)),
+            static_cast<float>(A320HighLiftReference::interpolate(slatAngles[low], slatAngles[high], progress - low)), 0};
 }
 
 AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
@@ -285,6 +339,9 @@ AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
+    const auto highLift = highLiftState();
+    pose.flapLeft = pose.flapRight = highLift.flap;
+    pose.slatLeft = pose.slatRight = highLift.slat;
     return pose;
 }
 
@@ -359,8 +416,11 @@ void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture,
     sample.mass = getMass();
     sample.cg = cg();
     sample.rates = angularVelocity();
-    sample.flapLever = _flapDetent;
-    sample.flapConfiguration = _flapDetent == 0 ? 0 : _flapDetent + 1;
+    const auto highLift = highLiftState();
+    sample.flapLever = highLift.lever;
+    sample.flapConfiguration = highLift.configuration;
+    sample.flap = highLift.flap;
+    sample.slat = highLift.slat;
     sample.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     sample.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     sample.trimLeft = _left_tail_wing.controlSurface0()->getDeflection();
@@ -379,19 +439,7 @@ void BAAirbus320JSONRigidBody::update(double dt)
     _left_engine.setFlightIdle(flightIdle);
     _right_engine.setFlightIdle(flightIdle);
     _diagnosticSimulationSeconds += dt;
-    constexpr float targets[] = {0, 4, 6, 8, 10}; // Clean, 1+F, 2, 3, FULL.
-    const double step = 1.4 * dt;
-    for (auto* wing : {&_left_wing, &_right_wing})
-    {
-        for (auto* flap : {wing->element(0)->controlSurfaceN(1), wing->element(1)->controlSurfaceN(0)})
-        {
-            const double actual = flap->getDeflection();
-            const double remaining = targets[_flapDetent] - actual;
-            if (remaining != 0.0)
-                flap->setDeflection(static_cast<float>(std::abs(remaining) <= step
-                    ? targets[_flapDetent] : actual + std::copysign(step, remaining)));
-        }
-    }
+    updateHighLift(dt);
 }
 
 void BAAirbus320JSONRigidBody::reset()
@@ -400,18 +448,48 @@ void BAAirbus320JSONRigidBody::reset()
     _diagnosticReady = false;
     JSONRigidBody::reset();
     _landingGear.reset();
-    _flapDetent = 0;
-    for (auto* wing : {&_left_wing, &_right_wing})
-    {
-        wing->element(0)->controlSurfaceN(1)->setDeflection(0);
-        wing->element(1)->controlSurfaceN(0)->setDeflection(0);
-    }
+    _highLift = {};
+    updateHighLift(0.0);
 }
 
 bool BAAirbus320JSONRigidBody::mainGearOnGround()
 {
     return _landingGear.state(false).downLocked()
         && (_left_wheel.spring().isGroundContact() || _right_wheel.spring().isGroundContact());
+}
+
+double BAAirbus320JSONRigidBody::highLiftAirspeed()
+{
+    auto velocity = velocityBody();
+    if (auto* weather = _custom_fg.getWeather())
+        velocity -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    return AirProperties::Airspeed(velocity.Magnitude(), Height(), 0) / 0.514444;
+}
+
+void BAAirbus320JSONRigidBody::updateHighLift(double dt)
+{
+    if (_highLift.lever == 1)
+    {
+        const double speed = highLiftAirspeed();
+        if (speed >= 210.0)
+            _highLift.configuration = static_cast<int>(Config::One);
+        else if (speed <= 100.0)
+            _highLift.configuration = static_cast<int>(Config::OnePlusF);
+    }
+
+    const auto move = [dt](float angle, float target, float fullTravel) {
+        const float limit = static_cast<float>(std::max(dt, 0.0)) * fullTravel / actuatorTravelSeconds;
+        return advanceHighLiftSurface(angle, target, limit);
+    };
+    _highLift.available = 1;
+    _highLift.flap = move(_highLift.flap, _highLift.targetFlap(), fullFlapDegrees);
+    _highLift.slat = move(_highLift.slat, _highLift.targetSlat(), slatAngles.back());
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        for (auto* flap : {wing->element(0)->controlSurfaceN(1), wing->element(1)->controlSurfaceN(0)})
+            if (flap->getDeflection() != _highLift.flap)
+                flap->setDeflection(_highLift.flap);
+    }
 }
 
 float BAAirbus320JSONRigidBody::getPower(int engine)
@@ -899,7 +977,24 @@ void BAAirbus320JSONRigidBody::airSpoilerToggle(bool bLeft)
 
 void BAAirbus320JSONRigidBody::airFlapIncr(int incr)
 {
-    _flapDetent = std::clamp(_flapDetent + incr, 0, 4);
+    if (getState() == STATE::PLAYBACK)
+        return;
+
+    const int previous = _highLift.lever;
+    const int selected = std::clamp(previous + incr, 0, 4);
+    if (selected == previous)
+        return;
+
+    _highLift.lever = selected;
+    if (selected == 1)
+    {
+        const double speed = highLiftAirspeed();
+        const bool withFlaps = speed < 210.0 && (previous >= 2 || mainGearOnGround() || speed <= 100.0);
+        _highLift.configuration = static_cast<int>(withFlaps ? Config::OnePlusF : Config::One);
+    }
+    else
+        _highLift.configuration = selected == 0 ? 0 : selected + 1;
+    _highLift.available = 1;
 }
 
 void BAAirbus320JSONRigidBody::applyBrakes(bool bApply)
@@ -1040,10 +1135,10 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
             for (auto* flap : {outer, inner})
                 flap->useExternalFlapAerodynamics();
             const double finiteWing = std::max(1.0, M_PI * wing->getAspectRatio() * wing->element(0)->getEfficiency());
-            wing->setSectionCorrection([this, outer, inner, areaScale, profileScale, flapWeight, finiteWing]
+            wing->setSectionCorrection([this, areaScale, profileScale, flapWeight, finiteWing]
                 (double aoa, double span, double& cl, double& cd, double&) {
                 using namespace A320HighLiftReference;
-                const double progress = std::clamp((outer->getDeflection() + inner->getDeflection()) / 4.0, 0.0, 5.0);
+                const double progress = aerodynamicProgress(_highLift);
                 if (progress <= 0.0)
                     return;
                 const auto clean = evaluate(0.0, aoa);

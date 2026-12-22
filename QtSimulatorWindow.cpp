@@ -2279,6 +2279,10 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     if (const auto* a320 = dynamic_cast<const BAAirbus320JSONRigidBody*>(focus))
     {
         engines.emplace();
+        const auto state = a320->highLiftState();
+        highLift = HighLiftDisplayReading{state.configuration, qRound(state.flap * 10),
+            qRound(state.slat * 10), qRound(state.targetFlap() * 10), qRound(state.targetSlat() * 10),
+            state.moving()};
         const bool playback = focus->getState() == JSONRigidBody::STATE::PLAYBACK;
         for (int index = 0; index < 2; ++index)
         {

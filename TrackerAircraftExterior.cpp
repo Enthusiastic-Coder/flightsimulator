@@ -279,7 +279,9 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
             motion.rotation.y = pose.rudder;
         }
         else if (begins("flap_in_") || begins("flap_out_"))
-            motion.rotation.x = (large ? -1.0f : 1.0f) * (right ? pose.flapRight : pose.flapLeft);
+            motion.rotation.x = -(right ? pose.flapRight : pose.flapLeft);
+        else if (type == AircraftType::A320 && begins("slat_"))
+            motion.rotation.x = right ? pose.slatRight : pose.slatLeft;
     }
     return motion;
 }

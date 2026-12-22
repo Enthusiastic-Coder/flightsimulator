@@ -24,6 +24,21 @@ public:
 
 /////////////////////////////////////////////////////////
 
+enum class A320HighLiftConfig { Clean, One, OnePlusF, Two, Three, Full };
+
+struct A320HighLiftState
+{
+    int lever = 0;
+    int configuration = 0; // A320HighLiftConfig, recorded as a discrete channel.
+    float flap = 0;
+    float slat = 0;
+    int available = 0;
+
+    float targetFlap() const;
+    float targetSlat() const;
+    bool moving() const { return flap != targetFlap() || slat != targetSlat(); }
+};
+
 class BAAirbus320JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus320JSONRigidBody>
 {
 public:
@@ -32,6 +47,7 @@ public:
     LandingGearState landingGearState() override;
     void setRecorderHook(FlightRecorder& recorder) override;
     AircraftExteriorPose exteriorPose() override;
+    A320HighLiftState highLiftState() const;
     void requestAerodynamicSnapshot() { _diagnosticRequested = true; }
     std::optional<AerodynamicSnapshot> consumeAerodynamicSnapshot();
     double diagnosticSimulationSeconds() const { return _diagnosticSimulationSeconds; }
@@ -96,8 +112,10 @@ private:
     bool _diagnosticRequested = false, _diagnosticReady = false;
     double _diagnosticSimulationSeconds = 0.0;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    void updateHighLift(double dt);
+    double highLiftAirspeed();
     bool mainGearOnGround();
-    int _flapDetent = 0;
+    A320HighLiftState _highLift;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
 	void initSpeedAndPos();
     Airport _airport;
