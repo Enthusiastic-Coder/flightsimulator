@@ -29,9 +29,10 @@ public:
                                 std::function<JSONRigidBody*()> focusedBody,
                                 std::function<QString()> recordingPrefix, QString directory);
     void clearSnapshot();
-    void toggleRecording();
+    void toggleRecording(bool paired);
     void stopRecording();
     bool isRecording() const { return _csv.isOpen(); }
+    bool isPairedRecording() const { return isRecording() && !_replayPath.isEmpty(); }
     QString csvDirectory() const { return _directory; }
     QString toolbarStatus() const;
 
@@ -56,7 +57,7 @@ private:
     void saveCsvAs();
     void openReplay();
     QString defaultFileName(const QString& prefix, const QDateTime& localTime) const;
-    void startRecording(const QString& manualPath = {});
+    void startRecording(bool paired, const QString& manualPath = {});
     void finishRecording(const QString& error = {});
     bool writeCsv(const AerodynamicSnapshot& sample);
     bool flushCsv();
@@ -67,8 +68,10 @@ private:
     std::function<JSONRigidBody*()> _focusedBody;
     std::function<QString()> _recordingPrefix;
     QString _directory;
+    QString _replayPath;
     QString _lastNotice;
     std::string _recordingAircraft;
+    double _simulationStart = 0;
     qint64 _lastToolbarSecond = -1;
     std::optional<AerodynamicSnapshot> _sample;
     const BAAirbus320JSONRigidBody* _sampleBody = nullptr;

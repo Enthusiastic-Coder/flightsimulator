@@ -313,9 +313,6 @@ void JSONRigidBody::onUpdate(double dt)
 	onUpdateHelper( _cookedMapList.begin(), dt, capture );
 	setForce( _totalForceCache );
 	setTorque( _totalTorqueCache );
-    if (capture)
-        publishAerodynamicCapture();
-
 	if( _state == STATE::RECORDING )
 	{
 		_euler = getEuler();
@@ -324,6 +321,8 @@ void JSONRigidBody::onUpdate(double dt)
 		_flightRecorder.record( dt );
         _recordedMouseJoystick = {};
 	}
+    if (capture)
+        publishAerodynamicCapture();
 }
 
 void JSONRigidBody::onAfterUpdate(double dt)

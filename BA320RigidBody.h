@@ -34,6 +34,7 @@ public:
     AircraftExteriorPose exteriorPose() override;
     void requestAerodynamicSnapshot() { _diagnosticRequested = true; }
     std::optional<AerodynamicSnapshot> consumeAerodynamicSnapshot();
+    double diagnosticSimulationSeconds() const { return _diagnosticSimulationSeconds; }
     void update(double dt) override;
     void reset() override;
 
@@ -90,7 +91,7 @@ private:
     AerodynamicCapture* takeAerodynamicCapture() override;
     ForceGroup aerodynamicGroup(const GSForceGenerator& generator) const override;
     void readAerodynamicState(AerodynamicCapture& capture, double dt) override;
-    void publishAerodynamicCapture() override { _diagnosticReady = true; }
+    void publishAerodynamicCapture() override;
     AerodynamicCapture _diagnostics;
     bool _diagnosticRequested = false, _diagnosticReady = false;
     double _diagnosticSimulationSeconds = 0.0;

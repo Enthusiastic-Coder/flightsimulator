@@ -270,12 +270,18 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         body->applyBrakes(_brakesSelected);
         break;
     case Action::Record:
-        body->startRecording();
+        if (!_aerodynamicWindow || !_aerodynamicWindow->isPairedRecording())
+            body->startRecording();
         break;
     case Action::Playback:
-        if (body->getState() == JSONRigidBody::STATE::NORMAL)
+        if (_aerodynamicWindow && _aerodynamicWindow->isPairedRecording())
             stopDiagnosticRecording();
-        body->togglePlayback();
+        else
+        {
+            if (body->getState() == JSONRigidBody::STATE::NORMAL)
+                stopDiagnosticRecording();
+            body->togglePlayback();
+        }
         resetTimer();
         break;
     case Action::None:
@@ -1030,7 +1036,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     if (key == SimulatorShortcuts::csvRecord && e->modifiers() == SimulatorShortcuts::csvModifier)
     {
         if (!e->isAutoRepeat())
-            aerodynamicWindow().toggleRecording();
+            aerodynamicWindow().toggleRecording(true);
         return;
     }
     if (key == SimulatorShortcuts::landingLights)

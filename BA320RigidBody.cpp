@@ -304,6 +304,17 @@ std::optional<AerodynamicSnapshot> BAAirbus320JSONRigidBody::consumeAerodynamicS
     return _diagnostics.snapshot;
 }
 
+void BAAirbus320JSONRigidBody::publishAerodynamicCapture()
+{
+    if (getState() == STATE::RECORDING)
+    {
+        const auto& recorder = getFlightRecorder();
+        if (recorder.hasRecording() && recorder.totalTime() == recorder.timeSoFar())
+            _diagnostics.snapshot.nativeRecordingSeconds = recorder.timeSoFar();
+    }
+    _diagnosticReady = true;
+}
+
 ForceGroup BAAirbus320JSONRigidBody::aerodynamicGroup(const GSForceGenerator& generator) const
 {
     const std::pair<const GSForceGenerator*, ForceGroup> known[] = {
