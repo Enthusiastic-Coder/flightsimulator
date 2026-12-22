@@ -185,6 +185,14 @@ void SR22RigidBody::readRollPitchCommands(float& roll, float& pitch)
     pitch = hydraulics().getDeflection(pitchSurface(_leftTail));
 }
 
+std::optional<FlightControlDeflections> SR22RigidBody::flightControlDeflections()
+{
+    float roll, pitch;
+    readRollPitchCommands(roll, pitch);
+    return FlightControlDeflections{{roll, pitch},
+        {rollSurface(_leftWing)->getDeflection(), pitchSurface(_leftTail)->getDeflection()}};
+}
+
 void SR22RigidBody::setPower(float percent)
 {
     _propeller.throttle = std::clamp(percent, 0.0f, 100.0f);
@@ -205,19 +213,22 @@ bool SR22RigidBody::onAsyncKeyPress(IScreenMouseInfo* screen, float dt)
     float roll = 20.0f * axis(Qt::Key_3, Qt::Key_4);
     float pitch = 20.0f * axis(Qt::Key_6, Qt::Key_5);
     float yaw = 25.0f * axis(Qt::Key_7, Qt::Key_8);
-    if (isUsingMouse())
+    const bool mouse = isUsingMouse();
+    if (mouse)
     {
+        const auto& input = screen->mouseFlightInput();
+        roll = static_cast<float>(input.processed.roll * 20.0);
+        pitch = static_cast<float>(input.processed.pitch * 20.0);
         int x, y, width, height;
         screen->GetMousePos(x, y);
         screen->GetScreenDims(width, height);
-        roll = std::clamp((x - width / 2) / 20.0f, -20.0f, 20.0f);
-        pitch = std::clamp((height / 2 - y) / 20.0f, -20.0f, 20.0f);
-        yaw = std::clamp((x - width / 2) / 20.0f, -25.0f, 25.0f);
+        yaw = input.suppressed ? 0.0f : std::clamp((x - width / 2) / 20.0f, -25.0f, 25.0f);
     }
-    hydraulics().setDeflection(rollSurface(_leftWing), roll);
-    hydraulics().setDeflection(rollSurface(_rightWing), -roll);
-    hydraulics().setDeflection(pitchSurface(_leftTail), pitch);
-    hydraulics().setDeflection(pitchSurface(_rightTail), pitch);
+    const float tolerance = mouse ? 0.0f : Hydraulics::defaultTolerance;
+    hydraulics().setDeflection(rollSurface(_leftWing), roll, tolerance);
+    hydraulics().setDeflection(rollSurface(_rightWing), -roll, tolerance);
+    hydraulics().setDeflection(pitchSurface(_leftTail), pitch, tolerance);
+    hydraulics().setDeflection(pitchSurface(_rightTail), pitch, tolerance);
     hydraulics().setDeflection(pitchSurface(_fin), yaw);
     _wheels[0].spring().setSteeringAngle(yaw);
     const bool braking = _brakes || simulatorKeyDown(Qt::Key_B);

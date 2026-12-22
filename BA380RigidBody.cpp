@@ -635,50 +635,23 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 
     if( isUsingMouse() )
     {
-        int x, y;
+        const auto& input = scrn->mouseFlightInput();
+        const float roll = static_cast<float>(input.processed.roll * 25.0);
+        const float pitch = static_cast<float>(input.processed.pitch * 35.0f);
+        const float aileron = Height() < 2.0f ? roll / 8.0f : roll;
+        hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
+        hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
+        hydraulics().setDeflection(_left_tail_wing.element(0)->controlSurfaceN(0), pitch, 0.0f);
+        hydraulics().setDeflection(_right_tail_wing.element(0)->controlSurfaceN(0), pitch, 0.0f);
+
+        // Retain the aircraft's existing mouse steering and rudder mapping.
+        int x, y, width, height;
         scrn->GetMousePos(x, y);
-
-        int width, height;
         scrn->GetScreenDims(width, height);
-
-        int mx = width / 2;
-        int my = height / 2;
-
-        float dx = (x - mx) / 8.0f;
-        float dy = (y - my) / 8.0f;
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-        if( dy < -35 ) dy = -35;
-        if( dy > 35 ) dy = 35;
-
-        //hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(2), 0);
-        //hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(2), 0);
-
-        if( Height() < 2.0f )
-        {
-            hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), dx/8.0f );
-            hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -dx/8.0f );
-        }
-        else
-        {
-            hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), dx );
-            hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -dx );
-        }
-
-        hydraulics().setDeflection( _left_tail_wing.element(0)->controlSurfaceN(0), -dy );
-        hydraulics().setDeflection( _right_tail_wing.element(0)->controlSurfaceN(0), -dy );
-
-        dx = (x - mx) / 10.0f;
-
-        _front_wheel.spring().setSteeringAngle(dx);
-
-        dx /= 2.0f;
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-
-        hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), dx );
+        const float steering = input.suppressed ? 0.0f : (x - width / 2) / 10.0f;
+        _front_wheel.spring().setSteeringAngle(steering);
+        hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),
+            std::clamp(steering / 2.0f, -25.0f, 25.0f));
     }
 
     return true;
@@ -688,6 +661,14 @@ void BAAirbus380JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
 {
     roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
     pitch = hydraulics().getDeflection(_left_tail_wing.element(0)->controlSurfaceN(0));
+}
+
+std::optional<FlightControlDeflections> BAAirbus380JSONRigidBody::flightControlDeflections()
+{
+    float roll, pitch;
+    readRollPitchCommands(roll, pitch);
+    return FlightControlDeflections{{roll, pitch},
+        {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection()}};
 }
 
 void BAAirbus380JSONRigidBody::updateCameraView()

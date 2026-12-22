@@ -761,38 +761,24 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 
     if( isUsingMouse() )
     {
-        int x, y;
+        const auto& input = scrn->mouseFlightInput();
+        const float roll = static_cast<float>(input.processed.roll * 6.25);
+        const float pitch = static_cast<float>(input.processed.pitch * 15.0f);
+        hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), roll, 0.0f);
+        hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -roll, 0.0f);
+        hydraulics().setDeflection(_left_tail_wing.controlSurface0(), pitch, 0.0f);
+        hydraulics().setDeflection(_right_tail_wing.controlSurface0(), pitch, 0.0f);
+
+        // Retain the aircraft's existing mouse steering and rudder mapping.
+        int x, y, width, height;
         scrn->GetMousePos(x, y);
-
-        int width, height;
         scrn->GetScreenDims(width, height);
+        const float steering = input.suppressed ? 0.0f : (x - width / 2) / 10.0f;
 
-        int mx = width / 2;
-        int my = height / 2;
-
-        float dx = (x - mx) / 12.0f;
-        float dy = (y - my) / 24.0f;
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-        if( dy < -15 ) dy = -15;
-        if( dy > 15 ) dy = 15;
-
-        hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), dx/4);
-        hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -dx / 4);
-        hydraulics().setDeflection( _left_tail_wing.controlSurface0(), -dy );
-        hydraulics().setDeflection( _right_tail_wing.controlSurface0(), -dy );
-
-        dx = (x - mx) / 10.0f;
-
-        float aeroFrac = std::min(pow(velocity().Magnitude() - 55, 2) / (55.0f * 55), 1.0);
-
-        _front_wheel.spring().setSteeringAngle(dx * aeroFrac);
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-
-        hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), dx * aeroFrac);
+        const float aeroFrac = std::min(pow(velocity().Magnitude() - 55, 2) / (55.0f * 55), 1.0);
+        _front_wheel.spring().setSteeringAngle(steering * aeroFrac);
+        hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),
+            std::clamp(steering, -25.0f, 25.0f) * aeroFrac);
     }
 
     return true;
@@ -802,6 +788,14 @@ void HarrierJSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
 {
     roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
     pitch = hydraulics().getDeflection(_left_tail_wing.controlSurface0());
+}
+
+std::optional<FlightControlDeflections> HarrierJSONRigidBody::flightControlDeflections()
+{
+    float roll, pitch;
+    readRollPitchCommands(roll, pitch);
+    return FlightControlDeflections{{roll, pitch},
+        {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.controlSurface0()->getDeflection()}};
 }
 
 void HarrierJSONRigidBody::updateCameraView()

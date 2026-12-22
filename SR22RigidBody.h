@@ -59,6 +59,7 @@ private:
     AeroControlSurface* rollSurface(AeroForceGenerator& wing);
     AeroControlSurface* pitchSurface(AeroForceGenerator& tail);
     void readRollPitchCommands(float& roll, float& pitch) override;
+    std::optional<FlightControlDeflections> flightControlDeflections() override;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     void positionAtAirport();
 

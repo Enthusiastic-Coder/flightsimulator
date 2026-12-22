@@ -866,61 +866,22 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
     if( isUsingMouse() )
     {
-        //IMouse* mouse = InputHandler::getMouse();
+        const auto& input = scrn->mouseFlightInput();
+        const float roll = static_cast<float>(input.processed.roll * 25.0);
+        const float pitch = static_cast<float>(input.processed.pitch * elevatorLimit);
+        const float aileron = Height() < 2.0f ? roll / 8.0f : roll;
+        hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
+        hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
+        elevatorCommand = pitch;
 
-        int x, y;
+        // Retain the aircraft's existing mouse steering and rudder mapping.
+        int x, y, width, height;
         scrn->GetMousePos(x, y);
-
-        int width, height;
         scrn->GetScreenDims(width, height);
-
-        int mx = width /2 ;
-        int my = height /2 ;
-
-        float dx = (x - mx) / 20.0f;
-        float dy = (y - my) / 20.0f;
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-        if( dy < -35 ) dy = -35;
-        if( dy > 35 ) dy = 35;
-
-        //hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(2), 0);
-        //hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(2), 0);
-
-        if( Height() < 2.0f )
-        {
-            hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), dx/8.0f );
-            hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -dx/8.0f );
-        }
-        else
-        {
-            hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), dx );
-            hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -dx );
-
-            /*if( velocity().Magnitude() < 180 )
-            {
-                if( dx < -10 )
-                    hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(2), (dx+10)/4.0f);
-
-                if( dx > 10 )
-                    hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(2), -(dx+10)/4.0f);
-            }*/
-        }
-
-        const bool cursorInside = x >= 0 && x < width && y >= 0 && y < height;
-        elevatorCommand = cursorInside ? -dy : 0.0f;
-
-        dx = (x - mx) / 10.0f /2.0f;
-
-        _front_wheel.spring().setSteeringAngle(dx);
-
-        dx /= 2.0f *4.0f;
-
-        if( dx < -25 ) dx = -25;
-        if( dx > 25 ) dx = 25;
-
-        hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), dx );
+        const float steering = input.suppressed ? 0.0f : (x - width / 2) / 20.0f;
+        _front_wheel.spring().setSteeringAngle(steering);
+        hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),
+            std::clamp(steering / 8.0f, -25.0f, 25.0f));
     }
     if (!control && direction != 0)
         elevatorCommand = direction * 25.0f;
@@ -948,6 +909,14 @@ void BAAirbus320JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
 {
     roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
     pitch = _elevatorCommand;
+}
+
+std::optional<FlightControlDeflections> BAAirbus320JSONRigidBody::flightControlDeflections()
+{
+    float roll, pitch;
+    readRollPitchCommands(roll, pitch);
+    return FlightControlDeflections{{roll, pitch},
+        {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection()}};
 }
 
 void BAAirbus320JSONRigidBody::updateCameraView()

@@ -4,11 +4,11 @@
 
 float Hydraulics::getDeflection( AeroControlSurface* pAfg ) const
 {
-	std::map<AeroControlSurface*,float>::const_iterator it = _controlSurfaces.find(pAfg);
+	const auto it = _controlSurfaces.find(pAfg);
 	if( it == _controlSurfaces.end())
 		return 0.0f;
 
-	return it->second;
+	return it->second.angle;
 }
 
 void Hydraulics::setResponseRate( AeroControlSurface* pAfg, float fRate)
@@ -16,24 +16,24 @@ void Hydraulics::setResponseRate( AeroControlSurface* pAfg, float fRate)
 	_rate[pAfg] = fRate;
 }
 
-void Hydraulics::setDeflection(AeroControlSurface* pAfg, float fDeflection)
+void Hydraulics::setDeflection(AeroControlSurface* pAfg, float fDeflection, float tolerance)
 {		
-	_controlSurfaces[pAfg] = fDeflection;
+	_controlSurfaces[pAfg] = {fDeflection, tolerance};
 }
 
 void Hydraulics::update( float dt )
 {
-    for( std::pair<AeroControlSurface*,float> it : _controlSurfaces )
+	for( const auto& it : _controlSurfaces )
 	{
 		if (it.first == 0)
 			continue;
 
 		float fCurrentDeflection = it.first->getDeflection();
-		float fRequestedDeflection = _controlSurfaces[it.first];
+		float fRequestedDeflection = it.second.angle;
 
 		float delta = fRequestedDeflection - fCurrentDeflection;
 			
-		if( fabs( delta ) > 0.1f )
+		if( fabs( delta ) > it.second.tolerance )
 		{
 			float fRate = _rate[it.first];
 			float dValue = fRate == 0 ? 40*dt : fRate * dt;

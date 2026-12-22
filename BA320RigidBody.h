@@ -105,6 +105,7 @@ public:
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
     void updateCameraView() override;
     void readRollPitchCommands(float& roll, float& pitch) override;
+    std::optional<FlightControlDeflections> flightControlDeflections() override;
 
     void airResetPos() override;
     void airResetApproachPos() override;

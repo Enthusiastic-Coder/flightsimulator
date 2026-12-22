@@ -152,6 +152,7 @@ public:
     virtual void applyBrakes(bool bApply);
 
     void startRecording();
+    virtual std::optional<FlightControlDeflections> flightControlDeflections() { return std::nullopt; }
     bool hasUnsavedReplay() const { return _unsavedReplay && _flightRecorder.hasRecording(); }
     const std::string& recordingSource() const { return _recordingSource; }
     void markRecorderSaved(std::string path);

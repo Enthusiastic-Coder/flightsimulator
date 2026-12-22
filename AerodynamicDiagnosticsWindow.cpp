@@ -4,13 +4,14 @@
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "HarrierRigidBody.h"
-#include "QtGameLoop.h"
+#include "QtSimulatorWindow.h"
 #include "ReplayLibrary.h"
 #include "SimulatorShortcuts.h"
 #include "SR22RigidBody.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDoubleSpinBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -307,10 +308,10 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls };
 }
 
-AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
+AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& simulator, Aircraft aircraft,
     std::function<JSONRigidBody*()> focusedBody, std::function<QString()> airportCode, QString directory,
     std::function<void()> exportVideo, ApplyTrim applyTrim,
     std::function<QString(const ReplayLibrary::Entry&)> loadReplay, std::function<void()> toggleMemoryReplay)
@@ -358,6 +359,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator
     buildEngines();
     buildRecordings();
     buildControls();
+    buildMouseControls();
     _tabs->addTab(new A320CalibrationPanel([this] { return _directory; }, std::move(applyTrim)), tr("Flight Calibration"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         refreshActiveTab();
@@ -624,7 +626,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
-        {tr("Mouse · cockpit centre"), tr("Hover over the joystick area and click MOUSE ON/OFF. Move the cursor to command roll and pitch, with steering or rudder where supported.")},
+        {tr("Mouse · cockpit centre"), tr("Hover over the joystick area and click MOUSE ON/OFF. Move the cursor to command roll and pitch, with steering or rudder where supported. See Mouse Controls to adjust the response.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
         {tr("Page Up / Page Down"), tr("Increase / decrease throttle on the Airbus and SR22.")},
@@ -684,6 +686,79 @@ void AerodynamicDiagnosticsWindow::buildControls()
     root->addStretch();
 }
 
+void AerodynamicDiagnosticsWindow::buildMouseControls()
+{
+    auto* root = page(_tabs, tr("Mouse Controls"));
+    auto* response = section(root, tr("Virtual joystick response"));
+    auto* settings = new QGridLayout;
+    response->addLayout(settings);
+    const auto setting = [this, settings](int row, const QString& label, const QString& suffix,
+        double MouseJoystickSettings::* member, double scale, double minimum, double maximum, double step) {
+        auto* caption = new QLabel(label);
+        auto* field = new QDoubleSpinBox;
+        field->setSuffix(suffix);
+        field->setRange(minimum, maximum);
+        field->setSingleStep(step);
+        field->setKeyboardTracking(false);
+        field->setValue(_simulator.mouseJoystickSettings().*member * scale);
+        caption->setBuddy(field);
+        settings->addWidget(caption, row, 0);
+        settings->addWidget(field, row, 1, Qt::AlignLeft);
+        connect(field, &QDoubleSpinBox::valueChanged, this, [this, member, scale](double value) {
+            auto settings = _simulator.mouseJoystickSettings();
+            settings.*member = value / scale;
+            _simulator.setMouseJoystickSettings(settings);
+        });
+    };
+    setting(0, tr("Deadzone"), tr(" %"), &MouseJoystickSettings::deadzone, 100.0,
+        0.0, MouseJoystickSettings::maxDeadzone * 100.0, 0.5);
+    setting(1, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
+        MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05);
+    setting(2, tr("Pitch sensitivity"), tr(" ×"), &MouseJoystickSettings::pitchSensitivity, 1.0,
+        MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05);
+    setting(3, tr("Exponential response"), tr(" %"), &MouseJoystickSettings::exponential,
+        100.0, 0.0, 100.0, 5.0);
+    note(tr("Higher sensitivity makes the response quicker near centre. Increasing exponential response softens the centre while keeping full travel at the edges."), response);
+
+    auto* telemetry = section(root, tr("Live input and control surfaces"));
+    _mouseStatus = note({}, telemetry);
+    _mouseTelemetry = table(telemetry, {tr("Stage"), tr("Roll / left aileron"), tr("Pitch / left elevator")}, 5, 120, 245);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshMouseControls()
+{
+    auto* body = _focusedBody();
+    const auto surfaces = body ? body->flightControlDeflections() : std::nullopt;
+    const auto& input = _simulator.mouseFlightInput();
+    const bool playback = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
+    const bool live = surfaces && !playback && body->isUsingMouse() && !input.suppressed;
+    if (!surfaces)
+        status(_mouseStatus, tr("Flight-control telemetry is unavailable for this vehicle."), muted);
+    else if (playback)
+        status(_mouseStatus, tr("Replay active. Live mouse input is disabled."), muted);
+    else if (!body->isUsingMouse())
+        status(_mouseStatus, tr("Mouse control is off. Surface angles reflect the current controls."), muted);
+    else if (input.suppressed)
+        status(_mouseStatus, tr("Mouse control is on. Flight input is currently suspended."), amber);
+    else
+        status(_mouseStatus, tr("Mouse control is active."), green);
+
+    const auto values = [this](int index, const QString& name, MouseJoystickAxes axes, int decimals, bool available) {
+        const auto number = [decimals, available](double axis) {
+            if (!available)
+                return QStringLiteral("—");
+            return (axis > 0.0 ? QStringLiteral("+") : QString()) + QString::number(axis, 'f', decimals);
+        };
+        row(_mouseTelemetry, index, {name, number(axes.roll), number(axes.pitch)});
+    };
+    values(0, tr("Raw displacement (logical px)"), input.displacement, 2, !playback);
+    values(1, tr("Normalised input (−1 to +1)"), input.normalised, 4, !playback);
+    values(2, tr("Processed flight input (−1 to +1)"), live ? input.processed : MouseJoystickAxes{}, 4, surfaces && !playback);
+    values(3, tr("Commanded deflection (°)"), surfaces ? surfaces->commanded : MouseJoystickAxes{}, 3, surfaces && !playback);
+    values(4, tr("Actual deflection (°)"), surfaces ? surfaces->actual : MouseJoystickAxes{}, 3, surfaces.has_value());
+}
+
 void AerodynamicDiagnosticsWindow::refreshActiveTab()
 {
     switch (_tabs->currentIndex())
@@ -693,6 +768,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Engines: refreshEngines(); break;
     case Recordings: refreshRecordings(); break;
     case Controls: break;
+    case MouseControls: refreshMouseControls(); break;
     }
 }
 

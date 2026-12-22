@@ -1438,6 +1438,7 @@ void QtSimulatorWindow::onUpdate()
         if (toggleMouse && !disableMouse)
             focus->setUsingMouse(true);
 
+        sampleMouseFlightInput();
         if (!playback)
         {
             _sampledMousePosition.reset();
@@ -1474,6 +1475,8 @@ void QtSimulatorWindow::onUpdate()
         _camera.onUpdate(dt);
         ensureCameraAboveGround();
     }
+    else
+        sampleMouseFlightInput();
 
     updateInstruments(dt);
 }
@@ -2968,6 +2971,11 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
+        {QStringLiteral("MouseJoystick"), QJsonObject{
+            {QStringLiteral("Deadzone"), _mouseJoystickSettings.deadzone},
+            {QStringLiteral("RollSensitivity"), _mouseJoystickSettings.rollSensitivity},
+            {QStringLiteral("PitchSensitivity"), _mouseJoystickSettings.pitchSensitivity},
+            {QStringLiteral("Exponential"), _mouseJoystickSettings.exponential}}},
         {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
@@ -3024,6 +3032,12 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
+    const auto mouse = state.value(QStringLiteral("MouseJoystick")).toObject();
+    const MouseJoystickSettings defaults;
+    setMouseJoystickSettings({mouse.value(QStringLiteral("Deadzone")).toDouble(defaults.deadzone),
+        mouse.value(QStringLiteral("RollSensitivity")).toDouble(defaults.rollSensitivity),
+        mouse.value(QStringLiteral("PitchSensitivity")).toDouble(defaults.pitchSensitivity),
+        mouse.value(QStringLiteral("Exponential")).toDouble(defaults.exponential)});
     _diagnosticsDirectory = state.value(QStringLiteral("DiagnosticsDirectory")).toString();
 }
 
@@ -3047,9 +3061,30 @@ QRectF QtSimulatorWindow::mouseJoystickRect() const
     return QRectF(width() * 0.4, height() * 0.4, width() * 0.2, height() * 0.2);
 }
 
-bool QtSimulatorWindow::mouseNeutralRegionContains(QPointF point) const
+void QtSimulatorWindow::setMouseJoystickSettings(MouseJoystickSettings settings)
 {
-    return QRectF(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72).contains(point);
+    _mouseJoystickSettings = settings.bounded();
+    update();
+}
+
+void QtSimulatorWindow::sampleMouseFlightInput()
+{
+    _mouseFlightInput = {};
+    const auto bounds = mouseJoystickRect();
+    if (bounds.isEmpty())
+        return;
+
+    const auto cursor = mapFromGlobal(QPointF(QCursor::pos()));
+    const auto delta = cursor - bounds.center();
+    _mouseFlightInput.displacement = {delta.x(), -delta.y()};
+    _mouseFlightInput.normalised = {std::clamp(2.0 * delta.x() / bounds.width(), -1.0, 1.0),
+                                   std::clamp(-2.0 * delta.y() / bounds.height(), -1.0, 1.0)};
+    auto* focus = _WorldSystem.focusedRigidBody();
+    _mouseFlightInput.suppressed = !isRunning() || !isActive() || mouseControlNeutral() ||
+        !QRectF(0, 0, width(), height()).contains(cursor) || !focus ||
+        !focus->isUsingMouse() || !focus->getShowState() || focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+    if (!_mouseFlightInput.suppressed)
+        _mouseFlightInput.processed = _mouseJoystickSettings.map(_mouseFlightInput.normalised);
 }
 
 void QtSimulatorWindow::GetMousePos(int& x, int& y) const
@@ -3060,8 +3095,11 @@ void QtSimulatorWindow::GetMousePos(int& x, int& y) const
 
 bool QtSimulatorWindow::mouseControlNeutral() const
 {
-    return _playbackPanelBody || _mouseTogglePressed || _pendingMouseToggle
-        || mouseNeutralRegionContains(mapFromGlobal(QCursor::pos()));
+    if (_playbackPanelBody || _mouseTogglePressed || _pendingMouseToggle)
+        return true;
+    // The car uses its own steering and acceleration mapping.
+    return dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()) &&
+        QRectF(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72).contains(mapFromGlobal(QCursor::pos()));
 }
 
 QSizeF QtSimulatorWindow::environmentViewport() const

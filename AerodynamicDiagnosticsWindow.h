@@ -18,7 +18,7 @@ class QLabel;
 class QPushButton;
 class QTabWidget;
 class QTableWidget;
-class QtGameLoop;
+class QtSimulatorWindow;
 namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
@@ -29,7 +29,7 @@ public:
     // Pass an empty ID for the currently focused aircraft.
     using Aircraft = std::function<BAAirbus320JSONRigidBody*(const std::string&)>;
     using ApplyTrim = std::function<QString(const A320TrimCondition&, const A320TrimPoint&, bool)>;
-    AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
+    AerodynamicDiagnosticsWindow(QtSimulatorWindow& simulator, Aircraft aircraft,
                                 std::function<JSONRigidBody*()> focusedBody,
                                 std::function<QString()> airportCode, QString directory,
                                 std::function<void()> exportVideo, ApplyTrim applyTrim,
@@ -56,11 +56,13 @@ private:
     void buildEngines();
     void buildRecordings();
     void buildControls();
+    void buildMouseControls();
     void refreshActiveTab();
     void refreshOverview();
     void refreshForces();
     void refreshEngines();
     void refreshRecordings();
+    void refreshMouseControls();
     void chooseDirectory();
     void saveCsvAs();
     void openReplay();
@@ -77,7 +79,7 @@ private:
     bool flushCsv();
     void showNotice(const QString& message, const QString& detail = {});
 
-    QtGameLoop& _simulator;
+    QtSimulatorWindow& _simulator;
     Aircraft _aircraft;
     std::function<JSONRigidBody*()> _focusedBody;
     std::function<QString()> _airportCode;
@@ -113,4 +115,6 @@ private:
     QTableWidget* _library = nullptr;
     QPushButton* _saveReplayButton = nullptr;
     QPushButton* _memoryReplayButton = nullptr;
+    QLabel* _mouseStatus = nullptr;
+    QTableWidget* _mouseTelemetry = nullptr;
 };

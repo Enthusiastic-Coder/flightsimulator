@@ -76,6 +76,7 @@ public:
     float nozzleDegrees(bool playback = false) const;
     TurbofanDynamics::State engineState(bool playback) const { return _engineFG.turbofanState(playback); }
     void readRollPitchCommands(float& roll, float& pitch) override;
+    std::optional<FlightControlDeflections> flightControlDeflections() override;
 
 	float getPower(int engine) override;
     void setPower(float value) override;

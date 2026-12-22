@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MouseJoystickInput.h"
+
 struct ICurvableOpenGLModel
 {
     virtual void DoCurve() = 0;
@@ -59,6 +61,7 @@ struct IWindTunnelDrawable
 
 struct IScreenMouseInfo
 {
+    virtual const MouseJoystickInput& mouseFlightInput() const = 0;
     virtual void GetMousePos(int& x, int& y) const = 0;
     virtual void GetScreenDims(int& w, int &h) const =0;
     virtual void GetScreenPos(int& x, int &y) const = 0;
