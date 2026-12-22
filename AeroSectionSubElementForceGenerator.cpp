@@ -125,6 +125,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	cl *= _clAdjustRatio; //Flap Control surfaces will adjust Cl.
 	cd *= _clAdjustRatio;
 
+    const AeroForceGenerator::SectionCoefficients sectionSource{cl, cd, cm};
 	double spdOfSound = AirProperties::SpeedOfSound(pBody->Height(), 0 );
     double fVelSpdSoundRatio = std::min(1.0,trueSpeed/spdOfSound);
 	double spdOfSoundFactor = sqrt(1 - pow(fVelSpdSoundRatio, 2 ));
@@ -138,6 +139,8 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	}
 	else
 		cl = cd = cm = 0.0;
+
+    wing->correctSectionFlow(fAoa, fVelSpdSoundRatio, sectionSource, cl, cd, cm);
 
     if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
         wing->correctSection(fAoa, getContactPoint().x, cl, cd, cm);

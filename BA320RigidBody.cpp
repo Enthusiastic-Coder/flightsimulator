@@ -9,6 +9,7 @@
 #include "AircraftHighLift.h"
 #include "JSONRigidBodyBuilder.h"
 #include "A320HighLiftReference.h"
+#include "A320CleanAerodynamics.h"
 #include "WorldSystem.h"
 #include "TrackerAircraftExterior.h"
 
@@ -1038,6 +1039,86 @@ void BAAirbus320JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& g
     });
 }
 
+void BAAirbus320JSONRigidBody::configureCleanAerodynamics(bool exactSymmetricPolar)
+{
+    using namespace A320CleanAerodynamics;
+    if (!enabled)
+        return;
+
+    // Estimate the profile drag area of the existing lifting surfaces at
+    // zero lift. Distribute the remaining airframe drag at existing wing points.
+    const auto effectiveArea = [](AeroForceGenerator& surface) {
+        const Vector3D forward(0, 0, -1);
+        double area = 0;
+        for (size_t s = 0; s < surface.size(); ++s)
+            for (size_t e = 0; e < surface.element(s)->size(); ++e)
+            {
+                const auto* strip = surface.element(s)->element(e);
+                for (size_t p = 0; p < strip->size(); ++p)
+                {
+                    const auto* panel = strip->element(p);
+                    const auto normal = panel->getNormal().toDouble();
+                    const auto chord = panel->getNormalFlow();
+                    const auto projected = (chord - normal * (chord * normal)).Unit();
+                    const double vn = forward * normal, vc = forward * projected;
+                    area += panel->getArea() * (vn * vn + vc * vc);
+                }
+            }
+        return area;
+    };
+
+    constexpr double refArea = A320HighLiftReference::referenceAreaM2;
+    constexpr double wingSourceSlope = 0.162;
+    constexpr double wingSourceIntercept = 0.25;
+    double unusedCl, wingCd0, tailCd0, finCd0, unusedCm;
+    _wingAoaData.ClCdCm(-wingSourceIntercept / wingSourceSlope, unusedCl, wingCd0, unusedCm);
+    _rudderAoaData.ClCdCm(0, unusedCl, finCd0, unusedCm);
+    if (exactSymmetricPolar)
+        tailCd0 = finCd0;
+    else
+        _elevatorAoaData.ClCdCm(0, unusedCl, tailCd0, unusedCm);
+    const double wingArea = effectiveArea(_left_wing) + effectiveArea(_right_wing);
+    const double tailArea = effectiveArea(_left_tail_wing) + effectiveArea(_right_tail_wing);
+    const double finArea = effectiveArea(_vertical_tail);
+    const double coveredDragArea = wingCd0 * wingArea + tailCd0 * tailArea + finCd0 * finArea;
+    const double wingProfileIncrement = wingArea > 0
+        ? std::max(0.0, aircraftZeroLiftDrag * refArea - coveredDragArea) / wingArea : 0;
+
+    const auto configure = [this](AeroForceGenerator& surface, LiftModel model,
+                                  double profileIncrement = 0, bool useExactTailPolar = false) {
+        if (!(model.aspectRatio > 0))
+            return;
+        surface.setSectionFlowCorrection([this, model, profileIncrement, useExactTailPolar]
+            (double aoa, double mach, AeroForceGenerator::SectionCoefficients source,
+             double& cl, double& cd, double& cm) {
+            // Blend out the clean calibration during travel towards CONF 1.
+            const double deployed = A320HighLiftReference::smooth(aerodynamicProgress(_highLift));
+            if (deployed >= 1.0)
+                return;
+            if (useExactTailPolar)
+                _rudderAoaData.ClCdCm(aoa, source.cl, source.cd, source.cm);
+            using A320HighLiftReference::interpolate;
+            cl = interpolate(liftCoefficient(model, source.cl, mach), cl, deployed);
+            cd = interpolate(source.cd + profileIncrement, cd, deployed);
+            cm = interpolate(source.cm, cm, deployed);
+        });
+    };
+
+    constexpr LiftModel mainWing{wingSpanMetres * wingSpanMetres / refArea, wingHalfChordSweepDeg,
+        2 * pi, wingSourceSlope, 2.032, A320HighLiftReference::configurations.front().clMax};
+    configure(_left_wing, mainWing, wingProfileIncrement);
+    configure(_right_wing, mainWing, wingProfileIncrement);
+
+    constexpr double symmetricSlope = 0.105;
+    constexpr double symmetricPeak = 1.32;
+    for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+        configure(*tail, {tail->getAspectRatio(), tailHalfChordSweepDeg,
+                          symmetricSlope / radians, symmetricSlope, symmetricPeak, symmetricPeak},
+                  0, exactSymmetricPolar);
+    configure(_vertical_tail, {_vertical_tail.getAspectRatio(), finHalfChordSweepDeg,
+                               symmetricSlope / radians, symmetricSlope, symmetricPeak, symmetricPeak});
+}
+
 void BAAirbus320JSONRigidBody::addForceGenerators()
 {
     std::string path = getPath();
@@ -1103,6 +1184,7 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
     try
     {
         body.build(path + "BAAirbusA320.body");
+        configureCleanAerodynamics(exactSymmetricPolar);
 
         // The builder links the stabiliser pivot to panels that have an
         // elevator boundary. Its incidence also applies to the fixed tail skin.

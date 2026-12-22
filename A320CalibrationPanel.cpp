@@ -1,5 +1,6 @@
 #include "A320CalibrationPanel.h"
 #include "A320HighLiftReference.h"
+#include "A320CleanAerodynamics.h"
 
 #include <QColor>
 #include <QDateTime>
@@ -78,6 +79,8 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
     value(QObject::tr("Slats"), c.slatDeg, QStringLiteral("deg"));
     text(QObject::tr("Landing gear"), c.gearDown ? QObject::tr("Extended") : QObject::tr("Retracted"));
     value(QObject::tr("A320 coefficient reference area"), referenceArea, QStringLiteral("m²"));
+    text(QObject::tr("Clean aerodynamic model"), A320CleanAerodynamics::enabled
+        ? QObject::tr("Bounded swept-wing calibration") : QObject::tr("Legacy coefficient correction"));
     value(QObject::tr("Evaluations rejected for limiter adjustment"), result.rejectedLimiterEvaluations, {}, 0);
     value(QObject::tr("Largest rejected moment adjustment"), result.maxLimiterAdjustmentNm, QStringLiteral("N m"));
 

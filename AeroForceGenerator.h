@@ -35,6 +35,16 @@ public:
 
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
+    struct SectionCoefficients { double cl, cd, cm; };
+    using SectionFlowCorrection = std::function<void(double aoa, double mach, SectionCoefficients source,
+                                                       double& cl, double& cd, double& cm)>;
+    void setSectionFlowCorrection(SectionFlowCorrection correction) { _flowCorrection = std::move(correction); }
+    void correctSectionFlow(double aoa, double mach, SectionCoefficients source,
+                            double& cl, double& cd, double& cm)
+    {
+        if (_flowCorrection)
+            _flowCorrection(aoa, mach, source, cl, cd, cm);
+    }
     using SectionCorrection = std::function<void(double, double, double&, double&, double&)>;
     using PanelPolarCorrection = std::function<void(double, const AeroSectionSubElementForceGenerator&,
                                                    double&, double&, double&)>;
@@ -69,6 +79,7 @@ private:
     InducedAirflow _inducedAirflow;
     CoefficientModel _lookup;
     SectionCorrection _correction;
+    SectionFlowCorrection _flowCorrection;
     PanelPolarCorrection _panelPolarCorrection;
 	AoaClData *_pAoaClData;
 	AeroControlSurface* _controlSurface0;
