@@ -1,8 +1,19 @@
 #include "StdAfx.h"
 #include <algorithm>
 #include "JSONRigidBodyBuilder.h"
+#include "AerodynamicPanelMath.h"
 #include <iostream>
 #include <limits>
+
+namespace
+{
+void setAerodynamicNormal(QuadPlaneBoundaryPrimitiveT& surface)
+{
+    Vector3F vertices[4];
+    surface.getBoundaryT(vertices);
+    surface.setNormal(AerodynamicPanelMath::quadNormal(vertices));
+}
+}
 
 void JSONRigidBodyBuilder::trim2(std::string& str)
 {
@@ -383,6 +394,7 @@ void JSONRigidBodyBuilder::build( const std::string & sfilename )
 			}
 
 			_pSection->setBoundaryT( boundary );
+            setAerodynamicNormal(*_pSection);
 
 			int slices(0);
 			if (!parseNumber(slices))
@@ -426,6 +438,7 @@ void JSONRigidBodyBuilder::build( const std::string & sfilename )
 				v[3] = v[2];
 
 				pSectionElement->setBoundaryFromParentT( u, v );
+                setAerodynamicNormal(*pSectionElement);
 				addSectionSubElements( pSectionElement, cpU, cpV );
 				element_ratio += fraction;
 			}
@@ -766,6 +779,7 @@ void JSONRigidBodyBuilder::addSubElementMoveableRefs( AeroSectionElementForceGen
 	AeroSectionSubElementForceGenerator *psub = e->add( "subElement" );
 
 	psub->setBoundaryFromParentT( sbU, sbV );
+    setAerodynamicNormal(*psub);
 	psub->setContactPoint( psub->calcRealT( cpU, cpV).toDouble() );
 
 	for( auto& itMov : moveableSet )

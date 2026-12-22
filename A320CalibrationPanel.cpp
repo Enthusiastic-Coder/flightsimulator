@@ -173,7 +173,7 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
                     const double control = -(group.controlDragForce * along);
                     value(QObject::tr("Profile drag projection"), profile, QStringLiteral("N"));
                     value(QObject::tr("Induced drag projection"), induced, QStringLiteral("N"));
-                    value(QObject::tr("Control-boundary drag projection"), control, QStringLiteral("N"));
+                    value(QObject::tr("Incremental control-deflection drag projection"), control, QStringLiteral("N"));
                     value(QObject::tr("Lift projection onto drag axis"), aft - profile - induced - control, QStringLiteral("N"));
                     value(QObject::tr("Evaluated aerodynamic panels"), group.panels, {}, 0);
                     value(QObject::tr("Sum of panel areas"), group.area, QStringLiteral("m²"));
@@ -248,7 +248,7 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
             }
             value(QObject::tr("Profile drag projection"), s.profileDragN, QStringLiteral("N"));
             value(QObject::tr("Induced drag projection"), s.inducedDragN, QStringLiteral("N"));
-            value(QObject::tr("Control-boundary drag projection"), s.controlDragN, QStringLiteral("N"));
+            value(QObject::tr("Incremental control-deflection drag projection"), s.controlDragN, QStringLiteral("N"));
             value(QObject::tr("Aerodynamic pitch moment"), s.aerodynamicPitchNm, QStringLiteral("N m"));
         }
         sweepAoA.clear();

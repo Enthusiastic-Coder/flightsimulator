@@ -43,6 +43,11 @@ void AeroControlSurfaceBoundary::rotateNormal( Vector3F & v )
 	_pControlSurface->rotateNormal( qRot, v );
 }
 
+double AeroControlSurfaceBoundary::incrementalDrag(double dynamicPressure) const
+{
+    return _pControlSurface->incrementalDrag(dynamicPressure, getArea());
+}
+
 void AeroControlSurfaceBoundary::drawNormalBoundaryLines(GSRigidBody* b, Renderer* r)
 {
     float vertices[] = {

@@ -6,6 +6,7 @@
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AeroSectionForceGenerator.h"
 #include "AeroControlSurface.h"
+#include "AerodynamicPanelMath.h"
 #include "AeroSectionElementForceGenerator.h"
 
 AeroControlSurface::AeroControlSurface( Vector3F vRotAxis, float dist_per_defl) :
@@ -65,9 +66,25 @@ void AeroControlSurface::setRecorderHook(FlightRecorder& a)
 	a.addDataRef(_deflection);
 }
 
+bool AeroControlSurface::usesTranslatingFlapPolar() const
+{
+    return std::abs(_distance_per_deflection) > std::numeric_limits<float>::epsilon();
+}
+
+double AeroControlSurface::incrementalDrag(double dynamicPressure, double area) const
+{
+    // External high-lift models supply their own drag. Legacy translating
+    // flaps already adjust sectional Cd through the flap ratio.
+    if (_externalFlapAerodynamics || usesTranslatingFlapPolar())
+        return 0;
+    // The actuator angle is relative to its hinge parent, so stabiliser
+    // trim and other rigid rotations do not enter the drag calculation.
+    return AerodynamicPanelMath::incrementalControlDrag(dynamicPressure, area, _deflection);
+}
+
 void AeroControlSurface::onDeflectionChange()
 {
-	bool bIsFlap = fabs(_distance_per_deflection) > std::numeric_limits<float>::epsilon();
+	bool bIsFlap = usesTranslatingFlapPolar();
 
 	if( parent() == nullptr && !bIsFlap)
 		_qDeflectionRotAxis = onDeflectionChange(0.0f, 1.0f );

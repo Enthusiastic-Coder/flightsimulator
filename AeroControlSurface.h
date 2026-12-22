@@ -30,6 +30,8 @@ private:
 	AeroControlSurface* parent();
 	QuarternionF onDeflectionChange(float front, float back);
 	void onDeflectionChange();
+    bool usesTranslatingFlapPolar() const;
+    double incrementalDrag(double dynamicPressure, double area) const;
     void rotateNormal( Vector3F & v );
     void rotateNormal( QuarternionF& qRotAxis, Vector3F & v );
 	

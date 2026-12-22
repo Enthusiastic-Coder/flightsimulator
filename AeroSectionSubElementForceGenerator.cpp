@@ -75,7 +75,14 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 {
 	GSRigidBody *pBody = static_cast<GSRigidBody *>(p);
 
-	Vector3D normal = getNormal().toDouble();
+	const Vector3D normal = getNormal().toDouble();
+    const double dArea = getArea();
+    if (!(dArea > 0 && normal * normal > 0))
+    {
+        _downWash = {};
+        _additionalDownwash = {};
+        return;
+    }
 
 	Vector3D velocityTotalLocal = pBody->getTotalBodyVelocity(getContactPoint());
 	velocityTotalLocal -= pBody->toLocalGroundFrame( getWeather()->getWindFromPosition( getContactPoint()) );
@@ -99,7 +106,6 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     const double fWingSpeedVelocity2 = normalSpeed * normalSpeed + chordwiseSpeed * chordwiseSpeed;
 
 	double dAspectRatio = parent()->parent()->parent()->getAspectRatio();
-	double dArea = getArea();
 	double dEfficiency = parent()->parent()->getEfficiency();
 
 	double tmp = normal * dragUnit;
@@ -136,23 +142,21 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
         wing->correctSection(fAoa, getContactPoint().x, cl, cd, cm);
 
-	double fDynamicPressureArea = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2 * dArea;
+    const double dynamicPressure = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2;
+    const double fDynamicPressureArea = dynamicPressure * dArea;
 
 	double fForce = fDynamicPressureArea * cl ;
 
 	const double profileDrag = fDynamicPressureArea * cd;
-	double fDrag = profileDrag;
-	double fInducedDrag = fDynamicPressureArea * cl*cl / (M_PI * dAspectRatio * dEfficiency);
-
-	double fFlagCoeff = 0.2 * fDynamicPressureArea / dArea;
-
-	for( size_t i = 0; i < _controlSurfaceBoundaries.size(); ++i )
-		fDrag += fFlagCoeff * _controlSurfaceBoundaries[i]->getArea() * fabs(_controlSurfaceBoundaries[i]->getNormal() * parent()->getNormal());
+    const double inducedDrag = fDynamicPressureArea * cl*cl / (M_PI * dAspectRatio * dEfficiency);
+    double controlDrag = 0;
+    for (const auto* boundary : _controlSurfaceBoundaries)
+        controlDrag += boundary->incrementalDrag(dynamicPressure);
 
 	Vector3D liftNormal = (dragUnit ^ normal) ^ dragUnit;
 
 	pBody->setBodyFrame();
-    auto aerodynamicForce = fForce * liftNormal + (fDrag + fInducedDrag) * dragUnit;
+    auto aerodynamicForce = fForce * liftNormal + (profileDrag + inducedDrag + controlDrag) * dragUnit;
     applyForce(p, aerodynamicForce);
 
     // Positive Cm turns the leading edge toward the section normal. With
@@ -165,7 +169,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
         capture->addPanel(*pBody, getContactPoint(), intrinsic, wake, dArea, fAoa,
                           aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit,
                           dArea * std::abs(normal.y), fDynamicPressureArea, dragUnit,
-                          profileDrag, fInducedDrag, fDrag - profileDrag);
+                          profileDrag, inducedDrag, controlDrag);
 
 	if( parent()->parent()->parent()->isWashing() )
 	{
