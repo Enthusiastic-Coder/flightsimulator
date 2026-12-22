@@ -13,6 +13,9 @@
 #include "AircraftLandingGear.h"
 #include "TrackerAirbusRigidBody.h"
 
+struct A320TrimCondition;
+struct A320TrimPoint;
+
 class BAAirbus320CustomForceGenerator : public GSForceGenerator
 {
 public:
@@ -68,6 +71,8 @@ public:
     void reset() override;
 
     A320EngineState engineState(bool left, bool playback = false) const;
+    bool initialiseTrimState(const A320TrimCondition& condition, const A320TrimPoint& point,
+                             GPSLocation position, double headingDeg);
 
 	BAAirbus320CustomForceGenerator _custom_fg;
 

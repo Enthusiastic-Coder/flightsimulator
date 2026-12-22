@@ -850,6 +850,36 @@ std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachStart(IlsRu
     return std::make_pair(start, isGibraltarIls(runway) ? start.bearingTo(approach->threshold) : heading);
 }
 
+std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachAtAltitude(IlsRunway runway,
+                                                                              double altitudeM) const
+{
+    if (!hasIlsApproach(runway) || !std::isfinite(altitudeM))
+        return std::nullopt;
+    const auto& approach = *_ilsApproaches[static_cast<int>(runway)];
+    const auto heading = approach.threshold.bearingTo(approach.farEnd);
+    const auto rotation = MathSupport<double>::MakeQHeading(heading);
+    const double slope = std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
+    const auto onBeam = [&](double distance) {
+        return approach.threshold + QVRotate(rotation,
+            Vector3D(0, approach.referenceDatumMetres + distance * slope, distance));
+    };
+    double low = 0.5 * nauticalMile;
+    double high = 9.5 * nauticalMile;
+    if (altitudeM < onBeam(low)._height || altitudeM > onBeam(high)._height)
+        return std::nullopt;
+    for (int i = 0; i < 24; ++i)
+    {
+        const double middle = (low + high) * 0.5;
+        if (onBeam(middle)._height < altitudeM)
+            low = middle;
+        else
+            high = middle;
+    }
+    auto start = onBeam((low + high) * 0.5);
+    start._height = static_cast<float>(altitudeM);
+    return std::make_pair(start, start.bearingTo(approach.threshold));
+}
+
 void WorldSystem::attachModel(int idx, MeshModel & m, const GPSLocation & loc)
 {
 	_TerrainCollection[idx]->attachModel(m, loc, 0.1f);

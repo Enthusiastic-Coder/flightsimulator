@@ -310,7 +310,7 @@ enum Tab { Overview, Forces, Engines, Recordings, Controls };
 
 AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
     std::function<JSONRigidBody*()> focusedBody, std::function<QString()> recordingPrefix, QString directory,
-    std::function<void()> exportVideo)
+    std::function<void()> exportVideo, ApplyTrim applyTrim)
     : _simulator(simulator), _aircraft(std::move(aircraft)), _focusedBody(std::move(focusedBody)),
       _recordingPrefix(std::move(recordingPrefix)), _exportVideo(std::move(exportVideo)), _directory(std::move(directory))
 {
@@ -354,7 +354,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator
     buildEngines();
     buildRecordings();
     buildControls();
-    _tabs->addTab(new A320CalibrationPanel([this] { return _directory; }), tr("Flight Calibration"));
+    _tabs->addTab(new A320CalibrationPanel([this] { return _directory; }, std::move(applyTrim)), tr("Flight Calibration"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this] { refreshActiveTab(); });
 
     auto* shortcut = new QShortcut(QKeySequence(SimulatorShortcuts::diagnostics), this);

@@ -101,6 +101,7 @@ public:
     bool hasIlsApproach(IlsRunway runway) const;
     std::optional<std::pair<GPSLocation, GPSLocation>> ilsApproachExtension(IlsRunway runway) const;
     std::optional<std::pair<GPSLocation, float>> ilsApproachStart(IlsRunway runway) const;
+    std::optional<std::pair<GPSLocation, float>> ilsApproachAtAltitude(IlsRunway runway, double altitudeM) const;
 
 	MipMapTerrainMeshModelCollection _TerrainCollection;
 

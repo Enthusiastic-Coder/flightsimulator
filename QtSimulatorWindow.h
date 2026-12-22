@@ -40,6 +40,8 @@ class TrackerAirbusRigidBody;
 class AircraftCarrierJSONRigidBody;
 class SR22RigidBody;
 class PlaybackPanel;
+struct A320TrimCondition;
+struct A320TrimPoint;
 
 #define Time_log(msg)
 //#define Time_log(msg) \
@@ -122,6 +124,7 @@ protected:
     void restoreSettings(const QJsonObject& state);
     void saveSettings();
     AerodynamicDiagnosticsWindow& aerodynamicWindow();
+    QString applyA320TrimSolution(const A320TrimCondition& condition, const A320TrimPoint& point, bool useIls);
     void stopDiagnosticRecording();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();

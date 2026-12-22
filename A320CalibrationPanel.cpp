@@ -3,6 +3,7 @@
 #include "A320CleanAerodynamics.h"
 
 #include <QColor>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -329,14 +330,17 @@ QString field(QString text)
 }
 }
 
-A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
+A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory, ApplyTrim applyTrim)
     : _directory(std::move(directory)),
+      _applyTrim(std::move(applyTrim)),
       _mass(new QDoubleSpinBox(this)),
       _approachIas(new QDoubleSpinBox(this)),
       _approachConfiguration(new QComboBox(this)),
       _cruise(new QPushButton(tr("Run Cruise Trim Test"), this)),
       _approach(new QPushButton(tr("Run Approach Trim Test"), this)),
       _export(new QPushButton(tr("Export CSV"), this)),
+      _apply(new QPushButton(tr("Apply Trim Solution"), this)),
+      _placeOnIls(new QCheckBox(tr("Place on selected ILS"), this)),
       _status(new QLabel(this)),
       _poll(new QTimer(this)),
       _results(new QTreeWidget(this))
@@ -374,6 +378,9 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     controls->addWidget(_cruise, 3, 0);
     controls->addWidget(_approach, 3, 1);
     controls->addWidget(_export, 3, 2, Qt::AlignRight);
+    controls->addWidget(_apply, 4, 0);
+    controls->addWidget(_placeOnIls, 4, 1, 1, 2);
+    _apply->setToolTip(tr("Initialise the focused live A320 from the converged result and pause."));
     layout->addLayout(controls);
     _status->setWordWrap(true);
     _status->setTextFormat(Qt::PlainText);
@@ -390,6 +397,7 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     connect(_cruise, &QPushButton::clicked, this, [this] { start(A320TrimCase::Cruise); });
     connect(_approach, &QPushButton::clicked, this, [this] { start(A320TrimCase::Approach); });
     connect(_export, &QPushButton::clicked, this, [this] { exportCsv(); });
+    connect(_apply, &QPushButton::clicked, this, [this] { this->applyTrim(); });
     connect(_poll, &QTimer::timeout, this, [this] { finish(); });
 }
 
@@ -443,6 +451,22 @@ void A320CalibrationPanel::setBusy(bool busy)
     for (auto* widget : std::array<QWidget*, 5>{_mass, _approachIas, _approachConfiguration, _cruise, _approach})
         widget->setEnabled(!busy);
     _export->setEnabled(!busy && _result.has_value());
+    const bool applicable = !busy && _result && (_result->neutral.converged || _result->sustained.converged);
+    _apply->setEnabled(applicable);
+    _placeOnIls->setEnabled(applicable && _result->test == A320TrimCase::Approach);
+}
+
+void A320CalibrationPanel::applyTrim()
+{
+    if (!_result || _run.valid())
+        return;
+    const auto& attempt = _result->neutral.converged ? _result->neutral : _result->sustained;
+    if (!attempt.converged || !attempt.point)
+        return;
+    const bool ils = _result->test == A320TrimCase::Approach && _placeOnIls->isChecked();
+    const auto error = _applyTrim(_result->condition, *attempt.point, ils);
+    setStatus(error.isEmpty() ? tr("Trim applied. Simulator paused. Press R in the simulator to resume.") : error,
+              error.isEmpty() ? "#7cdfb1" : "#ff8790");
 }
 
 void A320CalibrationPanel::showResult()

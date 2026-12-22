@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "A320TrimSolver.h"
 #include "SimulatorShortcuts.h"
 #include <QCursor>
 #include "ShaderFiles.h"
@@ -1025,9 +1026,47 @@ AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
             },
             [this] { return _WorldSystem.focusedRigidBody(); },
             [this] { return _airport == Airport::LXGB ? QStringLiteral("A320_LXGB") : QStringLiteral("A320_EGLL"); },
-            _diagnosticsDirectory, [this] { showVideoExport(); });
+            _diagnosticsDirectory, [this] { showVideoExport(); },
+            [this](const auto& condition, const auto& point, bool ils) {
+                return applyA320TrimSolution(condition, point, ils);
+            });
     }
     return *_aerodynamicWindow;
+}
+
+QString QtSimulatorWindow::applyA320TrimSolution(const A320TrimCondition& condition, const A320TrimPoint& point, bool useIls)
+{
+    auto* aircraft = dynamic_cast<BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
+    if (!aircraft || aircraft->getState() != JSONRigidBody::STATE::NORMAL || !aircraft->getShowState())
+        return tr("Focus a live A320 and leave recording or playback before applying trim.");
+    if (_videoCapture || (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+        return tr("Finish video export or diagnostic recording before applying trim.");
+
+    auto position = aircraft->getGPSLocation();
+    position._height = static_cast<float>(condition.altitudeM);
+    double heading = aircraft->getEuler().y;
+    if (useIls)
+    {
+        const auto approach = _WorldSystem.ilsApproachAtAltitude(_ilsRunway, condition.altitudeM);
+        if (!approach)
+            return tr("The selected ILS has no suitable start at the test altitude.");
+        position = approach->first;
+        heading = approach->second;
+    }
+    if (!aircraft->initialiseTrimState(condition, point, position, heading))
+        return tr("Could not apply trim at this position. Check the terrain clearance.");
+
+    setRunning(false);
+    _pendingMouseToggle = nullptr;
+    _throttleDragBody = nullptr;
+    _flightDirector = {};
+    _flightDirectorBody = nullptr;
+    _pfdBody = nullptr;
+    _aerodynamicWindow->clearSnapshot();
+    refreshActiveCamera();
+    updateInstruments(0);
+    update();
+    return {};
 }
 
 void QtSimulatorWindow::stopDiagnosticRecording()

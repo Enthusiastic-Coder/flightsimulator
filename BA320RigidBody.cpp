@@ -11,6 +11,8 @@
 #include "A320HighLiftReference.h"
 #include "A320CleanAerodynamics.h"
 #include "A320HighLiftAerodynamics.h"
+#include "A320TrimSolver.h"
+#include "AerodynamicPanelMath.h"
 #include "WorldSystem.h"
 #include "TrackerAircraftExterior.h"
 
@@ -583,6 +585,88 @@ A320EngineState BAAirbus320JSONRigidBody::engineState(bool left, bool playback) 
 {
     const auto& engine = left ? _left_engine : _right_engine;
     return engine.a320EngineState(playback);
+}
+
+bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, const A320TrimPoint& point,
+                                                 GPSLocation position, double heading)
+{
+    if (getState() != STATE::NORMAL || !(c.massKg > 0) || !(c.tasMps > 0) ||
+        !std::isfinite(c.massKg) || !std::isfinite(c.tasMps) || !std::isfinite(c.flightPathDeg) ||
+        !std::isfinite(point.pitchDeg) || !std::isfinite(point.trimDeg) || !std::isfinite(point.elevatorDeg) ||
+        !std::isfinite(point.throttlePercent) || !std::isfinite(heading) ||
+        c.configuration < 0 || c.configuration >= static_cast<int>(A320HighLiftReference::configurations.size()))
+        return false;
+    HeightData clearance;
+    auto* world = _custom_fg.getWorld();
+    if (!world || !world->getHeightFromPosition(position, clearance) || !(clearance.Height() > 30))
+        return false;
+
+    reset();
+    setWorldFrame();
+    setForce({});
+    setTorque({});
+    setMass(c.massKg);
+    setPosition(position);
+    const auto localHeading = MathSupport<double>::MakeQHeading(heading);
+    setOrientation(position.makeQOrientation() * localHeading * MathSupport<double>::MakeQ(point.pitchDeg, 0, 0));
+    const double gamma = DegreesToRadians(c.flightPathDeg);
+    auto ground = QVRotate(localHeading, Vector3D(0, c.tasMps * std::sin(gamma), -c.tasMps * std::cos(gamma)));
+    if (auto* weather = _custom_fg.getWeather())
+        ground += weather->getWindFromPosition(Vector3D());
+    setVelocity(QVRotate(getQGps(), ground));
+    setAngularVelocity(0, 0, 0);
+    GSRigidBody::update(0.0);
+
+    // The clearance check precedes the reset, and the normal airborne
+    // retraction interlock is retained.
+    if (!c.gearDown && !_landingGear.toggle(*this))
+        return false;
+    _landingGear.update(AircraftLandingGear::travelSeconds);
+    _highLift = {A320HighLiftReference::configurations[c.configuration].lever, c.configuration,
+        static_cast<float>(c.flapDeg), static_cast<float>(c.slatDeg), 1};
+    updateHighLift(0.0);
+
+    const auto neutral = [this](AeroControlSurface* surface) {
+        hydraulics().setDeflection(surface, 0);
+        if (surface->getDeflection() != 0)
+            surface->setDeflection(0);
+    };
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        neutral(wing->element(0)->controlSurfaceN(0));
+        neutral(wing->element(0)->controlSurfaceN(2));
+        neutral(wing->element(1)->controlSurfaceN(1));
+    }
+    neutral(_vertical_tail.element(0)->controlSurfaceN(0));
+    // Neutralise any panel normals last written by the live control actuators.
+    // Match the builder's neutral aerodynamic planes used by the trim aircraft.
+    for (auto* surface : {static_cast<AeroForceGenerator*>(&_left_wing),
+                          static_cast<AeroForceGenerator*>(&_right_wing), &_vertical_tail})
+        for (std::size_t s = 0; s < surface->size(); ++s)
+            for (std::size_t e = 0; e < surface->element(s)->size(); ++e)
+            {
+                auto* strip = surface->element(s)->element(e);
+                for (std::size_t p = 0; p < strip->size(); ++p)
+                {
+                    auto* panel = strip->element(p);
+                    Vector3F vertices[4];
+                    panel->getBoundaryT(vertices);
+                    panel->setNormal(AerodynamicPanelMath::quadNormal(vertices));
+                }
+            }
+    _front_wheel.spring().setSteeringAngle(0);
+    _elevatorCommand = static_cast<float>(point.elevatorDeg);
+    for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+    {
+        tail->controlSurface0()->setDeflection(static_cast<float>(point.trimDeg));
+        tail->element(0)->controlSurfaceN(0)->setDeflection(_elevatorCommand);
+    }
+    _pitchGeometryDirty = false;
+    setPower(static_cast<float>(point.throttlePercent));
+    _left_engine.initialiseA320FlightSpools(*this);
+    _right_engine.initialiseA320FlightSpools(*this);
+    onForceGeneratorCheckActive();
+    return true;
 }
 
 void BAAirbus320JSONRigidBody::setPower(float value)
