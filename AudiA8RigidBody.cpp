@@ -1,6 +1,5 @@
 #include "stdafx.h"
 #include "AudiA8RigidBody.h"
-#include "QtKeyState.h"
 #include "WorldSystem.h"
 
 #include <QCursor>
@@ -16,7 +15,6 @@ const Vector3D centreOfGravity(0.0, 0.6, -0.4 + 0.11);
 const Matrix3x3D bodyInertia(3612.6822, 0, 0,
                            0, 4784.15374, 0,
                            0, 0, 1171.47155);
-const GPSLocation heathrowStart(51.4648026, -0.47427592);
 
 class SteeringWheelPivot final : public GSForceGenerator::PivotObject
 {
@@ -52,7 +50,6 @@ AudiA8RigidBody::AudiA8RigidBody()
     setUpForceGenerators();
     setUpVisualPivots();
     reset();
-    resetStartPosition();
 }
 
 void AudiA8RigidBody::initialiseGeometry()
@@ -60,26 +57,38 @@ void AudiA8RigidBody::initialiseGeometry()
     loadVisualMesh();
 }
 
-void AudiA8RigidBody::resetStartPosition()
+void AudiA8RigidBody::reset()
 {
-    setPosition(heathrowStart);
-    setVelocity(0, 0, 0);
-    setAngularVelocity(0, 0, 0);
-    setEuler(0, 0, 0);
+    JSONRigidBody::reset();
+    applyBrakes(false);
 }
 
-void AudiA8RigidBody::airResetPos()
+std::array<SpringModel*, 4> AudiA8RigidBody::driveWheels()
 {
-    reset();
-    resetStartPosition();
+    return {&_leftFrontWheel.spring(), &_rightFrontWheel.spring(),
+            &_leftRearWheel.spring(), &_rightRearWheel.spring()};
+}
 
-    HeightData ground;
-    if (_custom_fg.getWorld()->getHeightFromPosition(heathrowStart, ground))
-    {
-        auto position = heathrowStart;
-        position._height -= ground.Height();
-        setPosition(position);
-    }
+void AudiA8RigidBody::applyBrakes(bool enabled)
+{
+    _brakesSelected = enabled;
+    clearDriveInput();
+}
+
+void AudiA8RigidBody::clearDriveInput()
+{
+    _mouseDriveArmed = false;
+    _accelerator = 0.0;
+    _brakeInput = _brakesSelected ? BrakeInput::Full : BrakeInput::Off;
+    _leftFrontWheel.spring().setSteeringAngle(0);
+    _rightFrontWheel.spring().setSteeringAngle(0);
+    for (auto* wheel : driveWheels())
+        wheel->setDrivingState(_brakesSelected ? SpringModel::DrivingState::BRAKE : SpringModel::DrivingState::NEUTRAL);
+}
+
+bool AudiA8RigidBody::mouseNeutralRegion(const QPointF& displacement)
+{
+    return std::abs(displacement.x()) <= 50.0 && std::abs(displacement.y()) <= 36.0;
 }
 
 void AudiA8RigidBody::updateCameraView()
@@ -306,70 +315,65 @@ void AudiA8RigidBody::setUpVisualPivots()
 
 void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
 {
-    if (getWorld()->focusedRigidBody() != &_body)
+    const auto* window = dynamic_cast<const QtGameLoop*>(QGuiApplication::focusWindow());
+    if (getWorld()->focusedRigidBody() != &_body || !window || !window->isActive())
+    {
+        _body.clearDriveInput();
         return;
+    }
 
     _body.setBodyFrame();
     constexpr double debugForce = 10000.0;
-    if (simulatorKeyDown(Qt::Key_L))
+    if (window->isKeyDown(Qt::Key_L))
         _body.applyForce(Vector3D(), _body.toLocalGroundFrame(Vector3D(0, debugForce * 3, 0)));
-    if (simulatorKeyDown(Qt::Key_J))
+    if (window->isKeyDown(Qt::Key_J))
         _body.applyForce(Vector3D(0, 1, 2), Vector3D(debugForce, 0, 0));
-    if (simulatorKeyDown(Qt::Key_K))
+    if (window->isKeyDown(Qt::Key_K))
         _body.applyForce(Vector3D(0, 1, 2), Vector3D(-debugForce, 0, 0));
 
-    auto& leftFront = _body._leftFrontWheel.spring();
-    auto& rightFront = _body._rightFrontWheel.spring();
-    SpringModel* const wheels[] = {&leftFront, &rightFront, &_body._leftRearWheel.spring(), &_body._rightRearWheel.spring()};
-    const auto setMode = [&](SpringModel::DrivingState mode)
-    {
-        for (auto* wheel : wheels)
-            wheel->setDrivingState(mode);
-    };
+    constexpr double keyboardAcceleration = 6.0;
+    constexpr double mouseAccelerationLimit = 18.0;
+    const QPoint mouse = window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
+    // After focus loss or a toolbar brake change, wait for a deliberate return to centre.
+    if (!_body.isUsingMouse())
+        _body._mouseDriveArmed = false;
+    else if (mouseNeutralRegion(mouse))
+        _body._mouseDriveArmed = true;
+    const bool mouseDrive = _body._mouseDriveArmed && !window->mouseControlNeutral();
+    const double steering = mouseDrive ? std::clamp(mouse.x() / 32.0, -25.0, 25.0) : 0.0;
+    _body._leftFrontWheel.spring().setSteeringAngle(steering);
+    _body._rightFrontWheel.spring().setSteeringAngle(steering);
 
-    double acceleration = 6.0;
-    bool mouseDrive = false;
-    if (const auto* window = QGuiApplication::focusWindow(); window && _body.isUsingMouse())
+    const bool forward = window->isKeyDown(Qt::Key_I);
+    const bool reverse = window->isKeyDown(Qt::Key_M);
+    const bool keyboardDrive = forward || reverse;
+    const bool braking = window->isKeyDown(Qt::Key_B);
+    const bool fullBrake = _body._brakesSelected || (braking && window->isKeyDown(Qt::Key_Shift));
+    _body._brakeInput = fullBrake ? BrakeInput::Full : braking ? BrakeInput::Progressive : BrakeInput::Off;
+
+    double acceleration = 0.0;
+    if (!braking && !fullBrake)
     {
-        const auto* simulator = dynamic_cast<const QtGameLoop*>(window);
-        const QPoint mouse = simulator && simulator->mouseControlNeutral()
-            ? QPoint()
-            : window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
-        acceleration = std::clamp(-mouse.y() / 40.0, -18.0, 18.0);
-        mouseDrive = true;
-        setMode(std::abs(mouse.y()) < 5 ? SpringModel::DrivingState::NEUTRAL : SpringModel::DrivingState::POWERED);
-        const double steering = std::clamp(mouse.x() / 32.0, -25.0, 25.0);
-        leftFront.setSteeringAngle(steering);
-        rightFront.setSteeringAngle(steering);
+        if (keyboardDrive)
+            acceleration = (static_cast<int>(forward) - static_cast<int>(reverse)) * keyboardAcceleration;
+        else if (mouseDrive && std::abs(mouse.y()) >= 5)
+            acceleration = std::clamp(-mouse.y() / 40.0, -mouseAccelerationLimit, mouseAccelerationLimit);
     }
+    _body._accelerator = std::abs(acceleration) / (keyboardDrive ? keyboardAcceleration : mouseAccelerationLimit);
 
-    const bool forward = simulatorKeyDown(Qt::Key_I);
-    const bool reverse = simulatorKeyDown(Qt::Key_M);
-    if (forward || reverse || mouseDrive)
+    using WheelMode = SpringModel::DrivingState;
+    const auto mode = fullBrake ? WheelMode::BRAKE
+        : braking || acceleration != 0.0 ? WheelMode::POWERED : WheelMode::NEUTRAL;
+    for (auto* wheel : _body.driveWheels())
     {
-        // Keyboard input uses the same powered suspension state as mouse input.
-        if (!mouseDrive)
-            setMode(SpringModel::DrivingState::POWERED);
-        for (auto* wheel : wheels)
-        {
-            if (forward || mouseDrive)
-                wheel->incrWheelSpeed(-acceleration * dt);
-            if (reverse)
-                wheel->incrWheelSpeed(acceleration * dt);
-        }
-    }
-
-    if (!simulatorKeyDown(Qt::Key_B))
-        return;
-    if (simulatorKeyDown(Qt::Key_Shift))
-        setMode(SpringModel::DrivingState::BRAKE);
-    else
-    {
-        for (auto* wheel : wheels)
+        wheel->setDrivingState(mode);
+        if (_body._brakeInput == BrakeInput::Progressive)
         {
             const double speed = wheel->getWheelSpeed();
-            const double braking = std::min(6.0 * dt, std::abs(speed));
-            wheel->incrWheelSpeed(speed > 0 ? -braking : braking);
+            const double brakingStep = std::min(6.0 * dt, std::abs(speed));
+            wheel->incrWheelSpeed(-std::copysign(brakingStep, speed));
         }
+        else if (acceleration != 0.0)
+            wheel->incrWheelSpeed(-acceleration * dt);
     }
 }

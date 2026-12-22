@@ -3,14 +3,23 @@
 #include "GravityForceGenerator.h"
 #include "ObjMeshRigidBody.h"
 #include "WheelSpringForceGenerator.h"
+#include <array>
+
+class QPointF;
 
 class AudiA8RigidBody final : public ObjMeshRigidBody
 {
 public:
     AudiA8RigidBody();
     void initialiseGeometry() override;
-    void airResetPos() override;
+    void reset() override;
     void updateCameraView() override;
+    void applyBrakes(bool enabled) override;
+    bool brakesSelected() const { return _brakesSelected; }
+    void clearDriveInput();
+    static bool mouseNeutralRegion(const QPointF& displacement);
+
+    enum class BrakeInput { Off, Progressive, Full };
 
 private:
     class DriveControls final : public GSForceGenerator
@@ -27,7 +36,12 @@ private:
 
     void setUpForceGenerators();
     void setUpVisualPivots();
-    void resetStartPosition();
+    std::array<SpringModel*, 4> driveWheels();
+
+    bool _brakesSelected = false;
+    bool _mouseDriveArmed = false;
+    double _accelerator = 0.0;
+    BrakeInput _brakeInput = BrakeInput::Off;
 
     DriveControls _custom_fg{*this};
     GravityForceGenerator _gravityFG;

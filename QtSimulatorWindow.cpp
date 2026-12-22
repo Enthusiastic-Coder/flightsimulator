@@ -146,6 +146,14 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
     _powerSliderControl.handleMouseUp({point.x(), point.y()});
 }
 
+void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
+{
+    if (auto* audi = dynamic_cast<AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
+        if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
+            audi->clearDriveInput();
+    QtGameLoop::focusOutEvent(e);
+}
+
 void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 {
     constexpr int unitsPerStep = 120;
@@ -243,9 +251,6 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         aerodynamicWindow().showRecordingLibrary();
         return;
     }
-    if (action == Action::Brakes)
-        _brakesSelected = !_brakesSelected;
-
     auto* body = _WorldSystem.focusedRigidBody();
     if (!body)
         return;
@@ -261,8 +266,8 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         if (spawn.status == SpawnStatus::Occupied || spawn.status == SpawnStatus::Unavailable)
         {
             QToolTip::showText(mapToGlobal(QPoint(width() / 2, 38)), spawn.status == SpawnStatus::Occupied
-                ? tr("Parking stand occupied. Aircraft position unchanged.")
-                : tr("Parking surface is unavailable. Aircraft position unchanged."));
+                ? tr("Parking stand occupied. Vehicle position unchanged.")
+                : tr("Parking surface is unavailable. Vehicle position unchanged."));
             break;
         }
         stopDiagnosticRecording();
@@ -298,7 +303,16 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         break;
     }
     case Action::Brakes:
-        body->applyBrakes(_brakesSelected);
+        if (auto* audi = dynamic_cast<AudiA8RigidBody*>(body))
+        {
+            if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
+                audi->applyBrakes(!audi->brakesSelected());
+        }
+        else
+        {
+            _brakesSelected = !_brakesSelected;
+            body->applyBrakes(_brakesSelected);
+        }
         break;
     case Action::Record:
     case Action::Playback:
@@ -844,8 +858,6 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     }
     else
     {
-        _WorldSystem.addJSONBody(new AudiA8RigidBody);
-
         auto cirMesh = std::make_unique<CircularRunwayMeshModel>();
         cirMesh->setTextureName("circular_runway_asphalt.png");
         cirMesh->Build(40, 1750, 180, 20, 50);
@@ -860,6 +872,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
         _WorldSystem.addStaticJSONBody(new HeathrowRadarRigidBody);
     }
 
+    _WorldSystem.addJSONBody(new AudiA8RigidBody);
     try
     {
         auto sr22 = std::make_unique<SR22RigidBody>(airport);
@@ -880,7 +893,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _ilsRunway = _WorldSystem.hasIlsApproach(previousIls) ? previousIls : IlsRunway::Off;
     _environment.weather().refreshForAirport();
     _cloudClock.invalidate();
-    _WorldSystem.spawnAirportAircraft(airport);
+    _WorldSystem.spawnAirportVehicles(airport);
     _WorldSystem.loadBodyRecorderedData();
     _WorldSystem.resetAirportCamera();
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
@@ -1326,6 +1339,9 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     if( key == Qt::Key_F)
     {
         stopDiagnosticRecording();
+        if (auto* audi = dynamic_cast<AudiA8RigidBody*>(pBody))
+            if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
+                audi->clearDriveInput();
         if (bShiftPressed)
             _WorldSystem.prevFocusedRigidBody();
         else
@@ -2150,7 +2166,10 @@ void QtSimulatorWindow::onRender()
     QPainter painter(&paintDevice);
     if (!_cockpitView)
         _powerSliderControl.paint(painter, devicePixelRatio());
-    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info,
+    const auto* audi = dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody());
+    const bool brakesSelected = audi ? audi->getState() != JSONRigidBody::STATE::PLAYBACK && audi->brakesSelected()
+                                     : _brakesSelected;
+    _environment.paint(painter, environmentViewport(), utc, _airport, brakesSelected, global_info,
                        _aerodynamicWindow ? _aerodynamicWindow->toolbarStatus() : QString(),
                        _aerodynamicWindow && _aerodynamicWindow->isRecording());
 
@@ -3129,7 +3148,7 @@ bool QtSimulatorWindow::mouseControlNeutral() const
         return true;
     // The car uses its own steering and acceleration mapping.
     return dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()) &&
-        QRectF(width() * 0.5 - 50, height() * 0.5 - 36, 100, 72).contains(mapFromGlobal(QCursor::pos()));
+        AudiA8RigidBody::mouseNeutralRegion(mapFromGlobal(QCursor::pos()) - QPoint(width() / 2, height() / 2));
 }
 
 QSizeF QtSimulatorWindow::environmentViewport() const

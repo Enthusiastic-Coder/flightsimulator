@@ -10,7 +10,7 @@
 
 namespace AirportParking
 {
-enum class Aircraft { A320, A380, SR22, Harrier };
+enum class Vehicle { A320, A380, SR22, Harrier, AudiA8 };
 
 struct Footprint
 {
@@ -20,8 +20,8 @@ struct Footprint
 };
 
 // Conservative body-origin envelopes, including model alignment and wingtips.
-inline constexpr std::array<Footprint, 4> footprints{{
-    {19, 19, 22, 14}, {42, 40, 41, 26}, {7, 5, 5, 4}, {6, 8, 9, 6}
+inline constexpr std::array<Footprint, 5> footprints{{
+    {19, 19, 22, 14}, {42, 40, 41, 26}, {7, 5, 5, 4}, {6, 8, 9, 6}, {1.2, 2.6, 2.6, 1.6}
 }};
 
 struct Layout
@@ -36,21 +36,23 @@ inline constexpr Layout gibraltar{GibraltarLayout::eastLat, GibraltarLayout::eas
 struct Stand
 {
     Airport airport;
-    Aircraft aircraft;
+    Vehicle vehicle;
     float lateral, along, headingOffset;
 };
 
 // Coordinates share the scenery frame. Along is west from its eastern datum,
 // and positive lateral is north. LXGB's A380 points south into the apron.
-inline constexpr std::array<Stand, 8> stands{{
-    {Airport::EGLL, Aircraft::A320,   -650, 1800, 0}, // Terminals 2 and 3
-    {Airport::EGLL, Aircraft::A380,   -645, 3495, 0}, // Terminal 5
-    {Airport::EGLL, Aircraft::SR22,   -660,  785, 0}, // Eastern maintenance
-    {Airport::EGLL, Aircraft::Harrier, -1690, 1420, 0}, // Terminal 4 and cargo
-    {Airport::LXGB, Aircraft::A320,    -91,  870, 0}, // South apron
-    {Airport::LXGB, Aircraft::A380,    116,  540, -90}, // North apron, tail over grass
-    {Airport::LXGB, Aircraft::SR22,    107,  350, 0}, // North apron
-    {Airport::LXGB, Aircraft::Harrier, -91,  951, 0}  // South apron
+inline constexpr std::array<Stand, 10> stands{{
+    {Airport::EGLL, Vehicle::A320,   -650, 1800, 0}, // Terminals 2 and 3
+    {Airport::EGLL, Vehicle::A380,   -645, 3495, 0}, // Terminal 5
+    {Airport::EGLL, Vehicle::SR22,   -660,  785, 0}, // Eastern maintenance
+    {Airport::EGLL, Vehicle::Harrier, -1690, 1420, 0}, // Terminal 4 and cargo
+    {Airport::EGLL, Vehicle::AudiA8,  -780,  945, 0}, // Eastern maintenance apron
+    {Airport::LXGB, Vehicle::A320,    -91,  870, 0}, // South apron
+    {Airport::LXGB, Vehicle::A380,    116,  540, -90}, // North apron, tail over grass
+    {Airport::LXGB, Vehicle::SR22,    107,  350, 0}, // North apron
+    {Airport::LXGB, Vehicle::Harrier, -91,  951, 0}, // South apron
+    {Airport::LXGB, Vehicle::AudiA8,  109,  435, 0}  // North apron
 }};
 
 inline const Layout& layout(Airport airport) { return airport == Airport::EGLL ? heathrow : gibraltar; }

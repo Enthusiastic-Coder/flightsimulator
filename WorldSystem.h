@@ -69,7 +69,7 @@ public:
     };
     GroundSpawn groundSpawn(const JSONRigidBody& body, Airport airport) const;
     void applyGroundSpawn(JSONRigidBody& body, const GroundSpawn& spawn);
-    void spawnAirportAircraft(Airport airport);
+    void spawnAirportVehicles(Airport airport);
 	void unloadAirportScene();
 
 	double GetGravityFromPosition(const GPSLocation& location);

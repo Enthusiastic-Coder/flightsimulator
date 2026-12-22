@@ -73,6 +73,7 @@ protected:
     void onUpdate() override;
     void onRender() override;
     void onKeyDown(QKeyEvent* e) override;
+    void focusOutEvent(QFocusEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;

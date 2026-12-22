@@ -6,6 +6,7 @@
 #include "JSONRigidBody.h"
 #include "WorldSystem.h"
 #include "AirportParking.h"
+#include "AudiA8RigidBody.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "GibraltarLayout.h"
@@ -50,13 +51,14 @@ namespace
 constexpr double nauticalMile = 1852.0;
 constexpr double ilsGlideSlopeDegrees = 3.0;
 
-std::optional<AirportParking::Aircraft> parkingType(const JSONRigidBody& body)
+std::optional<AirportParking::Vehicle> parkingType(const JSONRigidBody& body)
 {
-    using Aircraft = AirportParking::Aircraft;
-    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(&body)) return Aircraft::A320;
-    if (dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)) return Aircraft::A380;
-    if (dynamic_cast<const SR22RigidBody*>(&body)) return Aircraft::SR22;
-    if (dynamic_cast<const HarrierJSONRigidBody*>(&body)) return Aircraft::Harrier;
+    using Vehicle = AirportParking::Vehicle;
+    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(&body)) return Vehicle::A320;
+    if (dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)) return Vehicle::A380;
+    if (dynamic_cast<const SR22RigidBody*>(&body)) return Vehicle::SR22;
+    if (dynamic_cast<const HarrierJSONRigidBody*>(&body)) return Vehicle::Harrier;
+    if (dynamic_cast<const AudiA8RigidBody*>(&body)) return Vehicle::AudiA8;
     return std::nullopt;
 }
 }
@@ -153,12 +155,12 @@ void WorldSystem::resetAirportCamera()
 WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Airport airport) const
 {
     using Status = GroundSpawn::Status;
-    const auto aircraft = parkingType(body);
-    if (!aircraft)
+    const auto vehicle = parkingType(body);
+    if (!vehicle)
         return {};
 
     const auto stand = std::find_if(AirportParking::stands.begin(), AirportParking::stands.end(),
-        [&](const auto& entry) { return entry.airport == airport && entry.aircraft == *aircraft; });
+        [&](const auto& entry) { return entry.airport == airport && entry.vehicle == *vehicle; });
     if (stand == AirportParking::stands.end())
         return {Status::Unavailable};
 
@@ -170,7 +172,7 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
         return spawn;
     spawn.position._height -= surface.Height();
 
-    const auto footprint = AirportParking::footprints[static_cast<std::size_t>(*aircraft)];
+    const auto footprint = AirportParking::footprints[static_cast<std::size_t>(*vehicle)];
     const auto occupiesStand = [&](const JSONRigidBody* other) {
         if (other == &body)
             return false;
@@ -287,7 +289,7 @@ void WorldSystem::applyGroundSpawn(JSONRigidBody& body, const GroundSpawn& spawn
     body.GSRigidBody::update(0.0);
 }
 
-void WorldSystem::spawnAirportAircraft(Airport airport)
+void WorldSystem::spawnAirportVehicles(Airport airport)
 {
     for (auto* body : _rigidBodyCollection.replayVehicles())
     {

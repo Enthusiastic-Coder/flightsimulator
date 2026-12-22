@@ -34,6 +34,7 @@ protected:
     virtual void onSize(int width, int height);
     virtual void onKeyDown(QKeyEvent* event) = 0;
     virtual bool canClose() { return true; }
+    void focusOutEvent(QFocusEvent* event) override;
 
     QPoint framebufferPoint(const QPointF& point) const;
     qint64 elapsedMilliseconds() const;
@@ -44,7 +45,6 @@ private:
     void paintGL() override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
-    void focusOutEvent(QFocusEvent* event) override;
     bool event(QEvent* event) override;
     void shutDown();
 
