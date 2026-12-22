@@ -29,6 +29,7 @@ private:
     std::future<A320TrimResult> _run;
     std::optional<A320TrimResult> _result;
     QDoubleSpinBox* _mass;
+    QDoubleSpinBox* _approachIas;
     QPushButton *_cruise, *_approach, *_export;
     QLabel* _status;
     QTimer* _poll;

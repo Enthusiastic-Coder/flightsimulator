@@ -79,6 +79,7 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
     value(QObject::tr("Slats"), c.slatDeg, QStringLiteral("deg"));
     text(QObject::tr("Landing gear"), c.gearDown ? QObject::tr("Extended") : QObject::tr("Retracted"));
     value(QObject::tr("A320 coefficient reference area"), referenceArea, QStringLiteral("m²"));
+    value(QObject::tr("Approach test and low-speed sweep IAS"), result.approachIasKnots, QStringLiteral("kt"), 1);
     text(QObject::tr("Clean aerodynamic model"), A320CleanAerodynamics::enabled
         ? QObject::tr("Bounded swept-wing calibration") : QObject::tr("Legacy coefficient correction"));
     value(QObject::tr("Evaluations rejected for limiter adjustment"), result.rejectedLimiterEvaluations, {}, 0);
@@ -273,6 +274,7 @@ QString field(QString text)
 A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     : _directory(std::move(directory)),
       _mass(new QDoubleSpinBox(this)),
+      _approachIas(new QDoubleSpinBox(this)),
       _cruise(new QPushButton(tr("Run Cruise Trim Test"), this)),
       _approach(new QPushButton(tr("Run Approach Trim Test"), this)),
       _export(new QPushButton(tr("Export CSV"), this)),
@@ -292,10 +294,19 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     _mass->setSuffix(tr(" kg"));
     controls->addWidget(label, 0, 0);
     controls->addWidget(_mass, 0, 1);
+    auto* approachLabel = new QLabel(tr("Approach test IAS"), this);
+    approachLabel->setBuddy(_approachIas);
+    _approachIas->setRange(a320MinApproachIasKnots, a320MaxApproachIasKnots);
+    _approachIas->setDecimals(1);
+    _approachIas->setValue(a320DefaultApproachIasKnots);
+    _approachIas->setSuffix(tr(" kt"));
+    _approachIas->setToolTip(tr("Also sets the low-speed sweep IAS. Cruise remains FL380 / Mach 0.78."));
+    controls->addWidget(approachLabel, 1, 0);
+    controls->addWidget(_approachIas, 1, 1);
     controls->setColumnStretch(2, 1);
-    controls->addWidget(_cruise, 1, 0);
-    controls->addWidget(_approach, 1, 1);
-    controls->addWidget(_export, 1, 2, Qt::AlignRight);
+    controls->addWidget(_cruise, 2, 0);
+    controls->addWidget(_approach, 2, 1);
+    controls->addWidget(_export, 2, 2, Qt::AlignRight);
     layout->addLayout(controls);
     _status->setWordWrap(true);
     _status->setTextFormat(Qt::PlainText);
@@ -320,11 +331,12 @@ void A320CalibrationPanel::start(A320TrimCase test)
     if (_run.valid())
         return;
     const double mass = _mass->value();
+    const double approachIas = _approachIas->value();
     try
     {
         auto solver = std::make_unique<A320TrimSolver>();
-        _run = std::async(std::launch::async, [solver = std::move(solver), test, mass] {
-            return solver->solve(test, mass);
+        _run = std::async(std::launch::async, [solver = std::move(solver), test, mass, approachIas] {
+            return solver->solve(test, mass, approachIas);
         });
     }
     catch (const std::exception& error)
@@ -335,6 +347,7 @@ void A320CalibrationPanel::start(A320TrimCase test)
     _result.reset();
     _results->clear();
     _mass->setEnabled(false);
+    _approachIas->setEnabled(false);
     _cruise->setEnabled(false);
     _approach->setEnabled(false);
     _export->setEnabled(false);
@@ -348,6 +361,7 @@ void A320CalibrationPanel::finish()
         return;
     _poll->stop();
     _mass->setEnabled(true);
+    _approachIas->setEnabled(true);
     _cruise->setEnabled(true);
     _approach->setEnabled(true);
     try

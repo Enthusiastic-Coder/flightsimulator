@@ -427,7 +427,7 @@ void stability(A320TrimAircraft& aircraft, const A320TrimCondition& condition, A
            [](const A320TrimPoint& point) { return point.dragN; });
 }
 
-A320TrimCondition conditionFor(A320TrimCase test, double massKg)
+A320TrimCondition conditionFor(A320TrimCase test, double massKg, double approachIasKnots)
 {
     A320TrimCondition c;
     c.massKg = massKg;
@@ -441,7 +441,7 @@ A320TrimCondition conditionFor(A320TrimCase test, double massKg)
     else
     {
         c.altitudeM = 1000 * foot;
-        c.iasKnots = 160;
+        c.iasKnots = approachIasKnots;
         c.tasMps = AirProperties::TAS(c.iasKnots, c.altitudeM, 0) * knot;
         c.mach = c.tasMps / AirProperties::SpeedOfSound(c.altitudeM, 0);
         c.flightPathDeg = -3;
@@ -455,7 +455,7 @@ A320TrimCondition conditionFor(A320TrimCase test, double massKg)
 
 void addSweep(A320TrimAircraft& aircraft, A320TrimResult& result, A320TrimCase speedCase, int index)
 {
-    auto c = conditionFor(speedCase, result.condition.massKg);
+    auto c = conditionFor(speedCase, result.condition.massKg, result.approachIasKnots);
     const auto& config = A320HighLiftReference::configurations[index];
     // Fixed gear-up, level flight path, neutral controls and flight idle
     // isolate the aerodynamic comparison across the flap/slat settings.
@@ -508,11 +508,18 @@ A320TrimSolver::A320TrimSolver()
 
 A320TrimSolver::~A320TrimSolver() = default;
 
-A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg)
+A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double approachIasKnots)
 {
     A320TrimResult result{};
     result.test = test;
-    result.condition = conditionFor(test, massKg);
+    if (!std::isfinite(approachIasKnots) || approachIasKnots < a320MinApproachIasKnots ||
+        approachIasKnots > a320MaxApproachIasKnots)
+    {
+        result.error = "Approach test IAS must be in the 105–200 kt test range.";
+        return result;
+    }
+    result.approachIasKnots = approachIasKnots;
+    result.condition = conditionFor(test, massKg, approachIasKnots);
     const auto& c = result.condition;
 
     if (!_aircraft || !_aircraft->ready())

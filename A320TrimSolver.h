@@ -9,6 +9,9 @@
 #include <vector>
 
 enum class A320TrimCase { Cruise, Approach };
+inline constexpr double a320DefaultApproachIasKnots = 160.0;
+inline constexpr double a320MinApproachIasKnots = 105.0;
+inline constexpr double a320MaxApproachIasKnots = 200.0;
 
 struct A320TrimCondition
 {
@@ -72,6 +75,7 @@ struct A320TrimResult
 {
     A320TrimCase test;
     A320TrimCondition condition;
+    double approachIasKnots = a320DefaultApproachIasKnots;
     A320TrimAttempt neutral, sustained;
     std::vector<A320AerodynamicSweep> sweeps;
     bool nearOrBeyondStall = false;
@@ -89,7 +93,7 @@ public:
     // one subsequent solve can run on a worker without touching the live scene.
     A320TrimSolver();
     ~A320TrimSolver();
-    A320TrimResult solve(A320TrimCase test, double massKg);
+    A320TrimResult solve(A320TrimCase test, double massKg, double approachIasKnots = a320DefaultApproachIasKnots);
 
 private:
     std::unique_ptr<A320TrimAircraft> _aircraft;
