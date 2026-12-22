@@ -28,7 +28,6 @@
 #include <QStringList>
 #include <QTabWidget>
 #include <QTableWidget>
-#include <QMessageBox>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -307,9 +306,10 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
 enum Tab { Overview, Forces, Engines, Recordings, Controls };
 }
 
-AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Source source,
-    std::function<JSONRigidBody*()> focusedBody)
-    : _simulator(simulator), _source(std::move(source)), _focusedBody(std::move(focusedBody))
+AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
+    std::function<JSONRigidBody*()> focusedBody, std::function<QString()> recordingPrefix, QString directory)
+    : _simulator(simulator), _aircraft(std::move(aircraft)), _focusedBody(std::move(focusedBody)),
+      _recordingPrefix(std::move(recordingPrefix)), _directory(std::move(directory))
 {
     setWindowTitle(tr("FlightSimulator | Aerodynamic diagnostics"));
     setWindowModality(Qt::NonModal);
@@ -337,6 +337,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator
         QPushButton:hover { background: #304b66; }
         QPushButton:disabled { color: #788796; border-color: #293c50; }
     )");
+    if (_directory.isEmpty())
     {
         const auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
         _directory = QDir(documents.isEmpty() ? QDir::homePath() : documents).filePath(QStringLiteral("FlightDiagnostics"));
@@ -355,6 +356,10 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator
     auto* shortcut = new QShortcut(QKeySequence(SimulatorShortcuts::diagnostics), this);
     shortcut->setAutoRepeat(false);
     connect(shortcut, &QShortcut::activated, this, &QWidget::hide);
+    auto* recordShortcut = new QShortcut(QKeySequence(QKeyCombination(SimulatorShortcuts::csvModifier,
+                                                                      SimulatorShortcuts::csvRecord)), this);
+    recordShortcut->setAutoRepeat(false);
+    connect(recordShortcut, &QShortcut::activated, this, [this] { toggleRecording(); });
     _timer.setInterval(100);
     connect(&_timer, &QTimer::timeout, this, [this] { poll(); });
 }
@@ -363,30 +368,66 @@ void AerodynamicDiagnosticsWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
     refreshActiveTab();
-    _timer.start();
+    updatePolling();
 }
 
 void AerodynamicDiagnosticsWindow::hideEvent(QHideEvent* event)
 {
-    _timer.stop();
     clearSnapshot();
-    stopCsv();
     QWidget::hideEvent(event);
+    updatePolling();
     _simulator.requestActivate();
 }
 
 void AerodynamicDiagnosticsWindow::clearSnapshot()
 {
     _sample.reset();
-    refreshActiveTab();
+    _sampleBody = nullptr;
+    if (isVisible())
+        refreshActiveTab();
 }
 
 void AerodynamicDiagnosticsWindow::poll()
 {
-    _sample = _source();
-    if (_sample && _csv.isOpen())
-        writeCsv(*_sample);
-    refreshActiveTab();
+    auto* body = _aircraft({});
+    if (isRecording() && (!body || body->getID() != _recordingAircraft ||
+        body->getState() == JSONRigidBody::STATE::PLAYBACK))
+        stopRecording();
+
+    std::optional<AerodynamicSnapshot> sample;
+    if (body && _simulator.isRunning() && body->getState() != JSONRigidBody::STATE::PLAYBACK)
+    {
+        sample = body->consumeAerodynamicSnapshot();
+        body->requestAerodynamicSnapshot();
+    }
+    if (sample && isRecording() && !writeCsv(*sample))
+        finishRecording(tr("Could not write CSV data."));
+    if (isRecording() && _bufferTime.elapsed() >= 1000 && !flushCsv())
+        finishRecording(tr("Could not flush CSV data."));
+    if (isRecording() && !_simulator.isRunning())
+    {
+        const auto seconds = _recordingTime.elapsed() / 1000;
+        if (seconds != _lastToolbarSecond)
+            _simulator.requestUpdate();
+        _lastToolbarSecond = seconds;
+    }
+    if (isVisible())
+    {
+        _sampleBody = sample ? body : nullptr;
+        _sample = std::move(sample);
+        refreshActiveTab();
+    }
+}
+
+void AerodynamicDiagnosticsWindow::updatePolling()
+{
+    if (isVisible() || isRecording())
+    {
+        if (!_timer.isActive())
+            _timer.start();
+    }
+    else
+        _timer.stop();
 }
 
 void AerodynamicDiagnosticsWindow::buildOverview()
@@ -472,16 +513,21 @@ void AerodynamicDiagnosticsWindow::buildRecordings()
     _recordingFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto* actions = new QGridLayout;
     panel->addLayout(actions);
-    _csvButton = new QPushButton(tr("Start CSV…"));
+    _csvButton = new QPushButton(tr("Start CSV"));
+    _saveAsButton = new QPushButton(tr("Save CSV As…"));
     auto* chooseFolder = new QPushButton(tr("Set Recording Folder…"));
     auto* openFolder = new QPushButton(tr("Open Recordings Folder"));
     auto* loadReplay = new QPushButton(tr("Open Native Flight Replay…"));
     loadReplay->setToolTip(tr("Load a replay recorded for the focused aircraft or vehicle."));
     actions->addWidget(_csvButton, 0, 0);
-    actions->addWidget(loadReplay, 0, 1);
+    actions->addWidget(_saveAsButton, 0, 1);
+    actions->addWidget(loadReplay, 0, 2);
     actions->addWidget(chooseFolder, 1, 0);
-    actions->addWidget(openFolder, 1, 1);
-    connect(_csvButton, &QPushButton::clicked, this, [this] { toggleCsv(); });
+    actions->addWidget(openFolder, 1, 1, 1, 2);
+    note(tr("%1 starts or stops CSV recording from the simulator. Recording continues when this window is closed.")
+             .arg(keyText(SimulatorShortcuts::csvRecord, SimulatorShortcuts::csvModifier)), panel);
+    connect(_csvButton, &QPushButton::clicked, this, [this] { toggleRecording(); });
+    connect(_saveAsButton, &QPushButton::clicked, this, [this] { saveCsvAs(); });
     connect(chooseFolder, &QPushButton::clicked, this, [this] { chooseDirectory(); });
     connect(openFolder, &QPushButton::clicked, this, [this] {
         if (!QDir().mkpath(_directory) || !QDesktopServices::openUrl(QUrl::fromLocalFile(_directory)))
@@ -552,6 +598,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
     });
     bindings(tr("Simulation, recording and playback"), {
         {tr("R"), tr("Pause / resume the simulation.")},
+        {keyText(csvRecord, csvModifier), tr("Start / stop A320 CSV recording.")},
         {tr("Shift+R"), tr("Start native flight recording for the focused body. Also available as RECORD.")},
         {tr("Alt+R"), tr("Finish recording or toggle playback. Also available as PLAYBACK.")},
         {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
@@ -597,7 +644,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
 
 void AerodynamicDiagnosticsWindow::refreshOverview()
 {
-    const bool liveSample = _sample.has_value();
+    const bool liveSample = _sample && _sampleBody == _aircraft({});
     _overviewData->setVisible(liveSample);
     if (!liveSample)
     {
@@ -633,7 +680,7 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
 
 void AerodynamicDiagnosticsWindow::refreshForces()
 {
-    const bool liveSample = _sample.has_value();
+    const bool liveSample = _sample && _sampleBody == _aircraft({});
     _forceData->setVisible(liveSample);
     if (!liveSample)
     {
@@ -716,7 +763,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
     {
         name = tr("A320 · CFM56-5B");
         count = 2;
-        const bool liveSample = !replay && _sample.has_value();
+        const bool liveSample = !replay && _sample && _sampleBody == a320;
         for (int i = 0; i < count; ++i)
         {
             const auto group = i == 0 ? ForceGroup::LeftEngine : ForceGroup::RightEngine;
@@ -761,10 +808,24 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
 
 void AerodynamicDiagnosticsWindow::refreshRecordings()
 {
-    status(_recordingMode, _csv.isOpen() ? tr("Recording CSV") : tr("Ready"), _csv.isOpen() ? red : green);
+    status(_recordingMode, isRecording() ? toolbarStatus() : tr("Ready"), isRecording() ? red : green);
     const auto folder = tr("Recording folder · %1").arg(QDir::toNativeSeparators(_directory));
     if (_recordingFolder->text() != folder)
         _recordingFolder->setText(folder);
+}
+
+QString AerodynamicDiagnosticsWindow::defaultFileName(const QString& prefix, const QDateTime& localTime) const
+{
+    return prefix + QLatin1Char('_') + localTime.toString(QStringLiteral("yyyyMMdd_HHmmss")) + QStringLiteral(".csv");
+}
+
+void AerodynamicDiagnosticsWindow::toggleRecording()
+{
+    if (isRecording())
+        stopRecording();
+    else
+        startRecording();
+    _simulator.requestActivate();
 }
 
 void AerodynamicDiagnosticsWindow::chooseDirectory()
@@ -783,9 +844,27 @@ void AerodynamicDiagnosticsWindow::chooseDirectory()
     dialog->show();
 }
 
+void AerodynamicDiagnosticsWindow::saveCsvAs()
+{
+    if (isRecording())
+        return;
+    auto* dialog = new QFileDialog(this, tr("Save aerodynamic CSV as"), _directory, tr("CSV files (*.csv)"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::NonModal);
+    dialog->setAcceptMode(QFileDialog::AcceptSave);
+    dialog->setOption(QFileDialog::DontConfirmOverwrite);
+    dialog->setDefaultSuffix(QStringLiteral("csv"));
+    dialog->selectFile(defaultFileName(_recordingPrefix(), QDateTime::currentDateTime()));
+    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString& path) {
+        startRecording(path);
+    });
+    connect(dialog, &QDialog::finished, this, [this] { _simulator.requestActivate(); });
+    dialog->show();
+}
+
 void AerodynamicDiagnosticsWindow::openReplay()
 {
-    if (_csv.isOpen())
+    if (isRecording())
     {
         showNotice(tr("Stop diagnostic recording before opening a replay."));
         return;
@@ -804,7 +883,7 @@ void AerodynamicDiagnosticsWindow::openReplay()
     dialog->setFileMode(QFileDialog::ExistingFile);
     connect(dialog, &QFileDialog::fileSelected, this, [this, id](const QString& path) {
         auto* body = _focusedBody();
-        if (!body || body->getID() != id || _csv.isOpen() || body->getState() == JSONRigidBody::STATE::RECORDING)
+        if (!body || body->getID() != id || isRecording() || body->getState() == JSONRigidBody::STATE::RECORDING)
         {
             showNotice(tr("Keep the selected vehicle focused and stop recording before opening its replay."));
             return;
@@ -822,32 +901,46 @@ void AerodynamicDiagnosticsWindow::openReplay()
     dialog->show();
 }
 
-void AerodynamicDiagnosticsWindow::showNotice(const QString& message, const QString& detail)
+void AerodynamicDiagnosticsWindow::startRecording(const QString& manualPath)
 {
-    _csvStatus->setText(message);
-    _csvStatus->setToolTip(detail);
-}
+    if (isRecording())
+        return;
+    auto* body = _aircraft({});
+    if (!body || body->getState() == JSONRigidBody::STATE::PLAYBACK)
+    {
+        showNotice(tr("Select a live A320 to record."));
+        return;
+    }
+    if (manualPath.isEmpty() && !QDir().mkpath(_directory))
+    {
+        showNotice(tr("Could not create the recordings folder."), _directory);
+        return;
+    }
 
-void AerodynamicDiagnosticsWindow::toggleCsv()
-{
-    if (_csv.isOpen())
+    const QDir directory(_directory);
+    const auto proposed = QFileInfo(defaultFileName(_recordingPrefix(), QDateTime::currentDateTime())).completeBaseName();
+    for (int suffix = 0; ; ++suffix)
     {
-        stopCsv();
+        if (suffix > 9999)
+        {
+            showNotice(tr("Could not allocate a unique recording filename."), _directory);
+            return;
+        }
+        const auto stem = suffix == 0 ? proposed : proposed + QLatin1Char('_') + QString::number(suffix);
+        const auto path = manualPath.isEmpty() ? directory.filePath(stem + QStringLiteral(".csv")) : manualPath;
+        _csv.setFileName(path);
+        if (_csv.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text))
+            break;
+        if (manualPath.isEmpty() && QFileInfo::exists(path))
+            continue;
+        showNotice(tr("Could not create the CSV. Existing recordings are kept."), _csv.errorString());
         return;
     }
-    QFileDialog dialog(this, tr("Save aerodynamic diagnostics"), _directory, tr("CSV files (*.csv)"));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(QStringLiteral("csv"));
-    if (dialog.exec() != QDialog::Accepted || !isVisible())
-        return;
-    _csv.setFileName(dialog.selectedFiles().value(0));
-    if (!_csv.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-    {
-        QMessageBox::warning(this, tr("CSV recording"), _csv.errorString());
-        return;
-    }
-    QTextStream csv(&_csv);
-    csv << "utc,simulation_s,ias_mps,tas_mps,ground_speed_mps,mach,altitude_m,density_kg_m3,q_pa,aoa_deg,"
+
+    _csvStream.setDevice(&_csv);
+    _csvStream.resetStatus();
+    _csvStream.setRealNumberPrecision(17);
+    _csvStream << "utc,simulation_s,ias_mps,tas_mps,ground_speed_mps,mach,altitude_m,density_kg_m3,q_pa,aoa_deg,"
            "sideslip_deg,mass_kg,cg_x_m,cg_y_m,cg_z_m,rate_x_rad_s,rate_y_rad_s,rate_z_rad_s,flap_lever,flap_configuration,"
            "flap_deg,slat_deg,elevator_left_deg,elevator_right_deg,trim_left_deg,trim_right_deg,"
            "throttle_left_fraction,throttle_right_fraction,gear_extension_fraction,gear_commanded_down,group,"
@@ -857,23 +950,93 @@ void AerodynamicDiagnosticsWindow::toggleCsv()
            "integration_fx_n,integration_fy_n,integration_fz_n,integration_mx_nm,integration_my_nm,integration_mz_nm,"
            "left_commanded_n1_pct,left_n1_pct,left_n2_pct,left_thrust_n,left_engine_mx_nm,"
            "right_commanded_n1_pct,right_n1_pct,right_n2_pct,right_thrust_n,right_engine_mx_nm\n";
-    _csvButton->setText(tr("Stop CSV"));
-    refreshRecordings();
-    _simulator.requestActivate();
-}
 
-void AerodynamicDiagnosticsWindow::stopCsv()
-{
-    if (_csv.isOpen())
+    if (!flushCsv())
+    {
+        const auto error = _csv.errorString();
+        _csvStream.setDevice(nullptr);
         _csv.close();
-    _csvButton->setText(tr("Start CSV…"));
+        _csv.remove();
+        showNotice(tr("Could not write the CSV header."), error);
+        return;
+    }
+    _recordingAircraft = body->getID();
+    body->consumeAerodynamicSnapshot();
+    body->requestAerodynamicSnapshot();
+    _recordingTime.start();
+    _lastToolbarSecond = -1;
+    _csvButton->setText(tr("Stop CSV"));
+    _saveAsButton->setEnabled(false);
+    _csvStatus->setText(tr("Recording %1").arg(QFileInfo(_csv.fileName()).completeBaseName()));
+    _csvStatus->setToolTip(_csv.fileName());
     refreshRecordings();
+    _simulator.resetTimer();
+    _simulator.requestActivate();
+    _simulator.requestUpdate();
+    updatePolling();
 }
 
-void AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
+bool AerodynamicDiagnosticsWindow::flushCsv()
 {
-    QTextStream csv(&_csv);
-    csv.setRealNumberPrecision(17);
+    _csvStream.flush();
+    _bufferTime.start();
+    return _csvStream.status() == QTextStream::Ok && _csv.flush();
+}
+
+void AerodynamicDiagnosticsWindow::stopRecording()
+{
+    if (!isRecording())
+        return;
+    QString error;
+    if (auto* body = _aircraft(_recordingAircraft))
+        if (const auto sample = body->consumeAerodynamicSnapshot(); sample && !writeCsv(*sample))
+            error = tr("Could not write the final CSV sample.");
+    finishRecording(error);
+}
+
+void AerodynamicDiagnosticsWindow::finishRecording(const QString& error)
+{
+    auto notice = error;
+    const auto csvPath = _csv.fileName();
+    const bool csvSaved = flushCsv() && error.isEmpty();
+    if (!csvSaved && notice.isEmpty())
+        notice = tr("CSV write failed. The file may be incomplete.");
+    _csvStream.setDevice(nullptr);
+    _csv.close();
+
+    _recordingAircraft.clear();
+    _csvButton->setText(tr("Start CSV"));
+    _saveAsButton->setEnabled(true);
+    const auto savedName = QFileInfo(csvPath).fileName();
+    showNotice(notice.isEmpty() ? tr("Saved %1").arg(savedName) : notice, csvPath);
+    refreshRecordings();
+    _simulator.resetTimer();
+    updatePolling();
+}
+
+void AerodynamicDiagnosticsWindow::showNotice(const QString& message, const QString& detail)
+{
+    _csvStatus->setText(message);
+    _csvStatus->setToolTip(detail.isEmpty() ? message : message + QLatin1Char('\n') + detail);
+    _lastNotice = message;
+    _noticeTime.start();
+    _simulator.requestUpdate();
+    QTimer::singleShot(6000, this, [this] { _simulator.requestUpdate(); });
+}
+
+QString AerodynamicDiagnosticsWindow::toolbarStatus() const
+{
+    if (!isRecording())
+        return _noticeTime.isValid() && _noticeTime.elapsed() < 6000 ? _lastNotice : QString();
+    const auto seconds = _recordingTime.elapsed() / 1000;
+    const auto elapsed = QStringLiteral("%1:%2").arg(seconds / 60, 2, 10, QLatin1Char('0'))
+                                                  .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+    return tr("CSV REC  %1").arg(elapsed);
+}
+
+bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
+{
+    auto& csv = _csvStream;
     const auto vector = [&csv](const Vector3D& v) { csv << v.x << ',' << v.y << ',' << v.z; };
     const auto timestamp = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     for (std::size_t i = 0; i < s.components.size(); ++i)
@@ -945,11 +1108,5 @@ void AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
         }
         csv << '\n';
     }
-    csv.flush();
-    if (csv.status() != QTextStream::Ok || !_csv.flush())
-    {
-        const auto error = _csv.errorString();
-        stopCsv();
-        QMessageBox::warning(this, tr("CSV recording stopped"), error);
-    }
+    return csv.status() == QTextStream::Ok;
 }

@@ -2,13 +2,18 @@
 
 #include "AerodynamicDiagnostics.h"
 
+#include <QElapsedTimer>
 #include <QFile>
+#include <QTextStream>
 #include <QTimer>
 #include <QWidget>
 #include <functional>
 #include <optional>
+#include <string>
 
+class BAAirbus320JSONRigidBody;
 class JSONRigidBody;
+class QDateTime;
 class QLabel;
 class QPushButton;
 class QTabWidget;
@@ -18,9 +23,17 @@ class QtGameLoop;
 class AerodynamicDiagnosticsWindow final : public QWidget
 {
 public:
-    using Source = std::function<std::optional<AerodynamicSnapshot>()>;
-    AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Source source, std::function<JSONRigidBody*()> focusedBody);
+    // Pass an empty ID for the currently focused aircraft.
+    using Aircraft = std::function<BAAirbus320JSONRigidBody*(const std::string&)>;
+    AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
+                                std::function<JSONRigidBody*()> focusedBody,
+                                std::function<QString()> recordingPrefix, QString directory);
     void clearSnapshot();
+    void toggleRecording();
+    void stopRecording();
+    bool isRecording() const { return _csv.isOpen(); }
+    QString csvDirectory() const { return _directory; }
+    QString toolbarStatus() const;
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -28,6 +41,7 @@ protected:
 
 private:
     void poll();
+    void updatePolling();
     void buildOverview();
     void buildForces();
     void buildEngines();
@@ -39,19 +53,31 @@ private:
     void refreshEngines();
     void refreshRecordings();
     void chooseDirectory();
+    void saveCsvAs();
     void openReplay();
-    void toggleCsv();
-    void stopCsv();
-    void writeCsv(const AerodynamicSnapshot& sample);
+    QString defaultFileName(const QString& prefix, const QDateTime& localTime) const;
+    void startRecording(const QString& manualPath = {});
+    void finishRecording(const QString& error = {});
+    bool writeCsv(const AerodynamicSnapshot& sample);
+    bool flushCsv();
     void showNotice(const QString& message, const QString& detail = {});
 
     QtGameLoop& _simulator;
-    Source _source;
+    Aircraft _aircraft;
     std::function<JSONRigidBody*()> _focusedBody;
+    std::function<QString()> _recordingPrefix;
     QString _directory;
+    QString _lastNotice;
+    std::string _recordingAircraft;
+    qint64 _lastToolbarSecond = -1;
     std::optional<AerodynamicSnapshot> _sample;
+    const BAAirbus320JSONRigidBody* _sampleBody = nullptr;
     QTimer _timer;
+    QElapsedTimer _recordingTime;
+    QElapsedTimer _bufferTime;
+    QElapsedTimer _noticeTime;
     QFile _csv;
+    QTextStream _csvStream;
     QTabWidget* _tabs = nullptr;
     QWidget *_overviewData = nullptr, *_forceData = nullptr;
     QLabel *_overviewStatus = nullptr, *_forceStatus = nullptr, *_engineStatus = nullptr;
@@ -59,6 +85,6 @@ private:
     QTableWidget *_components = nullptr, *_balance = nullptr, *_tail = nullptr, *_engineTable = nullptr;
     QWidget *_pitchBars = nullptr, *_forceBars = nullptr, *_momentBars = nullptr, *_forceDiagram = nullptr;
     QLabel *_limiter = nullptr, *_recordingMode = nullptr, *_recordingFolder = nullptr;
-    QPushButton* _csvButton = nullptr;
+    QPushButton *_csvButton = nullptr, *_saveAsButton = nullptr;
     QLabel* _csvStatus = nullptr;
 };

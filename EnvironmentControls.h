@@ -23,7 +23,8 @@ public:
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
     qreal bottomEdge(QSizeF outsideView) const;
-    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info) const;
+    void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,
+               const QString& recordingStatus, bool recording) const;
     void paintMouseToggle(QPainter& painter, const QRectF& rect, bool enabled, bool highlighted) const;
     bool press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action);
     bool move(QPointF point, QSizeF outsideView);

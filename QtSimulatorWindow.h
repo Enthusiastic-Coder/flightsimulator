@@ -110,6 +110,8 @@ protected:
     static QJsonObject readSettings();
     void restoreSettings(const QJsonObject& state);
     void saveSettings();
+    AerodynamicDiagnosticsWindow& aerodynamicWindow();
+    void stopDiagnosticRecording();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();
     void switchAirport(Airport airport);
@@ -132,6 +134,7 @@ private:
 
     std::unique_ptr<GibraltarGraphics> _gibraltarGraphics;
     std::unique_ptr<AerodynamicDiagnosticsWindow> _aerodynamicWindow;
+    QString _diagnosticsDirectory;
     int _wheelDelta = 0;
     bool _showCursor;
     //bool _paused;

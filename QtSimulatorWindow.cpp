@@ -239,6 +239,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     switch (action)
     {
     case Action::ResetPosition:
+        stopDiagnosticRecording();
         body->airResetPos();
         break;
     case Action::ResetApproach:
@@ -246,6 +247,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(body);
         if (body->getState() == JSONRigidBody::STATE::PLAYBACK || (_airport == Airport::LXGB && !a320))
             break;
+        stopDiagnosticRecording();
         _flightDirector = {};
         if (a320)
         {
@@ -271,6 +273,8 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         body->startRecording();
         break;
     case Action::Playback:
+        if (body->getState() == JSONRigidBody::STATE::NORMAL)
+            stopDiagnosticRecording();
         body->togglePlayback();
         resetTimer();
         break;
@@ -392,6 +396,7 @@ QtSimulatorWindow::QtSimulatorWindow() :
 
 QtSimulatorWindow::~QtSimulatorWindow()
 {
+    stopDiagnosticRecording();
     delete _renderer;
 }
 
@@ -751,6 +756,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
         return false;
 
+    stopDiagnosticRecording();
     if (_aerodynamicWindow)
         _aerodynamicWindow->clearSnapshot();
     releasePlaybackPanel();
@@ -880,8 +886,9 @@ void QtSimulatorWindow::switchAirport(Airport airport)
 
 void QtSimulatorWindow::onUnInitialise()
 {
-    _aerodynamicWindow.reset();
+    stopDiagnosticRecording();
     saveSettings();
+    _aerodynamicWindow.reset();
     releaseGraphics();
 }
 
@@ -991,9 +998,41 @@ void QtSimulatorWindow::paintLandingGearPanel(QPainter& painter, TrackerAirbusRi
     painter.restore();
 }
 
+AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
+{
+    if (!_aerodynamicWindow)
+    {
+        _aerodynamicWindow = std::make_unique<AerodynamicDiagnosticsWindow>(*this,
+            [this](const std::string& id) -> BAAirbus320JSONRigidBody* {
+                if (id.empty())
+                    return dynamic_cast<BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
+                for (auto* aircraft : _trackerAircraft)
+                    if (aircraft->getID() == id)
+                        return dynamic_cast<BAAirbus320JSONRigidBody*>(aircraft);
+                return nullptr;
+            },
+            [this] { return _WorldSystem.focusedRigidBody(); },
+            [this] { return _airport == Airport::LXGB ? QStringLiteral("A320_LXGB") : QStringLiteral("A320_EGLL"); },
+            _diagnosticsDirectory);
+    }
+    return *_aerodynamicWindow;
+}
+
+void QtSimulatorWindow::stopDiagnosticRecording()
+{
+    if (_aerodynamicWindow)
+        _aerodynamicWindow->stopRecording();
+}
+
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (key == SimulatorShortcuts::csvRecord && e->modifiers() == SimulatorShortcuts::csvModifier)
+    {
+        if (!e->isAutoRepeat())
+            aerodynamicWindow().toggleRecording();
+        return;
+    }
     if (key == SimulatorShortcuts::landingLights)
     {
         if (!e->isAutoRepeat())
@@ -1007,20 +1046,8 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (e->isAutoRepeat())
             return;
-        if (!_aerodynamicWindow)
-        {
-            _aerodynamicWindow = std::make_unique<AerodynamicDiagnosticsWindow>(*this,
-                [this]() -> std::optional<AerodynamicSnapshot> {
-                    auto* body = dynamic_cast<BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
-                    if (!body || !isRunning() || body->getState() == JSONRigidBody::STATE::PLAYBACK)
-                        return std::nullopt;
-                    auto sample = body->consumeAerodynamicSnapshot();
-                    body->requestAerodynamicSnapshot();
-                    return sample;
-                },
-                [this] { return _WorldSystem.focusedRigidBody(); });
-        }
-        _aerodynamicWindow->setVisible(!_aerodynamicWindow->isVisible());
+        auto& window = aerodynamicWindow();
+        window.setVisible(!window.isVisible());
         return;
     }
     if (key == SimulatorShortcuts::landingGear)
@@ -1102,7 +1129,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     if(pBody)
     {
         if( key == Qt::Key_F5)
-            pBody->airResetPos();
+            handleSimulatorAction(EnvironmentControls::Action::ResetPosition);
 
         if( key == Qt::Key_F3)
             pBody->airSpoilerToggle(true);
@@ -1119,17 +1146,15 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         if( key == Qt::Key_R)
         {
             if( bShiftPressed )
-                pBody->startRecording();
+                handleSimulatorAction(EnvironmentControls::Action::Record);
             else if( bAltPressed )
-            {
-                pBody->togglePlayback();
-                resetTimer();
-            }
+                handleSimulatorAction(EnvironmentControls::Action::Playback);
         }
     }
 
     if( key == Qt::Key_F)
     {
+        stopDiagnosticRecording();
         if (bShiftPressed)
             _WorldSystem.prevFocusedRigidBody();
         else
@@ -1915,7 +1940,9 @@ void QtSimulatorWindow::onRender()
     QPainter painter(&paintDevice);
     if (!_cockpitView)
         _powerSliderControl.paint(painter, devicePixelRatio());
-    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info);
+    _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info,
+                       _aerodynamicWindow ? _aerodynamicWindow->toolbarStatus() : QString(),
+                       _aerodynamicWindow && _aerodynamicWindow->isRecording());
 
     auto* focus = _WorldSystem.focusedRigidBody();
     if (global_info)
@@ -2755,6 +2782,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
+        {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
         {QStringLiteral("global_force_lines_debug"), static_cast<int>(global_force_lines_debug)}
@@ -2810,6 +2838,7 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
+    _diagnosticsDirectory = state.value(QStringLiteral("DiagnosticsDirectory")).toString();
 }
 
 void QtSimulatorWindow::OnInitPolyMode()

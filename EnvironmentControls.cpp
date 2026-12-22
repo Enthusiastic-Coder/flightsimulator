@@ -143,7 +143,8 @@ qreal EnvironmentControls::bottomEdge(QSizeF outsideView) const
     return std::max(environmentBottom * layout.scale, actionBottom);
 }
 
-void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info) const
+void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,
+                                const QString& recordingStatus, bool recording) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
@@ -166,6 +167,23 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
         drawBadge(painter, layout.actionRect(i), QString::fromLatin1(button.label), selected);
     }
     painter.restore();
+
+    if (!recordingStatus.isEmpty())
+    {
+        const qreal contentWidth = painter.fontMetrics().horizontalAdvance(recordingStatus) + 30;
+        const qreal badgeScale = std::min(1.0, (outsideView.width() * 0.2 - 8.0) / contentWidth);
+        if (badgeScale > 0)
+        {
+            painter.save();
+            painter.translate((outsideView.width() - contentWidth * badgeScale) * 0.5, 8);
+            painter.scale(badgeScale, badgeScale);
+            const QRectF badge(0, 0, contentWidth, 23);
+            drawBadge(painter, badge, {});
+            painter.setPen(recording ? QColor(255, 111, 111) : QColor(235, 243, 251));
+            painter.drawText(badge, Qt::AlignCenter, recordingStatus);
+            painter.restore();
+        }
+    }
 
     painter.scale(layout.scale, layout.scale);
     drawBadge(painter, visibility, _visible ? QStringLiteral("HIDE") : QStringLiteral("ENV"));
