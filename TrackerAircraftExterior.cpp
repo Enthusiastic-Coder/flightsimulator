@@ -96,6 +96,7 @@ struct PartMotion
     Vector3F rotation;
     Vector3F hingeAxis;
     float hingeAngle = 0;
+    Vector3F slide;
     Vector3F wheelCenter;
     Vector3F wheelRotation;
     float suspension = 0;
@@ -106,6 +107,40 @@ float smoothUnit(double value)
 {
     const float t = static_cast<float>(std::clamp(value, 0.0, 1.0));
     return t * t * (3 - 2 * t);
+}
+
+struct A380Hinge
+{
+    std::string_view prefix;
+    Vector3F root;
+    Vector3F tip;
+};
+
+// Right-side hinge lines from the clean OBJ edges, in unaligned mesh metres.
+// Use the same lines for all six LODs: the simplified meshes trim some ends.
+const A380Hinge a380FlapHinges[] = {
+    {"flap_in_",  { 4.39f, 3.58f, -4.09f}, {11.75f, 4.51f, -1.80f}},
+    {"flap_out_", {11.83f, 4.69f, -1.85f}, {26.30f, 6.62f,  4.11f}},
+};
+const A380Hinge a380SlatHinges[] = {
+    {"LEflap_inb_", { 5.19f, 4.58f, -17.29f}, {13.25f, 5.51f, -10.59f}},
+    {"LEflap_mid_", {15.97f, 5.84f,  -8.49f}, {24.56f, 6.85f,  -2.44f}},
+    {"LEflap_out_", {27.10f, 7.15f,  -0.60f}, {36.13f, 8.18f,   5.61f}},
+};
+
+void setA380Hinge(PartMotion& motion, const A380Hinge& hinge, bool right, float angle)
+{
+    constexpr float meshCentreX = 0.0275f;
+    motion.hinge = hinge.root;
+    auto axis = hinge.tip - hinge.root;
+    if (!right)
+    {
+        motion.hinge.x = 2 * meshCentreX - motion.hinge.x;
+        axis.x = -axis.x;
+    }
+    // Both directed axes point towards +X. Mirroring does not reverse deflection.
+    motion.hingeAxis = axis.Unit() * (right ? 1.0f : -1.0f);
+    motion.hingeAngle = angle;
 }
 
 PartMotion motionFor(const Part& part, AircraftType type, const AircraftExteriorPose& pose)
@@ -199,6 +234,26 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     }
     else
     {
+        if (large)
+        {
+            for (const auto& hinge : a380FlapHinges)
+                if (begins(hinge.prefix))
+                {
+                    const float angle = right ? pose.flapRight : pose.flapLeft;
+                    setA380Hinge(motion, hinge, right, -angle);
+                    // Approximate Fowler track travel in the mesh's aft direction.
+                    // Use common travel to avoid pulling adjacent panels apart along the track.
+                    constexpr float fullTravelMetres = 0.75f;
+                    motion.slide.z = fullTravelMetres * smoothUnit(angle / 33.0);
+                    return motion;
+                }
+            for (const auto& hinge : a380SlatHinges)
+                if (begins(hinge.prefix))
+                {
+                    setA380Hinge(motion, hinge, right, right ? pose.slatRight : pose.slatLeft);
+                    return motion;
+                }
+        }
         motion.hinge = Vector3F(center.x, center.y, part.low.z);
         if (begins("aileron"))
             motion.rotation.x = right ? pose.aileronRight : pose.aileronLeft;
@@ -211,11 +266,6 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
         }
         else if (begins("flap_in_") || begins("flap_out_"))
             motion.rotation.x = (large ? -1.0f : 1.0f) * (right ? pose.flapRight : pose.flapLeft);
-        else if (large && begins("LEflap_"))
-        {
-            motion.hinge.z = part.high.z;
-            motion.rotation.x = right ? pose.slatRight : pose.slatLeft;
-        }
     }
     return motion;
 }
@@ -223,6 +273,8 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
 void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vector3F& alignment)
 {
     const auto hinge = motion.hinge + alignment;
+    if (!(motion.slide == Vector3F::Null()))
+        stack.Translate(motion.slide);
     stack.Translate(hinge);
     if (motion.hingeAngle != 0)
     {
