@@ -31,7 +31,7 @@ public:
     std::optional<BoundingBox> renderBounds() const override;
     void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
     void updateCameraView() override;
-    void airResetPos() override;
+    void reset() override;
     void airFlapIncr(int increment) override;
     void update(double dt) override;
     float getPower(int) override { return _propeller.throttle; }
@@ -61,9 +61,6 @@ private:
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
-    void positionAtAirport();
-
-    Airport _airport;
     std::array<AoaClData, 3> _wingPolars;
     AoaClData _tailPolar;
     AeroForceGenerator _leftWing{&_wingPolars[0], true}, _rightWing{&_wingPolars[0], true};

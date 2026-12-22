@@ -43,6 +43,7 @@ public:
     void nextFocusedRigidBody();
     void prevFocusedRigidBody();
     const std::list<JSONRigidBody*>& replayVehicles() const { return _bodyList; }
+    const std::list<JSONRigidBody*>& staticBodies() const { return _staticBodyList; }
     bool focusReplayVehicle(JSONRigidBody* body);
 
 // IFilePersist

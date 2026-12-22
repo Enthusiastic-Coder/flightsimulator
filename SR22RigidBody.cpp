@@ -3,7 +3,6 @@
 #include "EngineResponse.h"
 
 #include "AirProperties.h"
-#include "GibraltarLayout.h"
 #include "JSONRigidBodyBuilder.h"
 #include "QtKeyState.h"
 #include "SR22Reference.h"
@@ -23,8 +22,7 @@ constexpr double wheelLoads[] = {266, 567, 567};
 }
 
 SR22RigidBody::SR22RigidBody(Airport airport)
-    : JSONRigidBody(airport == Airport::EGLL ? "SR22:SR22_EGLL" : "SR22:SR22_LXGB", Type::PLANE),
-      _airport(airport)
+    : JSONRigidBody(airport == Airport::EGLL ? "SR22:SR22_EGLL" : "SR22:SR22_LXGB", Type::PLANE)
 {
     setMass(1400);
     const auto path = getPath();
@@ -88,8 +86,6 @@ SR22RigidBody::SR22RigidBody(Airport airport)
     for (auto* control : {rollSurface(_leftWing), rollSurface(_rightWing), pitchSurface(_leftTail),
                          pitchSurface(_rightTail), pitchSurface(_fin)})
         hydraulics().setResponseRate(control, 80);
-
-    positionAtAirport();
 }
 
 void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
@@ -126,32 +122,9 @@ std::optional<BoundingBox> SR22RigidBody::renderBounds() const
     return BoundingBox({-6.1f, -0.2f, -4.0f}, {6.1f, 2.8f, 4.1f});
 }
 
-void SR22RigidBody::positionAtAirport()
+void SR22RigidBody::reset()
 {
-    if (_airport == Airport::LXGB)
-    {
-        setPosition(GPSLocation(GibraltarLayout::eastLat, GibraltarLayout::eastLon, 0.10)
-                    + QVRotate(MathSupport<float>::MakeQHeading(GibraltarLayout::heading), Vector3F(0, 0, 253)));
-        setEuler(0, 267.5, 0);
-    }
-    else
-    {
-        // Use the south runway centreline beyond the A320's eastern start.
-        setPosition(GPSLocation(51.464950, -0.434100, 0.10)
-                    + QVRotate(MathSupport<float>::MakeQHeading(-90.28f), Vector3F(0, 0, -420)));
-        setEuler(0, 269.72, 0);
-    }
-    setVelocity(0, 0, 0);
-    setAngularVelocity(0, 0, 0);
-}
-
-void SR22RigidBody::airResetPos()
-{
-    reset();
-    positionAtAirport();
-    HeightData ground;
-    if (auto* world = _propeller.getWorld(); world && world->getHeightFromPosition(getGPSLocation(), ground))
-        setPosition(GPSLocation(getGPSLocation()._lat, getGPSLocation()._lng, 0.10 - ground.Height() + getGPSLocation()._height));
+    JSONRigidBody::reset();
     _flapDetent = 0;
     _flapDegrees = 0.0;
     _propeller.throttle = 0.0f;

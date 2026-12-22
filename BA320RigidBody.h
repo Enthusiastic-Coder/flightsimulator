@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Airport.h"
 #include "AerodynamicDiagnostics.h"
 #include <optional>
 
@@ -57,7 +56,7 @@ struct A320HighLiftState
 class BAAirbus320JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus320JSONRigidBody>
 {
 public:
-	BAAirbus320JSONRigidBody(std::string name, Airport airport = Airport::EGLL);
+	explicit BAAirbus320JSONRigidBody(std::string name);
     bool toggleLandingGear() override;
     LandingGearState landingGearState() override;
     void setRecorderHook(FlightRecorder& recorder) override;
@@ -107,7 +106,6 @@ public:
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
 
-    void airResetPos() override;
     void airResetApproachPos() override;
     void airResetApproachPos(const GPSLocation& position, float heading, double descentDegrees = 0.0);
     void airSpoilerToggle(bool bLeft) override;
@@ -144,8 +142,6 @@ private:
     bool _pitchGeometryDirty = false;
     A320HighLiftState _highLift;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
-	void initSpeedAndPos();
-    Airport _airport;
 	void addForceGenerators();
 
 };

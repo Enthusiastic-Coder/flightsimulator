@@ -647,7 +647,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("C / V · W / S · . / ,"), tr("Also adjust chase azimuth, height and distance respectively.")},
         {tr("Space"), tr("Level camera roll.")},
         {tr("− / + or ="), tr("Zoom out / in.")},
-        {tr("F5"), tr("Reset position and recentre the camera. Also available as RESET POS.")},
+        {tr("F5"), tr("Reset the selected aircraft to its parking stand if clear. Also available as RESET POS.")},
         {keyText(resetApproach), tr("Reset to an approach for the current runway or airport where supported. Also available as RESET APPR.")},
         {keyText(ils) + QStringLiteral(" / ") + keyText(ils, Qt::ShiftModifier),
             tr("Cycle the airport’s ILS selections / turn ILS off.")},

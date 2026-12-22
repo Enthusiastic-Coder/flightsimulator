@@ -5,7 +5,12 @@
 #include "JSONRigidBodyCollection.h"
 #include "JSONRigidBody.h"
 #include "WorldSystem.h"
+#include "AirportParking.h"
+#include "BA320RigidBody.h"
+#include "BA380RigidBody.h"
 #include "GibraltarLayout.h"
+#include "HarrierRigidBody.h"
+#include "SR22RigidBody.h"
 
 #include "MipMapTerrainMeshModelCollection.h"
 #include "HeightData.h"
@@ -44,6 +49,16 @@ namespace
 {
 constexpr double nauticalMile = 1852.0;
 constexpr double ilsGlideSlopeDegrees = 3.0;
+
+std::optional<AirportParking::Aircraft> parkingType(const JSONRigidBody& body)
+{
+    using Aircraft = AirportParking::Aircraft;
+    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(&body)) return Aircraft::A320;
+    if (dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)) return Aircraft::A380;
+    if (dynamic_cast<const SR22RigidBody*>(&body)) return Aircraft::SR22;
+    if (dynamic_cast<const HarrierJSONRigidBody*>(&body)) return Aircraft::Harrier;
+    return std::nullopt;
+}
 }
 
 WorldSystem::WorldSystem() :
@@ -123,8 +138,6 @@ void WorldSystem::resetAirportCamera()
     if (!aircraft)
         return;
 
-    _cameraMode = CameraMode::Free;
-
     const auto position = aircraft->getGPSLocation() + Vector3F(0, 10, 100);
     for (const auto mode : {Free, FreeLooking})
     {
@@ -135,6 +148,158 @@ void WorldSystem::resetAirportCamera()
     }
     _handheldPlaced = false;
     updateCameraView();
+}
+
+WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Airport airport) const
+{
+    using Status = GroundSpawn::Status;
+    const auto aircraft = parkingType(body);
+    if (!aircraft)
+        return {};
+
+    const auto stand = std::find_if(AirportParking::stands.begin(), AirportParking::stands.end(),
+        [&](const auto& entry) { return entry.airport == airport && entry.aircraft == *aircraft; });
+    if (stand == AirportParking::stands.end())
+        return {Status::Unavailable};
+
+    GroundSpawn spawn{Status::Unavailable, AirportParking::location(*stand)};
+    const auto& layout = AirportParking::layout(airport);
+    spawn.attitude.y = std::fmod(layout.runwayHeading + stand->headingOffset + 360.0, 360.0);
+    HeightData surface;
+    if (!_TerrainCollection.getHeightFromPosition(spawn.position, surface))
+        return spawn;
+    spawn.position._height -= surface.Height();
+
+    const auto footprint = AirportParking::footprints[static_cast<std::size_t>(*aircraft)];
+    const auto occupiesStand = [&](const JSONRigidBody* other) {
+        if (other == &body)
+            return false;
+        const auto offset = spawn.position.offSetTo(other->getGPSLocation());
+        double radius = 4.0, low = -2.0, high = 4.0;
+        if (const auto type = parkingType(*other))
+        {
+            const auto bounds = AirportParking::footprints[static_cast<std::size_t>(*type)];
+            radius = bounds.radius();
+            low = -3.0;
+            high = bounds.height;
+        }
+        else if (const auto bounds = other->renderBounds())
+        {
+            const auto minimum = bounds->getMin();
+            const auto maximum = bounds->getMax();
+            radius = std::hypot(std::max(std::abs(minimum.x), std::abs(maximum.x)),
+                                std::max(std::abs(minimum.z), std::abs(maximum.z)));
+            low = minimum.y;
+            high = maximum.y;
+        }
+        constexpr double standClearance = 5.0;
+        return offset.MagnitudeXZ() < footprint.radius() + radius + standClearance &&
+            offset.y + low < footprint.height + standClearance && offset.y + high > -standClearance;
+    };
+    const auto& vehicles = _rigidBodyCollection.replayVehicles();
+    const auto& structures = _rigidBodyCollection.staticBodies();
+    if (std::any_of(vehicles.begin(), vehicles.end(), occupiesStand) ||
+        std::any_of(structures.begin(), structures.end(), occupiesStand))
+    {
+        spawn.status = Status::Occupied;
+        return spawn;
+    }
+
+    std::vector<Vector3D> wheelContacts;
+    for (const auto& entry : body._force_generator_map)
+        if (auto* wheel = dynamic_cast<WheelSpringForceGenerator*>(entry.second))
+            wheelContacts.push_back(wheel->spring().equilibriumContactPosition(wheel->getContactPoint()));
+    if (wheelContacts.size() < 3)
+        return spawn;
+
+    // Fit the existing gear to the terrain in the parking heading frame. X and
+    // Z are horizontal wheel positions and Y is the required vertical correction.
+    const auto heading = MathSupport<double>::MakeQHeading(spawn.attitude.y);
+    std::vector<Vector3D> samples(wheelContacts.size());
+    constexpr int fitIterations = 4;
+    for (int iteration = 0; iteration <= fitIterations; ++iteration)
+    {
+        const auto rotation = MathSupport<double>::MakeQOrientation(spawn.attitude);
+        const auto gpsRotation = spawn.position.makeQOrientation();
+        Vector3D mean;
+        double highestCorrection = -std::numeric_limits<double>::infinity();
+        double lowestCorrection = std::numeric_limits<double>::infinity();
+        for (std::size_t i = 0; i < wheelContacts.size(); ++i)
+        {
+            const auto offset = QVRotate(rotation, wheelContacts[i] - body.cg()) + body.cg();
+            const GPSLocation contact(spawn.position.position() + QVRotate(gpsRotation, offset));
+            if (!_TerrainCollection.getHeightFromPosition(contact, surface) || !std::isfinite(surface.Height()))
+                return spawn;
+            const auto local = QVRotate(~heading, offset);
+            samples[i] = Vector3D(local.x, -surface.Height(), local.z);
+            highestCorrection = std::max(highestCorrection, samples[i].y);
+            lowestCorrection = std::min(lowestCorrection, samples[i].y);
+            mean += samples[i];
+        }
+        if (iteration == fitIterations)
+        {
+            // Let the existing suspension settle the small residual after the
+            // fit. Refuse steps or slopes that cannot support this parked pose.
+            if (highestCorrection - lowestCorrection > 0.15 ||
+                std::abs(spawn.attitude.x) > 12.0 || std::abs(spawn.attitude.z) > 12.0)
+                return spawn;
+            spawn.position._height += static_cast<float>(highestCorrection);
+            spawn.status = Status::Ready;
+            return spawn;
+        }
+
+        mean /= static_cast<double>(samples.size());
+        double xx = 0, zz = 0, xz = 0, xy = 0, zy = 0;
+        for (const auto& sample : samples)
+        {
+            const auto d = sample - mean;
+            xx += d.x * d.x;
+            zz += d.z * d.z;
+            xz += d.x * d.z;
+            xy += d.x * d.y;
+            zy += d.z * d.y;
+        }
+        const double determinant = xx * zz - xz * xz;
+        if (determinant <= 1e-8)
+            return spawn;
+        const auto roll = std::atan((xy * zz - zy * xz) / determinant);
+        const auto pitch = std::atan((zy * xx - xy * xz) / determinant);
+        spawn.attitude.z -= RadiansToDegrees(roll);
+        spawn.attitude.x += RadiansToDegrees(pitch);
+        spawn.position._height += static_cast<float>(mean.y);
+    }
+    return spawn;
+}
+
+void WorldSystem::applyGroundSpawn(JSONRigidBody& body, const GroundSpawn& spawn)
+{
+    if (spawn.status != GroundSpawn::Status::Ready)
+        return;
+    body.reset();
+    body.setPower(0.0f);
+    body.setWorldFrame();
+    body.setForce({});
+    body.setTorque({});
+    body.setPosition(spawn.position);
+    body.setEuler(spawn.attitude);
+    body.setVelocity(0, 0, 0);
+    body.setAngularVelocity(0, 0, 0);
+    body.GSRigidBody::update(0.0);
+}
+
+void WorldSystem::spawnAirportAircraft(Airport airport)
+{
+    for (auto* body : _rigidBodyCollection.replayVehicles())
+    {
+        const auto spawn = groundSpawn(*body, airport);
+        if (spawn.status == GroundSpawn::Status::Ready)
+            applyGroundSpawn(*body, spawn);
+        else if (spawn.status != GroundSpawn::Status::Unsupported)
+        {
+            qWarning("Could not place %s at its airport stand", body->getID().c_str());
+            body->setShowState(false);
+        }
+    }
 }
 
 bool WorldSystem::onSyncKeyPress()
@@ -446,14 +611,14 @@ void WorldSystem::loadAirportScenery(Airport airport)
             _ilsApproaches[static_cast<int>(eastbound)] = IlsApproach{atSurface(westThreshold), eastThreshold, eastboundDatum};
         };
 
-        const GPSLocation northThreshold(51.477675, -0.433283);
+        const GPSLocation northThreshold(AirportParking::heathrow.latitude, AirportParking::heathrow.longitude);
         const GPSLocation southThreshold(51.464950, -0.434100);
         // ILS reference datum heights in metres from the NATS Heathrow precision approach terrain charts.
-        addHeathrowRunway(northThreshold, -90.29f, 3901, 309, "heathrow_09l_27r.png",
+        addHeathrowRunway(northThreshold, AirportParking::heathrow.runwayHeading, 3901, 309, "heathrow_09l_27r.png",
                           IlsRunway::R27R, IlsRunway::R09L, 18.3, 15.5);
         addHeathrowRunway(southThreshold, -90.28f, 3658, 308, "heathrow_09r_27l.png",
                           IlsRunway::R27L, IlsRunway::R09R, 17.1, 15.8);
-        loadHeathrowSurfaces(northThreshold, -90.29f);
+        loadHeathrowSurfaces(northThreshold, AirportParking::heathrow.runwayHeading);
 
         // Simplified terminal-side parallels and exits, measured from each eastern threshold.
         const auto addHeathrowTaxiways = [&](GPSLocation threshold, float heading, float length, float offset)
@@ -505,7 +670,7 @@ void WorldSystem::loadAirportScenery(Airport airport)
             attach(std::move(exits), 0.06f);
         };
 
-        addHeathrowTaxiways(northThreshold, -90.29f, 3901, -142.0f);
+        addHeathrowTaxiways(northThreshold, AirportParking::heathrow.runwayHeading, 3901, -142.0f);
         addHeathrowTaxiways(southThreshold, -90.28f, 3658, 125.0f);
 
     }

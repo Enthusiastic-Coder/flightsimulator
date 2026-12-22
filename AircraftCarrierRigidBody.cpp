@@ -102,16 +102,10 @@ float AircraftCarrierJSONRigidBody::getPowerOutput(int engine)
 	return __super::getPowerOutput(engine);
 }
 
-bool AircraftCarrierJSONRigidBody::onSyncKeyPress()
+void AircraftCarrierJSONRigidBody::airResetPos()
 {
-    if( simulatorKeyDown(Qt::Key_F5) ) //Reset
-    {
-		reset();
-		initSpeedAndPos();
-		return true;
-	}
-
-	return false;
+    reset();
+    initSpeedAndPos();
 }
 
 void AircraftCarrierJSONRigidBody::initSpeedAndPos()

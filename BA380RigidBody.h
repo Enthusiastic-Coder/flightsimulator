@@ -109,7 +109,6 @@ private:
     void configureHighLiftAerodynamics();
     bool mainGearOnGround();
     double highLiftAirspeed();
-	void initSpeedAndPos();
     Airport _airport;
 	void addForceGenerators();
 

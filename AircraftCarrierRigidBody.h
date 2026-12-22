@@ -35,7 +35,7 @@ public:
 	
 	void update(double dt) override;
     bool onMouseWheel(int wheelDelta) override;
-    bool onSyncKeyPress() override;
+    void airResetPos() override;
 
 	float getPower(int engine) override;
 	float getPowerOutput(int engine) override;

@@ -69,6 +69,7 @@ public:
     double getSteeringAngle();
 	bool isGroundContact();
 	Vector3D separatorPosition(const Vector3D& contactPos) const;
+    Vector3D equilibriumContactPosition(const Vector3D& attachment) const;
 
 	double wheelAnglePosition() const;
 	double getLocalSteeringDirection();

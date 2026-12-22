@@ -355,6 +355,11 @@ Vector3D SpringModel::separatorPosition(const Vector3D& contactPos) const
 	return contactPos + _separator_distance * _spring_normal;
 }
 
+Vector3D SpringModel::equilibriumContactPosition(const Vector3D& attachment) const
+{
+    return attachment + _spring_equilibrium * _spring_normal;
+}
+
 void SpringModel::applyGroundForce(double dt)
 {
 	_normalMass = _springForce / _gravity.y;

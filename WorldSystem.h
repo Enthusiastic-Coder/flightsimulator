@@ -59,6 +59,17 @@ public:
 
 	bool onInitialise(Airport airport = Airport::EGLL);
     void resetAirportCamera();
+
+    struct GroundSpawn
+    {
+        enum class Status { Unsupported, Unavailable, Occupied, Ready };
+        Status status = Status::Unsupported;
+        GPSLocation position;
+        Vector3D attitude;
+    };
+    GroundSpawn groundSpawn(const JSONRigidBody& body, Airport airport) const;
+    void applyGroundSpawn(JSONRigidBody& body, const GroundSpawn& spawn);
+    void spawnAirportAircraft(Airport airport);
 	void unloadAirportScene();
 
 	double GetGravityFromPosition(const GPSLocation& location);

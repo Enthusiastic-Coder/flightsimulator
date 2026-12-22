@@ -352,7 +352,6 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 	_front_wheel.spring().setDrivingState(SpringModel::DrivingState::NEUTRAL);
 #pragma endregion
 
-	initSpeedAndPos();
 }
 
 void HarrierJSONRigidBody::setNozzleAngle(float fNozzleAngle)
@@ -458,13 +457,6 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
             setNozzleAngle(i*10.0f);
             return true;
         }
-
-    if( simulatorKeyDown(Qt::Key_F5)) //Reset
-	{
-		reset();
-		initSpeedAndPos();
-		return true;
-	}
 
     if (_airport == Airport::EGLL && simulatorKeyDown(Qt::Key_F7))
 	{
@@ -813,37 +805,6 @@ void HarrierJSONRigidBody::updateCameraView()
         break;
     }
 }
-
-void HarrierJSONRigidBody::initSpeedAndPos()
-{
-	double deg = 5+20;
-	double deg2 = 0;
-	double ang = DegreesToRadians(deg2);
-	double speed = 70.0f/5;
-
-	setVelocity( -speed*sin(ang), 0, -speed*cos(ang) );
-	setPosition( 0, 120, 40 );
-
-	setPosition( GPSLocation() );
-	setEuler( 0, deg, 0 );
-
-	setVelocity(0,0,0);
-	setAngularVelocity( 0, 0, 0 );
-
-	setPosition(GPSLocation(51.4648,-0.4719087,22));
-	setVelocity(0,0,0);
-	setEuler( 5,90,-0.1);
-	
-    if (_airport == Airport::LXGB)
-    {
-        setPosition(GPSLocation(36.151473, -5.339665, 50) + Vector3F(1000, 0, 0));
-        setEuler(0, 270, 0);
-    }
-    else
-    {
-        setPosition( GPSLocation(51.464951, -0.434115,22));
-    }
-} 
 
 void HarrierJSONRigidBody::addForceGenerators()
 {

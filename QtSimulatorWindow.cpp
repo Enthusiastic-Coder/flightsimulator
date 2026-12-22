@@ -23,6 +23,7 @@
 #include <QScopeGuard>
 #include <QVector4D>
 #include <QMessageBox>
+#include <QToolTip>
 #include <QMenu>
 #include <QAction>
 #include <QKeyEvent>
@@ -251,9 +252,26 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     switch (action)
     {
     case Action::ResetPosition:
+    {
+        using SpawnStatus = WorldSystem::GroundSpawn::Status;
+        if (body->getState() == JSONRigidBody::STATE::PLAYBACK || _videoCapture)
+            break;
+        const auto spawn = _WorldSystem.groundSpawn(*body, _airport);
+        if (spawn.status == SpawnStatus::Occupied || spawn.status == SpawnStatus::Unavailable)
+        {
+            QToolTip::showText(mapToGlobal(QPoint(width() / 2, 38)), spawn.status == SpawnStatus::Occupied
+                ? tr("Parking stand occupied. Aircraft position unchanged.")
+                : tr("Parking surface is unavailable. Aircraft position unchanged."));
+            break;
+        }
         stopDiagnosticRecording();
-        body->airResetPos();
+        if (spawn.status == SpawnStatus::Ready)
+            _WorldSystem.applyGroundSpawn(*body, spawn);
+        else
+            body->airResetPos();
+        refreshActiveCamera(true);
         break;
+    }
     case Action::ResetApproach:
     {
         auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(body);
@@ -730,12 +748,12 @@ bool QtSimulatorWindow::onInitialise()
     return true;
 }
 
-void QtSimulatorWindow::refreshActiveCamera()
+void QtSimulatorWindow::refreshActiveCamera(bool snap)
 {
     _WorldSystem.updateCameraView();
     auto* view = _WorldSystem.getCameraView();
     _camera.setRemoteViewPtr(view);
-    if (!isRunning() || !view->getSmoothMode())
+    if (snap || !isRunning() || !view->getSmoothMode())
     {
         _camera.fastForwardLocalView();
         ensureCameraAboveGround();
@@ -810,14 +828,14 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _pendingMouseToggle = nullptr;
 
     const bool gibraltar = airport == Airport::LXGB;
-    _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB", airport));
+    _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB"));
     _trackerAircraft.push_back(new BAAirbus380JSONRigidBody(gibraltar ? "BAA380:A380_LXGB" : "BAA380:A380_A_GIB", airport));
     for (auto* aircraft : _trackerAircraft)
         _WorldSystem.addJSONBody(aircraft);
 
+    _WorldSystem.addJSONBody(new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL", airport));
     if (gibraltar)
     {
-        _WorldSystem.addJSONBody(new HarrierJSONRigidBody("Harrier:Harrier_A_GIB", airport));
         auto* carrier = new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport);
         _WorldSystem.addJSONBody(carrier);
         _oceanCarrier = carrier;
@@ -861,6 +879,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _ilsRunway = _WorldSystem.hasIlsApproach(previousIls) ? previousIls : IlsRunway::Off;
     _environment.weather().refreshForAirport();
     _cloudClock.invalidate();
+    _WorldSystem.spawnAirportAircraft(airport);
     _WorldSystem.loadBodyRecorderedData();
     _WorldSystem.resetAirportCamera();
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
@@ -1243,35 +1262,15 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     const bool bShiftPressed = e->modifiers().testFlag(Qt::ShiftModifier);
     const bool bAltPressed = e->modifiers().testFlag(Qt::AltModifier);
 
-    if( key == Qt::Key_F5 )
+    if (key == Qt::Key_F5)
     {
-        /*_towTruck.initSpefile:///C:/Project/Code/Qt/FlightSimulator/Release/lastGPSpos.binedAndPos();
-            _towTruck.reset();
-            _towTruck.setPosition(GPSLocation(51.4648,-0.4719087) + VectorD(-150,0,-20));
-            _towTruck.setOrientation(0,90,0);
-
-            _towBar.initSpeedAndPos();
-            _towBar.reset();
-            _towBar.setPosition(GPSLocation(51.4648,-0.4719087)+ VectorD(-150,0,0));
-            _towBar.setOrientation(0,90,0);
-
-            _audiA8.reset();
-            _audiA8.setPosition(GPSLocation(51.46731605,-0.47542586,0.5 ) + VectorD(0,0,250) );
-            _audiA8.setOrientation(0,0,0);*/
-
-
-        if( pBody )
-        {
-            _camera.remoteView()->setPosition( pBody->getGPSLocation() + Vector3F(0,0,100));
-            _camera.fastForwardLocalView();
-        }
+        if (!e->isAutoRepeat())
+            handleSimulatorAction(EnvironmentControls::Action::ResetPosition);
+        return;
     }
 
     if(pBody)
     {
-        if( key == Qt::Key_F5)
-            handleSimulatorAction(EnvironmentControls::Action::ResetPosition);
-
         if( key == Qt::Key_F3)
             pBody->airSpoilerToggle(true);
 

@@ -113,15 +113,14 @@ void BAAirbus320CustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name, Airport airport) :
+BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name) :
     TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A320),
     //_windTunnel(_left_wing,_right_wing),
     _vertical_tail(&_rudderAoaData),
     _left_wing(&_wingAoaData,true),
     _right_wing(&_wingAoaData, true),
     _left_tail_wing(&_elevatorAoaData),
-    _right_tail_wing(&_elevatorAoaData),
-    _airport(airport)
+    _right_tail_wing(&_elevatorAoaData)
 {
     setMass( 42800 );
 
@@ -296,7 +295,6 @@ BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name, Airport air
 #pragma endregion
 
     addForceGenerators();
-    initSpeedAndPos();
 }
 
 bool BAAirbus320JSONRigidBody::onMouseWheel(int wheelDelta)
@@ -943,12 +941,6 @@ void BAAirbus320JSONRigidBody::updateCameraView()
     }
 }
 
-void BAAirbus320JSONRigidBody::airResetPos()
-{
-    reset();
-    initSpeedAndPos();
-}
-
 void BAAirbus320JSONRigidBody::airResetApproachPos()
 {
     double fMilesOut = 3.5f;
@@ -1042,37 +1034,6 @@ void BAAirbus320JSONRigidBody::applyBrakes(bool bApply)
 bool BAAirbus320JSONRigidBody::onSyncKeyPress()
 {
     return false;
-}
-
-void BAAirbus320JSONRigidBody::initSpeedAndPos()
-{
-    double deg = 5+20;
-    double deg2 = 0;
-    double ang = DegreesToRadians(deg2);
-    double speed = 70.0f/5;
-
-    setVelocity( -speed*sin(ang), 0, -speed*cos(ang) );
-    setPosition( 0, 120, 40 );
-
-    setPosition( GPSLocation() );
-    setEuler( 0, deg, 0 );
-
-    setVelocity(0,0,0);
-    setAngularVelocity( 0, 0, 0 );
-
-    setPosition(GPSLocation(51.4648,-0.4719087,22));
-    setVelocity(0,0,0);
-    setEuler( 5,270,-0.1);
-
-    if (_airport == Airport::LXGB)
-    {
-        setEuler(0, 270, 0);
-        setPosition( GPSLocation(36.151473, -5.339665,5));
-    }
-    else
-    {
-        setPosition( GPSLocation(51.464951, -0.434115,22));
-    }
 }
 
 void BAAirbus320JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& group)

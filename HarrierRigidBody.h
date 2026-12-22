@@ -102,7 +102,6 @@ private:
     int _flapDetent = 0;
     float _recordedNozzlePitch = 0;
 
-	void initSpeedAndPos();
     Airport _airport;
 	void addForceGenerators();
 

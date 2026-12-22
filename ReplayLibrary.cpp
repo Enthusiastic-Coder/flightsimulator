@@ -64,8 +64,7 @@ ReplayLibrary::Entry ReplayLibrary::inspect(const QString& path)
     if (code == QStringLiteral("A320") || code == QStringLiteral("A380") || code == QStringLiteral("SR22") ||
         code == QStringLiteral("Harrier") || code == QStringLiteral("Audi") || code == QStringLiteral("Carrier"))
         entry.aircraft = code;
-    if (stem.contains(QStringLiteral("_LXGB"), Qt::CaseInsensitive) ||
-        entry.aircraft == QStringLiteral("Harrier") || entry.aircraft == QStringLiteral("Carrier"))
+    if (stem.contains(QStringLiteral("_LXGB"), Qt::CaseInsensitive))
         entry.airport = QStringLiteral("LXGB");
     else if (stem.contains(QStringLiteral("_EGLL"), Qt::CaseInsensitive) || entry.dynamicTest ||
              entry.aircraft == QStringLiteral("Audi") ||
@@ -73,6 +72,8 @@ ReplayLibrary::Entry ReplayLibrary::inspect(const QString& path)
               stem.startsWith(QStringLiteral("flightrecorded_"), Qt::CaseInsensitive) &&
               stem.endsWith(QStringLiteral("_A_GIB"), Qt::CaseInsensitive)))
         entry.airport = QStringLiteral("EGLL");
+    else if (entry.aircraft == QStringLiteral("Harrier") || entry.aircraft == QStringLiteral("Carrier"))
+        entry.airport = QStringLiteral("LXGB");
     const auto stamp = QRegularExpression(QStringLiteral("(?:^|_)([0-9]{8}_[0-9]{6})(?:_([0-9]{3})Z)?(?:_|$)")).match(stem);
     if (stamp.hasMatch())
     {
