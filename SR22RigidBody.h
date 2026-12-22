@@ -16,6 +16,12 @@ public:
     TrackerAircraftExterior& exterior() { return _exterior; }
     AircraftExteriorPose exteriorPose();
     float rpm() const { return _propeller.rpm; }
+    std::optional<double> thrustNewtons(bool playback) const
+    {
+        if (playback && !_propeller.engineSample)
+            return std::nullopt;
+        return _propeller.thrustNewtons;
+    }
     double flapDegrees() const { return _flapDegrees; }
     int flapDetent(bool playback) const;
 

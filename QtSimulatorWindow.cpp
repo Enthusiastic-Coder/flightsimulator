@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "SimulatorShortcuts.h"
 #include <QCursor>
 #include "ShaderFiles.h"
 #include "OceanReference.h"
@@ -991,7 +992,7 @@ void QtSimulatorWindow::paintLandingGearPanel(QPainter& painter, TrackerAirbusRi
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
-    if (key == Qt::Key_F12)
+    if (key == SimulatorShortcuts::landingLights)
     {
         if (!e->isAutoRepeat())
         {
@@ -1000,13 +1001,13 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         }
         return;
     }
-    if (key == Qt::Key_F11)
+    if (key == SimulatorShortcuts::diagnostics)
     {
         if (e->isAutoRepeat())
             return;
         if (!_aerodynamicWindow)
         {
-            _aerodynamicWindow = std::make_unique<AerodynamicDiagnosticsWindow>(
+            _aerodynamicWindow = std::make_unique<AerodynamicDiagnosticsWindow>(*this,
                 [this]() -> std::optional<AerodynamicSnapshot> {
                     auto* body = dynamic_cast<BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
                     if (!body || !isRunning() || body->getState() == JSONRigidBody::STATE::PLAYBACK)
@@ -1014,12 +1015,13 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
                     auto sample = body->consumeAerodynamicSnapshot();
                     body->requestAerodynamicSnapshot();
                     return sample;
-                });
+                },
+                [this] { return _WorldSystem.focusedRigidBody(); });
         }
         _aerodynamicWindow->setVisible(!_aerodynamicWindow->isVisible());
         return;
     }
-    if (key == Qt::Key_G)
+    if (key == SimulatorShortcuts::landingGear)
     {
         if (e->isAutoRepeat())
             return;
@@ -1027,7 +1029,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         update();
         return;
     }
-    if (key == Qt::Key_F10)
+    if (key == SimulatorShortcuts::livery)
     {
         auto* focus = _WorldSystem.focusedRigidBody();
         auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(focus);
@@ -1043,7 +1045,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         }
         return;
     }
-    if (key == Qt::Key_F9)
+    if (key == SimulatorShortcuts::ils)
     {
         if (!e->isAutoRepeat())
         {
@@ -1061,7 +1063,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         }
         return;
     }
-    if (key == Qt::Key_F7)
+    if (key == SimulatorShortcuts::resetApproach)
     {
         if (!e->isAutoRepeat())
             handleSimulatorAction(EnvironmentControls::Action::ResetApproach);

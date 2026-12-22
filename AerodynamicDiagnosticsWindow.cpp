@@ -1,20 +1,41 @@
+#include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "BA320RigidBody.h"
+#include "BA380RigidBody.h"
+#include "HarrierRigidBody.h"
+#include "QtGameLoop.h"
+#include "SimulatorShortcuts.h"
+#include "SR22RigidBody.h"
 
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QFontDatabase>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QHBoxLayout>
 #include <QHideEvent>
 #include <QKeySequence>
-#include <QMessageBox>
+#include <QLabel>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QStandardPaths>
 #include <QStringList>
-#include <QTextStream>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QMessageBox>
+#include <QUrl>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -22,24 +43,31 @@ const QColor accent(105, 219, 234);
 const QColor ink(224, 233, 244);
 const QColor muted(161, 180, 198);
 const QColor rule(50, 72, 92);
+const QColor green(124, 223, 177);
+const QColor amber(247, 185, 114);
+const QColor red(255, 135, 144);
 const QStringList configurations{"0", "1", "1+F", "2", "3", "FULL"};
+const QString unavailable = QStringLiteral("—");
 constexpr double knotsPerMps = 1.0 / 0.514444444444;
 constexpr double degreesPerRad = 180.0 / 3.141592653589793;
 
 QString number(double value, int precision = 2)
 {
-    return QString::number(value, 'f', precision);
+    return std::isfinite(value) ? QString::number(value, 'f', precision) : unavailable;
 }
 
 QString signedNumber(double value, int precision = 2)
 {
+    if (!std::isfinite(value))
+        return unavailable;
     return (value >= 0 && !std::signbit(value) ? QStringLiteral("+") : QString()) + number(value, precision);
 }
 
 QString vectorText(const Vector3D& v, int precision = 2)
 {
-    return QStringLiteral("%1  %2  %3").arg(signedNumber(v.x, precision),
-                                           signedNumber(v.y, precision), signedNumber(v.z, precision));
+    return QStringLiteral("%1  %2  %3").arg(signedNumber(v.x, precision).rightJustified(7),
+                                           signedNumber(v.y, precision).rightJustified(7),
+                                           signedNumber(v.z, precision).rightJustified(7));
 }
 
 const DiagnosticComponent& component(const AerodynamicSnapshot& sample, ForceGroup group)
@@ -62,21 +90,271 @@ DiagnosticWrench subtotal(const AerodynamicSnapshot& sample, std::initializer_li
     }
     return result;
 }
+
+QLabel* heading(const QString& text, QVBoxLayout* layout)
+{
+    auto* label = new QLabel(text);
+    label->setProperty("role", "heading");
+    layout->addWidget(label);
+    return label;
 }
 
-AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(Source source)
-    : _source(std::move(source)), _csvButton(new QPushButton(tr("Start CSV…"), this))
+QLabel* note(const QString& text, QVBoxLayout* layout)
 {
-    setWindowTitle(tr("A320 aerodynamic diagnostics"));
+    auto* label = new QLabel(text);
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(true);
+    label->setStyleSheet("color: #a1b4c6");
+    layout->addWidget(label);
+    return label;
+}
+
+void status(QLabel* label, const QString& text, const QColor& color)
+{
+    const auto style = QStringLiteral("color: %1").arg(color.name());
+    if (label->styleSheet() != style)
+        label->setStyleSheet(style);
+    if (label->text() != text)
+        label->setText(text);
+}
+
+QVBoxLayout* page(QTabWidget* tabs, const QString& title)
+{
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(16, 14, 16, 16);
+    layout->setSpacing(10);
+    scroll->setWidget(content);
+    tabs->addTab(scroll, title);
+    return layout;
+}
+
+QVBoxLayout* section(QLayout* layout, const QString& title)
+{
+    auto* panel = new QFrame;
+    panel->setProperty("role", "panel");
+    layout->addWidget(panel);
+    auto* contents = new QVBoxLayout(panel);
+    contents->setContentsMargins(12, 10, 12, 10);
+    contents->setSpacing(7);
+    heading(title, contents);
+    return contents;
+}
+
+QTableWidget* table(QVBoxLayout* layout, const QStringList& columns, int rows,
+                    int minimumColumnWidth = 78, int firstColumnWidth = 130)
+{
+    auto* widget = new QTableWidget(rows, static_cast<int>(columns.size()));
+    widget->setHorizontalHeaderLabels(columns);
+    widget->verticalHeader()->hide();
+    widget->verticalHeader()->setDefaultSectionSize(26);
+    widget->horizontalHeader()->setMinimumSectionSize(minimumColumnWidth);
+    widget->horizontalHeader()->setFixedHeight(28);
+    widget->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    widget->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+    widget->horizontalHeader()->resizeSection(0, firstColumnWidth);
+    widget->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    widget->setSelectionMode(QAbstractItemView::NoSelection);
+    widget->setFocusPolicy(Qt::NoFocus);
+    widget->setAlternatingRowColors(true);
+    widget->setShowGrid(false);
+    widget->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // Keep the page in charge of vertical scrolling and leave room for wide tables.
+    widget->setFixedHeight(28 + rows * 26 + 20);
+    layout->addWidget(widget);
+    return widget;
+}
+
+void row(QTableWidget* table, int index, const QStringList& values, bool numeric = true)
+{
+    for (int column = 0; column < values.size(); ++column)
+    {
+        auto* cell = table->item(index, column);
+        if (!cell)
+        {
+            cell = new QTableWidgetItem;
+            if (numeric && column > 0)
+            {
+                cell->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                cell->setForeground(accent);
+            }
+            table->setItem(index, column, cell);
+        }
+        if (cell->text() != values[column])
+            cell->setText(values[column]);
+    }
+}
+
+class SignedBars final : public QWidget
+{
+public:
+    explicit SignedBars(QStringList names) : _names(std::move(names))
+    {
+        setFixedHeight(31 * static_cast<int>(_names.size()));
+    }
+
+    void setValues(std::initializer_list<double> values)
+    {
+        std::copy(values.begin(), values.end(), _values.begin());
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        double range = 1;
+        for (int i = 0; i < _names.size(); ++i)
+            if (std::isfinite(_values[i]))
+                range = std::max(range, std::abs(_values[i]));
+        for (int i = 0; i < _names.size(); ++i)
+        {
+            const int y = 31 * i;
+            painter.setFont(font());
+            painter.setPen(ink);
+            painter.drawText(QRect(0, y, width(), 18), Qt::AlignLeft | Qt::AlignVCenter, _names[i]);
+            painter.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            const double value = _values[i];
+            painter.setPen(accent);
+            painter.drawText(QRect(0, y, width(), 18), Qt::AlignRight | Qt::AlignVCenter, signedNumber(value, 1));
+            const QRectF track(0, y + 21, width(), 6);
+            painter.fillRect(track, QColor(24, 39, 55));
+            const double center = track.center().x();
+            const double length = std::isfinite(value) ? value / range * (track.width() / 2) : 0;
+            painter.fillRect(QRectF(center + std::min(0.0, length), track.y(), std::abs(length), track.height()),
+                             length < 0 ? amber : accent);
+            painter.setPen(rule);
+            painter.drawLine(QPointF(center, track.top() - 2), QPointF(center, track.bottom() + 2));
+        }
+    }
+
+private:
+    QStringList _names;
+    std::array<double, 3> _values{};
+};
+
+class ForceDiagram final : public QWidget
+{
+public:
+    ForceDiagram() { setMinimumHeight(160); }
+
+    void setSample(const AerodynamicSnapshot& sample)
+    {
+        _loads.clear();
+        _positionRange = _forceRange = 1;
+        for (const auto& c : sample.components)
+        {
+            if (c.positionWeight <= 0)
+                continue;
+            const auto point = representativePoint(c) - sample.cg;
+            const auto force = c.wrench.force;
+            _loads.emplace_back(QPointF(-point.z, -point.y), QPointF(-force.z, -force.y));
+            _positionRange = std::max({_positionRange, std::abs(point.z), std::abs(point.y)});
+            _forceRange = std::max(_forceRange, std::hypot(force.z, force.y));
+        }
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillRect(rect(), QColor(20, 32, 45));
+        const QPointF cg = rect().center();
+        painter.setPen(rule);
+        painter.drawLine(QPointF(0, cg.y()), QPointF(width(), cg.y()));
+        painter.drawLine(QPointF(cg.x(), 0), QPointF(cg.x(), height()));
+        painter.setPen(muted);
+        painter.drawEllipse(cg, 3, 3);
+        painter.drawText(cg + QPointF(7, 15), tr("CG"));
+        const double extent = std::min(width(), height());
+        for (const auto& [position, force] : _loads)
+        {
+            const auto start = cg + position * (extent * .26 / _positionRange);
+            const auto arrow = force * (extent * .17 / _forceRange);
+            const double length = std::hypot(arrow.x(), arrow.y());
+            if (length < 1)
+                continue;
+            const auto tip = start + arrow;
+            painter.setPen(force.y() <= 0 ? accent : amber);
+            painter.drawLine(start, tip);
+            if (length >= 5)
+            {
+                const auto unit = arrow / length;
+                const QPointF perpendicular(-unit.y(), unit.x());
+                painter.drawLine(tip, tip - unit * 5 + perpendicular * 2.5);
+                painter.drawLine(tip, tip - unit * 5 - perpendicular * 2.5);
+            }
+        }
+    }
+
+private:
+    std::vector<std::pair<QPointF, QPointF>> _loads;
+    double _positionRange = 1, _forceRange = 1;
+};
+
+QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
+{
+    return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
+}
+
+enum Tab { Overview, Forces, Engines, Recordings, Controls };
+}
+
+AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Source source,
+    std::function<JSONRigidBody*()> focusedBody)
+    : _simulator(simulator), _source(std::move(source)), _focusedBody(std::move(focusedBody))
+{
+    setWindowTitle(tr("FlightSimulator | Aerodynamic diagnostics"));
+    setWindowModality(Qt::NonModal);
     setAttribute(Qt::WA_ShowWithoutActivating);
-    resize(1110, 770);
-    setMinimumSize(790, 560);
-    _csvButton->setGeometry(16, 12, 118, 27);
-    _csvButton->setStyleSheet("QPushButton { background: #21344a; color: #e0e9f4; border: 1px solid #46637e;"
-                              " border-radius: 5px; } QPushButton:hover { background: #304b66; }");
-    auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F11), this);
+    resize(1120, 760);
+    setMinimumSize(720, 470);
+    setStyleSheet(R"(
+        QWidget { background: #101925; color: #e0e9f4; }
+        QFrame[role="panel"] { background: #172432; border: 1px solid #293c50; border-radius: 6px; }
+        QFrame[role="panel"] QLabel { background: transparent; }
+        QLabel[role="heading"] { color: #a9c4d9; font-weight: 600; }
+        QTabWidget::pane { border: 1px solid #293c50; }
+        QTabBar::tab {
+            background: #172432; color: #a1b4c6; padding: 9px 13px;
+            border: 1px solid #293c50; border-bottom: 2px solid transparent;
+        }
+        QTabBar::tab:selected { background: #223448; color: #9be8f1; border-bottom: 2px solid #69dbea; }
+        QTabBar::tab:hover:!selected { background: #203144; }
+        QTableWidget { background: #14202d; alternate-background-color: #1a2a3a; border: none; }
+        QHeaderView::section { background: #223448; color: #bdcede; padding: 4px; border: none; }
+        QPushButton {
+            background: #21364a; border: 1px solid #48637a; border-radius: 4px;
+            padding: 6px 11px;
+        }
+        QPushButton:hover { background: #304b66; }
+        QPushButton:disabled { color: #788796; border-color: #293c50; }
+    )");
+    {
+        const auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        _directory = QDir(documents.isEmpty() ? QDir::homePath() : documents).filePath(QStringLiteral("FlightDiagnostics"));
+    }
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(12, 12, 12, 12);
+    _tabs = new QTabWidget;
+    layout->addWidget(_tabs);
+    buildOverview();
+    buildForces();
+    buildEngines();
+    buildRecordings();
+    buildControls();
+    connect(_tabs, &QTabWidget::currentChanged, this, [this] { refreshActiveTab(); });
+
+    auto* shortcut = new QShortcut(QKeySequence(SimulatorShortcuts::diagnostics), this);
+    shortcut->setAutoRepeat(false);
     connect(shortcut, &QShortcut::activated, this, &QWidget::hide);
-    connect(_csvButton, &QPushButton::clicked, this, [this] { toggleCsv(); });
     _timer.setInterval(100);
     connect(&_timer, &QTimer::timeout, this, [this] { poll(); });
 }
@@ -84,6 +362,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(Source source)
 void AerodynamicDiagnosticsWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    refreshActiveTab();
     _timer.start();
 }
 
@@ -93,12 +372,13 @@ void AerodynamicDiagnosticsWindow::hideEvent(QHideEvent* event)
     clearSnapshot();
     stopCsv();
     QWidget::hideEvent(event);
+    _simulator.requestActivate();
 }
 
 void AerodynamicDiagnosticsWindow::clearSnapshot()
 {
     _sample.reset();
-    update();
+    refreshActiveTab();
 }
 
 void AerodynamicDiagnosticsWindow::poll()
@@ -106,186 +386,446 @@ void AerodynamicDiagnosticsWindow::poll()
     _sample = _source();
     if (_sample && _csv.isOpen())
         writeCsv(*_sample);
-    update();
+    refreshActiveTab();
 }
 
-void AerodynamicDiagnosticsWindow::paintEvent(QPaintEvent*)
+void AerodynamicDiagnosticsWindow::buildOverview()
 {
-    QPainter p(this);
-    p.fillRect(rect(), QColor(14, 23, 36));
-    p.translate(0, 46);
-    p.scale(width() / 1110.0, (height() - 46) / 724.0);
-    p.setRenderHint(QPainter::Antialiasing);
-    QFont font(QStringLiteral("Consolas"));
-    font.setPixelSize(14);
-    p.setFont(font);
-    p.setPen(ink);
-    if (!_sample)
+    auto* root = page(_tabs, tr("Overview"));
+    _overviewStatus = heading({}, root);
+    _overviewData = new QWidget;
+    root->addWidget(_overviewData);
+    auto* grid = new QGridLayout(_overviewData);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(10);
+    grid->setColumnStretch(0, 1);
+    grid->setColumnStretch(1, 1);
+    auto* left = new QVBoxLayout;
+    auto* right = new QVBoxLayout;
+    grid->addLayout(left, 0, 0);
+    grid->addLayout(right, 0, 1);
+    _flight = table(section(left, tr("Flight state")), {tr("Quantity"), tr("Value")}, 8, 120, 170);
+    _atmosphere = table(section(left, tr("Atmosphere and mass")), {tr("Quantity"), tr("Value")}, 5, 180, 160);
+    _configuration = table(section(right, tr("Configuration and trim")),
+                           {tr("Quantity"), tr("Value")}, 9, 130, 170);
+    left->addStretch();
+    right->addStretch();
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::buildForces()
+{
+    auto* root = page(_tabs, tr("Forces and Moments"));
+    _forceStatus = heading({}, root);
+    _forceData = new QWidget;
+    root->addWidget(_forceData);
+    auto* contents = new QVBoxLayout(_forceData);
+    contents->setContentsMargins(0, 0, 0, 0);
+    auto* plots = new QHBoxLayout;
+    contents->addLayout(plots);
+    const auto bars = [&](const QString& title, const QStringList& names) {
+        auto* plot = new SignedBars(names);
+        section(plots, title)->addWidget(plot);
+        return plot;
+    };
+    _pitchBars = bars(tr("Pitch contributions (kN·m)"), {tr("Wing"), tr("Tail"), tr("Engines")});
+    _forceBars = bars(tr("Net force (kN)"), {tr("X · side"), tr("Y · vertical"), tr("Z · aft")});
+    _momentBars = bars(tr("Net moment (kN·m)"), {tr("X · pitch"), tr("Y · yaw"), tr("Z · roll")});
+
+    auto* componentSection = section(contents, tr("Component loads"));
+    _components = table(componentSection, {tr("Component"), tr("Force XYZ (kN)"), tr("Moment XYZ (kN·m)"),
+        tr("Intrinsic Cm XYZ (kN·m)"), tr("Lift / drag (kN)"), tr("Point XYZ (m)")},
+        static_cast<int>(forceGroupNames.size()), 168, 150);
+    note(tr("Points use the body origin. Moments are about the CG. Subtract intrinsic Cm from total moment for the force-arm contribution."),
+         componentSection);
+    auto* distribution = section(contents, tr("Force distribution · Side view, nose right"));
+    _forceDiagram = new ForceDiagram;
+    distribution->addWidget(_forceDiagram);
+    auto* balanceSection = section(contents, tr("Balance and reconciliation"));
+    _limiter = heading({}, balanceSection);
+    _balance = table(balanceSection, {tr("Contribution"), tr("Force XYZ (kN)"), tr("Moment XYZ (kN·m)")}, 9, 180, 160);
+    note(tr("Axes are +X right, +Y up and −Z forward. Positive moments are nose up (X), nose left (Y) and right wing up (Z)."),
+         balanceSection);
+    _tail = table(section(contents, tr("Horizontal tail airflow")),
+        {tr("Surface"), tr("Induced airflow XYZ (m/s)"), tr("Effective AoA (°)")}, 2, 185);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::buildEngines()
+{
+    auto* root = page(_tabs, tr("Engines"));
+    auto* panel = section(root, tr("Engine state"));
+    _engineStatus = heading({}, panel);
+    _engineTable = table(panel, {tr("Engine"), tr("Lever (%)"), tr("Target N1 (%)"), tr("N1 (%)"), tr("N2 (%)"),
+        tr("N3 (%)"), tr("RPM"), tr("Thrust (kN)"), tr("Mx (kN·m)")}, 4, 95, 96);
+    note(tr("Pitch moment comes from the live A320 aerodynamic snapshot. An em dash indicates unavailable or inapplicable data."), panel);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::buildRecordings()
+{
+    auto* root = page(_tabs, tr("Recordings"));
+    auto* panel = section(root, tr("Aerodynamic CSV and flight replay"));
+    _recordingMode = heading({}, panel);
+    _csvStatus = note(tr("Record a live A320 to capture its aerodynamic diagnostics."), panel);
+    _recordingFolder = note({}, panel);
+    _recordingFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto* actions = new QGridLayout;
+    panel->addLayout(actions);
+    _csvButton = new QPushButton(tr("Start CSV…"));
+    auto* chooseFolder = new QPushButton(tr("Set Recording Folder…"));
+    auto* openFolder = new QPushButton(tr("Open Recordings Folder"));
+    auto* loadReplay = new QPushButton(tr("Open Native Flight Replay…"));
+    loadReplay->setToolTip(tr("Load a replay recorded for the focused aircraft or vehicle."));
+    actions->addWidget(_csvButton, 0, 0);
+    actions->addWidget(loadReplay, 0, 1);
+    actions->addWidget(chooseFolder, 1, 0);
+    actions->addWidget(openFolder, 1, 1);
+    connect(_csvButton, &QPushButton::clicked, this, [this] { toggleCsv(); });
+    connect(chooseFolder, &QPushButton::clicked, this, [this] { chooseDirectory(); });
+    connect(openFolder, &QPushButton::clicked, this, [this] {
+        if (!QDir().mkpath(_directory) || !QDesktopServices::openUrl(QUrl::fromLocalFile(_directory)))
+            showNotice(tr("Could not open the recordings folder."), _directory);
+    });
+    connect(loadReplay, &QPushButton::clicked, this, [this] { openReplay(); });
+    root->addStretch();
+    refreshRecordings();
+}
+
+void AerodynamicDiagnosticsWindow::buildControls()
+{
+    using namespace SimulatorShortcuts;
+    auto* root = page(_tabs, tr("Keyboard Controls"));
+    const auto bindings = [&](const QString& title,
+                              std::initializer_list<std::pair<QString, QString>> entries) {
+        auto* grid = new QGridLayout;
+        grid->setHorizontalSpacing(18);
+        grid->setVerticalSpacing(8);
+        grid->setColumnMinimumWidth(0, 155);
+        grid->setColumnStretch(1, 1);
+        section(root, title)->addLayout(grid);
+        int index = 0;
+        for (const auto& [keys, description] : entries)
+        {
+            auto* key = new QLabel(keys);
+            key->setStyleSheet("color: #69dbea");
+            key->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            auto* action = new QLabel(description);
+            action->setWordWrap(true);
+            grid->addWidget(key, index, 0, Qt::AlignTop);
+            grid->addWidget(action, index++, 1);
+        }
+    };
+
+    bindings(tr("Aircraft selection and flight controls"), {
+        {tr("F / Shift+F"), tr("Focus the next / previous aircraft or vehicle.")},
+        {tr("3 / 4"), tr("Airbus and Harrier elevator input. SR22 roll input.")},
+        {tr("Ctrl+3 / Ctrl+4"), tr("Airbus and Harrier stabiliser trim.")},
+        {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
+        {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
+        {tr("0"), tr("Centre Airbus controls and steering. On the Harrier, select 0° nozzle angle.")},
+        {tr("Mouse · cockpit centre"), tr("Hover over the joystick area and click MOUSE ON/OFF. Move the cursor to command roll and pitch, with steering or rudder where supported.")},
+    });
+    bindings(tr("Throttle, high lift and landing"), {
+        {tr("Page Up / Page Down"), tr("Increase / decrease throttle on the Airbus and SR22.")},
+        {tr("Mouse wheel"), tr("Adjust throttle on the Airbus, Harrier and SR22.")},
+        {tr("Left drag · throttle"), tr("Move the cockpit throttle quadrant or the exterior throttle slider.")},
+        {tr("0–9 · Harrier"), tr("Select nozzle angle from 0° through 90° in 10° steps. The held 3/4 keys also have an elevator or trim binding.")},
+        {tr("F1 / F2"), tr("Retract / extend flaps by one detent where supported.")},
+        {tr("F3 / F4"), tr("Toggle the A320 left / right spoilers.")},
+        {keyText(landingGear), tr("Command Airbus gear up or down. The cockpit gear lever issues the same command.")},
+        {tr("B / Shift+B"), tr("Progressive / full braking on Airbus, Harrier and Audi. On the SR22, B applies the brakes.")},
+        {tr("Left click · BRAKES"), tr("Toggle the toolbar brake command for the focused vehicle.")},
+    });
+    bindings(tr("Camera, ILS and approach"), {
+        {tr("F6 / Shift+F6"), tr("Next / previous camera. The toolbar CAM buttons do the same.")},
+        {tr("Left / Right · Up / Down"), tr("Adjust camera roll and pitch. Shift increases the adjustment.")},
+        {tr("Z / X"), tr("Adjust camera yaw. Shift and Ctrl change the step.")},
+        {tr("Q / A · C / V · W / S"), tr("Move forward / back, left / right, or up / down. Shift increases translation and Ctrl reduces it.")},
+        {tr("C / V · W / S · . / ,"), tr("Also adjust chase azimuth, height and distance respectively.")},
+        {tr("Space"), tr("Level camera roll.")},
+        {tr("− / + or ="), tr("Zoom out / in.")},
+        {tr("F5"), tr("Reset position and recentre the camera. Also available as RESET POS.")},
+        {keyText(resetApproach), tr("Reset to an approach for the current runway or airport where supported. Also available as RESET APPR.")},
+        {keyText(ils) + QStringLiteral(" / ") + keyText(ils, Qt::ShiftModifier),
+            tr("Cycle the airport’s ILS selections / turn ILS off.")},
+    });
+    bindings(tr("Simulation, recording and playback"), {
+        {tr("R"), tr("Pause / resume the simulation.")},
+        {tr("Shift+R"), tr("Start native flight recording for the focused body. Also available as RECORD.")},
+        {tr("Alt+R"), tr("Finish recording or toggle playback. Also available as PLAYBACK.")},
+        {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
+        {keyText(diagnostics), tr("Show / hide this diagnostics window.")},
+        {tr("Esc"), tr("Close the simulator window.")},
+    });
+    bindings(tr("Environment and rendering"), {
+        {keyText(landingLights), tr("Toggle the A320 landing lights. The LAND LIGHTS switch does the same.")},
+        {keyText(livery) + QStringLiteral(" / ") + keyText(livery, Qt::ShiftModifier),
+            tr("Change livery / cycle the forced LOD on the Airbus or SR22.")},
+        {tr("P"), tr("Toggle wireframe rendering.")},
+        {tr("D / Shift+D"), tr("Toggle force-generator debug rendering / information overlay.")},
+        {tr("F8 / Shift+F8"), tr("Cycle force-line overlays forward / backward.")},
+        {tr("Left click · HIDE / ENV"), tr("Hide / show environmental controls.")},
+        {tr("Left click · SKY / TIME / LIVE"), tr("Choose sky preset, open the UTC timeline, or switch back to live UTC.")},
+        {tr("Timeline / UTC date"), tr("Click or drag the time track to scrub. Click the UTC date to select it.")},
+        {tr("Left click · WX / RWY / AIRPORT"), tr("Open weather settings, toggle runway lights, or switch airports.")},
+    });
+    bindings(tr("Vehicle and simulator test inputs"), {
+        {tr("I / M"), tr("Audi drive / reverse. Debug forward / aft force on Airbus and Harrier.")},
+        {tr("L · J / K"), tr("Debug lift and opposite lateral forces on Airbus, Harrier and Audi.")},
+        {tr("# · 1 / 2"), tr("Debug upward force at the nose and on each side of the Airbus or Harrier.")},
+        {tr("9 · Airbus"), tr("Drive the wheel-speed test input.")},
+        {tr("1 / 2 · Carrier"), tr("Increase / decrease vertical deck velocity.")},
+        {tr("3 / 4 · 5 / 6 · 7 / 8"), tr("Adjust carrier deck rotation rates about X, Y and Z when the carrier is focused.")},
+        {tr("Shift · Carrier"), tr("Double the deck adjustment rate. 0 clears the rates and Shift+0 also resets deck orientation.")},
+    });
+    note(tr("Held flight and camera controls follow the active vehicle and camera. Windows enables the simulator’s extended keyboard camera controls."), root);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshActiveTab()
+{
+    switch (_tabs->currentIndex())
     {
-        p.drawText(16, 32, tr("Waiting for a completed physics step from a focused, live A320."));
+    case Overview: refreshOverview(); break;
+    case Forces: refreshForces(); break;
+    case Engines: refreshEngines(); break;
+    case Recordings: refreshRecordings(); break;
+    case Controls: break;
+    }
+}
+
+void AerodynamicDiagnosticsWindow::refreshOverview()
+{
+    const bool liveSample = _sample.has_value();
+    _overviewData->setVisible(liveSample);
+    if (!liveSample)
+    {
+        status(_overviewStatus, tr("Waiting for a completed step from a focused, live A320."), muted);
         return;
     }
     const auto& s = *_sample;
-    const auto text = [&](int x, int y, const QString& line, const QColor& color = ink) {
-        p.setPen(color);
-        p.drawText(x, y, line);
-    };
-    const auto separator = [&](int y) {
-        p.setPen(rule);
-        p.drawLine(16, y, 1093, y);
-    };
-    text(16, 18, tr("FLIGHT STATE"), accent);
-    text(160, 18, tr("Simulation %1 s").arg(number(s.simulationSeconds)), muted);
-    text(16, 41, tr("IAS %1 kt   TAS %2 kt   GS %3 kt   Mach %4   Alt %5 m   Mass %6 kg")
-         .arg(number(s.ias * knotsPerMps, 1), number(s.tas * knotsPerMps, 1), number(s.groundSpeed * knotsPerMps, 1),
-              number(s.mach, 3), number(s.altitude, 1), number(s.mass, 1)));
-    text(16, 61, tr("Density %1 kg/m³   q %2 Pa   AoA %3°   β %4°   CG XYZ %5 m")
-         .arg(number(s.density, 4), number(s.dynamicPressure, 1), signedNumber(s.aoa), signedNumber(s.sideslip),
-              vectorText(s.cg)));
-    const auto angle = [](std::optional<double> value) {
-        return value ? number(*value, 1) + QStringLiteral("°") : QStringLiteral("—");
-    };
-    text(16, 81, tr("Rates XYZ %1 °/s   FLAPS %2   S %3   F %4")
-         .arg(vectorText(s.rates * degreesPerRad), configurations.value(s.flapConfiguration),
-              angle(s.slat), angle(s.flap)));
-    text(16, 101, tr("Elevator L/R %1° / %2°    Stabiliser trim L/R %3° / %4°")
-         .arg(signedNumber(s.elevatorLeft), signedNumber(s.elevatorRight), signedNumber(s.trimLeft), signedNumber(s.trimRight)));
-    for (const auto group : {ForceGroup::LeftTail, ForceGroup::RightTail})
-    {
-        const auto& tail = component(s, group);
-        const bool left = group == ForceGroup::LeftTail;
-        QString detail = tr("No aerodynamic sample");
-        if (tail.area > 0)
-            detail = tr("induced airflow XYZ %1 m/s  |  effective AoA %2°")
-                .arg(vectorText(tail.wakeSum * (1.0 / tail.area)), signedNumber(tail.aoaSum / tail.area));
-        text(16, left ? 121 : 141, (left ? tr("Left tail   ") : tr("Right tail  ")) + detail);
-    }
-    text(681, 101, tr("ENG  LEVER   CMD N1      N1      N2    THRUST"), accent);
-    for (int i = 0; i < 2; ++i)
-    {
-        const auto& engine = s.engines[i];
-        text(681, 121 + 20 * i, tr("%1    %2%   %3%   %4%   %5%   %6 kN")
-             .arg(i + 1).arg(number(engine.throttlePercent, 0).rightJustified(3),
-                             number(engine.commandedN1, 1).rightJustified(5),
-                             number(engine.n1, 1).rightJustified(5),
-                             number(engine.n2, 1).rightJustified(5),
-                             number(engine.thrustNewtons * .001, 1).rightJustified(5)));
-    }
+    status(_overviewStatus, tr("Live A320 sample   ·   Simulation %1 s").arg(number(s.simulationSeconds)), green);
+    const auto optionalAngle = [](std::optional<double> angle) { return angle ? number(*angle, 1) : unavailable; };
+    row(_flight, 0, {tr("IAS (kt)"), number(s.ias * knotsPerMps, 1)});
+    row(_flight, 1, {tr("TAS (kt)"), number(s.tas * knotsPerMps, 1)});
+    row(_flight, 2, {tr("Groundspeed (kt)"), number(s.groundSpeed * knotsPerMps, 1)});
+    row(_flight, 3, {tr("Mach"), number(s.mach, 3)});
+    row(_flight, 4, {tr("Altitude (m)"), number(s.altitude, 1)});
+    row(_flight, 5, {tr("Angle of attack (°)"), signedNumber(s.aoa)});
+    row(_flight, 6, {tr("Sideslip (°)"), signedNumber(s.sideslip)});
+    row(_flight, 7, {tr("Rates XYZ (°/s)"), vectorText(s.rates * degreesPerRad)});
+    row(_atmosphere, 0, {tr("Mass (kg)"), number(s.mass, 1)});
+    row(_atmosphere, 1, {tr("Air density (kg/m³)"), number(s.density, 4)});
+    row(_atmosphere, 2, {tr("Dynamic pressure (Pa)"), number(s.dynamicPressure, 1)});
+    row(_atmosphere, 3, {tr("CG XYZ (m)"), vectorText(s.cg)});
+    row(_atmosphere, 4, {tr("Simulation time (s)"), number(s.simulationSeconds)});
+    row(_configuration, 0, {tr("Flap lever"), QString::number(s.flapLever)});
+    row(_configuration, 1, {tr("Active configuration"), configurations.value(s.flapConfiguration, unavailable)});
+    row(_configuration, 2, {tr("Actual flaps (°)"), optionalAngle(s.flap)});
+    row(_configuration, 3, {tr("Actual slats (°)"), optionalAngle(s.slat)});
+    row(_configuration, 4, {tr("Elevator left (°)"), signedNumber(s.elevatorLeft)});
+    row(_configuration, 5, {tr("Elevator right (°)"), signedNumber(s.elevatorRight)});
+    row(_configuration, 6, {tr("Stabiliser trim left (°)"), signedNumber(s.trimLeft)});
+    row(_configuration, 7, {tr("Stabiliser trim right (°)"), signedNumber(s.trimRight)});
+    row(_configuration, 8, {tr("Gear extension (%)"), number(s.gearExtension * 100, 0)});
+}
 
-    separator(153);
-    text(16, 174, tr("COMPONENT"), accent);
-    text(194, 174, tr("FORCE XYZ · kN"), accent);
-    text(377, 174, tr("MOMENT XYZ · kN·m"), accent);
-    text(569, 174, tr("Cm XYZ · kN·m"), accent);
-    text(745, 174, tr("L / D · kN"), accent);
-    text(894, 174, tr("POINT XYZ · m"), accent);
-    const QString unavailable = QStringLiteral("—");
+void AerodynamicDiagnosticsWindow::refreshForces()
+{
+    const bool liveSample = _sample.has_value();
+    _forceData->setVisible(liveSample);
+    if (!liveSample)
+    {
+        status(_forceStatus, tr("Force and moment data require a focused, live A320."), muted);
+        return;
+    }
+    const auto& s = *_sample;
+    status(_forceStatus, tr("Live A320 loads   ·   Signed bars share a scale within each panel"), green);
+    constexpr double kilo = 0.001;
+    const auto wing = subtotal(s, {ForceGroup::LeftWing, ForceGroup::RightWing});
+    const auto tail = subtotal(s, {ForceGroup::LeftTail, ForceGroup::RightTail});
+    const auto thrust = subtotal(s, {ForceGroup::LeftEngine, ForceGroup::RightEngine});
+    static_cast<SignedBars*>(_pitchBars)->setValues({wing.moment.x * kilo, tail.moment.x * kilo, thrust.moment.x * kilo});
+    static_cast<SignedBars*>(_forceBars)->setValues({s.total.force.x * kilo, s.total.force.y * kilo, s.total.force.z * kilo});
+    static_cast<SignedBars*>(_momentBars)->setValues({s.total.moment.x * kilo, s.total.moment.y * kilo, s.total.moment.z * kilo});
+    static_cast<ForceDiagram*>(_forceDiagram)->setSample(s);
     for (std::size_t i = 0; i < s.components.size(); ++i)
     {
         const auto& c = s.components[i];
-        const int y = 195 + static_cast<int>(i) * 19;
-        if (i % 2 == 0)
-            p.fillRect(QRect(14, y - 14, 1082, 19), QColor(20, 33, 49));
-        text(16, y, QString::fromLatin1(forceGroupNames[i]));
-        text(194, y, vectorText(c.wrench.force * .001, 1));
-        text(377, y, vectorText(c.wrench.moment * .001, 1));
-        text(569, y, c.area > 0 ? vectorText(c.intrinsicMoment * .001, 1) : unavailable, muted);
-        const QString drag = number(c.drag * .001, 1);
-        text(745, y, c.area > 0 ? number(c.lift * .001, 1) + QStringLiteral(" / ") + drag
-                               : i == static_cast<std::size_t>(ForceGroup::GearDrag) ? unavailable + QStringLiteral(" / ") + drag
-                                                                                    : unavailable);
-        text(894, y, c.positionWeight > 0 ? vectorText(representativePoint(c), 1) : unavailable, muted);
+        const QString drag = number(c.drag * kilo, 1);
+        const bool gear = i == static_cast<std::size_t>(ForceGroup::GearDrag);
+        const auto liftDrag = c.area > 0 ? number(c.lift * kilo, 1) + QStringLiteral(" / ") + drag
+            : gear ? unavailable + QStringLiteral(" / ") + drag : unavailable;
+        row(_components, static_cast<int>(i), {QString::fromLatin1(forceGroupNames[i]),
+            vectorText(c.wrench.force * kilo, 1), vectorText(c.wrench.moment * kilo, 1),
+            c.area > 0 ? vectorText(c.intrinsicMoment * kilo, 1) : unavailable,
+            liftDrag, c.positionWeight > 0 ? vectorText(representativePoint(c), 1) : unavailable});
     }
-    text(16, 408, tr("Points from body origin. Moments about CG. Force-arm moment = total moment − Cm."), muted);
-    separator(420);
+    const auto balance = [&](int index, const QString& label, const DiagnosticWrench& wrench, int precision = 1) {
+        row(_balance, index, {label, vectorText(wrench.force * kilo, precision), vectorText(wrench.moment * kilo, precision)});
+    };
+    balance(0, tr("Aerodynamic"), subtotal(s, {ForceGroup::LeftWing, ForceGroup::RightWing, ForceGroup::LeftTail,
+                                              ForceGroup::RightTail, ForceGroup::Fin, ForceGroup::GearDrag}));
+    balance(1, tr("Thrust"), thrust);
+    balance(2, tr("Gravity"), component(s, ForceGroup::Gravity).wrench);
+    balance(3, tr("Ground"), component(s, ForceGroup::Ground).wrench);
+    balance(4, tr("Other"), component(s, ForceGroup::Other).wrench);
+    balance(5, tr("Solver net"), s.total);
+    balance(6, tr("Residual"), s.residual, 3);
+    balance(7, tr("Integration adjustment"), s.integrationAdjustment, 3);
+    const auto unexplained = s.residual - s.integrationAdjustment;
+    balance(8, tr("Unexplained"), unexplained, 3);
+    const auto visible = [](const Vector3D& v) {
+        // Reconciliation is shown to 0.001 kN and kN·m.
+        return std::abs(v.x) >= .5 || std::abs(v.y) >= .5 || std::abs(v.z) >= .5;
+    };
+    const bool limited = visible(s.integrationAdjustment.moment);
+    const bool unresolved = visible(unexplained.force) || visible(unexplained.moment);
+    const auto limiter = limited ? tr("Torque limiter intervention") : tr("No torque adjustment at display precision");
+    status(_limiter, unresolved ? tr("%1   ·   Unexplained residual").arg(limiter) : limiter,
+           limited || unresolved ? amber : green);
+    for (int index = 0; index < 2; ++index)
+    {
+        const auto& c = component(s, index == 0 ? ForceGroup::LeftTail : ForceGroup::RightTail);
+        row(_tail, index, {index == 0 ? tr("Left") : tr("Right"),
+            c.area > 0 ? vectorText(c.wakeSum * (1.0 / c.area)) : unavailable,
+            c.area > 0 ? signedNumber(c.aoaSum / c.area) : unavailable});
+    }
+}
 
-    text(16, 441, tr("PITCH MOMENT · kN·m"), accent);
-    text(16, 459, tr("← Nose down          Nose up →"), muted);
-    double pitchScale = 1;
-    for (const auto& c : s.components)
-        pitchScale = std::max(pitchScale, std::abs(c.wrench.moment.x));
-    p.setPen(rule);
-    p.drawLine(228, 467, 228, 681);
-    for (std::size_t i = 0; i < s.components.size(); ++i)
+void AerodynamicDiagnosticsWindow::refreshEngines()
+{
+    auto* body = _focusedBody();
+    const bool replay = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
+    QString name;
+    int count = 0;
+    const auto spoolRow = [&](int index, const TurbofanDynamics::State& state, bool n3, bool proxy = false,
+                              std::optional<double> pitch = std::nullopt) {
+        const bool recordedOrLive = !replay || state.recorded;
+        row(_engineTable, index, {QString::number(index + 1),
+            recordedOrLive ? number(state.throttlePercent, 1) : unavailable,
+            recordedOrLive ? number(state.commandedN1, 1) : unavailable,
+            recordedOrLive || proxy ? number(state.n1, 1) : unavailable,
+            recordedOrLive || proxy ? number(state.n2, 1) : unavailable,
+            recordedOrLive && n3 ? number(state.n3, 1) : unavailable, unavailable,
+            recordedOrLive ? number(state.thrustNewtons * .001, 2) : unavailable,
+            pitch ? signedNumber(*pitch * .001) : unavailable});
+    };
+    if (const auto* a320 = dynamic_cast<const BAAirbus320JSONRigidBody*>(body))
     {
-        const int y = 480 + static_cast<int>(i) * 19;
-        const double pitch = s.components[i].wrench.moment.x;
-        const double bar = pitch * 81 / pitchScale;
-        text(16, y, QString::fromLatin1(forceGroupNames[i]));
-        p.fillRect(QRectF(228 + std::min(bar, 0.0), y - 10, std::abs(bar), 8),
-                   bar >= 0 ? accent : QColor(246, 168, 104));
-        text(319, y, signedNumber(pitch * .001, 1), muted);
-    }
-
-    text(396, 441, tr("FORCE DISTRIBUTION"), accent);
-    text(396, 459, tr("Side view · nose right"), muted);
-    const QRect diagram(397, 470, 240, 205);
-    p.fillRect(diagram, QColor(20, 33, 49));
-    double positionScale = 1, forceScale = 1;
-    for (std::size_t i = 0; i < s.components.size(); ++i)
-    {
-        const auto& c = s.components[i];
-        if (c.positionWeight <= 0)
-            continue;
-        const auto point = representativePoint(c) - s.cg;
-        positionScale = std::max({positionScale, std::abs(point.z), std::abs(point.y)});
-        forceScale = std::max(forceScale, std::hypot(c.wrench.force.z, c.wrench.force.y));
-    }
-    const QPointF cg = diagram.center();
-    p.save();
-    p.setClipRect(diagram);
-    p.setPen(rule);
-    p.drawLine(QPointF(diagram.left(), cg.y()), QPointF(diagram.right(), cg.y()));
-    p.drawLine(QPointF(cg.x(), diagram.top()), QPointF(cg.x(), diagram.bottom()));
-    p.setPen(muted);
-    p.drawEllipse(cg, 4, 4);
-    p.drawText(cg + QPointF(7, 15), tr("CG"));
-    for (const auto& c : s.components)
-    {
-        if (c.positionWeight <= 0)
-            continue;
-        const auto point = (representativePoint(c) - s.cg) * (58.0 / positionScale);
-        const QPointF start = cg - QPointF(point.z, point.y);
-        const auto& force = c.wrench.force;
-        const QPointF arrow = QPointF(-force.z, -force.y) * (41.0 / forceScale);
-        const double length = std::hypot(arrow.x(), arrow.y());
-        if (length < 1)
-            continue;
-        const QPointF tip = start + arrow;
-        const QPointF unit = arrow / length;
-        const QPointF normal(-unit.y(), unit.x());
-        p.setPen(force.y >= 0 ? accent : QColor(246, 168, 104));
-        p.drawLine(start, tip);
-        if (length >= 5)
+        name = tr("A320 · CFM56-5B");
+        count = 2;
+        const bool liveSample = !replay && _sample.has_value();
+        for (int i = 0; i < count; ++i)
         {
-            p.drawLine(tip, tip - unit * 5 + normal * 2.5);
-            p.drawLine(tip, tip - unit * 5 - normal * 2.5);
+            const auto group = i == 0 ? ForceGroup::LeftEngine : ForceGroup::RightEngine;
+            const auto state = a320->engineState(i == 0, replay);
+            const bool proxy = replay && !state.recorded;
+            if (proxy)
+                name = tr("A320 · Legacy replay spool estimates");
+            spoolRow(i, liveSample ? _sample->engines[i] : state, false, proxy,
+                     liveSample ? std::optional<double>(component(*_sample, group).wrench.moment.x) : std::nullopt);
         }
     }
-    p.restore();
+    else if (const auto* a380 = dynamic_cast<const BAAirbus380JSONRigidBody*>(body))
+    {
+        name = tr("A380 · Trent 970");
+        count = 4;
+        for (int i = 0; i < count; ++i)
+            spoolRow(i, a380->engineState(i, replay), true);
+    }
+    else if (const auto* harrier = dynamic_cast<const HarrierJSONRigidBody*>(body))
+    {
+        name = tr("Harrier · Pegasus");
+        count = 1;
+        spoolRow(0, harrier->engineState(replay), false);
+    }
+    else if (auto* sr22 = dynamic_cast<SR22RigidBody*>(body))
+    {
+        name = tr("SR22 · Piston propeller");
+        count = 1;
+        const auto thrust = sr22->thrustNewtons(replay);
+        row(_engineTable, 0, {QStringLiteral("1"), thrust ? number(sr22->getPower(0), 1) : unavailable,
+            unavailable, unavailable, unavailable, unavailable, number(sr22->rpm(), 0),
+            thrust ? number(*thrust * .001, 2) : unavailable, unavailable});
+    }
+    _engineTable->setVisible(count != 0);
+    for (int i = 0; i < _engineTable->rowCount(); ++i)
+        if (_engineTable->isRowHidden(i) != (i >= count))
+            _engineTable->setRowHidden(i, i >= count);
+    _engineTable->setFixedHeight(48 + count * 26);
+    status(_engineStatus, count == 0 ? tr("Engine telemetry is unavailable for the selected vehicle.")
+        : replay ? tr("%1   ·   Replay").arg(name) : name, count == 0 ? muted : replay ? amber : green);
+}
 
-    text(661, 441, tr("BALANCE"), accent);
-    text(775, 459, tr("XYZ kN"), muted);
-    text(941, 459, tr("XYZ kN·m"), muted);
-    const auto balance = [&](int y, const QString& label, const DiagnosticWrench& value, int precision = 1) {
-        text(661, y, label);
-        text(775, y, vectorText(value.force * .001, precision));
-        text(941, y, vectorText(value.moment * .001, precision));
-    };
-    balance(480, tr("Aerodynamic"), subtotal(s, {ForceGroup::LeftWing, ForceGroup::RightWing, ForceGroup::LeftTail,
-                                                   ForceGroup::RightTail, ForceGroup::Fin, ForceGroup::GearDrag}));
-    balance(504, tr("Thrust"), subtotal(s, {ForceGroup::LeftEngine, ForceGroup::RightEngine}));
-    balance(528, tr("Gravity"), component(s, ForceGroup::Gravity).wrench);
-    balance(552, tr("Ground"), component(s, ForceGroup::Ground).wrench);
-    balance(576, tr("Other"), component(s, ForceGroup::Other).wrench);
-    balance(600, tr("Solver net"), s.total);
-    balance(624, tr("Residual"), s.residual, 3);
-    balance(644, tr("Torque limit"), s.integrationAdjustment, 3);
-    balance(664, tr("Unexplained"), s.residual - s.integrationAdjustment, 3);
-    text(661, 685, tr("Flap lever %1   Gear %2%   Thrust Mx %3 kN·m")
-         .arg(s.flapLever).arg(number(s.gearExtension * 100, 0),
-             signedNumber(subtotal(s, {ForceGroup::LeftEngine, ForceGroup::RightEngine}).moment.x * .001)), muted);
-    text(16, 706, tr("Positive moments: X nose up, Y nose left, Z right wing up. Body axes: X right, Y up, −Z forward."), muted);
+void AerodynamicDiagnosticsWindow::refreshRecordings()
+{
+    status(_recordingMode, _csv.isOpen() ? tr("Recording CSV") : tr("Ready"), _csv.isOpen() ? red : green);
+    const auto folder = tr("Recording folder · %1").arg(QDir::toNativeSeparators(_directory));
+    if (_recordingFolder->text() != folder)
+        _recordingFolder->setText(folder);
+}
+
+void AerodynamicDiagnosticsWindow::chooseDirectory()
+{
+    auto* dialog = new QFileDialog(this, tr("Choose diagnostics folder"), _directory);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::NonModal);
+    dialog->setFileMode(QFileDialog::Directory);
+    dialog->setOption(QFileDialog::ShowDirsOnly);
+    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString& path) {
+        _directory = QDir(path).absolutePath();
+        refreshRecordings();
+        showNotice(tr("Recordings folder updated."), _directory);
+    });
+    connect(dialog, &QDialog::finished, this, [this] { _simulator.requestActivate(); });
+    dialog->show();
+}
+
+void AerodynamicDiagnosticsWindow::openReplay()
+{
+    if (_csv.isOpen())
+    {
+        showNotice(tr("Stop diagnostic recording before opening a replay."));
+        return;
+    }
+    auto* focused = _focusedBody();
+    if (!focused || focused->getState() == JSONRigidBody::STATE::RECORDING)
+    {
+        showNotice(tr("Select a vehicle and stop recording before opening a replay."));
+        return;
+    }
+    const auto id = focused->getID();
+    auto* dialog = new QFileDialog(this, tr("Open flight replay for %1").arg(QString::fromStdString(id)),
+                                   _directory, tr("Flight replay (*.bin)"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::NonModal);
+    dialog->setFileMode(QFileDialog::ExistingFile);
+    connect(dialog, &QFileDialog::fileSelected, this, [this, id](const QString& path) {
+        auto* body = _focusedBody();
+        if (!body || body->getID() != id || _csv.isOpen() || body->getState() == JSONRigidBody::STATE::RECORDING)
+        {
+            showNotice(tr("Keep the selected vehicle focused and stop recording before opening its replay."));
+            return;
+        }
+        if (body->loadRecorder(path.toStdString()))
+        {
+            body->setState(JSONRigidBody::STATE::PLAYBACK);
+            clearSnapshot();
+        }
+        else
+            showNotice(tr("Could not load flight replay."), path);
+        _simulator.resetTimer();
+    });
+    connect(dialog, &QDialog::finished, this, [this] { _simulator.requestActivate(); });
+    dialog->show();
+}
+
+void AerodynamicDiagnosticsWindow::showNotice(const QString& message, const QString& detail)
+{
+    _csvStatus->setText(message);
+    _csvStatus->setToolTip(detail);
 }
 
 void AerodynamicDiagnosticsWindow::toggleCsv()
@@ -295,7 +835,7 @@ void AerodynamicDiagnosticsWindow::toggleCsv()
         stopCsv();
         return;
     }
-    QFileDialog dialog(this, tr("Save aerodynamic diagnostics"), {}, tr("CSV files (*.csv)"));
+    QFileDialog dialog(this, tr("Save aerodynamic diagnostics"), _directory, tr("CSV files (*.csv)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("csv"));
     if (dialog.exec() != QDialog::Accepted || !isVisible())
@@ -318,6 +858,8 @@ void AerodynamicDiagnosticsWindow::toggleCsv()
            "left_commanded_n1_pct,left_n1_pct,left_n2_pct,left_thrust_n,left_engine_mx_nm,"
            "right_commanded_n1_pct,right_n1_pct,right_n2_pct,right_thrust_n,right_engine_mx_nm\n";
     _csvButton->setText(tr("Stop CSV"));
+    refreshRecordings();
+    _simulator.requestActivate();
 }
 
 void AerodynamicDiagnosticsWindow::stopCsv()
@@ -325,6 +867,7 @@ void AerodynamicDiagnosticsWindow::stopCsv()
     if (_csv.isOpen())
         _csv.close();
     _csvButton->setText(tr("Start CSV…"));
+    refreshRecordings();
 }
 
 void AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
