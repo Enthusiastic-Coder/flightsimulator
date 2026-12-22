@@ -91,6 +91,13 @@ bool AudiA8RigidBody::mouseNeutralRegion(const QPointF& displacement)
     return std::abs(displacement.x()) <= 50.0 && std::abs(displacement.y()) <= 36.0;
 }
 
+AudiA8RigidBody::DriverState AudiA8RigidBody::driverState()
+{
+    const auto groundVelocity = QVRotate(~getQGps(), velocity());
+    return {groundVelocity.MagnitudeXZ(), -toLocalFrame(velocity()).z,
+            _leftFrontWheel.spring().getSteeringAngle(), _accelerator, _brakeInput};
+}
+
 void AudiA8RigidBody::updateCameraView()
 {
     if (curViewIdx() != CockpitForwards)

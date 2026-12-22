@@ -20,6 +20,15 @@ public:
     static bool mouseNeutralRegion(const QPointF& displacement);
 
     enum class BrakeInput { Off, Progressive, Full };
+    struct DriverState
+    {
+        double groundSpeedMps;
+        double forwardSpeedMps;
+        double steeringDegrees;
+        double accelerator;
+        BrakeInput brake;
+    };
+    DriverState driverState();
 
 private:
     class DriveControls final : public GSForceGenerator

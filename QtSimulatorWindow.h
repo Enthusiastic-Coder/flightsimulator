@@ -37,6 +37,7 @@
 #include <vector>
 
 class TrackerAirbusRigidBody;
+class AudiA8RigidBody;
 class AircraftCarrierJSONRigidBody;
 class SR22RigidBody;
 class PlaybackPanel;
@@ -108,6 +109,8 @@ protected:
     void RenderTexture(QOpenGLTexture &texID, float U, float V, float heightFraction = 0.75f);
     void renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity);
     void renderCockpitPanel(int width, int height, int panelHeight);
+    static int driverPanelHeight(int width, int height);
+    void paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi);
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;

@@ -2134,7 +2134,9 @@ void QtSimulatorWindow::onRender()
     _cockpitThrottleViewport = {};
     if (!_cockpitView)
         _throttleDragBody = nullptr;
-    const int panelHeight = _cockpitView ? cy / 2 : 0;
+    auto* focus = _WorldSystem.focusedRigidBody();
+    auto* audi = dynamic_cast<AudiA8RigidBody*>(focus);
+    const int panelHeight = _cockpitView ? (audi ? driverPanelHeight(cx, cy) : cy / 2) : 0;
     const auto utc = _environment.clock().utc();
     auto& pipeline = OpenGLPipeline::Get(0);
     pipeline.Push();
@@ -2164,16 +2166,19 @@ void QtSimulatorWindow::onRender()
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(devicePixelRatio());
     QPainter painter(&paintDevice);
+    if (_cockpitView && audi)
+    {
+        const qreal ratio = devicePixelRatio();
+        paintDriverPanel(painter, QRectF(0, (cy - panelHeight) / ratio, cx / ratio, panelHeight / ratio), *audi);
+    }
     if (!_cockpitView)
         _powerSliderControl.paint(painter, devicePixelRatio());
-    const auto* audi = dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody());
     const bool brakesSelected = audi ? audi->getState() != JSONRigidBody::STATE::PLAYBACK && audi->brakesSelected()
                                      : _brakesSelected;
     _environment.paint(painter, environmentViewport(), utc, _airport, brakesSelected, global_info,
                        _aerodynamicWindow ? _aerodynamicWindow->toolbarStatus() : QString(),
                        _aerodynamicWindow && _aerodynamicWindow->isRecording());
 
-    auto* focus = _WorldSystem.focusedRigidBody();
     if (global_info)
         paintFlightInfo(painter, focus);
     if (_cockpitView)
@@ -2462,9 +2467,68 @@ void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, const RecordedMous
     painter.restore();
 }
 
+int QtSimulatorWindow::driverPanelHeight(int width, int height)
+{
+    return std::min(height / 6, width / 8);
+}
+
+void QtSimulatorWindow::paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi)
+{
+    if (bounds.height() < 12 || bounds.width() < 30)
+        return;
+    const auto state = audi.driverState();
+    const bool replay = audi.getState() == JSONRigidBody::STATE::PLAYBACK;
+    using Brake = AudiA8RigidBody::BrakeInput;
+    const QString unavailable = QStringLiteral("—");
+    const QString direction = state.groundSpeedMps < 0.2 ? tr("Stopped")
+        : std::abs(state.forwardSpeedMps) < 0.1 ? tr("Lateral")
+        : state.forwardSpeedMps > 0.0 ? tr("Forward") : tr("Reverse");
+    const QString brake = replay ? unavailable
+        : state.brake == Brake::Full ? tr("Full")
+        : state.brake == Brake::Progressive ? tr("Progressive") : tr("Off");
+    const std::array<QString, 5> labels{tr("SPEED"), tr("DIRECTION"), tr("STEERING"), tr("ACCELERATOR"), tr("BRAKE")};
+    const std::array<QString, 5> values{
+        tr("%1 mph").arg(qRound(state.groundSpeedMps * 2.23693629)), direction,
+        tr("%1°").arg(state.steeringDegrees, 0, 'f', 1),
+        replay ? unavailable : tr("%1%").arg(qRound(state.accelerator * 100.0)), brake};
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.fillRect(bounds, QColor(14, 22, 30));
+    painter.fillRect(QRectF(bounds.topLeft(), QSizeF(bounds.width(), 1)), QColor(58, 78, 91));
+    const qreal gap = std::clamp(bounds.height() * 0.10, 2.0, 12.0);
+    const qreal cardWidth = std::min(160.0, (bounds.width() - (labels.size() + 1) * gap) / labels.size());
+    const qreal cardHeight = std::min(72.0, bounds.height() - gap * 2);
+    const qreal contentWidth = labels.size() * cardWidth + (labels.size() - 1) * gap;
+    const qreal top = bounds.center().y() - cardHeight * 0.5;
+    QFont font = painter.font();
+    for (std::size_t i = 0; i < labels.size(); ++i)
+    {
+        const qreal left = bounds.center().x() - contentWidth * 0.5 + i * (cardWidth + gap);
+        const QRectF card(left, top, cardWidth, cardHeight);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(26, 39, 50));
+        painter.drawRoundedRect(card, 5, 5);
+        const QRectF label(left, top, cardWidth, cardHeight * 0.48);
+        const QRectF value(left, label.bottom(), cardWidth, cardHeight - label.height());
+        font.setPixelSize(std::max(1, static_cast<int>(std::min({11.0, label.height() * 0.64, cardWidth / 8.0}))));
+        font.setWeight(QFont::Medium);
+        painter.setFont(font);
+        painter.setPen(QColor(164, 189, 203));
+        painter.drawText(label, Qt::AlignCenter, labels[i]);
+        font.setPixelSize(std::max(1, static_cast<int>(std::min({25.0, value.height() * 0.8, cardWidth / 6.5}))));
+        font.setWeight(QFont::DemiBold);
+        painter.setFont(font);
+        painter.setPen(i == 4 && !replay && state.brake != Brake::Off ? QColor(255, 190, 99) : QColor(118, 224, 245));
+        painter.drawText(value, Qt::AlignCenter, values[i]);
+    }
+    painter.restore();
+}
+
 void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeight)
 {
-    if (panelHeight < 4 || width < 8)
+    auto* focus = _WorldSystem.focusedRigidBody();
+    if (panelHeight < 4 || width < 8 || dynamic_cast<const AudiA8RigidBody*>(focus))
         return;
 
     const int margin = std::max(1, panelHeight / 36);
@@ -2473,7 +2537,6 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     if (scale <= 0)
         return;
 
-    auto* focus = _WorldSystem.focusedRigidBody();
     auto pfdParameters = _pfdParameters;
     pfdParameters.ils.runway = _ilsRunway;
     if (_ilsRunway != IlsRunway::Off && focus)
@@ -3155,6 +3218,9 @@ QSizeF QtSimulatorWindow::environmentViewport() const
 {
     if (_videoCapture && _videoViewport.isValid())
         return QSizeF(_videoViewport.width(), _videoViewport.height() - _videoCapture->panelHeight);
+    if (_cockpitView && dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
+        return QSizeF(width(), height() - driverPanelHeight(qRound(width() * devicePixelRatio()),
+                                                            qRound(height() * devicePixelRatio())) / devicePixelRatio());
     return QSizeF(width(), _cockpitView ? height() * 0.5 : height());
 }
 

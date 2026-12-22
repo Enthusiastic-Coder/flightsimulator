@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "AudiA8RigidBody.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "TrackerAirbusRigidBody.h"
 #include "OpenGLPipeline.h"
@@ -179,7 +180,9 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->options = options;
     capture->body = body;
     const int width = options.size.width(), height = options.size.height();
-    capture->panelHeight = options.cockpit ? std::min(height / 2, qRound(width * 0.38)) : 0;
+    if (options.cockpit)
+        capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
+            ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
     const int sceneHeight = height - capture->panelHeight;
     capture->viewSize = {width, sceneHeight};
     if (options.framing != ReplayVideoOptions::Framing::Native)
@@ -392,8 +395,13 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         if (capture.options.info)
             paintFlightInfo(painter, capture.body);
         if (capture.panelHeight > 0)
+        {
+            if (auto* audi = dynamic_cast<AudiA8RigidBody*>(capture.body))
+                paintDriverPanel(painter, QRectF(0, outputSize.height() - capture.panelHeight,
+                                                 outputSize.width(), capture.panelHeight), *audi);
             if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(capture.body))
                 paintLandingGearPanel(painter, *airbus);
+        }
     }
 
     // Feed tightly packed, top-down RGBA bytes. Flip in place and keep the
