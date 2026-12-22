@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "A320CalibrationPanel.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "HarrierRigidBody.h"
@@ -352,6 +353,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtGameLoop& simulator
     buildEngines();
     buildRecordings();
     buildControls();
+    _tabs->addTab(new A320CalibrationPanel([this] { return _directory; }), tr("Flight Calibration"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this] { refreshActiveTab(); });
 
     auto* shortcut = new QShortcut(QKeySequence(SimulatorShortcuts::diagnostics), this);

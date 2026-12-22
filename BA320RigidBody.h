@@ -117,6 +117,7 @@ public:
     void applyBrakes(float dt, bool bShift);
  
 private:
+    friend class A320TrimAircraft;
     AerodynamicCapture* takeAerodynamicCapture() override;
     ForceGroup aerodynamicGroup(const GSForceGenerator& generator) const override;
     void readAerodynamicState(AerodynamicCapture& capture, double dt) override;
