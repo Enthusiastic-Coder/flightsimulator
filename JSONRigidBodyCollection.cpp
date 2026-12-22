@@ -4,6 +4,7 @@
 #include "RigidBodyMeshManager.h"
 #include "OpenGLRenderer.h"
 #include "HeightData.h"
+#include <algorithm>
 
 JSONRigidBodyCollection::JSONRigidBodyCollection()
 {
@@ -311,6 +312,15 @@ void JSONRigidBodyCollection::persistWriteState(QJsonObject& doc)
 {
     for (JSONRigidBody* it : _bodyList)
         it->persistWriteState(doc);
+}
+
+bool JSONRigidBodyCollection::focusReplayVehicle(JSONRigidBody* body)
+{
+    const auto found = std::find(_bodyList.begin(), _bodyList.end(), body);
+    if (found == _bodyList.end())
+        return false;
+    _focusRigidBody = found;
+    return true;
 }
 
 void JSONRigidBodyCollection::loadBodyRecorderedData()

@@ -8,6 +8,7 @@
 #include "OceanReference.h"
 #include "ShadowReference.h"
 #include "PlaybackPanel.h"
+#include "ReplayLibrary.h"
 #include "TextureLoader.h"
 #include <QFile>
 #include <QFontDatabase>
@@ -230,6 +231,16 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         return;
     }
 
+    if (action == Action::Record)
+    {
+        aerodynamicWindow().toggleRecording(true);
+        return;
+    }
+    if (action == Action::Playback)
+    {
+        aerodynamicWindow().showRecordingLibrary();
+        return;
+    }
     if (action == Action::Brakes)
         _brakesSelected = !_brakesSelected;
 
@@ -271,20 +282,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         body->applyBrakes(_brakesSelected);
         break;
     case Action::Record:
-        if (!_aerodynamicWindow || !_aerodynamicWindow->isPairedRecording())
-            body->startRecording();
-        break;
     case Action::Playback:
-        if (_aerodynamicWindow && _aerodynamicWindow->isPairedRecording())
-            stopDiagnosticRecording();
-        else
-        {
-            if (body->getState() == JSONRigidBody::STATE::NORMAL)
-                stopDiagnosticRecording();
-            body->togglePlayback();
-        }
-        resetTimer();
-        break;
     case Action::None:
     case Action::ToggleInfo:
     case Action::PreviousCamera:
@@ -871,8 +869,13 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     return true;
 }
 
-void QtSimulatorWindow::switchAirport(Airport airport)
+bool QtSimulatorWindow::switchAirport(Airport airport)
 {
+    if (airport == _airport)
+        return true;
+    stopDiagnosticRecording();
+    if (!confirmDiscardUnsavedReplays())
+        return false;
     const bool wasRunning = isRunning();
     setRunning(false);
     makeCurrent();
@@ -890,6 +893,74 @@ void QtSimulatorWindow::switchAirport(Airport airport)
         QMessageBox::warning(nullptr, QStringLiteral("Airport change"),
             QStringLiteral("Could not load %1. The current airport is still active.")
                 .arg(airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")));
+    return loaded;
+}
+
+bool QtSimulatorWindow::confirmDiscardUnsavedReplays()
+{
+    const auto& vehicles = _WorldSystem.replayVehicles();
+    if (std::none_of(vehicles.begin(), vehicles.end(), [](const auto* body) { return body->hasUnsavedReplay(); }))
+        return true;
+    return QMessageBox::warning(_aerodynamicWindow.get(), tr("Unsaved flight recording"),
+        tr("A recording is still in memory. Cancel to keep it and use Save Replay As, or discard it to continue."),
+        QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
+}
+
+bool QtSimulatorWindow::canClose()
+{
+    stopDiagnosticRecording();
+    return confirmDiscardUnsavedReplays();
+}
+
+QString QtSimulatorWindow::loadReplayEntry(const ReplayLibrary::Entry& entry)
+{
+    if (!entry.native || _videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
+        (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+        return tr("Finish the active recording or export before opening another replay.");
+    if (!entry.airport.isEmpty() &&
+        !switchAirport(entry.airport == QStringLiteral("LXGB") ? Airport::LXGB : Airport::EGLL))
+        return tr("Could not switch to the replay airport.");
+
+    auto* focus = _WorldSystem.focusedRigidBody();
+    JSONRigidBody* target = nullptr;
+    int best = 0;
+    bool ambiguous = false;
+    for (auto* body : _WorldSystem.replayVehicles())
+    {
+        if (!body->getShowState() || !body->getFlightRecorder().accepts(*entry.native))
+            continue;
+        const auto id = QString::fromStdString(body->getID());
+        if (!entry.aircraft.isEmpty() && ReplayLibrary::aircraftCode(id) != entry.aircraft)
+            continue;
+        const int rank = id == entry.bodyId ? 3 : body == focus ? 2 : 1;
+        if (rank > best)
+        {
+            best = rank;
+            target = body;
+            ambiguous = false;
+        }
+        else if (rank == best)
+            ambiguous = true;
+    }
+    if (!target || ambiguous)
+        return tr("Could not identify a compatible vehicle. Select the original vehicle and airport and try again.");
+    if (target->hasUnsavedReplay() &&
+        QMessageBox::warning(_aerodynamicWindow.get(), tr("Unsaved flight recording"),
+            tr("This vehicle has a recording in memory. Cancel to save it first, or replace it with the selected replay."),
+            QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard)
+        return tr("Kept the replay in memory.");
+    if (!target->loadRecorder(entry.path.toStdString()))
+        return tr("Could not load the recording. It may be damaged or incompatible with this vehicle.");
+
+    releasePlaybackPanel();
+    if (focus && focus != target && focus->getState() == JSONRigidBody::STATE::PLAYBACK)
+        focus->setState(JSONRigidBody::STATE::NORMAL);
+    _WorldSystem.focusReplayVehicle(target);
+    target->setState(JSONRigidBody::STATE::PLAYBACK);
+    if (_aerodynamicWindow)
+        _aerodynamicWindow->clearSnapshot();
+    seekPlayback(*target, 0.0);
+    return {};
 }
 
 void QtSimulatorWindow::onUnInitialise()
@@ -1025,10 +1096,29 @@ AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
                 return nullptr;
             },
             [this] { return _WorldSystem.focusedRigidBody(); },
-            [this] { return _airport == Airport::LXGB ? QStringLiteral("A320_LXGB") : QStringLiteral("A320_EGLL"); },
+            [this] { return _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL"); },
             _diagnosticsDirectory, [this] { showVideoExport(); },
             [this](const auto& condition, const auto& point, bool ils) {
                 return applyA320TrimSolution(condition, point, ils);
+            }, [this](const auto& entry) { return loadReplayEntry(entry); }, [this] {
+                auto* body = _WorldSystem.focusedRigidBody();
+                if (_videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
+                    _aerodynamicWindow->isRecording() || !body ||
+                    !body->getFlightRecorder().hasRecording())
+                    return;
+                releasePlaybackPanel();
+                if (body->getState() == JSONRigidBody::STATE::PLAYBACK)
+                {
+                    body->setState(JSONRigidBody::STATE::NORMAL);
+                    resetTimer();
+                    refreshActiveCamera();
+                }
+                else
+                {
+                    body->setState(JSONRigidBody::STATE::PLAYBACK);
+                    seekPlayback(*body, 0.0);
+                }
+                _aerodynamicWindow->clearSnapshot();
             });
     }
     return *_aerodynamicWindow;

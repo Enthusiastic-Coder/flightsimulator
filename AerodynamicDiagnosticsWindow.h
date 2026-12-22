@@ -2,6 +2,7 @@
 
 #include "AerodynamicDiagnostics.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QTextStream>
@@ -13,12 +14,12 @@
 
 class BAAirbus320JSONRigidBody;
 class JSONRigidBody;
-class QDateTime;
 class QLabel;
 class QPushButton;
 class QTabWidget;
 class QTableWidget;
 class QtGameLoop;
+namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
 
@@ -30,13 +31,16 @@ public:
     using ApplyTrim = std::function<QString(const A320TrimCondition&, const A320TrimPoint&, bool)>;
     AerodynamicDiagnosticsWindow(QtGameLoop& simulator, Aircraft aircraft,
                                 std::function<JSONRigidBody*()> focusedBody,
-                                std::function<QString()> recordingPrefix, QString directory,
-                                std::function<void()> exportVideo, ApplyTrim applyTrim);
+                                std::function<QString()> airportCode, QString directory,
+                                std::function<void()> exportVideo, ApplyTrim applyTrim,
+                                std::function<QString(const ReplayLibrary::Entry&)> loadReplay,
+                                std::function<void()> toggleMemoryReplay);
     void clearSnapshot();
     void toggleRecording(bool paired);
     void stopRecording();
-    bool isRecording() const { return _csv.isOpen(); }
-    bool isPairedRecording() const { return isRecording() && !_replayPath.isEmpty(); }
+    bool isRecording() const { return _recordingBody != nullptr; }
+    bool isNativeRecording() const { return isRecording() && _nativeRecording; }
+    void showRecordingLibrary();
     QString csvDirectory() const { return _directory; }
     QString toolbarStatus() const;
 
@@ -60,9 +64,15 @@ private:
     void chooseDirectory();
     void saveCsvAs();
     void openReplay();
+    void openSelectedReplay(bool exportVideo);
+    void openReplayPath(const QString& path, bool exportVideo);
+    void saveReplayAs();
+    void refreshLibrary();
+    bool startCsv(const QString& path);
     QString defaultFileName(const QString& prefix, const QDateTime& localTime) const;
     void startRecording(bool paired, const QString& manualPath = {});
     void finishRecording(const QString& error = {});
+    void handleCsvWriteFailure(const QString& error);
     bool writeCsv(const AerodynamicSnapshot& sample);
     bool flushCsv();
     void showNotice(const QString& message, const QString& detail = {});
@@ -70,12 +80,17 @@ private:
     QtGameLoop& _simulator;
     Aircraft _aircraft;
     std::function<JSONRigidBody*()> _focusedBody;
-    std::function<QString()> _recordingPrefix;
+    std::function<QString()> _airportCode;
     std::function<void()> _exportVideo;
+    std::function<QString(const ReplayLibrary::Entry&)> _loadReplay;
+    std::function<void()> _toggleMemoryReplay;
     QString _directory;
     QString _replayPath;
     QString _lastNotice;
-    std::string _recordingAircraft;
+    JSONRigidBody* _recordingBody = nullptr; // Stopped before the airport scene is torn down.
+    bool _nativeRecording = false;
+    QDateTime _recordingDate;
+    QString _recordingAirport, _csvError, _incompleteCsvPath;
     double _simulationStart = 0;
     qint64 _lastToolbarSecond = -1;
     std::optional<AerodynamicSnapshot> _sample;
@@ -95,4 +110,7 @@ private:
     QLabel *_limiter = nullptr, *_recordingMode = nullptr, *_recordingFolder = nullptr;
     QPushButton *_csvButton = nullptr, *_saveAsButton = nullptr;
     QLabel* _csvStatus = nullptr;
+    QTableWidget* _library = nullptr;
+    QPushButton* _saveReplayButton = nullptr;
+    QPushButton* _memoryReplayButton = nullptr;
 };

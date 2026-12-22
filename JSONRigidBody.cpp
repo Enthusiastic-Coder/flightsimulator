@@ -4,6 +4,7 @@
 #include "JsonState.h"
 #include <QJsonObject>
 #include <QtLogging>
+#include <utility>
 #include "GSRigidBody.h"
 #include "WorldSystem.h"
 #include <jibbs/math/MassChannel.h>
@@ -89,7 +90,11 @@ void JSONRigidBody::setState(STATE state)
     _playbackScrubbing = false;
 	
 	if( _state == STATE::RECORDING )
+    {
 		_flightRecorder.reset();
+        _unsavedReplay = true;
+        _recordingSource.clear();
+    }
 
     if (_state == STATE::PLAYBACK)
         seekPlayback(0.0);
@@ -556,7 +561,10 @@ bool JSONRigidBody::saveRecorder(std::string sfilename)
 
 bool JSONRigidBody::loadRecorder(std::string sfilename)
 {
-	return _flightRecorder.load(sfilename);
+	if (!_flightRecorder.load(sfilename))
+        return false;
+    markRecorderSaved(std::move(sfilename));
+    return true;
 }
 
 bool JSONRigidBody::onSyncKeyPress()
@@ -669,23 +677,10 @@ void JSONRigidBody::startRecording()
     setState( JSONRigidBody::STATE::RECORDING );
 }
 
-void JSONRigidBody::togglePlayback()
+void JSONRigidBody::markRecorderSaved(std::string path)
 {
-    JSONRigidBody::STATE state = getState();
-
-    if( getState() == JSONRigidBody::STATE::RECORDING )
-    {
-        if (_flightRecorder.hasRecording() && !saveRecorder("flightrecorded_" + getID() + ".bin"))
-        {
-            qWarning("Could not save the flight recording. The in-memory recording is still active.");
-            return;
-        }
-        setState( JSONRigidBody::STATE::NORMAL );
-    }
-    else if( state == JSONRigidBody::STATE::NORMAL )
-        setState( JSONRigidBody::STATE::PLAYBACK );
-    else
-        setState( JSONRigidBody::STATE::NORMAL );
+    _unsavedReplay = false;
+    _recordingSource = std::move(path);
 }
 
 bool JSONRigidBody::getHeightFromPosition(const GPSLocation &position, HeightData &heightData) const

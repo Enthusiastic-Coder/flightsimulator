@@ -40,6 +40,7 @@ class TrackerAirbusRigidBody;
 class AircraftCarrierJSONRigidBody;
 class SR22RigidBody;
 class PlaybackPanel;
+namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
 
@@ -63,6 +64,7 @@ public:
 protected:
     bool onInitialise() override;
     void onUnInitialise() override;
+    bool canClose() override;
     void onUpdate() override;
     void onRender() override;
     void onKeyDown(QKeyEvent* e) override;
@@ -128,7 +130,9 @@ protected:
     void stopDiagnosticRecording();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();
-    void switchAirport(Airport airport);
+    bool switchAirport(Airport airport);
+    bool confirmDiscardUnsavedReplays();
+    QString loadReplayEntry(const ReplayLibrary::Entry& entry);
     void releaseGraphics();
 
 private:

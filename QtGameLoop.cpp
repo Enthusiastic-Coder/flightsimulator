@@ -155,7 +155,14 @@ void QtGameLoop::focusOutEvent(QFocusEvent* event)
 bool QtGameLoop::event(QEvent* event)
 {
     if (event->type() == QEvent::Close)
+    {
+        if (!canClose())
+        {
+            event->ignore();
+            return true;
+        }
         shutDown();
+    }
     return QOpenGLWindow::event(event);
 }
 

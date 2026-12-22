@@ -281,6 +281,68 @@ bool DataRecorder::save(std::string filename)
     return file.write(digest) == digest.size() && file.commit();
 }
 
+std::optional<DataRecorder::FileInfo> DataRecorder::inspect(const QString& filename)
+{
+    QFile file(filename);
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    const auto header = file.peek(headerSize);
+    FileInfo info;
+    qint64 size = file.size(), stride = 0, trailing = 0;
+    if (header.startsWith(magic))
+    {
+        if (header.size() != headerSize)
+            return std::nullopt;
+        info.version = qFromLittleEndian<quint32>(header.constData() + 8);
+        stride = qFromLittleEndian<quint32>(header.constData() + 12);
+        const auto count = qFromLittleEndian<quint64>(header.constData() + 16);
+        trailing = digestSize;
+        if (info.version < 1 || info.version > latestFormatVersion || stride <= qint64(sizeof(double)) ||
+            !matchesFileSize(size - headerSize - trailing, count, stride))
+            return std::nullopt;
+        info.payloadBytes = stride - sizeof(double);
+        info.schema = header.mid(24);
+    }
+    else
+    {
+        if (header.size() < 8)
+            return std::nullopt;
+        const auto payload64 = header.size() >= 16 ? qFromLittleEndian<quint64>(header.constData()) : 0;
+        if (payload64 > 0 && payload64 <= quint64(size) &&
+            matchesFileSize(size - 16, qFromLittleEndian<quint64>(header.constData() + 8), payload64 + sizeof(float)))
+            info.payloadBytes = payload64;
+        else
+        {
+            info.payloadBytes = qFromLittleEndian<quint32>(header.constData());
+            if (!info.payloadBytes || !matchesFileSize(size - 8, qFromLittleEndian<quint32>(header.constData() + 4),
+                                                        info.payloadBytes + sizeof(float)))
+                return std::nullopt;
+        }
+        stride = info.payloadBytes + sizeof(float);
+    }
+    if (!file.seek(size - trailing - stride))
+        return std::nullopt;
+    const qint64 timeBytes = info.version ? sizeof(double) : sizeof(float);
+    const auto time = file.read(timeBytes);
+    if (time.size() != timeBytes)
+        return std::nullopt;
+    const auto* bytes = reinterpret_cast<const unsigned char*>(time.constData());
+    info.duration = info.version ? readValue<double>(bytes) : readValue<float>(bytes);
+    if (!std::isfinite(info.duration) || info.duration < 0)
+        return std::nullopt;
+    return info;
+}
+
+bool DataRecorder::accepts(const FileInfo& file) const
+{
+    if (_blockSize == 0 || _schema.empty())
+        return false;
+    if (file.version == 0)
+        return file.payloadBytes == _blockSize - _legacyDefaults.size();
+    return file.version <= std::max(2u, _schema.back().sinceVersion) &&
+        file.payloadBytes == payloadSizeForVersion(file.version) && file.schema == schemaDigest(file.version);
+}
+
 bool DataRecorder::load(std::string filename) try
 {
     QFile file(QString::fromStdString(filename));

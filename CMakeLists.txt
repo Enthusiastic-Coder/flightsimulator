@@ -98,6 +98,7 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentSky.cpp
 	EnvironmentControls.cpp
 	PlaybackPanel.cpp
+	ReplayLibrary.cpp
 	ReplayVideoExportDialog.cpp
 	QtSimulatorVideo.cpp
 	EnvironmentWeather.cpp

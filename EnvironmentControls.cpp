@@ -163,8 +163,11 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
     {
         const auto& button = actionButtons[i];
         const bool selected = (button.action == Action::Brakes && brakes)
-                           || (button.action == Action::ToggleInfo && info);
-        drawBadge(painter, layout.actionRect(i), QString::fromLatin1(button.label), selected);
+                           || (button.action == Action::ToggleInfo && info)
+                           || (button.action == Action::Record && recording);
+        const auto label = button.action == Action::Record && recording ? QStringLiteral("STOP REC")
+                                                                        : QString::fromLatin1(button.label);
+        drawBadge(painter, layout.actionRect(i), label, selected);
     }
     painter.restore();
 

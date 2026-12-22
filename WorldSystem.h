@@ -72,6 +72,8 @@ public:
 	
 	void loadBodyRecorderedData();
     JSONRigidBody* focusedRigidBody();
+    const std::list<JSONRigidBody*>& replayVehicles() const { return _rigidBodyCollection.replayVehicles(); }
+    bool focusReplayVehicle(JSONRigidBody* body) { return _rigidBodyCollection.focusReplayVehicle(body); }
 
     void prevFocusedRigidBody();
     void nextFocusedRigidBody();

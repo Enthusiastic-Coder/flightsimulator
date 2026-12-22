@@ -42,6 +42,8 @@ public:
     const JSONRigidBody* focusedRigidBody() const;
     void nextFocusedRigidBody();
     void prevFocusedRigidBody();
+    const std::list<JSONRigidBody*>& replayVehicles() const { return _bodyList; }
+    bool focusReplayVehicle(JSONRigidBody* body);
 
 // IFilePersist
     void persistReadState(FILE* fPersistFile) override;

@@ -7,6 +7,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QString>
+#include <optional>
 #include <string>
 #include <vector>
 #include <jibbs/vector/vector3.h>
@@ -25,6 +27,17 @@ public:
 class DataRecorder
 {
 public:
+    struct FileInfo
+    {
+        unsigned int version = 0;
+        quint64 payloadBytes = 0;
+        double duration = 0;
+        QByteArray schema;
+    };
+    // Reads the header and final timestamp only. Full validation is in load().
+    static std::optional<FileInfo> inspect(const QString& filename);
+    bool accepts(const FileInfo& file) const;
+
 	virtual ~DataRecorder() = default;
 
 	struct DataValue

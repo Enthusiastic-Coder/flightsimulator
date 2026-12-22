@@ -152,7 +152,9 @@ public:
     virtual void applyBrakes(bool bApply);
 
     void startRecording();
-    void togglePlayback();
+    bool hasUnsavedReplay() const { return _unsavedReplay && _flightRecorder.hasRecording(); }
+    const std::string& recordingSource() const { return _recordingSource; }
+    void markRecorderSaved(std::string path);
 
 // ICameraChaseable
 
@@ -209,6 +211,8 @@ private:
 	std::map<int, std::vector<GSForceGenerator*>> _cookedMapList;
     std::stack<std::pair<Vector3D,Vector3D>> _stkForceTorque;
 	FlightRecorder _flightRecorder;
+    bool _unsavedReplay = false;
+    std::string _recordingSource;
     bool _playbackPaused = false;
     bool _playbackScrubbing = false;
     double _playbackSpeed = 1.0;

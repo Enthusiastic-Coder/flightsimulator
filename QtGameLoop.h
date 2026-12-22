@@ -33,6 +33,7 @@ protected:
     virtual void onRender() = 0;
     virtual void onSize(int width, int height);
     virtual void onKeyDown(QKeyEvent* event) = 0;
+    virtual bool canClose() { return true; }
 
     QPoint framebufferPoint(const QPointF& point) const;
     qint64 elapsedMilliseconds() const;
