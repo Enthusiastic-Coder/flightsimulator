@@ -9,6 +9,8 @@
 #include "PlaybackPanel.h"
 #include "TextureLoader.h"
 #include <QFile>
+#include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1890,11 +1892,11 @@ void QtSimulatorWindow::onRender()
     if (_cockpitView)
         renderCockpitPanel(cx, cy, panelHeight);
 
-    if (global_info)
-        RenderInfo();
-    else
+    if (!global_info)
+    {
         RenderFPS();
-    renderAircraftLodDiagnostic();
+        renderAircraftLodDiagnostic();
+    }
     if( global_fg_debug )
     {
         RenderTexture(_shadowTextureMap1, 0, 1);
@@ -1916,6 +1918,8 @@ void QtSimulatorWindow::onRender()
     _environment.paint(painter, environmentViewport(), utc, _airport, _brakesSelected, global_info);
 
     auto* focus = _WorldSystem.focusedRigidBody();
+    if (global_info)
+        paintFlightInfo(painter, focus);
     if (_cockpitView)
     {
         if (auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(focus))
@@ -2439,15 +2443,18 @@ void QtSimulatorWindow::RenderFPS()
     glDisable(GL_BLEND);
 }
 
-void QtSimulatorWindow::renderAircraftLodDiagnostic()
+std::string QtSimulatorWindow::aircraftLodDiagnostic()
 {
     auto* focus = _WorldSystem.focusedRigidBody();
     auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(focus);
     auto* exterior = airbus ? &airbus->exterior()
         : _sr22 && focus == _sr22 ? &_sr22->exterior() : nullptr;
-    if (!exterior)
-        return;
-    const auto label = exterior->diagnosticLabel();
+    return exterior ? exterior->diagnosticLabel() : std::string();
+}
+
+void QtSimulatorWindow::renderAircraftLodDiagnostic()
+{
+    const auto label = aircraftLodDiagnostic();
     if (label.empty())
         return;
 
@@ -2469,179 +2476,192 @@ void QtSimulatorWindow::renderAircraftLodDiagnostic()
     pipeline.Pop();
 }
 
-void QtSimulatorWindow::RenderInfo()
+void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
 {
-    int w, h;
-    GetScreenDims(w, h);
-
-    RenderTransparentRectangle(0,0, w/2, h/2, 0, 0, 1, 0.5f);
-
-    float fps = 0.0f;
-
-    if( isRunning() )
-        for( int i=0; i < FPS_RESOLUTION; i++ )
-            fps += _framerate[i];
-
-    glEnable(GL_BLEND);
-    _renderer->dt = frameTime();
-    _renderer->camID = 0;
-
-    OpenGLPipeline& p = OpenGLPipeline::Get(_renderer->camID);
-    p.Push();
-    OpenGLPipeline::applyScreenProjection(p, 0, 0, w, h);
-    p.GetModel().Translate(0, 30,0);
-
-    _font.selectFont(&_myFontTexture);
-	_font.setColor(Vector4F(1, 1, 1, 1));
-	_font.beginRender();
-    
-    _font.renderText( 15, 15, "3D Virtual World by Mo" );
-    _font.renderText( 15, 30, "------------------------------------------" );
-
-    static char *Version = (char*)glGetString(GL_VERSION);
-    static char *Renderer = (char*)glGetString(GL_RENDERER);
-    static char *Vendor = (char*)glGetString(GL_VENDOR);
-
-    char text[1024]= {};
-    JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
-
-    sprintf( text, "OpenGL [%s], Vendor [%s], Renderer[%s]", Version, Vendor, Renderer );
-    _font.renderText(15, 45, text );
-
-    std::string strFocus;
-    if (pRigidBody)
-        strFocus = pRigidBody->getID();
-    else
-        strFocus = "##NONE##";
-
-    sprintf( text, "Object [%s], Running [%d]", strFocus.c_str(), isRunning() );
-    _font.renderText(15, 60, text );
-
-    GPSLocation cameraGPS(_renderCameraView.getPosition());
-    Vector3F orientation = _renderCameraView.getOrientation();
-
-    sprintf( text, "FPS :%d: Q: [%.2f,%.2f,%.2f]",
-                        int(fps / FPS_RESOLUTION),
-                        orientation.x,
-                        orientation.y,
-                        orientation.z);
-    _font.renderText(15, 75, text );
-
-    sprintf( text, "CameraPosition: [%.8f N, %.8f E] (%.2f)", cameraGPS._lat, cameraGPS._lng, cameraGPS._height );
-    _font.renderText( 15, 90, text );
-
-    if( pRigidBody )
+    constexpr qreal margin = 10, gap = 8, padding = 12;
+    constexpr qreal headerHeight = 49, tileHeight = 46, rowHeight = 21;
+    const auto viewport = environmentViewport();
+    qreal top = _environment.bottomEdge(viewport) + gap;
+    // Reserve the middle of the screen for the mouse joystick and playback.
+    qreal panelWidth = std::min(368.0, viewport.width() * 0.4 - 2 * margin);
+    const auto state = focus ? focus->getState() : JSONRigidBody::STATE::NORMAL;
+    if (state == JSONRigidBody::STATE::PLAYBACK)
     {
-        Vector3D pos = pRigidBody->position();
-        Vector3D vel = pRigidBody->velocity();
-
-        Vector3D e = pRigidBody->getEuler();
-        Vector3D vb = pRigidBody->velocityBody();
-
-        GPSLocation gpsLocation(pRigidBody->position());
-
-        sprintf( text, "ModelPosition: [%.8f N, %.8f E] (%.2f)", gpsLocation._lat, gpsLocation._lng, gpsLocation._height );
-
-        _font.renderText(15, 105, text );
-
-        double velMag = vel.Magnitude();
-
-        sprintf( text, "Vel: [%.2f,%.2f,%.2f] (Kts:%.2f)(Mph:%.2f)", vel.x, vel.y, vel.z, MS_TO_KTS(velMag), MS_TO_MPH(velMag) );
-        _font.renderText( 15, 120, text );
-
-        //MOJ_JEB
-        /*if( _audiA8.hasFocus() )
-            sprintf_s( text, _countof(text), "E [%.2f, %.2f, %.2f], Speed : (%4.2fmph)", e.x, e.y, e.z, MS_TO_MPH(vel.Magnitude()) );
-        else
-            sprintf_s( text, _countof(text), "E [%.2f, %.2f, %.2f], V [%.2f, %.2f, %.2f](%4.2fkts), VB [%.2f, %.2f, %.2f]",
-                e.x, e.y, e.z, vel, MS_TO_KTS(vel.Magnitude()), vb.x, vb.y, vb.z  );*/
-
-        //_oglFont.RenderFont( 15, 105, text );
-
-        //sprintf_s( text, _countof(text), "" );
-
-        //MOJ_JEB
-        /*if( _WorldSystem.focusedRigidBody() == &_airbusAircraft )
+        const auto replay = playbackPanel().bounds();
+        if (!replay.isEmpty() && replay.left() < margin + panelWidth + gap)
         {
-            sprintf_s( text, _countof(text), "Steering Ang [%.2f] Vel [%4.2fkts] -- L[%4.2fkts]R[%4.2fkts], Engine L :%.1f: R :%.1f:",
-                _airbusAircraft._front_wheel.spring().getSteeringAngle(), MS_TO_KTS(_airbusAircraft._front_wheel.spring().getWheelSpeed()), MS_TO_KTS(_airbusAircraft._left_wheel.spring().getWheelSpeed()), MS_TO_KTS(_airbusAircraft._right_wheel.spring().getWheelSpeed()),
-                _airbusAircraft._left_engine._actual_thrust_percent, _airbusAircraft._right_engine._actual_thrust_percent
-                );
+            const qreal besideReplay = replay.left() - margin - gap;
+            if (besideReplay >= 210)
+                panelWidth = besideReplay;
+            else
+                top = replay.bottom() + gap;
         }
+    }
+    const qreal availableHeight = viewport.height() - top - margin;
+    if (panelWidth < 142 || availableHeight < headerHeight)
+        return;
 
-        if( _WorldSystem.focusedRigidBody() == &_audiA8 )
-        {
-            const HeightData & hd = _audiA8._leftFrontWheel.spring().getHeightData();
-            sprintf_s( text, _countof(text), "sepDist : [%.8f]",
-                _audiA8._leftFrontWheel.spring().separatorDistance() );
-        }*/
-
-        //_oglFont.RenderFont( 15, 135, text );
-
-        const Vector3D& angVel = pRigidBody->angularVelocity();
-        const Vector3D& cg = pRigidBody->cg();
-
-        sprintf( text, "Ang V[%.2f,%.2f,%.2f] CG[%.2f,%.2f,%.2f]", angVel.x, angVel.y, angVel.z, cg.x, cg.y, cg.z );
-        _font.renderText(15, 135, text );
-
-
-        double dHeightOfGround(0.0);
-        QuarternionD qPlane;
-
-        HeightData data;
-        if( _WorldSystem.getHeightFromPosition(cameraGPS, data ) )
-        {
-            Vector3F euler = -MathSupport<float>::MakeEuler( data.qNormal() ) ;
-            sprintf( text, "HeightAbovePlane :[%.8f], Euler : [%.2f,%.2f,%.2f]", data.Height(),euler.x, euler.y, euler.z );
-        }
-        else
-            sprintf( text, "HeightAbovePlane :[NOT AVAILABLE]");
-
-        _font.renderText(15, 150, text );
-
-        sprintf(text, "View [%d]:%s: Zoom :%.2f:", _WorldSystem.curViewIdx(), _WorldSystem.getCameraDescription().c_str(), _renderCameraView.getZoom());
-        _font.renderText(15, 165, text );
-
-        Vector3D acceleration = pRigidBody->getForce() / pRigidBody->getMass();
-        double gForce = 1+acceleration.y / pRigidBody->gravity().y;
-
-        JSONRigidBody::STATE state = JSONRigidBody::STATE::NORMAL;
-        state = pRigidBody->getState();
-
-        sprintf(text, "G :[%.2f], FlightRec [%s]", gForce,
-            state ==JSONRigidBody::STATE::NORMAL ? "Normal": (state ==JSONRigidBody::STATE::RECORDING ? "Recording": "Playback" ) );
-        _font.renderText(15, 180, text );
-
-        sprintf( text, "Camera-Object distance :%.2f: miles", _WorldSystem.focusedRigidBody()->getGPSLocation().distanceTo( _renderCameraView.getPosition() )*3.2808/5280 );
-        _font.renderText(15, 195, text );
-
-        if (state == JSONRigidBody::STATE::PLAYBACK)
-        {
-            sprintf(text, "Playback-> %3.2f/%3.0fsecs",
-                                        pRigidBody->getFlightRecorder().timeSoFar(),
-                                        pRigidBody->getFlightRecorder().totalTime()
-                                            );
-            _font.renderText(15, 210, text);
-        }
-
-        /*auto *rigidBody = _WorldSystem.focusedRigidBody();
-
-        if (rigidBody && rigidBody->getName().substr(0, 3) == "Air")
-        {
-            sprintf_s( text, _countof(text), "Airbus heights [%.2f][F:%.2f, L:%.2f,R:%.2f] ",
-                                    _airbusAircraft.Height(),
-                                    _airbusAircraft._front_wheel.Height(),
-                                    _airbusAircraft._left_wheel.Height(),
-                                    _airbusAircraft._right_wheel.Height() );
-
-            _oglFont.RenderFont( 15, 195, text );
-        }*/
+    const QColor primary(234, 242, 250), secondary(166, 188, 206);
+    const QColor cyan(112, 223, 239), border(90, 119, 143, 150);
+    QString stateLabel = QStringLiteral("RUNNING");
+    QColor stateColor(120, 229, 176);
+    if (!isRunning() || (state == JSONRigidBody::STATE::PLAYBACK && focus->playbackPaused()))
+    {
+        stateLabel = QStringLiteral("PAUSED");
+        stateColor = QColor(246, 191, 111);
+    }
+    else if (state == JSONRigidBody::STATE::RECORDING)
+    {
+        stateLabel = QStringLiteral("REC");
+        stateColor = QColor(255, 130, 142);
+    }
+    else if (state == JSONRigidBody::STATE::PLAYBACK)
+    {
+        stateLabel = QStringLiteral("REPLAY");
+        stateColor = cyan;
     }
 
-    _font.endRender();
-    _renderer->releaseProgram();
-    glDisable(GL_BLEND);
-    p.Pop();
+    const auto number = [](double value, int places = 1) {
+        return std::isfinite(value) ? QString::number(value, 'f', places) : QStringLiteral("—");
+    };
+    const auto coordinates = [&number](const GPSLocation& gps) {
+        return QStringLiteral("%1° %2  %3° %4").arg(
+            number(std::abs(gps._lat), 5), gps._lat < 0 ? QStringLiteral("S") : QStringLiteral("N"),
+            number(std::abs(gps._lng), 5), gps._lng < 0 ? QStringLiteral("W") : QStringLiteral("E"));
+    };
+    const auto xyz = [&number](const auto& v) {
+        return QStringLiteral("%1 / %2 / %3").arg(number(v.x, 2), number(v.y, 2), number(v.z, 2));
+    };
+
+    struct Entry { QString label, value; };
+    const QString unavailable = QStringLiteral("—");
+    const auto camera = _renderCameraView.getPosition();
+    const auto position = focus ? focus->getGPSLocation() : GPSLocation();
+    double fps = 0;
+    if (isRunning())
+        for (int i = 0; i < FPS_RESOLUTION; ++i)
+            fps += _framerate[i] / FPS_RESOLUTION;
+    QString load = unavailable;
+    if (focus && focus->getMass() > 0 && std::abs(focus->gravity().y) > 1e-9)
+        load = number(1 + focus->getForce().y / focus->getMass() / focus->gravity().y, 2);
+    const std::array<Entry, 4> metrics{{
+        {QStringLiteral("SPEED · KT"), focus ? number(MS_TO_KTS(focus->velocity().Magnitude()), 0) : unavailable},
+        {QStringLiteral("ALTITUDE · M"), focus ? number(position._height, 0) : unavailable},
+        {QStringLiteral("LOAD · G"), load},
+        {QStringLiteral("FPS"), isRunning() ? number(fps, 0) : unavailable},
+    }};
+
+    const int columns = panelWidth >= 285 ? 4 : 2;
+    const int metricRows = std::clamp(static_cast<int>((availableHeight - headerHeight - gap) / tileHeight),
+                                      0, static_cast<int>(metrics.size()) / columns);
+    const qreal detailsTop = headerHeight + (metricRows > 0 ? metricRows * tileHeight + gap : 0);
+    const int detailCapacity = std::max(0, static_cast<int>((availableHeight - detailsTop - padding) / rowHeight));
+    std::vector<Entry> details;
+    if (detailCapacity > 0)
+    {
+        const auto lod = aircraftLodDiagnostic();
+        if (!lod.empty())
+            details.push_back({QStringLiteral("Model LOD"), QString::fromStdString(lod)});
+        if (focus)
+            details.push_back({QStringLiteral("Position"), coordinates(position)});
+        details.push_back({QStringLiteral("Camera GPS"), coordinates(camera)});
+        details.push_back({QStringLiteral("Camera alt. (m)"), number(camera._height)});
+        if (focus)
+            details.push_back({QStringLiteral("View distance (m)"), number(position.distanceTo(camera))});
+        HeightData terrain;
+        const bool hasSurface = _WorldSystem.getHeightFromPosition(camera, terrain);
+        if (hasSurface)
+            details.push_back({QStringLiteral("Clearance (m)"), number(terrain.Height())});
+        details.push_back({QStringLiteral("Camera P/H/R (°)"), xyz(_renderCameraView.getOrientation())});
+        if (focus)
+        {
+            details.push_back({QStringLiteral("Velocity XYZ (m/s)"), xyz(focus->velocity())});
+            details.push_back({QStringLiteral("Rates XYZ (rad/s)"), xyz(focus->angularVelocity())});
+            details.push_back({QStringLiteral("CG XYZ (m)"), xyz(focus->cg())});
+        }
+        if (hasSurface && detailCapacity > static_cast<int>(details.size()))
+            details.push_back({QStringLiteral("Surface P/H/R (°)"), xyz(-MathSupport<float>::MakeEuler(terrain.qNormal()))});
+        if (detailCapacity > static_cast<int>(details.size()))
+        {
+            const auto format = context()->format();
+            details.push_back({QStringLiteral("OpenGL"), QStringLiteral("%1.%2").arg(format.majorVersion()).arg(format.minorVersion())});
+        }
+    }
+    const int detailCount = std::min(detailCapacity, static_cast<int>(details.size()));
+    const qreal panelHeight = detailsTop + (detailCount > 0 ? detailCount * rowHeight + padding : 0);
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(margin, top);
+    painter.setPen(QPen(border, 1));
+    painter.setBrush(QColor(15, 24, 36, 235));
+    painter.drawRoundedRect(QRectF(0.5, 0.5, panelWidth - 1, panelHeight - 1), 9, 9);
+
+    QFont labelFont = painter.font();
+    labelFont.setPixelSize(11);
+    QFont titleFont = labelFont;
+    titleFont.setPixelSize(16);
+    titleFont.setBold(true);
+    QFont valueFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    valueFont.setPixelSize(11);
+    const auto text = [&](const QRectF& bounds, const QString& value, const QFont& font,
+                          const QColor& color, Qt::Alignment alignment = Qt::AlignLeft) {
+        painter.setFont(font);
+        painter.setPen(color);
+        const auto fitted = QFontMetricsF(font).elidedText(value, Qt::ElideRight, bounds.width());
+        painter.drawText(bounds, alignment | Qt::AlignVCenter, fitted);
+    };
+
+    const qreal badgeWidth = QFontMetricsF(labelFont).horizontalAdvance(stateLabel) + 16;
+    const QRectF badge(panelWidth - padding - badgeWidth, 11, badgeWidth, 19);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(stateColor.red(), stateColor.green(), stateColor.blue(), 35));
+    painter.drawRoundedRect(badge, 5, 5);
+    text(badge, stateLabel, labelFont, stateColor, Qt::AlignHCenter);
+    text(QRectF(padding, 8, badge.left() - padding - gap, 22),
+         focus ? QString::fromStdString(focus->getID()) : QStringLiteral("Flight info"), titleFont, primary);
+
+    QString view = QString::fromStdString(_WorldSystem.getCameraDescription());
+    if (const auto separator = view.lastIndexOf(QLatin1Char(':')); separator >= 0)
+        view = view.mid(separator + 1);
+    text(QRectF(padding, 29, panelWidth - 2 * padding, 16),
+         QStringLiteral("%1  ·  Zoom %2×").arg(view, number(_renderCameraView.getZoom(), 2)), labelFont, secondary);
+
+    if (metricRows > 0)
+    {
+        const qreal cellWidth = (panelWidth - 2 * padding - (columns - 1) * 5) / columns;
+        QFont metricFont = valueFont;
+        metricFont.setPixelSize(19);
+        QFont tileLabel = labelFont;
+        tileLabel.setPixelSize(10);
+        for (int i = 0; i < metricRows * columns; ++i)
+        {
+            const qreal x = padding + (i % columns) * (cellWidth + 5);
+            const qreal y = headerHeight + (i / columns) * tileHeight;
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(30, 48, 64, 215));
+            painter.drawRoundedRect(QRectF(x, y, cellWidth, tileHeight - 4), 5, 5);
+            text(QRectF(x + 6, y + 3, cellWidth - 12, 14), metrics[i].label, tileLabel, secondary);
+            text(QRectF(x + 6, y + 17, cellWidth - 12, 23), metrics[i].value, metricFont, cyan);
+        }
+    }
+    if (detailCount > 0)
+    {
+        painter.setPen(QPen(border, 1));
+        painter.drawLine(QPointF(padding, detailsTop), QPointF(panelWidth - padding, detailsTop));
+        const qreal labelWidth = std::clamp(panelWidth * 0.29, 56.0, 112.0);
+        for (int i = 0; i < detailCount; ++i)
+        {
+            const qreal y = detailsTop + 4 + i * rowHeight;
+            if (i % 2 != 0)
+                painter.fillRect(QRectF(padding, y, panelWidth - 2 * padding, rowHeight), QColor(37, 53, 69, 105));
+            const auto& entry = details[i];
+            text(QRectF(padding + 4, y, labelWidth - 4, rowHeight), entry.label, labelFont, secondary);
+            text(QRectF(padding + labelWidth + 6, y, panelWidth - 2 * padding - labelWidth - 10, rowHeight),
+                 entry.value, valueFont, primary, Qt::AlignRight);
+        }
+    }
+    painter.restore();
 }
 
 void QtSimulatorWindow::setupCameraOrientation()

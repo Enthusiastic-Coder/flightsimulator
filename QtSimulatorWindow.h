@@ -31,6 +31,7 @@
 #include "OpenGLSliderControl.h"
 
 #include <array>
+#include <string>
 #include <vector>
 
 class TrackerAirbusRigidBody;
@@ -81,7 +82,8 @@ protected:
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
     void RenderFPS();
     void renderAircraftLodDiagnostic();
-    void RenderInfo();
+    void paintFlightInfo(QPainter& painter, JSONRigidBody* focus);
+    std::string aircraftLodDiagnostic();
     void RenderTexture(QOpenGLTexture &texID, float U, float V, float heightFraction = 0.75f);
     void renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity);
     void renderCockpitPanel(int width, int height, int panelHeight);
