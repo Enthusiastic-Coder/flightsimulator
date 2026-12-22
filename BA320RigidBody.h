@@ -112,6 +112,7 @@ private:
     bool _diagnosticRequested = false, _diagnosticReady = false;
     double _diagnosticSimulationSeconds = 0.0;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void updateHighLift(double dt);
     double highLiftAirspeed();
     bool mainGearOnGround();

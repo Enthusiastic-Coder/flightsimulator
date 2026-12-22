@@ -1047,6 +1047,15 @@ void BAAirbus320JSONRigidBody::initSpeedAndPos()
     }
 }
 
+void BAAirbus320JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& group)
+{
+    // Both main wings and both tails run at 15 Hz. The default group order
+    // derives from pointer order, so explicitly run the wake sources first.
+    std::stable_partition(group.begin(), group.end(), [this](const auto* generator) {
+        return generator == &_left_wing || generator == &_right_wing;
+    });
+}
+
 void BAAirbus320JSONRigidBody::addForceGenerators()
 {
     std::string path = getPath();
