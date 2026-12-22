@@ -34,7 +34,7 @@ QString tag(const Input& p)
              profile(p.aircraft).machCruise ? QStringLiteral("Mach") : QStringLiteral("TAS kt"),
              QString::fromLatin1(profile(p.aircraft).configurations[p.configuration].label));
 }
-QString show(std::optional<double> value, int precision = 2)
+QString formatCalibrationValue(std::optional<double> value, int precision = 2)
 {
     return value ? QString::number(*value,'f',precision) : QStringLiteral("—");
 }
@@ -317,39 +317,39 @@ QString FlightCalibrationPanel::describe(const Result& r) const
         if (r.nearStall) out << tr("Near or beyond sampled stall. Applying this point is disabled.") << '\n';
         else if (!r.validLiftSlope) out << tr("Lift slope could not be verified. Applying this point is disabled.") << '\n';
         out << tr("AoA %1°   pitch %2°   elevator %3°   throttle %4%")
-            .arg(show(p.aoaDeg),show(p.pitchDeg),show(p.elevatorDeg),show(p.throttlePercent)) << '\n';
+            .arg(formatCalibrationValue(p.aoaDeg),formatCalibrationValue(p.pitchDeg),formatCalibrationValue(p.elevatorDeg),formatCalibrationValue(p.throttlePercent)) << '\n';
         if (profile(_aircraft).independentTrim)
-            out << tr("Stabiliser %1°").arg(show(p.trimDeg)) << '\n';
+            out << tr("Stabiliser %1°").arg(formatCalibrationValue(p.trimDeg)) << '\n';
         out << tr("CL %1   CD %2   along %3 N   normal %4 N   pitch residual %5 N m")
-            .arg(show(sample.cl,4),show(sample.cd,4),show(p.alongN),show(p.normalN),show(p.pitchNm)) << '\n';
+            .arg(formatCalibrationValue(sample.cl,4),formatCalibrationValue(sample.cd,4),formatCalibrationValue(p.alongN),formatCalibrationValue(p.normalN),formatCalibrationValue(p.pitchNm)) << '\n';
         out << tr("Wing pitch L/R %1 / %2 N m  ·  tail pitch L/R %3 / %4 N m")
-            .arg(show(p.wingPitchNm[0]),show(p.wingPitchNm[1]),show(p.tailPitchNm[0]),show(p.tailPitchNm[1])) << '\n';
+            .arg(formatCalibrationValue(p.wingPitchNm[0]),formatCalibrationValue(p.wingPitchNm[1]),formatCalibrationValue(p.tailPitchNm[0]),formatCalibrationValue(p.tailPitchNm[1])) << '\n';
         out << tr("Side force %1 N   roll %2 N m   yaw %3 N m   reconciliation %4 N / %5 N m")
-            .arg(show(sample.loads.total.force.x),show(sample.loads.total.moment.z),show(sample.loads.total.moment.y),
-                 show(sample.loads.residual.force.Magnitude()),show(sample.loads.residual.moment.Magnitude())) << '\n';
-        out << tr("CG X/Y/Z %1 / %2 / %3 m").arg(show(sample.loads.cg.x,4),show(sample.loads.cg.y,4),show(sample.loads.cg.z,4)) << '\n';
+            .arg(formatCalibrationValue(sample.loads.total.force.x),formatCalibrationValue(sample.loads.total.moment.z),formatCalibrationValue(sample.loads.total.moment.y),
+                 formatCalibrationValue(sample.loads.residual.force.Magnitude()),formatCalibrationValue(sample.loads.residual.moment.Magnitude())) << '\n';
+        out << tr("CG X/Y/Z %1 / %2 / %3 m").arg(formatCalibrationValue(sample.loads.cg.x,4),formatCalibrationValue(sample.loads.cg.y,4),formatCalibrationValue(sample.loads.cg.z,4)) << '\n';
         for (std::size_t i=0;i<sample.engines.size();++i)
         {
             const auto& e=sample.engines[i];
-            out << tr("Engine %1 · %2 N thrust · %3 N m pitch").arg(i+1).arg(show(e.thrust),show(e.pitch));
+            out << tr("Engine %1 · %2 N thrust · %3 N m pitch").arg(i+1).arg(formatCalibrationValue(e.thrust),formatCalibrationValue(e.pitch));
             if (e.rpm)
-                out << tr(" · %1 rpm · %2 estimated shaft hp").arg(show(e.rpm,0),show(e.horsepower,1));
+                out << tr(" · %1 rpm · %2 estimated shaft hp").arg(formatCalibrationValue(e.rpm,0),formatCalibrationValue(e.horsepower,1));
             else
-                out << tr(" · N1 %1% (command %2%) · N2 %3% · N3 %4%").arg(show(e.n1),show(e.commandedN1),show(e.n2),show(e.n3));
+                out << tr(" · N1 %1% (command %2%) · N2 %3% · N3 %4%").arg(formatCalibrationValue(e.n1),formatCalibrationValue(e.commandedN1),formatCalibrationValue(e.n2),formatCalibrationValue(e.n3));
             out << '\n';
         }
     }
     else if (r.trim.starts) out << tr("No valid force sample at the tested equilibrium starts.") << '\n';
     out << '\n' << tr("Planform and strip counts") << '\n'
         << tr("Wing L/R %1 / %2 m², %3 / %4 strips. Tail L/R %5 / %6 m², %7 / %8 strips.")
-            .arg(show(r.wingPlanform[0]),show(r.wingPlanform[1])).arg(r.wingStrips[0]).arg(r.wingStrips[1])
-            .arg(show(r.tailPlanform[0]),show(r.tailPlanform[1])).arg(r.tailStrips[0]).arg(r.tailStrips[1]) << '\n';
+            .arg(formatCalibrationValue(r.wingPlanform[0]),formatCalibrationValue(r.wingPlanform[1])).arg(r.wingStrips[0]).arg(r.wingStrips[1])
+            .arg(formatCalibrationValue(r.tailPlanform[0]),formatCalibrationValue(r.tailPlanform[1])).arg(r.tailStrips[0]).arg(r.tailStrips[1]) << '\n';
     out << tr("Inertia diagonal %1 / %2 / %3 kg m². Limiter rejections %4, maximum %5 N m.")
-            .arg(show(r.inertiaDiagonal.x),show(r.inertiaDiagonal.y),show(r.inertiaDiagonal.z))
-            .arg(r.limiterEvents).arg(show(r.maxLimiterMoment)) << '\n';
+            .arg(formatCalibrationValue(r.inertiaDiagonal.x),formatCalibrationValue(r.inertiaDiagonal.y),formatCalibrationValue(r.inertiaDiagonal.z))
+            .arg(r.limiterEvents).arg(formatCalibrationValue(r.maxLimiterMoment)) << '\n';
     for (const auto& d : r.derivatives)
-        out << d.label << "  " << show(d.value,4) << ' ' << d.units << tr("  [%1, %2] %3")
-            .arg(show(d.minusOffset,4),show(d.plusOffset,4),QString::fromLatin1(d.input)) << '\n';
+        out << d.label << "  " << formatCalibrationValue(d.value,4) << ' ' << d.units << tr("  [%1, %2] %3")
+            .arg(formatCalibrationValue(d.minusOffset,4),formatCalibrationValue(d.plusOffset,4),QString::fromLatin1(d.input)) << '\n';
     if (!r.sweeps.empty()) out << '\n' << tr("Fixed control sweeps at the selected speed and gear state") << '\n';
     for (const auto& sweep : r.sweeps)
     {
@@ -358,7 +358,7 @@ QString FlightCalibrationPanel::describe(const Result& r) const
         {
             const auto& p=sweep.samples[*sweep.peak];
             out << tr("peak CL %1 at %2° · %3 kt estimated 1g stall IAS")
-                .arg(show(p.cl,3),show(p.point.aoaDeg,1),show(sweep.stallIas,1));
+                .arg(formatCalibrationValue(p.cl,3),formatCalibrationValue(p.point.aoaDeg,1),formatCalibrationValue(sweep.stallIas,1));
         }
         else out << tr("No valid positive lift samples");
         out << '\n';
