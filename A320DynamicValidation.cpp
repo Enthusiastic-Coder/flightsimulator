@@ -1,5 +1,6 @@
 #include "A320DynamicValidation.h"
 #include "FlightRecorder.h"
+#include "JSONRigidBody.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -176,6 +177,14 @@ void writeSample(QTextStream& csv, const A320TrimCondition& c, const A320TrimPoi
     writeWrench(csv, s.integrationAdjustment);
     csv << '\n';
 }
+}
+
+void advanceIsolatedFlightStep(JSONRigidBody& aircraft, double dt)
+{
+    aircraft.onForceGeneratorCheckActive();
+    aircraft.onBeforeUpdate(dt);
+    aircraft.onUpdate(dt);
+    aircraft.onAfterUpdate(dt);
 }
 
 const char* a320DynamicCaseName(A320DynamicCase test)

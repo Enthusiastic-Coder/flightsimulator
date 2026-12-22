@@ -50,6 +50,7 @@ set(FLIGHTSIM_SOURCES
 	A320CalibrationPanel.cpp
 	A320TrimSolver.cpp
 	A320DynamicValidation.cpp
+	LongitudinalTrim.cpp
 	AircraftEngineNozzleBleeder.cpp
 	AircraftEngineNozzleFeeder.cpp
 	AircraftObjMesh.cpp
