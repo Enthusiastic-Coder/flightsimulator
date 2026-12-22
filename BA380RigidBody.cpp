@@ -898,6 +898,20 @@ void BAAirbus380JSONRigidBody::initSpeedAndPos()
     }
 }
 
+void BAAirbus380JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& group)
+{
+    // Wings and tails share the existing 15 Hz group. Update the wake before
+    // its corresponding tail without changing the solver's substep schedule.
+    const auto orderPair = [&](GSForceGenerator* wing, GSForceGenerator* tail) {
+        const auto wingPosition = std::find(group.begin(), group.end(), wing);
+        const auto tailPosition = std::find(group.begin(), group.end(), tail);
+        if (wingPosition != group.end() && tailPosition < wingPosition)
+            std::rotate(tailPosition, wingPosition, wingPosition + 1);
+    };
+    orderPair(&_left_wing, &_left_tail_wing);
+    orderPair(&_right_wing, &_right_tail_wing);
+}
+
 void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
 {
     const auto correct = [this](double aoa, const AeroSectionSubElementForceGenerator& panel,

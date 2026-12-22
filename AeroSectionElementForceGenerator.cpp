@@ -3,11 +3,19 @@
 #include "CompositeListForceGenerator.h"
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AeroSectionForceGenerator.h"
+#include "AeroForceGenerator.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "OpenGLRenderer.h"
 
 AeroSectionElementForceGenerator::AeroSectionElementForceGenerator(AeroSectionForceGenerator *p) 
 	: CompositeListForceGenerator(p) {}
+
+void AeroSectionElementForceGenerator::onElementsChanged()
+{
+    if (auto* section = parent())
+        if (auto* wing = section->parent())
+            wing->invalidateApplySchedule();
+}
 
 void AeroSectionElementForceGenerator::drawForceGenerator(GSRigidBody* b, Renderer* r)
 {

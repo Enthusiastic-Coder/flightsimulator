@@ -104,6 +104,7 @@ private:
                                     &_left_back_wheel, &_right_back_wheel};
     HighLiftPosition _highLift;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void configureHighLiftAerodynamics();
     bool mainGearOnGround();
     double highLiftAirspeed();

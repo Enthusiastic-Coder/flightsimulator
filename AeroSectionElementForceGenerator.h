@@ -14,5 +14,8 @@ public:
 	FORCEGENERATOR_TYPE( Type_AeroSectionElement )
 	AeroSectionElementForceGenerator(AeroSectionForceGenerator *p);
     void drawForceGenerator(GSRigidBody *b, Renderer *r) override;
+
+protected:
+    void onElementsChanged() override;
 };
 

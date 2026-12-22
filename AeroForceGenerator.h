@@ -5,6 +5,7 @@
 #include <utility>
 #include "CompositeListForceGenerator.h"
 #include "AeroSectionForceGenerator.h"
+#include "AeroForceSchedule.h"
 
 class AeroSectionSubElementForceGenerator;
 
@@ -17,6 +18,8 @@ public:
 	
     void drawForceGenerator(GSRigidBody *p, Renderer *r) override;
 	void setRecorderHook(FlightRecorder& a) override;
+    void onApplyForce(Particle* p, double dt) override;
+    void invalidateApplySchedule() { _applySchedule.invalidate(); }
 	
 	void clearControlSurface0();
 	void setControlSurface0(AeroControlSurface *controlSurface0);
@@ -56,7 +59,13 @@ public:
             _correction(aoa, span, cl, cd, cm);
     }
 
+protected:
+    void onElementsChanged() override { invalidateApplySchedule(); }
+
 private:
+    AeroForceSchedule<AeroSectionForceGenerator,
+                      AeroSectionElementForceGenerator,
+                      AeroSectionSubElementForceGenerator> _applySchedule;
     InducedAirflow _inducedAirflow;
     CoefficientModel _lookup;
     SectionCorrection _correction;

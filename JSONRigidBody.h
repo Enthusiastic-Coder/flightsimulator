@@ -170,6 +170,7 @@ protected:
     virtual void readAerodynamicState(AerodynamicCapture&, double) {}
     virtual void publishAerodynamicCapture() {}
     virtual void hookAdditionalReplayChannels(FlightRecorder&) {}
+    virtual void orderForceGroup(std::vector<GSForceGenerator*>&) {}
     virtual void readRollPitchCommands(float& roll, float& pitch);
 /// IMeshModel
     void renderMesh(Renderer *r, unsigned int shadowMapCount) override;

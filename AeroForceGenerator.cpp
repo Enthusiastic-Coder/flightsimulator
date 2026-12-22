@@ -20,6 +20,12 @@ AeroForceGenerator::~AeroForceGenerator()
 	clearControlSurface0();
 }
 
+void AeroForceGenerator::onApplyForce(Particle* p, double dt)
+{
+    _applySchedule.apply(*this, p, dt);
+    refreshAggregateOnly();
+}
+
 void AeroForceGenerator::clearControlSurface0()
 {
 	if( _controlSurface0 )

@@ -132,6 +132,9 @@ public:
 		float _deflectionFactor;
 	};
 
+protected:
+    void onElementsChanged() override;
+
 private:
 	double _efficiency;
     std::vector<AeroControlSurface*> _controlSurfaces;

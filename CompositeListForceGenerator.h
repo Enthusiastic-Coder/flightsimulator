@@ -24,7 +24,11 @@ public:
 	void setRecorderHook(FlightRecorder& a) override;
     void drawForceGenerator(GSRigidBody* b, Renderer* args) override;
 	
+    // Update only this group's recorded/debug aggregate, not its children.
+    void refreshAggregateOnly() { onUpdateAverage(); }
+
 protected:
+    virtual void onElementsChanged() {}
 	virtual void onUpdateAverage();
 
 	ParentT* _parent;

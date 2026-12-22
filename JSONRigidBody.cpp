@@ -375,6 +375,8 @@ void JSONRigidBody::buildMapList()
 		if( it.second->isActive(this) )
 			_cookedMapList[it.first].push_back(it.second);
 	}
+    for (auto& group : _cookedMapList)
+        orderForceGroup(group.second);
 }
 
 void JSONRigidBody::push()

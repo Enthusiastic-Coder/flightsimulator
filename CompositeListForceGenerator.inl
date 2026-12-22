@@ -32,7 +32,9 @@ template<class ParentContainerT, class ContainerT, class ParentT>
 ContainerT* CompositeListForceGenerator<ParentContainerT,ContainerT,ParentT>::add(std::string id)
 {
 	ContainerT *u =	new ContainerT(_parentcontainer);
-	return _elements.push_back(u), u;
+	_elements.push_back(u);
+    onElementsChanged();
+    return u;
 }
 
 template<class ParentContainerT, class ContainerT, class ParentT>

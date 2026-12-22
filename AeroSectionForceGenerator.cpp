@@ -21,6 +21,12 @@ AeroSectionForceGenerator::~AeroSectionForceGenerator()
         delete surface;
 }
 
+void AeroSectionForceGenerator::onElementsChanged()
+{
+    if (auto* wing = parent())
+        wing->invalidateApplySchedule();
+}
+
 double AeroSectionForceGenerator::getEfficiency()
 {
     return _efficiency;
