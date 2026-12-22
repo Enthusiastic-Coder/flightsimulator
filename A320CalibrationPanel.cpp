@@ -163,6 +163,11 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
                 value(QObject::tr("Aft force projection (drag axis)"), aft, QStringLiteral("N"));
                 value(QObject::tr("Intrinsic Cm pitch Mx"), group.intrinsicMoment.x, QStringLiteral("N m"));
                 value(QObject::tr("Force-arm pitch Mx"), group.wrench.moment.x - group.intrinsicMoment.x, QStringLiteral("N m"));
+                if (i == static_cast<std::size_t>(ForceGroup::Fin))
+                {
+                    value(QObject::tr("Intrinsic fin yaw My"), group.intrinsicMoment.y, QStringLiteral("N m"));
+                    value(QObject::tr("Force-arm fin yaw My"), group.wrench.moment.y - group.intrinsicMoment.y, QStringLiteral("N m"));
+                }
                 if (group.positionWeight > 0)
                     vector(QObject::tr("Representative force point from body origin"),
                            group.positionSum / group.positionWeight, QStringLiteral("m"));

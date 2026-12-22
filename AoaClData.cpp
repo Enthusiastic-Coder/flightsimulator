@@ -3,12 +3,17 @@
 #include <fstream>
 #include "AoaClData.h"
 #include <cstdlib>
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <sstream>
 
 using namespace std;
 
 void AoaClData::reset()
 {
 	_aoa.clear();
+    _knots.clear();
 }
 
 bool AoaClData::load( std::string filename )
@@ -71,9 +76,62 @@ bool AoaClData::load( std::string filename )
 	return true;
 }
 
+bool AoaClData::loadTabulated(const std::string& filename)
+{
+    reset();
+    std::ifstream input(filename);
+    std::vector<Knot> knots;
+    bool inTable = false;
+    for (std::string line; std::getline(input, line);)
+    {
+        if (!inTable)
+        {
+            inTable = line.find("alpha cl cd cm:") != std::string::npos;
+            continue;
+        }
+        if (line.find_first_not_of(" \t\r") == std::string::npos)
+            continue;
+
+        Knot point{};
+        auto& [cl, cd, cm] = point.coefficients;
+        std::istringstream row(line);
+        if (!(row >> point.angle >> cl >> cd >> cm) || !std::isfinite(point.angle) ||
+            !std::isfinite(cl) || !std::isfinite(cd) || !std::isfinite(cm) ||
+            (!knots.empty() && point.angle <= knots.back().angle))
+            return false;
+        knots.push_back(point);
+        if (point.angle == 180)
+            break;
+    }
+    if (knots.size() < 2 || knots.front().angle != -180 || knots.back().angle != 180 || input.bad())
+        return false;
+    _knots.swap(knots);
+    return true;
+}
+
 void AoaClData::ClCdCm( double aoa, double &cl, double &cd, double &cm )
 {
-	if( aoa < 0 )
+    if (!_knots.empty())
+    {
+        // Interpolate between explicit AoA knots. Equal adjacent values are
+        // a real plateau, including the symmetric fin's attached-flow Cm.
+        if (!std::isfinite(aoa) || aoa < _knots.front().angle || aoa > _knots.back().angle)
+        {
+            cl = cd = cm = 0;
+            return;
+        }
+        const auto high = std::lower_bound(_knots.begin(), _knots.end(), aoa,
+            [](const Knot& knot, double angle) { return knot.angle < angle; });
+        const auto low = high == _knots.begin() ? high : high - 1;
+        const double t = low == high ? 0 : (aoa - low->angle) / (high->angle - low->angle);
+        const auto& a = low->coefficients;
+        const auto& b = high->coefficients;
+        cl = a.cl + (b.cl - a.cl) * t;
+        cd = a.cd + (b.cd - a.cd) * t;
+        cm = a.cm + (b.cm - a.cm) * t;
+        return;
+    }
+    if( aoa < 0 )
 		aoa -= 0.00001f;
 	else
 		aoa += 0.00001f;

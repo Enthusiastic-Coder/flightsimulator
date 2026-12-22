@@ -1045,7 +1045,8 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
     if( !_wingAoaData.load( path + "a320.afl" ) )
         std::cout << "Failed to load WingData : a320.afl";
 
-    if( !_rudderAoaData.load( path + "NACA 0009 (symmetrical).afl" ) )
+    const bool exactSymmetricPolar = _rudderAoaData.loadTabulated(path + "NACA 0009 (symmetrical).afl");
+    if (!exactSymmetricPolar)
         std::cout << "Failed to load NACA 0009 (symmetrical).afl : NACA 0009 (symmetrical)";
 
     if( !_elevatorAoaData.load( path + "NACA 0009 (symmetrical).afl" ) )
