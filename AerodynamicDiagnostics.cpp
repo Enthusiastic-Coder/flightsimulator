@@ -28,6 +28,8 @@ void AerodynamicCapture::finishGenerator(DiagnosticWrench delta, const Vector3D&
     auto& c = snapshot.components[static_cast<std::size_t>(_group)];
     delta = delta - _gear;
     addWrench(c.wrench, delta);
+    if (_engine >= 0 && _engine < static_cast<int>(snapshot.calibrationEngineWrenches.size()))
+        addWrench(snapshot.calibrationEngineWrenches[_engine], delta);
     if (c.area == 0.0 && _group != ForceGroup::Other)
         addPosition(c, point, delta.force.Magnitude());
 }
@@ -67,6 +69,8 @@ void AerodynamicCapture::resolveComponents(const GSRigidBody& body)
     const auto total = worldWrench(body);
     _beforeIntegration = {body.toLocalFrame(total.force), body.toLocalFrame(total.moment)};
     _componentSum = {};
+    for (auto& engine : snapshot.calibrationEngineWrenches)
+        engine = {body.toLocalFrame(engine.force), body.toLocalFrame(engine.moment)};
     for (auto& c : snapshot.components)
     {
         c.wrench.force = body.toLocalFrame(c.wrench.force);

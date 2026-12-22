@@ -1,0 +1,77 @@
+#pragma once
+
+#include "A320DynamicValidation.h"
+
+class GPSLocation;
+class JSONRigidBody;
+class WorldSystem;
+
+namespace FlightCalibration
+{
+enum class Aircraft { A380, SR22 };
+struct Config { const char* label; double flap, slat; int lever; };
+struct Profile
+{
+    const char* name;
+    double referenceArea, runtimeMass, minimumMass, maximumMass;
+    bool machCruise, independentTrim;
+    std::vector<Config> configurations;
+};
+const Profile& profile(Aircraft type);
+
+struct Input
+{
+    Aircraft aircraft;
+    A320TrimCase test;
+    double massKg, altitudeFt, speed; // Mach or kt TAS in cruise, kt IAS in approach.
+    int configuration;
+};
+std::vector<Input> presets(Aircraft type, A320TrimCase test);
+
+struct Engine
+{
+    double throttle = 0, thrust = 0, pitch = 0;
+    std::optional<double> commandedN1, n1, n2, n3, rpm, horsepower;
+};
+struct Sample
+{
+    A320TrimPoint point;
+    AerodynamicSnapshot loads;
+    std::vector<Engine> engines;
+    double cl = 0, cd = 0, cm = 0, wingCl = 0, wingCd = 0;
+    double aeroPitchNm = 0;
+    double profileDrag = 0, inducedDrag = 0, controlDrag = 0, gearDrag = 0;
+    std::optional<double> highLiftDrag;
+};
+struct Sweep
+{
+    int configuration;
+    std::vector<Sample> samples;
+    std::optional<std::size_t> peak;
+    std::optional<double> stallIas;
+};
+struct Result
+{
+    Input input;
+    A320TrimCondition condition;
+    A320TrimAttempt trim;
+    std::optional<Sample> sample;
+    std::vector<A320TrimDerivative> derivatives;
+    std::vector<Sweep> sweeps;
+    std::array<double, 2> wingPlanform{}, tailPlanform{};
+    std::array<int, 2> wingStrips{}, tailStrips{};
+    Vector3D inertiaDiagonal;
+    unsigned limiterEvents = 0;
+    double maxLimiterMoment = 0;
+    bool nearStall = false;
+    bool validLiftSlope = false;
+    QString error;
+
+    bool applicable() const { return error.isEmpty() && trim.converged && sample && validLiftSlope && !nearStall; }
+};
+
+Result run(const Input& input, bool trim, bool sweep);
+A320DynamicResult dynamics(const Input& input, A320Disturbance disturbance, const QString& directory, bool recordReplay);
+QString exportCsv(const Result& result, const QString& directory, QString& error);
+bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
+}

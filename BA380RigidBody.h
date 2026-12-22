@@ -101,6 +101,7 @@ public:
     void setPower(float value) override;
  
 private:
+    friend struct FlightCalibrationAccess;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_front_wheel, &_right_front_wheel,
                                     &_left_back_wheel, &_right_back_wheel};
     HighLiftPosition _highLift;

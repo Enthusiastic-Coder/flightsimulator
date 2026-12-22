@@ -91,6 +91,15 @@ void AircraftEngineForceGenerator::initialiseA320FlightSpools(GSRigidBody& body)
     }
 }
 
+void AircraftEngineForceGenerator::initialiseTrentFlightSpools(GSRigidBody& body)
+{
+    if (_thrustResponse == ThrustResponse::A380Trent970)
+    {
+        _flightIdle = true;
+        advanceTurbofan(body, 120.0);
+    }
+}
+
 void AircraftEngineForceGenerator::reset()
 {
     GSForceGenerator::reset();

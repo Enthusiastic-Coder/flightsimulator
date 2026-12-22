@@ -2,6 +2,7 @@
 #include "QtSimulatorWindow.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "A320TrimSolver.h"
+#include "FlightCalibration.h"
 #include "SimulatorShortcuts.h"
 #include <QCursor>
 #include "ShaderFiles.h"
@@ -1165,6 +1166,37 @@ QString QtSimulatorWindow::applyA320TrimSolution(const A320TrimCondition& condit
     if (!aircraft->initialiseTrimState(condition, point, position, heading))
         return tr("Could not apply trim at this position. Check the terrain clearance.");
 
+    finishApplyingCalibration();
+    return {};
+}
+
+QString QtSimulatorWindow::applyFlightCalibration(const FlightCalibration::Result& result, bool useIls)
+{
+    auto* aircraft = _WorldSystem.focusedRigidBody();
+    if (!aircraft || aircraft->getState() != JSONRigidBody::STATE::NORMAL || !aircraft->getShowState())
+        return tr("Focus the corresponding live aircraft and leave recording or playback before applying trim.");
+    if (_videoCapture || (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+        return tr("Finish video export or diagnostic recording before applying trim.");
+
+    auto position = aircraft->getGPSLocation();
+    position._height = static_cast<float>(result.condition.altitudeM);
+    double heading = aircraft->getEuler().y;
+    if (useIls && result.input.test == A320TrimCase::Approach)
+    {
+        const auto approach = _WorldSystem.ilsApproachAtAltitude(_ilsRunway, result.condition.altitudeM);
+        if (!approach)
+            return tr("The selected ILS has no suitable start at the test altitude.");
+        position = approach->first;
+        heading = approach->second;
+    }
+    if (!FlightCalibration::apply(result, *aircraft, _WorldSystem, position, heading))
+        return tr("Could not apply trim. Check the selected aircraft, result validity and terrain clearance.");
+    finishApplyingCalibration();
+    return {};
+}
+
+void QtSimulatorWindow::finishApplyingCalibration()
+{
     setRunning(false);
     _pendingMouseToggle = nullptr;
     _throttleDragBody = nullptr;
@@ -1175,7 +1207,6 @@ QString QtSimulatorWindow::applyA320TrimSolution(const A320TrimCondition& condit
     refreshActiveCamera();
     updateInstruments(0);
     update();
-    return {};
 }
 
 void QtSimulatorWindow::stopDiagnosticRecording()

@@ -208,8 +208,31 @@ const char* a320DisturbanceName(A320Disturbance disturbance)
     case A320Disturbance::ElevatorPulse: return "Elevator pulse";
     case A320Disturbance::PitchRate: return "Pitch rate";
     case A320Disturbance::Airspeed: return "Airspeed";
+    case A320Disturbance::Roll: return "Roll disturbance";
+    case A320Disturbance::RudderPulse: return "Rudder pulse";
     }
     return "";
+}
+
+QString summariseCalibrationDynamics(const A320TrimCondition& condition, const A320TrimPoint& trim,
+    const std::vector<A320DynamicSample>& samples, double duration)
+{
+    auto summary = summarise(condition, trim, samples, duration);
+    if (!samples.empty())
+    {
+        const auto& last = samples.back().state;
+        const double referenceHeight = condition.altitudeM + samples.back().seconds * condition.tasMps *
+            std::sin(condition.flightPathDeg / degreesPerRadian);
+        summary += QStringLiteral("\nFinal drift · IAS %1 kt, altitude from path %2 m, pitch %3°, roll %4°, heading %5°"
+                                  "\nLateral oscillation estimate (sideslip) · %6")
+            .arg(last.ias / knot - condition.iasKnots, 0, 'f', 2)
+            .arg(last.altitude - referenceHeight, 0, 'f', 1)
+            .arg(last.attitudeDeg.x - trim.pitchDeg, 0, 'f', 2)
+            .arg(last.attitudeDeg.y, 0, 'f', 2)
+            .arg(std::remainder(last.attitudeDeg.z, 360.0), 0, 'f', 2)
+            .arg(oscillation(samples, [](const auto& s) { return s.sideslip; }, 0.5, duration, 0.05, 0.4));
+    }
+    return summary;
 }
 
 A320DynamicResult exportA320Dynamics(const A320TrimCondition& c, const A320TrimPoint& trim,

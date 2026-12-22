@@ -40,6 +40,8 @@ struct DiagnosticComponent
 struct AerodynamicSnapshot
 {
     std::array<DiagnosticComponent, forceGroupNames.size()> components{};
+    std::array<DiagnosticWrench, 4> calibrationEngineWrenches{};
+    double calibrationAileron = 0, calibrationRudder = 0;
     DiagnosticWrench total, residual, integrationAdjustment;
     double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;
     std::optional<double> nativeRecordingSeconds;
@@ -61,7 +63,7 @@ class AerodynamicCapture
 {
 public:
     void begin() { snapshot = {}; }
-    void select(ForceGroup group) { _group = group; _gear = {}; }
+    void select(ForceGroup group, int engine = -1) { _group = group; _engine = engine; _gear = {}; }
     static DiagnosticWrench worldWrench(const GSRigidBody& body);
     void finishGenerator(DiagnosticWrench delta, const Vector3D& point);
     void addPanel(const GSRigidBody& body, const Vector3D& point, const Vector3D& intrinsic,
@@ -75,5 +77,6 @@ public:
 
 private:
     ForceGroup _group = ForceGroup::Other;
+    int _engine = -1;
     DiagnosticWrench _gear, _componentSum, _beforeIntegration;
 };

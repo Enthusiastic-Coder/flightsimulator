@@ -171,6 +171,8 @@ protected:
     friend class WorldSystem;
     virtual AerodynamicCapture* takeAerodynamicCapture() { return nullptr; }
     virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
+    virtual int calibrationEngineIndex(const GSForceGenerator&) const { return -1; }
+    void recordCalibrationPose(double dt);
     virtual void readAerodynamicState(AerodynamicCapture&, double) {}
     virtual void publishAerodynamicCapture() {}
     virtual void hookAdditionalReplayChannels(FlightRecorder&) {}

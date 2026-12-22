@@ -225,7 +225,7 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     }
 
     const auto before = AerodynamicCapture::worldWrench(*this);
-    capture->select(aerodynamicGroup(generator));
+    capture->select(aerodynamicGroup(generator), calibrationEngineIndex(generator));
     // Shared leaf generators can observe only the owning body's serial force pass.
     struct RestoreObserver
     {
@@ -336,6 +336,12 @@ void JSONRigidBody::onUpdate(double dt)
 void JSONRigidBody::onAfterUpdate(double dt)
 {
 	onForceGeneratorAction( &GSForceGenerator::onAfterUpdate, dt );
+}
+
+void JSONRigidBody::recordCalibrationPose(double dt)
+{
+    _euler = getEuler();
+    _flightRecorder.record(dt);
 }
 
 void JSONRigidBody::onBeforeUpdate(double dt)

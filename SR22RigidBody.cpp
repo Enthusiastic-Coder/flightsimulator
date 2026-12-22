@@ -91,6 +91,13 @@ SR22RigidBody::SR22RigidBody(Airport airport)
 void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
 {
     auto& body = *static_cast<GSRigidBody*>(particle);
+    advance(body, dt);
+    body.setBodyFrame();
+    applyForce(particle, Vector3D(0, 0, -thrustNewtons));
+}
+
+void SR22RigidBody::Propeller::advance(GSRigidBody& body, double dt)
+{
     const auto relative = body.getTotalBodyVelocity(propellerHub)
         - body.toLocalGroundFrame(getWeather()->getWindFromPosition(propellerHub));
     constexpr double idlePower = SR22Reference::idlePowerFraction;
@@ -102,8 +109,6 @@ void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
     rpm = static_cast<float>(advanceEngineResponse(rpm, rpmTarget, dt, 0.24, 0.34));
     thrustNewtons = SR22Reference::thrust(powerFraction, AirProperties::Density(body.Height()), -relative.z);
     engineSample = 1;
-    body.setBodyFrame();
-    applyForce(particle, Vector3D(0, 0, -thrustNewtons));
 }
 
 void SR22RigidBody::initialiseGeometry()

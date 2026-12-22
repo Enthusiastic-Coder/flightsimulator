@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "A320CalibrationPanel.h"
+#include "FlightCalibrationPanel.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "HarrierRigidBody.h"
@@ -360,7 +361,12 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildRecordings();
     buildControls();
     buildMouseControls();
-    _tabs->addTab(new A320CalibrationPanel([this] { return _directory; }, std::move(applyTrim)), tr("Flight Calibration"));
+    auto* calibration = new QTabWidget(_tabs);
+    const auto recordings = [this] { return _directory; };
+    calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
+    calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::A380, recordings, _simulator), QStringLiteral("A380"));
+    calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::SR22, recordings, _simulator), QStringLiteral("SR22"));
+    _tabs->addTab(calibration, tr("Flight Calibration"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         refreshActiveTab();
         if (index == Recordings)

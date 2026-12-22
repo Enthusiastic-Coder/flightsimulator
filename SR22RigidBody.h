@@ -9,7 +9,7 @@
 #include "TrackerAircraftExterior.h"
 #include "WheelSpringForceGenerator.h"
 
-class SR22RigidBody final : public JSONRigidBody
+class SR22RigidBody : public JSONRigidBody
 {
 public:
     explicit SR22RigidBody(Airport airport);
@@ -43,11 +43,13 @@ public:
     void setRecorderHook(FlightRecorder& recorder) override;
 
 private:
+    friend struct FlightCalibrationAccess;
     class Propeller final : public GSForceGenerator
     {
     public:
         FORCEGENERATOR_TYPE(Type_Custom)
         void onApplyForce(Particle* particle, double dt) override;
+        void advance(GSRigidBody& body, double dt);
         float throttle = 0.0f;
         float rpm = SR22Reference::idleRpm;
         double powerFraction = SR22Reference::idlePowerFraction;

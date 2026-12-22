@@ -58,7 +58,8 @@ ReplayLibrary::Entry ReplayLibrary::inspect(const QString& path)
     entry.native = DataRecorder::inspect(entry.path);
     entry.bytes = file.size();
     entry.csv = file.dir().exists(stem + QStringLiteral(".csv"));
-    entry.dynamicTest = stem.startsWith(QStringLiteral("A320_Dynamics_"), Qt::CaseInsensitive);
+    for (const auto* aircraft : {"A320", "A380", "SR22"})
+        entry.dynamicTest |= stem.startsWith(QString::fromLatin1(aircraft) + QStringLiteral("_Dynamics_"), Qt::CaseInsensitive);
     entry.date = file.lastModified();
     const auto code = aircraftCode(stem);
     if (code == QStringLiteral("A320") || code == QStringLiteral("A380") || code == QStringLiteral("SR22") ||

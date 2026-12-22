@@ -43,6 +43,7 @@ class PlaybackPanel;
 namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
+namespace FlightCalibration { struct Result; }
 
 #define Time_log(msg)
 //#define Time_log(msg) \
@@ -61,6 +62,7 @@ public:
     const MouseJoystickInput& mouseFlightInput() const override { return _mouseFlightInput; }
     MouseJoystickSettings mouseJoystickSettings() const { return _mouseJoystickSettings; }
     void setMouseJoystickSettings(MouseJoystickSettings settings);
+    QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
     void GetMousePos(int& x, int& y) const override;
     void GetScreenDims(int& w, int& h) const override;
 
@@ -130,6 +132,7 @@ protected:
     void saveSettings();
     AerodynamicDiagnosticsWindow& aerodynamicWindow();
     QString applyA320TrimSolution(const A320TrimCondition& condition, const A320TrimPoint& point, bool useIls);
+    void finishApplyingCalibration();
     void stopDiagnosticRecording();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();
