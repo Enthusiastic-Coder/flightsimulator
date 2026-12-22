@@ -62,15 +62,14 @@ void HarrierCustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name, Airport airport) :
+HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name) :
 	JSONRigidBody(name),
     //_windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
 	_left_wing(&_wingAoaData,true),
 	_right_wing(&_wingAoaData, true),
 	_left_tail_wing(&_elevatorAoaData),
-	_right_tail_wing(&_elevatorAoaData),
-    _airport(airport)
+	_right_tail_wing(&_elevatorAoaData)
 {
 	setMass(8000);
 }
@@ -449,6 +448,62 @@ void HarrierJSONRigidBody::reset()
     }
 }
 
+bool HarrierJSONRigidBody::initialiseForwardApproach(const GPSLocation& position, double heading, double flightPathDeg)
+{
+    // Engineering seed for the existing conventional flight model. The
+    // Harrier has no isolated approach trim adapter.
+    constexpr double iasKnots = 145.0;
+    constexpr double approachAoA = 7.0;
+    constexpr float approachFlap = 25.0f;
+    constexpr float throttlePercent = 25.0f;
+    const double tas = AirProperties::TAS(iasKnots, position._height, 0) * 0.514444;
+    HeightData ground;
+    auto* world = _custom_fg.getWorld();
+    if (getState() != STATE::NORMAL || !getShowState() || !std::isfinite(heading) ||
+        !std::isfinite(flightPathDeg) || flightPathDeg >= 0 || flightPathDeg < -8 || !std::isfinite(tas) || tas <= 0 ||
+        !world || !world->getHeightFromPosition(position, ground) || !(ground.Height() > 30.0))
+        return false;
+
+    reset();
+    setWorldFrame();
+    setForce({});
+    setTorque({});
+    setPosition(position);
+    const auto yaw = MathSupport<double>::MakeQHeading(heading);
+    setOrientation(position.makeQOrientation() * yaw * MathSupport<double>::MakeQ(approachAoA + flightPathDeg, 0, 0));
+    const double gamma = DegreesToRadians(flightPathDeg);
+    const auto airVelocity = QVRotate(yaw, Vector3D(0, tas * std::sin(gamma), -tas * std::cos(gamma)));
+    setVelocity(QVRotate(getQGps(), airVelocity + world->getWeather()->getWindFromPosition({})));
+    setAngularVelocity(0, 0, 0);
+    GSRigidBody::update(0.0);
+
+    const auto setSurface = [this](AeroControlSurface* surface, float angle) {
+        hydraulics().setDeflection(surface, angle);
+        if (surface->getDeflection() != angle)
+            surface->setDeflection(angle);
+    };
+    _flapDetent = 1;
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        setSurface(wing->element(0)->controlSurfaceN(0), 0);
+        setSurface(wing->element(1)->controlSurfaceN(0), approachFlap);
+    }
+    for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+    {
+        setSurface(tail->controlSurface0(), 0);
+        setSurface(tail->element(0)->controlSurfaceN(0), 0);
+    }
+    setSurface(_vertical_tail.element(0)->controlSurfaceN(0), 0);
+    setNozzleAngle(0);
+    for (auto* nozzle : {&_leftEngineFrontBleed, &_rightEngineFrontBleed, &_leftEngineBackBleed, &_rightEngineBackBleed})
+        nozzle->setPitch(0);
+    _recordedNozzlePitch = 0;
+    setPower(throttlePercent);
+    _engineFG.initialiseFlightSpools(*this);
+    onForceGeneratorCheckActive();
+    return true;
+}
+
 bool HarrierJSONRigidBody::onSyncKeyPress()
 {
     for( int i=0 ; i <10; ++i)
@@ -457,20 +512,6 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
             setNozzleAngle(i*10.0f);
             return true;
         }
-
-    if (_airport == Airport::EGLL && simulatorKeyDown(Qt::Key_F7))
-	{
-		double fMilesOut = 3.5f;
-		reset();
-
-        setPosition(GPSLocation(51.4648,-0.4719087,fMilesOut * 350/3.2808) + Vector3D( -fMilesOut  * 5280 /3.2808f, 0, rand()%500-250));
-		setEuler( 0, 90, 0);
-
-		double dSpeed = 160 * 1.15f * 1.609334f / 3600 * 1000 ;
-        setVelocity(toNonLocalFrame( Vector3D(0, 0, -dSpeed) ) );
-		setAngularVelocity( 0, 0, 0 );
-		return true;
-	}
 
     return false;
 }

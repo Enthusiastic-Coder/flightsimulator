@@ -36,8 +36,7 @@ public:
     A320EngineState a320EngineState(bool playback) const;
     TurbofanDynamics::State turbofanState(bool playback) const;
     void setFlightIdle(bool flightIdle) { _flightIdle = flightIdle; }
-    void initialiseA320FlightSpools(GSRigidBody& body);
-    void initialiseTrentFlightSpools(GSRigidBody& body);
+    void initialiseFlightSpools(GSRigidBody& body);
 
 	float _angle_position;
 	float _angle_velocity;

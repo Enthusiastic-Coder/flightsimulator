@@ -665,8 +665,8 @@ bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, c
     }
     _pitchGeometryDirty = false;
     setPower(static_cast<float>(point.throttlePercent));
-    _left_engine.initialiseA320FlightSpools(*this);
-    _right_engine.initialiseA320FlightSpools(*this);
+    _left_engine.initialiseFlightSpools(*this);
+    _right_engine.initialiseFlightSpools(*this);
     onForceGeneratorCheckActive();
     return true;
 }
@@ -939,24 +939,6 @@ void BAAirbus320JSONRigidBody::updateCameraView()
     case RightGearWheel :
         break;
     }
-}
-
-void BAAirbus320JSONRigidBody::airResetApproachPos()
-{
-    double fMilesOut = 3.5f;
-    airResetApproachPos(GPSLocation(51.4648,-0.4719087,fMilesOut * 350/3.2808)
-        + Vector3D(-fMilesOut * 5280 / 3.2808f, 0, rand()%500-250), 90);
-}
-
-void BAAirbus320JSONRigidBody::airResetApproachPos(const GPSLocation& position, float heading, double descentDegrees)
-{
-    reset();
-    setPosition(position);
-    setEuler(0, heading, 0);
-    double dSpeed = 160 * 1.15f * 1.609334f / 3600 * 1000 ;
-    const double slope = DegreesToRadians(descentDegrees);
-    setVelocity(toNonLocalFrame(Vector3D(0, -dSpeed * std::sin(slope), -dSpeed * std::cos(slope))));
-    setAngularVelocity( 0, 0, 0 );
 }
 
 void BAAirbus320JSONRigidBody::airSpoilerToggle(bool bLeft)

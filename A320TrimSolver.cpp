@@ -520,6 +520,46 @@ A320DynamicResult A320TrimSolver::runDynamics(A320DynamicCase test, A320Disturba
         samples, completedSeconds, stopReason, replay);
 }
 
+A320TrimResult A320TrimSolver::solveApproachAt(double massKg, double iasKnots, double altitudeM, double flightPathDeg)
+{
+    A320TrimResult result{};
+    result.test = A320TrimCase::Approach;
+    if (!_aircraft || !_aircraft->ready())
+    {
+        result.error = "A320 force geometry or aerofoil tables are unavailable.";
+        return result;
+    }
+    if (!std::isfinite(massKg) || massKg <= 0 || !std::isfinite(altitudeM) || altitudeM <= 0 ||
+        !std::isfinite(iasKnots) || iasKnots < a320MinApproachIasKnots || iasKnots > a320MaxApproachIasKnots ||
+        !std::isfinite(flightPathDeg) || flightPathDeg >= 0 || flightPathDeg < -8)
+    {
+        result.error = "Invalid A320 approach conditions.";
+        return result;
+    }
+
+    result.approachIasKnots = iasKnots;
+    auto& condition = result.condition;
+    condition = conditionFor(result.test, massKg, iasKnots, a320DefaultApproachConfiguration);
+    condition.altitudeM = altitudeM;
+    condition.tasMps = AirProperties::TAS(iasKnots, altitudeM, 0) * knot;
+    condition.mach = condition.tasMps / AirProperties::SpeedOfSound(altitudeM, 0);
+    condition.flightPathDeg = flightPathDeg;
+
+    _aircraft->clearLimiterDiagnostics();
+    searchTrim(*_aircraft, condition, result.neutral, result.sustained);
+    auto& solution = result.neutral.converged ? result.neutral : result.sustained;
+    if (!solution.converged || !solution.point)
+        result.error = "Approach trim did not converge.";
+    else
+    {
+        stability(*_aircraft, condition, solution);
+        const auto liftSlope = (*solution.derivatives)[5].value;
+        if (!liftSlope || *liftSlope <= 0)
+            result.error = "Could not verify a positive lift slope for the approach trim.";
+    }
+    return result;
+}
+
 A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg, double approachIasKnots, int approachConfiguration)
 {
     A320TrimResult result{};

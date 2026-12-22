@@ -609,8 +609,8 @@ void WorldSystem::loadAirportScenery(Airport airport)
             const auto atSurface = [&](const GPSLocation& threshold) {
                 return threshold + _TerrainCollection[0]->surfaceElevation(threshold);
             };
-            _ilsApproaches[static_cast<int>(westbound)] = IlsApproach{atSurface(eastThreshold), westEnd, westboundDatum};
-            _ilsApproaches[static_cast<int>(eastbound)] = IlsApproach{atSurface(westThreshold), eastThreshold, eastboundDatum};
+            _ilsApproaches[static_cast<int>(westbound)] = IlsApproach{atSurface(eastThreshold), westEnd, westboundDatum, ilsGlideSlopeDegrees};
+            _ilsApproaches[static_cast<int>(eastbound)] = IlsApproach{atSurface(westThreshold), eastThreshold, eastboundDatum, ilsGlideSlopeDegrees};
         };
 
         const GPSLocation northThreshold(AirportParking::heathrow.latitude, AirportParking::heathrow.longitude);
@@ -726,10 +726,10 @@ void WorldSystem::loadAirportScenery(Airport airport)
         const auto west = origin + point(0, westThreshold);
         _ilsApproaches[static_cast<int>(IlsRunway::R27)] = IlsApproach{
             east + _TerrainCollection[0]->surfaceElevation(east),
-            origin + point(0, length), meht};
+            origin + point(0, length), meht, glideSlope};
         _ilsApproaches[static_cast<int>(IlsRunway::R09)] = IlsApproach{
             west + _TerrainCollection[0]->surfaceElevation(west),
-            origin, meht};
+            origin, meht, glideSlope};
     }
 
     for (auto& it : _runwayList)
@@ -943,15 +943,16 @@ IlsGuidance WorldSystem::ilsGuidance(IlsRunway runway, const GPSLocation& aircra
         guidance.localizerDots = 2.0 * localizerAngle / fullScaleAngle;
     }
 
-    // Project the 3-degree beam through the published reference datum over the threshold.
+    // Project the beam through the runway's reference datum over the threshold.
     constexpr double glideSlopeDegreesPerDot = 0.35; // Two dots span 0.7 degrees on either side.
-    const double originOffset = approach->referenceDatumMetres / std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
+    const double slope = std::tan(DegreesToRadians(approach->glideSlopeDegrees));
+    const double originOffset = approach->referenceDatumMetres / slope;
     const double glideSlopeRange = distance + originOffset;
     if (std::hypot(glideSlopeRange, right) <= 10.0 * nauticalMile && glideSlopeRange > 0.0 &&
         RadiansToDegrees(std::atan2(std::abs(right), glideSlopeRange)) <= 8.0 && std::isfinite(offset.y))
     {
         const double elevationAngle = RadiansToDegrees(std::atan2(offset.y, glideSlopeRange));
-        guidance.glideSlopeDots = (ilsGlideSlopeDegrees - elevationAngle) / glideSlopeDegreesPerDot;
+        guidance.glideSlopeDots = (approach->glideSlopeDegrees - elevationAngle) / glideSlopeDegreesPerDot;
     }
 
     // Guide the aircraft's ground track and descent rate toward the beam.
@@ -975,7 +976,6 @@ IlsGuidance WorldSystem::ilsGuidance(IlsRunway runway, const GPSLocation& aircra
     if (guidance.glideSlopeDots && std::isfinite(groundVelocity.y))
     {
         constexpr double verticalLookaheadSeconds = 12.0;
-        const double slope = std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
         const double heightError = glideSlopeRange * slope - offset.y;
         const double targetClimbRate = -alongSpeed * slope + heightError / verticalLookaheadSeconds;
         const double targetPath = std::clamp(RadiansToDegrees(std::atan2(targetClimbRate, groundSpeed)), -6.0, 2.0);
@@ -1002,19 +1002,22 @@ std::optional<std::pair<GPSLocation, GPSLocation>> WorldSystem::ilsApproachExten
         approach->threshold + QVRotate(rotation, Vector3D(0, 0, 10.0 * nauticalMile)));
 }
 
-std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachStart(IlsRunway runway) const
+GPSLocation WorldSystem::positionOnIls(const IlsApproach& approach, double distanceMetres)
 {
-    if (!hasIlsApproach(runway))
-        return std::nullopt;
-    const auto& approach = _ilsApproaches[static_cast<int>(runway)];
-
-    constexpr double finalDistance = 3.5 * nauticalMile;
-    const float heading = approach->threshold.bearingTo(approach->farEnd);
+    const double heading = approach.threshold.bearingTo(approach.farEnd);
     const auto rotation = MathSupport<double>::MakeQHeading(heading);
-    const double height = approach->referenceDatumMetres +
-        finalDistance * std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
-    const auto start = approach->threshold + QVRotate(rotation, Vector3D(0, height, finalDistance));
-    return std::make_pair(start, isGibraltarIls(runway) ? start.bearingTo(approach->threshold) : heading);
+    const double height = approach.referenceDatumMetres + distanceMetres * std::tan(DegreesToRadians(approach.glideSlopeDegrees));
+    return approach.threshold + QVRotate(rotation, Vector3D(0, height, distanceMetres));
+}
+
+std::optional<WorldSystem::ApproachStart> WorldSystem::ilsApproachStart(IlsRunway runway, double distanceNm) const
+{
+    if (!hasIlsApproach(runway) || !std::isfinite(distanceNm) ||
+        distanceNm < minimumApproachDistanceNm || distanceNm > maximumApproachDistanceNm)
+        return std::nullopt;
+    const auto& approach = *_ilsApproaches[static_cast<int>(runway)];
+    const auto start = positionOnIls(approach, distanceNm * nauticalMile);
+    return ApproachStart{start, start.bearingTo(approach.threshold), -approach.glideSlopeDegrees};
 }
 
 std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachAtAltitude(IlsRunway runway,
@@ -1023,15 +1026,9 @@ std::optional<std::pair<GPSLocation, float>> WorldSystem::ilsApproachAtAltitude(
     if (!hasIlsApproach(runway) || !std::isfinite(altitudeM))
         return std::nullopt;
     const auto& approach = *_ilsApproaches[static_cast<int>(runway)];
-    const auto heading = approach.threshold.bearingTo(approach.farEnd);
-    const auto rotation = MathSupport<double>::MakeQHeading(heading);
-    const double slope = std::tan(DegreesToRadians(ilsGlideSlopeDegrees));
-    const auto onBeam = [&](double distance) {
-        return approach.threshold + QVRotate(rotation,
-            Vector3D(0, approach.referenceDatumMetres + distance * slope, distance));
-    };
-    double low = 0.5 * nauticalMile;
-    double high = 9.5 * nauticalMile;
+    const auto onBeam = [&](double distance) { return positionOnIls(approach, distance); };
+    double low = minimumApproachDistanceNm * nauticalMile;
+    double high = maximumApproachDistanceNm * nauticalMile;
     if (altitudeM < onBeam(low)._height || altitudeM > onBeam(high)._height)
         return std::nullopt;
     for (int i = 0; i < 24; ++i)

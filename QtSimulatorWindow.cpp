@@ -33,9 +33,12 @@
 #include <QtLogging>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <limits>
 #include <string>
+#include <variant>
 //
 //#include "RunwayLites.h"
 //#include "LondonGroundTile.h"
@@ -98,6 +101,18 @@ void applyAircraftLightTransform(OpenGLMatrixStack& model, const JSONRigidBody& 
     model.Translate(-body.cg());
 }
 }
+
+struct QtSimulatorWindow::ApproachResetJob
+{
+    using Solution = std::variant<A320TrimResult, FlightCalibration::Result>;
+    JSONRigidBody* body;
+    Airport airport;
+    IlsRunway runway;
+    WorldSystem::ApproachStart start;
+    double mass;
+    std::future<Solution> solution;
+    bool cancelled = false;
+};
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
@@ -259,6 +274,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     {
     case Action::ResetPosition:
     {
+        cancelPendingApproachResets();
         using SpawnStatus = WorldSystem::GroundSpawn::Status;
         if (body->getState() == JSONRigidBody::STATE::PLAYBACK || _videoCapture)
             break;
@@ -279,29 +295,8 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         break;
     }
     case Action::ResetApproach:
-    {
-        auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(body);
-        if (body->getState() == JSONRigidBody::STATE::PLAYBACK || (_airport == Airport::LXGB && !a320))
-            break;
-        stopDiagnosticRecording();
-        _flightDirector = {};
-        if (a320)
-        {
-            // When no ILS is selected, use RWY 09 at Gibraltar.
-            if (_airport == Airport::LXGB && !_WorldSystem.hasIlsApproach(_ilsRunway))
-                _ilsRunway = IlsRunway::R09;
-
-            if (const auto approach = _WorldSystem.ilsApproachStart(_ilsRunway))
-                a320->airResetApproachPos(approach->first, approach->second,
-                    isGibraltarIls(_ilsRunway) ? GibraltarLayout::glideSlope : 0.0);
-            else if (_airport == Airport::EGLL)
-                a320->airResetApproachPos();
-        }
-        else if (_airport == Airport::EGLL)
-            body->airResetApproachPos();
-        refreshActiveCamera();
+        resetApproach(*body);
         break;
-    }
     case Action::Brakes:
         if (auto* audi = dynamic_cast<AudiA8RigidBody*>(body))
         {
@@ -322,6 +317,163 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     case Action::NextCamera:
         break;
     }
+}
+
+void QtSimulatorWindow::resetApproach(JSONRigidBody& body)
+{
+    if (body.getState() != JSONRigidBody::STATE::NORMAL || !body.getShowState() || _videoCapture ||
+        (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+    {
+        showApproachStatus(tr("Stop recording, replay or export before resetting the approach."));
+        return;
+    }
+    const bool a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(&body) != nullptr;
+    const bool a380 = dynamic_cast<BAAirbus380JSONRigidBody*>(&body) != nullptr;
+    const bool sr22 = dynamic_cast<SR22RigidBody*>(&body) != nullptr;
+    auto* harrier = dynamic_cast<HarrierJSONRigidBody*>(&body);
+    if (!a320 && !a380 && !sr22 && !harrier)
+    {
+        showApproachStatus(tr("Approach reset is unavailable for this vehicle."));
+        return;
+    }
+
+    const auto runway = _ilsRunway == IlsRunway::Off
+        ? (_airport == Airport::LXGB ? IlsRunway::R09 : IlsRunway::R09R) : _ilsRunway;
+    const auto start = _WorldSystem.ilsApproachStart(runway, _approachResetDistanceNm);
+    if (!start)
+    {
+        showApproachStatus(tr("The selected runway has no approach start at this airport."));
+        return;
+    }
+    if (harrier)
+    {
+        if (harrier->initialiseForwardApproach(start->position, start->heading, start->flightPathDeg))
+            completeApproachReset(runway, tr("Harrier forward-flight approach preset applied. Adjust elevator and power as needed."));
+        else
+            showApproachStatus(tr("Could not initialise the Harrier approach. Aircraft position unchanged."));
+        return;
+    }
+
+    if (std::any_of(_approachResets.begin(), _approachResets.end(), [&](const auto& job) {
+            return !job->cancelled && job->body == &body;
+        }))
+    {
+        showApproachStatus(tr("Approach trim is already being calculated for this aircraft."));
+        return;
+    }
+    if (_approachResets.size() >= 4)
+    {
+        showApproachStatus(tr("Previous approach trim calculations are still finishing. Try again shortly."));
+        return;
+    }
+
+    const double mass = body.getMass();
+    if (!std::isfinite(mass) || mass <= 0)
+    {
+        showApproachStatus(tr("The aircraft mass is invalid. Aircraft position unchanged."));
+        return;
+    }
+    // Mass-scaled simulator test speeds with limits from the approach presets.
+    const double ias = a320 ? std::clamp(135.0 * std::sqrt(mass / 62500.0), 120.0, 160.0)
+        : a380 ? std::clamp(150.0 * std::sqrt(mass / 400000.0), 140.0, 160.0)
+               : std::clamp(85.0 * std::sqrt(mass / 1400.0), 75.0, 95.0);
+    const FlightCalibration::Input input{a380 ? FlightCalibration::Aircraft::A380 : FlightCalibration::Aircraft::SR22,
+        A320TrimCase::Approach, mass, start->position._height / 0.3048, ias, a380 ? 4 : 2, start->flightPathDeg};
+
+    try
+    {
+        auto solver = a320 ? std::make_unique<A320TrimSolver>() : nullptr;
+        auto work = std::async(std::launch::async,
+            [solver = std::move(solver), input, start = *start]() -> ApproachResetJob::Solution {
+                if (solver)
+                    return solver->solveApproachAt(input.massKg, input.speed, start.position._height, start.flightPathDeg);
+                return FlightCalibration::run(input, true, false);
+            });
+        const bool first = _approachResets.empty();
+        _approachResets.push_back(std::make_unique<ApproachResetJob>(
+            ApproachResetJob{&body, _airport, runway, *start, mass, std::move(work)}));
+        if (first)
+            QTimer::singleShot(50, this, &QtSimulatorWindow::pollApproachResets);
+        showApproachStatus(tr("Calculating approach trim at %1 kt IAS…").arg(ias, 0, 'f', 0));
+    }
+    catch (const std::exception& error)
+    {
+        showApproachStatus(tr("Could not start approach trim. %1").arg(QString::fromUtf8(error.what())));
+    }
+}
+
+void QtSimulatorWindow::pollApproachResets()
+{
+    for (auto it = _approachResets.begin(); it != _approachResets.end();)
+    {
+        if ((*it)->solution.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        {
+            ++it;
+            continue;
+        }
+        auto job = std::move(*it);
+        it = _approachResets.erase(it);
+        auto* body = _WorldSystem.focusedRigidBody();
+        if (job->cancelled || job->airport != _airport || body != job->body || !body ||
+            body->getMass() != job->mass || body->getState() != JSONRigidBody::STATE::NORMAL ||
+            !body->getShowState() || _videoCapture || (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+            continue;
+
+        try
+        {
+            const auto solution = job->solution.get();
+            QString error;
+            bool applied = false;
+            if (const auto* result = std::get_if<A320TrimResult>(&solution))
+            {
+                const auto& trim = result->neutral.converged ? result->neutral : result->sustained;
+                if (result->error.empty() && trim.converged && trim.point)
+                    if (auto* aircraft = dynamic_cast<BAAirbus320JSONRigidBody*>(body))
+                        applied = aircraft->initialiseTrimState(result->condition, *trim.point, job->start.position, job->start.heading);
+                error = QString::fromStdString(result->error);
+            }
+            else
+            {
+                const auto& calibrated = std::get<FlightCalibration::Result>(solution);
+                applied = FlightCalibration::apply(calibrated, *body, _WorldSystem, job->start.position, job->start.heading);
+                error = calibrated.error;
+                if (error.isEmpty() && !calibrated.applicable())
+                    error = calibrated.trim.converged ? tr("Could not verify positive lift slope at trim.")
+                                                     : tr("Approach trim did not converge.");
+            }
+            if (applied)
+                completeApproachReset(job->runway, dynamic_cast<SR22RigidBody*>(body)
+                    ? tr("SR22 approach trim applied. Hold the seeded elevator with the flight controls.")
+                    : tr("Approach trim applied."));
+            else
+                showApproachStatus(tr("Aircraft position unchanged. %1").arg(error.isEmpty()
+                    ? tr("Could not apply approach trim. Check terrain clearance.") : error));
+        }
+        catch (const std::exception& error)
+        {
+            showApproachStatus(tr("Approach trim failed. Aircraft position unchanged. %1").arg(QString::fromUtf8(error.what())));
+        }
+    }
+    if (!_approachResets.empty())
+        QTimer::singleShot(50, this, &QtSimulatorWindow::pollApproachResets);
+}
+
+void QtSimulatorWindow::cancelPendingApproachResets()
+{
+    for (auto& job : _approachResets)
+        job->cancelled = true;
+}
+
+void QtSimulatorWindow::completeApproachReset(IlsRunway runway, const QString& message)
+{
+    _ilsRunway = runway;
+    finishFlightPlacement(false);
+    showApproachStatus(message);
+}
+
+void QtSimulatorWindow::showApproachStatus(const QString& message)
+{
+    QToolTip::showText(mapToGlobal(QPoint(width() / 2, 38)), message);
 }
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
@@ -795,6 +947,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
         return false;
 
+    cancelPendingApproachResets();
     stopDiagnosticRecording();
     if (_aerodynamicWindow)
         _aerodynamicWindow->clearSnapshot();
@@ -844,11 +997,11 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
 
     const bool gibraltar = airport == Airport::LXGB;
     _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB"));
-    _trackerAircraft.push_back(new BAAirbus380JSONRigidBody(gibraltar ? "BAA380:A380_LXGB" : "BAA380:A380_A_GIB", airport));
+    _trackerAircraft.push_back(new BAAirbus380JSONRigidBody(gibraltar ? "BAA380:A380_LXGB" : "BAA380:A380_A_GIB"));
     for (auto* aircraft : _trackerAircraft)
         _WorldSystem.addJSONBody(aircraft);
 
-    _WorldSystem.addJSONBody(new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL", airport));
+    _WorldSystem.addJSONBody(new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL"));
     if (gibraltar)
     {
         auto* carrier = new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport);
@@ -985,6 +1138,7 @@ QString QtSimulatorWindow::loadReplayEntry(const ReplayLibrary::Entry& entry)
     if (!target->loadRecorder(entry.path.toStdString()))
         return tr("Could not load the recording. It may be damaged or incompatible with this vehicle.");
 
+    cancelPendingApproachResets();
     releasePlaybackPanel();
     if (focus && focus != target && focus->getState() == JSONRigidBody::STATE::PLAYBACK)
         focus->setState(JSONRigidBody::STATE::NORMAL);
@@ -1139,6 +1293,7 @@ AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
                     _aerodynamicWindow->isRecording() || !body ||
                     !body->getFlightRecorder().hasRecording())
                     return;
+                cancelPendingApproachResets();
                 releasePlaybackPanel();
                 if (body->getState() == JSONRigidBody::STATE::PLAYBACK)
                 {
@@ -1179,7 +1334,7 @@ QString QtSimulatorWindow::applyA320TrimSolution(const A320TrimCondition& condit
     if (!aircraft->initialiseTrimState(condition, point, position, heading))
         return tr("Could not apply trim at this position. Check the terrain clearance.");
 
-    finishApplyingCalibration();
+    finishFlightPlacement(true);
     return {};
 }
 
@@ -1204,21 +1359,25 @@ QString QtSimulatorWindow::applyFlightCalibration(const FlightCalibration::Resul
     }
     if (!FlightCalibration::apply(result, *aircraft, _WorldSystem, position, heading))
         return tr("Could not apply trim. Check the selected aircraft, result validity and terrain clearance.");
-    finishApplyingCalibration();
+    finishFlightPlacement(true);
     return {};
 }
 
-void QtSimulatorWindow::finishApplyingCalibration()
+void QtSimulatorWindow::finishFlightPlacement(bool pause)
 {
-    setRunning(false);
+    cancelPendingApproachResets();
+    if (pause)
+        setRunning(false);
     _pendingMouseToggle = nullptr;
     _throttleDragBody = nullptr;
     _flightDirector = {};
     _flightDirectorBody = nullptr;
     _pfdBody = nullptr;
-    _aerodynamicWindow->clearSnapshot();
-    refreshActiveCamera();
+    if (_aerodynamicWindow)
+        _aerodynamicWindow->clearSnapshot();
+    refreshActiveCamera(true);
     updateInstruments(0);
+    resetTimer();
     update();
 }
 
@@ -1282,6 +1441,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (!e->isAutoRepeat())
         {
+            cancelPendingApproachResets();
             if (e->modifiers().testFlag(Qt::ShiftModifier))
                 _ilsRunway = IlsRunway::Off;
             else
@@ -1338,6 +1498,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 
     if( key == Qt::Key_F)
     {
+        cancelPendingApproachResets();
         stopDiagnosticRecording();
         if (auto* audi = dynamic_cast<AudiA8RigidBody*>(pBody))
             if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
@@ -3079,6 +3240,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("Airport"), _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")},
         {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
         {QStringLiteral("IsRunning"), isRunning()},
+        {QStringLiteral("ApproachResetDistanceNm"), _approachResetDistanceNm},
         {QStringLiteral("IlsRunway"), static_cast<int>(_ilsRunway)},
         {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
@@ -3130,6 +3292,8 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
 {
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
+    const double distance = state.value(QStringLiteral("ApproachResetDistanceNm")).toDouble(WorldSystem::defaultApproachDistanceNm);
+    _approachResetDistanceNm = std::clamp(distance, WorldSystem::minimumApproachDistanceNm, WorldSystem::maximumApproachDistanceNm);
     const int oldIls = state.value(QStringLiteral("IlsRunway")).toInt(static_cast<int>(IlsRunway::Off));
     _airportIls[0] = static_cast<IlsRunway>(state.value(QStringLiteral("IlsRunwayEGLL"))
         .toInt(_airport == Airport::EGLL ? oldIls : 0));

@@ -106,8 +106,6 @@ public:
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
 
-    void airResetApproachPos() override;
-    void airResetApproachPos(const GPSLocation& position, float heading, double descentDegrees = 0.0);
     void airSpoilerToggle(bool bLeft) override;
     void airFlapIncr(int incr) override;
     float airGetAileron() const override;

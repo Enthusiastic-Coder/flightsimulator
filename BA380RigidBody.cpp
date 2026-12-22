@@ -89,15 +89,14 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name, Airport airport) :
+BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
 	TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A380),
 //    _windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
 	_left_wing(&_wingAoaData,true),
 	_right_wing(&_wingAoaData, true),
 	_left_tail_wing(&_elevatorAoaData),
-	_right_tail_wing(&_elevatorAoaData),
-    _airport(airport)
+	_right_tail_wing(&_elevatorAoaData)
 {
 	setMass( 276800.0f );
 	float springfricton = 140000.0f;
@@ -818,25 +817,6 @@ void BAAirbus380JSONRigidBody::setPower(float value)
 {
     for( size_t i=0; i < 4; ++i)
         _engine[i]._thrust_percent = value;
-}
-
-bool BAAirbus380JSONRigidBody::onSyncKeyPress()
-{
-    if (_airport == Airport::EGLL && simulatorKeyDown(Qt::Key_F7))
-	{
-		double fMilesOut = 3.5f;
-		reset();
-
-		setPosition(GPSLocation(51.4648,-0.4719087,fMilesOut * 350/3.2808) + Vector3D( -fMilesOut  * 5280 /3.2808f, 0, rand()%500-250));
-		setEuler( 0, 90, 0);
-
-		double dSpeed = 160 * 1.15f * 1.609334f / 3600 * 1000 ;
-		setVelocity(toNonLocalFrame( Vector3D(0, 0, -dSpeed) ) );		  
-		setAngularVelocity( 0, 0, 0 );
-		return true;
-	}
-
-	return false;
 }
 
 void BAAirbus380JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& group)

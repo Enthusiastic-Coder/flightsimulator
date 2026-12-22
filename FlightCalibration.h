@@ -25,6 +25,7 @@ struct Input
     A320TrimCase test;
     double massKg, altitudeFt, speed; // Mach or kt TAS in cruise, kt IAS in approach.
     int configuration;
+    double approachFlightPathDeg = -3.0;
 };
 std::vector<Input> presets(Aircraft type, A320TrimCase test);
 

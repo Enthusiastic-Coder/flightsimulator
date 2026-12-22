@@ -144,7 +144,6 @@ public:
     std::string getCameraDescription() const override;
 
     virtual void airResetPos();
-    virtual void airResetApproachPos();
     virtual void airSpoilerToggle(bool bLeft);
     virtual void airFlapIncr(int incr);
     virtual float airGetAileron() const;

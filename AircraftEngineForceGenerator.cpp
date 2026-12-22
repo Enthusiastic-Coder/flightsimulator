@@ -80,22 +80,13 @@ double AircraftEngineForceGenerator::advanceTurbofan(GSRigidBody& body, double d
     return _engineState.thrustNewtons;
 }
 
-void AircraftEngineForceGenerator::initialiseA320FlightSpools(GSRigidBody& body)
+void AircraftEngineForceGenerator::initialiseFlightSpools(GSRigidBody& body)
 {
-    if (_thrustResponse == ThrustResponse::A320Turbofan)
+    if (_thrustResponse != ThrustResponse::Linear)
     {
         _flightIdle = true;
         // Settle the existing response at fixed pose and airspeed without
         // applying a force or advancing the rigid-body clock.
-        advanceTurbofan(body, 120.0);
-    }
-}
-
-void AircraftEngineForceGenerator::initialiseTrentFlightSpools(GSRigidBody& body)
-{
-    if (_thrustResponse == ThrustResponse::A380Trent970)
-    {
-        _flightIdle = true;
         advanceTurbofan(body, 120.0);
     }
 }

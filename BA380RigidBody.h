@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Airport.h"
 
 
 #include "WindTunnelForceGenerator.h"
@@ -39,7 +38,7 @@ private:
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
 {
 public:
-	BAAirbus380JSONRigidBody(std::string name, Airport airport = Airport::EGLL);
+	explicit BAAirbus380JSONRigidBody(std::string name);
     bool toggleLandingGear() override;
     LandingGearState landingGearState() override;
     void setRecorderHook(FlightRecorder& recorder) override;
@@ -90,7 +89,6 @@ public:
 	//	PFDView _pfdInstrument;
 
     bool onMouseWheel(int wheelDelta) override;
-    bool onSyncKeyPress() override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
     void updateCameraView() override;
     void readRollPitchCommands(float& roll, float& pitch) override;
@@ -110,7 +108,6 @@ private:
     void configureHighLiftAerodynamics();
     bool mainGearOnGround();
     double highLiftAirspeed();
-    Airport _airport;
 	void addForceGenerators();
 
 };

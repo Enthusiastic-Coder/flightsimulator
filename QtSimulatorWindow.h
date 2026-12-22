@@ -64,6 +64,7 @@ public:
     MouseJoystickSettings mouseJoystickSettings() const { return _mouseJoystickSettings; }
     void setMouseJoystickSettings(MouseJoystickSettings settings);
     QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
+    void cancelPendingApproachResets();
     void GetMousePos(int& x, int& y) const override;
     void GetScreenDims(int& w, int& h) const override;
 
@@ -118,6 +119,10 @@ protected:
     QRectF mouseJoystickRect() const;
     void sampleMouseFlightInput();
     void handleSimulatorAction(EnvironmentControls::Action action);
+    void resetApproach(JSONRigidBody& body);
+    void pollApproachResets();
+    void completeApproachReset(IlsRunway runway, const QString& message);
+    void showApproachStatus(const QString& message);
     void commandLandingGear();
     QRectF landingGearPanelRect() const;
     void paintLandingGearPanel(QPainter& painter, TrackerAirbusRigidBody& aircraft) const;
@@ -136,7 +141,7 @@ protected:
     void saveSettings();
     AerodynamicDiagnosticsWindow& aerodynamicWindow();
     QString applyA320TrimSolution(const A320TrimCondition& condition, const A320TrimPoint& point, bool useIls);
-    void finishApplyingCalibration();
+    void finishFlightPlacement(bool pause);
     void stopDiagnosticRecording();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();
@@ -146,6 +151,10 @@ protected:
     void releaseGraphics();
 
 private:
+    struct ApproachResetJob;
+    std::vector<std::unique_ptr<ApproachResetJob>> _approachResets;
+    double _approachResetDistanceNm = WorldSystem::defaultApproachDistanceNm;
+
     struct VideoCaptureState
     {
         ReplayVideoOptions options;

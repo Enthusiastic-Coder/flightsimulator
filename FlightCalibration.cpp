@@ -224,7 +224,7 @@ struct FlightCalibrationAccess
         for (auto& engine : b._engine)
         {
             engine.reset();
-            engine.initialiseTrentFlightSpools(b);
+            engine.initialiseFlightSpools(b);
         }
         return true;
     }
@@ -373,7 +373,7 @@ std::unique_ptr<TestAirframe> create(Aircraft type)
                               "Models/BAA380/NACA 0009 (symmetrical).afl"})
         if (!std::ifstream(name))
             return {};
-    return std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>("BAA380:A380_Trim", Airport::EGLL);
+    return std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>("BAA380:A380_Trim");
 }
 
 void configureCondition(A320TrimCondition& c, Aircraft type, int index)
@@ -386,15 +386,15 @@ void configureCondition(A320TrimCondition& c, Aircraft type, int index)
 std::optional<A320TrimCondition> conditionFor(const Input& input)
 {
     const auto& model = profile(input.aircraft);
+    const bool approach = input.test == A320TrimCase::Approach;
     if (!(input.massKg >= model.minimumMass && input.massKg <= model.maximumMass) ||
-        !(input.altitudeFt >= 300 && input.altitudeFt <= (model.machCruise ? 45000 : 17500)) ||
+        !(input.altitudeFt >= (approach ? 100 : 300) && input.altitudeFt <= (model.machCruise ? 45000 : 17500)) ||
         !std::isfinite(input.speed) || input.configuration < 0 ||
         input.configuration >= static_cast<int>(model.configurations.size()))
         return {};
     A320TrimCondition c;
     c.massKg = input.massKg;
     c.altitudeM = input.altitudeFt * foot;
-    const bool approach = input.test == A320TrimCase::Approach;
     const auto sound = AirProperties::SpeedOfSound(c.altitudeM, 0);
     c.tasMps = approach ? AirProperties::TAS(input.speed, c.altitudeM, 0) * knot
         : model.machCruise ? input.speed * sound : input.speed * knot;
@@ -402,7 +402,10 @@ std::optional<A320TrimCondition> conditionFor(const Input& input)
         return {};
     c.mach = c.tasMps / sound;
     c.iasKnots = approach ? input.speed : AirProperties::Airspeed(c.tasMps / knot, c.altitudeM, 0);
-    c.flightPathDeg = approach ? -3 : 0;
+    if (approach && (!std::isfinite(input.approachFlightPathDeg) || input.approachFlightPathDeg >= 0 ||
+                     input.approachFlightPathDeg < -8))
+        return {};
+    c.flightPathDeg = approach ? input.approachFlightPathDeg : 0;
     c.gearDown = approach || !model.independentTrim;
     configureCondition(c, input.aircraft, approach ? input.configuration : 0);
     return c;

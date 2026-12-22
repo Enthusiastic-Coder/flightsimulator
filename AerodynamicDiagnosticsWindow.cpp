@@ -654,7 +654,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Space"), tr("Level camera roll.")},
         {tr("− / + or ="), tr("Zoom out / in.")},
         {tr("F5"), tr("Reset the selected aircraft to its parking stand if clear. Also available as RESET POS.")},
-        {keyText(resetApproach), tr("Reset to an approach for the current runway or airport where supported. Also available as RESET APPR.")},
+        {keyText(resetApproach), tr("Place the selected aircraft on the selected ILS approach. With ILS off, use Heathrow 09R or Gibraltar 09. Also available as RESET APPR.")},
         {keyText(ils) + QStringLiteral(" / ") + keyText(ils, Qt::ShiftModifier),
             tr("Cycle the airport’s ILS selections / turn ILS off.")},
     });
@@ -1171,6 +1171,7 @@ void AerodynamicDiagnosticsWindow::startRecording(bool native, const QString& ma
     }
     if (native)
         body->startRecording();
+    _simulator.cancelPendingApproachResets();
     _recordingBody = body;
     _nativeRecording = native;
     _simulationStart = a320 ? a320->diagnosticSimulationSeconds() : 0.0;

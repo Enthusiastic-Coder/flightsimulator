@@ -648,11 +648,6 @@ void JSONRigidBody::airResetPos()
 
 }
 
-void JSONRigidBody::airResetApproachPos()
-{
-
-}
-
 void JSONRigidBody::airSpoilerToggle(bool bLeft)
 {
 

@@ -117,6 +117,7 @@ public:
     ~A320TrimSolver();
     A320TrimResult solve(A320TrimCase test, double massKg, double approachIasKnots = a320DefaultApproachIasKnots,
                          int approachConfiguration = a320DefaultApproachConfiguration);
+    A320TrimResult solveApproachAt(double massKg, double iasKnots, double altitudeM, double flightPathDeg);
     A320DynamicResult runDynamics(A320DynamicCase test, A320Disturbance disturbance,
                                   const QString& directory, bool recordReplay);
 

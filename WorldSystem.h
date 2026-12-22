@@ -114,7 +114,16 @@ public:
                            const Vector3D& groundVelocity) const;
     bool hasIlsApproach(IlsRunway runway) const;
     std::optional<std::pair<GPSLocation, GPSLocation>> ilsApproachExtension(IlsRunway runway) const;
-    std::optional<std::pair<GPSLocation, float>> ilsApproachStart(IlsRunway runway) const;
+    static constexpr double defaultApproachDistanceNm = 3.5;
+    static constexpr double minimumApproachDistanceNm = 0.5;
+    static constexpr double maximumApproachDistanceNm = 9.5;
+    struct ApproachStart
+    {
+        GPSLocation position;
+        double heading;
+        double flightPathDeg;
+    };
+    std::optional<ApproachStart> ilsApproachStart(IlsRunway runway, double distanceNm = defaultApproachDistanceNm) const;
     std::optional<std::pair<GPSLocation, float>> ilsApproachAtAltitude(IlsRunway runway, double altitudeM) const;
 
 	MipMapTerrainMeshModelCollection _TerrainCollection;
@@ -160,7 +169,9 @@ private:
         GPSLocation threshold;
         GPSLocation farEnd;
         double referenceDatumMetres;
+        double glideSlopeDegrees;
     };
+    static GPSLocation positionOnIls(const IlsApproach& approach, double distanceMetres);
 
     void loadAirportScenery(Airport airport);
     void loadHeathrowSurfaces(const GPSLocation& origin, float heading);

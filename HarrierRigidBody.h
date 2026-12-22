@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Airport.h"
 
 #include "JSONRigidBodyBuilder.h"
 #include "SpringForceGenerator.h"
@@ -25,7 +24,7 @@ public:
 class HarrierJSONRigidBody : public JSONRigidBody, public WheelConstrainedSpring<0,HarrierJSONRigidBody>
 {
 public:
-	HarrierJSONRigidBody(std::string name, Airport airport = Airport::EGLL);
+	explicit HarrierJSONRigidBody(std::string name);
 
 //////////////////////////// Common //////////////////////////////
 	std::vector<std::unique_ptr<AircraftEngineForceGenerator>> _engines;
@@ -71,6 +70,7 @@ public:
     void airFlapIncr(int increment) override;
     void update(double dt) override;
     void reset() override;
+    bool initialiseForwardApproach(const GPSLocation& position, double heading, double flightPathDeg);
     int flapDetent() const { return _flapDetent; }
     float flapDegrees() const;
     float nozzleDegrees(bool playback = false) const;
@@ -102,7 +102,6 @@ private:
     int _flapDetent = 0;
     float _recordedNozzlePitch = 0;
 
-    Airport _airport;
 	void addForceGenerators();
 
 };
