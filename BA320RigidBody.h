@@ -24,6 +24,18 @@ public:
 
 /////////////////////////////////////////////////////////
 
+// A320 main wing: cache its area-weighted, body-frame wake after the leaf pass.
+class A320WakeWing final : public AeroForceGenerator
+{
+public:
+    using AeroForceGenerator::AeroForceGenerator;
+    void onApplyForce(Particle* particle, double dt) override;
+    Vector3D wake() const { return _wake; }
+
+private:
+    Vector3D _wake;
+};
+
 enum class A320HighLiftConfig { Clean, One, OnePlusF, Two, Three, Full };
 
 struct A320HighLiftState
@@ -70,8 +82,8 @@ public:
 	SpringForceGenerator _front_nose, _rear_body;
 
 	AeroForceGenerator _vertical_tail;
-	AeroForceGenerator _left_wing;
-	AeroForceGenerator _right_wing;
+	A320WakeWing _left_wing;
+	A320WakeWing _right_wing;
 	AeroForceGenerator _left_tail_wing;
 	AeroForceGenerator _right_tail_wing;
 

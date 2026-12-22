@@ -38,6 +38,30 @@ double aerodynamicProgress(const A320HighLiftState& state)
 float A320HighLiftState::targetFlap() const { return flapAngles[configuration]; }
 float A320HighLiftState::targetSlat() const { return slatAngles[configuration]; }
 
+void A320WakeWing::onApplyForce(Particle* particle, double dt)
+{
+    AeroForceGenerator::onApplyForce(particle, dt);
+
+    Vector3D sum;
+    double totalArea = 0.0;
+    for (std::size_t s = 0; s < size(); ++s)
+        for (std::size_t e = 0; e < element(s)->size(); ++e)
+        {
+            auto* strip = element(s)->element(e);
+            for (std::size_t l = 0; l < strip->size(); ++l)
+            {
+                const auto* panel = strip->element(l);
+                const auto& wash = panel->getDownWash();
+                if (std::isfinite(wash.x) && std::isfinite(wash.y) && std::isfinite(wash.z))
+                {
+                    sum += wash * static_cast<double>(panel->getArea());
+                    totalArea += panel->getArea();
+                }
+            }
+        }
+    _wake = totalArea > 0.0 ? sum / totalArea : Vector3D();
+}
+
 BAAirbus320CustomForceGenerator::BAAirbus320CustomForceGenerator() {}
 
 void BAAirbus320CustomForceGenerator::onApplyForce(Particle *p, double dt)
@@ -1076,6 +1100,12 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
     addForceGenerator( "left_wing", &_left_wing, 15 );
     addForceGenerator( "right_wing", &_right_wing, 15 );
 
+    _left_tail_wing.setInducedAirflow([this] {
+        return _left_wing.isActive(this) ? _left_wing.wake() : Vector3D();
+    });
+    _right_tail_wing.setInducedAirflow([this] {
+        return _right_wing.isActive(this) ? _right_wing.wake() : Vector3D();
+    });
     addForceGenerator( "left_tail_wing", &_left_tail_wing, 15 );
     addForceGenerator( "right_tail_wing", &_right_tail_wing, 15 );
 

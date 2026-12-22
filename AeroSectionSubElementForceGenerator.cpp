@@ -161,7 +161,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     const auto intrinsic = fDynamicPressureArea * getChord() * cm * momentAxis;
     pBody->setTorque(pBody->getTorque() + intrinsic);
     if (auto* capture = pBody->aerodynamicCapture())
-        capture->addPanel(*pBody, getContactPoint(), intrinsic, Vector3D(), dArea, fAoa,
+        capture->addPanel(*pBody, getContactPoint(), intrinsic, wake, dArea, fAoa,
                           aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit);
 
 	if( parent()->parent()->parent()->isWashing() )
