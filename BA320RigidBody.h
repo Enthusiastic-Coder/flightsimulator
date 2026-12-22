@@ -128,7 +128,7 @@ private:
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void updateHighLift(double dt);
-    void configureCleanAerodynamics(bool exactSymmetricPolar);
+    void configureAerodynamics(bool exactSymmetricPolar);
     void updatePitchControls(double dt);
     double highLiftAirspeed();
     bool mainGearOnGround();

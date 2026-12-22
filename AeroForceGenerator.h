@@ -36,19 +36,18 @@ public:
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
     struct SectionCoefficients { double cl, cd, cm; };
-    using SectionFlowCorrection = std::function<void(double aoa, double mach, SectionCoefficients source,
+    using SectionFlowCorrection = std::function<void(const AeroSectionSubElementForceGenerator&,
+                                                       double aoa, double mach, SectionCoefficients source,
                                                        double& cl, double& cd, double& cm)>;
     void setSectionFlowCorrection(SectionFlowCorrection correction) { _flowCorrection = std::move(correction); }
-    void correctSectionFlow(double aoa, double mach, SectionCoefficients source,
+    void correctSectionFlow(const AeroSectionSubElementForceGenerator& panel, double aoa, double mach, SectionCoefficients source,
                             double& cl, double& cd, double& cm)
     {
         if (_flowCorrection)
-            _flowCorrection(aoa, mach, source, cl, cd, cm);
+            _flowCorrection(panel, aoa, mach, source, cl, cd, cm);
     }
-    using SectionCorrection = std::function<void(double, double, double&, double&, double&)>;
     using PanelPolarCorrection = std::function<void(double, const AeroSectionSubElementForceGenerator&,
                                                    double&, double&, double&)>;
-    void setSectionCorrection(SectionCorrection correction) { _correction = std::move(correction); }
     void setPanelPolarCorrection(PanelPolarCorrection correction) { _panelPolarCorrection = std::move(correction); }
     bool hasPanelPolarCorrection() const { return static_cast<bool>(_panelPolarCorrection); }
     void correctPanelPolar(double aoa, const AeroSectionSubElementForceGenerator& panel,
@@ -63,11 +62,6 @@ public:
         else if (_pAoaClData)
             _pAoaClData->ClCdCm(aoa, cl, cd, cm);
     }
-    void correctSection(double aoa, double span, double& cl, double& cd, double& cm)
-    {
-        if (_correction)
-            _correction(aoa, span, cl, cd, cm);
-    }
 
 protected:
     void onElementsChanged() override { invalidateApplySchedule(); }
@@ -78,7 +72,6 @@ private:
                       AeroSectionSubElementForceGenerator> _applySchedule;
     InducedAirflow _inducedAirflow;
     CoefficientModel _lookup;
-    SectionCorrection _correction;
     SectionFlowCorrection _flowCorrection;
     PanelPolarCorrection _panelPolarCorrection;
 	AoaClData *_pAoaClData;

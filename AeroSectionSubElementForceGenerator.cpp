@@ -140,10 +140,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	else
 		cl = cd = cm = 0.0;
 
-    wing->correctSectionFlow(fAoa, fVelSpdSoundRatio, sectionSource, cl, cd, cm);
-
-    if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
-        wing->correctSection(fAoa, getContactPoint().x, cl, cd, cm);
+    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cl, cd, cm);
 
     const double dynamicPressure = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2;
     const double fDynamicPressureArea = dynamicPressure * dArea;
