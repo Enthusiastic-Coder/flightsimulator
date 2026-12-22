@@ -450,7 +450,7 @@ void AerodynamicDiagnosticsWindow::buildOverview()
     _flight = table(section(left, tr("Flight state")), {tr("Quantity"), tr("Value")}, 8, 120, 170);
     _atmosphere = table(section(left, tr("Atmosphere and mass")), {tr("Quantity"), tr("Value")}, 5, 180, 160);
     _configuration = table(section(right, tr("Configuration and trim")),
-                           {tr("Quantity"), tr("Value")}, 9, 130, 170);
+                           {tr("Quantity"), tr("Value")}, 10, 130, 190);
     left->addStretch();
     right->addStretch();
     root->addStretch();
@@ -568,10 +568,12 @@ void AerodynamicDiagnosticsWindow::buildControls()
     bindings(tr("Aircraft selection and flight controls"), {
         {tr("F / Shift+F"), tr("Focus the next / previous aircraft or vehicle.")},
         {tr("3 / 4"), tr("Airbus and Harrier elevator input. SR22 roll input.")},
-        {tr("Ctrl+3 / Ctrl+4"), tr("Airbus and Harrier stabiliser trim.")},
+        {keyText(a320TrimDown, Qt::ControlModifier) + QStringLiteral(" / ") + keyText(a320TrimUp, Qt::ControlModifier),
+            tr("A320 nose-down / nose-up stabiliser trim. On the A380 and Harrier, these keys retain their existing stabiliser controls.")},
+        {keyText(a320TrimNeutral, Qt::ControlModifier), tr("Return A320 stabiliser trim to neutral at the actuator rate.")},
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
-        {tr("0"), tr("Centre Airbus controls and steering. On the Harrier, select 0° nozzle angle.")},
+        {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
         {tr("Mouse · cockpit centre"), tr("Hover over the joystick area and click MOUSE ON/OFF. Move the cursor to command roll and pitch, with steering or rudder where supported.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
@@ -673,11 +675,12 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
     row(_configuration, 1, {tr("Active configuration"), configurations.value(s.flapConfiguration, unavailable)});
     row(_configuration, 2, {tr("Actual flaps (°)"), optionalAngle(s.flap)});
     row(_configuration, 3, {tr("Actual slats (°)"), optionalAngle(s.slat)});
-    row(_configuration, 4, {tr("Elevator left (°)"), signedNumber(s.elevatorLeft)});
-    row(_configuration, 5, {tr("Elevator right (°)"), signedNumber(s.elevatorRight)});
-    row(_configuration, 6, {tr("Stabiliser trim left (°)"), signedNumber(s.trimLeft)});
-    row(_configuration, 7, {tr("Stabiliser trim right (°)"), signedNumber(s.trimRight)});
-    row(_configuration, 8, {tr("Gear extension (%)"), number(s.gearExtension * 100, 0)});
+    row(_configuration, 4, {tr("Commanded elevator (°)"), signedNumber(s.elevatorCommand)});
+    row(_configuration, 5, {tr("Actual elevator left (°)"), signedNumber(s.elevatorLeft)});
+    row(_configuration, 6, {tr("Actual elevator right (°)"), signedNumber(s.elevatorRight)});
+    row(_configuration, 7, {tr("Actual stabiliser left (°)"), signedNumber(s.trimLeft)});
+    row(_configuration, 8, {tr("Actual stabiliser right (°)"), signedNumber(s.trimRight)});
+    row(_configuration, 9, {tr("Gear extension (%)"), number(s.gearExtension * 100, 0)});
 }
 
 void AerodynamicDiagnosticsWindow::refreshForces()

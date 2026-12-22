@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <algorithm>
 #include <limits>
 #include <jibbs/boundary/BoundaryHelperT.h>
 #include "FlightRecorder.h"
@@ -29,6 +30,13 @@ inline AeroControlSurface* AeroControlSurface::parent()
 void AeroControlSurface::add( AeroSectionSubElementForceGenerator* s )
 {
 	_subElementForceGeneratorList.push_back( s );
+}
+
+void AeroControlSurface::includePanel(AeroSectionSubElementForceGenerator* panel)
+{
+    auto& panels = _subElementForceGeneratorList;
+    if (std::find(panels.begin(), panels.end(), panel) == panels.end())
+        panels.push_back(panel);
 }
 
 void AeroControlSurface::setDeflection(float deflection)

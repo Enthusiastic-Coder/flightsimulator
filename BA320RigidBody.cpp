@@ -4,6 +4,7 @@
 #include <cmath>
 #include "AirProperties.h"
 #include "QtKeyState.h"
+#include "SimulatorShortcuts.h"
 #include "BA320RigidBody.h"
 #include "AircraftHighLift.h"
 #include "JSONRigidBodyBuilder.h"
@@ -19,6 +20,10 @@ constexpr float fullFlapDegrees = 35.0f; // CFM56-5B. Use 40 degrees for the V25
 constexpr std::array<float, 6> flapAngles{0, 0, 10, 15, 20, fullFlapDegrees};
 constexpr std::array<float, 6> slatAngles{0, 18, 18, 22, 22, 27};
 constexpr float actuatorTravelSeconds = 10.0f / 1.4f; // Previous full-travel timing.
+constexpr float stabiliserLimit = 10.0f;
+constexpr float stabiliserRate = 1.0f; // degrees per second
+constexpr float elevatorRate = 80.0f;
+constexpr float elevatorLimit = 35.0f;
 
 double aerodynamicProgress(const A320HighLiftState& state)
 {
@@ -445,6 +450,7 @@ void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture,
     sample.flapConfiguration = highLift.configuration;
     sample.flap = highLift.flap;
     sample.slat = highLift.slat;
+    sample.elevatorCommand = _elevatorCommand;
     sample.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     sample.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     sample.trimLeft = _left_tail_wing.controlSurface0()->getDeflection();
@@ -464,6 +470,46 @@ void BAAirbus320JSONRigidBody::update(double dt)
     _right_engine.setFlightIdle(flightIdle);
     _diagnosticSimulationSeconds += dt;
     updateHighLift(dt);
+    updatePitchControls(dt);
+}
+
+void BAAirbus320JSONRigidBody::clearManualPitchInput()
+{
+    _elevatorCommand = 0.0f;
+    _trimInput = 0;
+    _trimReset = false;
+    if (getState() == STATE::PLAYBACK)
+        _pitchGeometryDirty = true;
+}
+
+void BAAirbus320JSONRigidBody::updatePitchControls(double dt)
+{
+    if (getState() == STATE::PLAYBACK || !std::isfinite(dt) || dt <= 0.0)
+        return;
+
+    const auto step = static_cast<float>(dt);
+    auto* stabiliser = _left_tail_wing.controlSurface0();
+    auto* elevator = _left_tail_wing.element(0)->controlSurfaceN(0);
+    const float actualTrim = stabiliser->getDeflection();
+    // Positive incidence command rotates the tail normal towards -Z, reducing
+    // tail lift. The aft moment arm makes that a nose-up command.
+    const float trim = std::clamp(_trimReset
+        ? advanceHighLiftSurface(actualTrim, 0.0f, stabiliserRate * step)
+        : actualTrim + _trimInput * stabiliserRate * step, -stabiliserLimit, stabiliserLimit);
+    const float pitch = advanceHighLiftSurface(elevator->getDeflection(), _elevatorCommand, elevatorRate * step);
+    if (trim == 0.0f)
+        _trimReset = false;
+
+    for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+    {
+        auto* trimSurface = tail->controlSurface0();
+        auto* elevatorSurface = tail->element(0)->controlSurfaceN(0);
+        if (_pitchGeometryDirty || trimSurface->getDeflection() != trim)
+            trimSurface->setDeflection(trim);
+        if (_pitchGeometryDirty || elevatorSurface->getDeflection() != pitch)
+            elevatorSurface->setDeflection(pitch);
+    }
+    _pitchGeometryDirty = false;
 }
 
 void BAAirbus320JSONRigidBody::reset()
@@ -474,6 +520,12 @@ void BAAirbus320JSONRigidBody::reset()
     _landingGear.reset();
     _highLift = {};
     updateHighLift(0.0);
+    clearManualPitchInput();
+    for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+    {
+        tail->controlSurface0()->setDeflection(0.0f);
+        tail->element(0)->controlSurfaceN(0)->setDeflection(0.0f);
+    }
 }
 
 bool BAAirbus320JSONRigidBody::mainGearOnGround()
@@ -586,6 +638,8 @@ void BAAirbus320JSONRigidBody::applyBrakes(float dt, bool bShift)
 bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 {
     IJoystick *joy = _custom_fg.getJoystick();
+    float elevatorCommand = 0.0f;
+    int joystickTrim = 0;
 
     double max_decel = 6.0f;
     double max_accel = 6.0f;
@@ -642,119 +696,22 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), fAileron * 15.0f );
         hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -fAileron * 15.0f );
 
-        hydraulics().setDeflection( _left_tail_wing.element(0)->controlSurfaceN(0), -fPitch * 20.0f );
-        hydraulics().setDeflection( _right_tail_wing.element(0)->controlSurfaceN(0), -fPitch * 20.0f );
+        elevatorCommand = -fPitch * 20.0f;
 
-        float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
-
-#ifdef ANDROID
-        if( hd.Height() < 1.5)
-        	deflection_l = 0;
-        else
-#endif
-        	deflection_l -= dt * fPitch * 4;
-
-        float MAX_DEFL = 10;
-        if( deflection_l < -MAX_DEFL )
-            deflection_l = -MAX_DEFL;
-        if( deflection_l > MAX_DEFL )
-            deflection_l = MAX_DEFL;
-
-        _left_tail_wing.controlSurface0()->setDeflection(deflection_l);
-        _right_tail_wing.controlSurface0()->setDeflection(deflection_l);
-
-        if( joy->numberofButtonsPressed())
+        if (joy->numberofButtonsPressed())
         {
-            int dwWord = joy->buttonFlagPressed();
-
-            //128(down) - 32 (up)
-            if( dwWord & 8 || dwWord & 4 )
-            {
-                float diff = (dwWord&4? 1 : -1) * 0.5f;
-
-                float MAX_DEFL = 15;
-                float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
-                if( deflection_l < -MAX_DEFL )	deflection_l = -MAX_DEFL;
-                if( deflection_l > MAX_DEFL )	deflection_l = MAX_DEFL;
-                hydraulics().setDeflection(_left_tail_wing.controlSurface0(), deflection_l+diff );
-
-                float deflection_r = _right_tail_wing.controlSurface0()->getDeflection();
-                if( deflection_r < -MAX_DEFL )	deflection_r = -MAX_DEFL;
-                if( deflection_r > MAX_DEFL )	deflection_r  = MAX_DEFL;
-                hydraulics().setDeflection( _right_tail_wing.controlSurface0(), deflection_r+diff );
-            }
-
+            const int dwWord = joy->buttonFlagPressed();
+            joystickTrim = static_cast<int>((dwWord & 4) != 0) - static_cast<int>((dwWord & 8) != 0);
             if( dwWord & 2) //Regular Braking.
                 applyBrakes(dt,false);
         }
     }
 
 #ifdef WIN32
-    if( simulatorKeyDown(Qt::Key_3) )
-    {
-        if( !simulatorKeyDown(Qt::Key_Control) )
-        {
-            float deflection_l = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
-            deflection_l -= dt * 30;
-            if( deflection_l < -25 )
-                deflection_l = -25;
-            _left_tail_wing.element(0)->controlSurfaceN(0)->setDeflection( deflection_l);
-
-            float deflection_r = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
-            deflection_r -= dt * 30;
-            if( deflection_r < -25 )
-                deflection_r = -25;
-            _right_tail_wing.element(0)->controlSurfaceN(0)->setDeflection( deflection_r);
-        }
-        else
-        {
-            float MAX_DEFL = 10;
-            float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
-            deflection_l -= dt * 30;
-            if( deflection_l < -MAX_DEFL )
-                deflection_l = -MAX_DEFL;
-            _left_tail_wing.controlSurface0()->setDeflection( deflection_l);
-
-            float deflection_r = _right_tail_wing.controlSurface0()->getDeflection();
-            deflection_r -= dt * 30;
-            if( deflection_r < -MAX_DEFL )
-                deflection_r = -MAX_DEFL;
-            _right_tail_wing.controlSurface0()->setDeflection( deflection_r);
-        }
-    }
-
-    if( simulatorKeyDown(Qt::Key_4) )
-    {
-        if( !simulatorKeyDown(Qt::Key_Control) )
-        {
-            float deflection_l = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
-            deflection_l += dt * 30;
-            if( deflection_l > 25 )
-                deflection_l = 25;
-            _left_tail_wing.element(0)->controlSurfaceN(0)->setDeflection( deflection_l);
-
-            float deflection_r = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
-            deflection_r += dt * 30;
-            if( deflection_r > 25 )
-                deflection_r = 25;
-            _right_tail_wing.element(0)->controlSurfaceN(0)->setDeflection( deflection_r);
-        }
-        else
-        {
-            float MAX_DEFL = 10;
-            float deflection_l = _left_tail_wing.controlSurface0()->getDeflection();
-            deflection_l += dt * 30;
-            if( deflection_l > MAX_DEFL )
-                deflection_l = MAX_DEFL;
-            _left_tail_wing.controlSurface0()->setDeflection( deflection_l);
-
-            float deflection_r = _right_tail_wing.controlSurface0()->getDeflection();
-            deflection_r += dt * 30;
-            if( deflection_r > MAX_DEFL )
-                deflection_r = MAX_DEFL;
-            _right_tail_wing.controlSurface0()->setDeflection( deflection_r);
-        }
-    }
+    const bool control = simulatorKeyDown(Qt::Key_Control);
+    const int direction = static_cast<int>(simulatorKeyDown(SimulatorShortcuts::a320TrimUp))
+        - static_cast<int>(simulatorKeyDown(SimulatorShortcuts::a320TrimDown));
+    const bool resetTrim = control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral);
 
     if( simulatorKeyDown(Qt::Key_5) )
     {
@@ -805,17 +762,13 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
     }
 
-    if( simulatorKeyDown(Qt::Key_0) )
+    if (!control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral))
     {
         _front_wheel.spring().setSteeringAngle(0.0f);
 
         hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), 0.0f );
         hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), 0.0f );
-        hydraulics().setDeflection( _left_tail_wing.element(0)->controlSurfaceN(0), 0.0f );
-        hydraulics().setDeflection( _right_tail_wing.element(0)->controlSurfaceN(0), 0.0f );
         hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), 0.0f );
-        hydraulics().setDeflection( _left_tail_wing.controlSurface0(), 0.0f );
-        hydraulics().setDeflection( _right_tail_wing.controlSurface0(), 0.0f );
     }
 
     if( simulatorKeyDown(Qt::Key_9) )
@@ -878,16 +831,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
             }*/
         }
 
-        hydraulics().setDeflection( _left_tail_wing.element(0)->controlSurfaceN(0), -dy );
-        hydraulics().setDeflection( _right_tail_wing.element(0)->controlSurfaceN(0), -dy );
-
-        const float stabiliser = _left_tail_wing.controlSurface0()->getDeflection();
-        const float deflection_l = std::clamp(stabiliser - dt * dy / 20.0f, -10.0f, 10.0f);
-
-        _left_tail_wing.controlSurface0()->setDeflection(deflection_l);
-        _right_tail_wing.controlSurface0()->setDeflection(deflection_l);
-
-
+        const bool cursorInside = x >= 0 && x < width && y >= 0 && y < height;
+        elevatorCommand = cursorInside ? -dy : 0.0f;
 
         dx = (x - mx) / 10.0f /2.0f;
 
@@ -900,19 +845,32 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
         hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), dx );
     }
+    if (!control && direction != 0)
+        elevatorCommand = direction * 25.0f;
+    if (!control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral))
+        elevatorCommand = 0.0f;
+
+    if (resetTrim)
+        _trimReset = true;
+    _trimInput = resetTrim ? 0 : std::clamp(joystickTrim + (control ? direction : 0), -1, 1);
+#else
+    _trimInput = joystickTrim;
 #endif
 
 
     if( _front_wheel.spring().getSteeringAngle() < -75 )	_front_wheel.spring().setSteeringAngle( -75);
     if( _front_wheel.spring().getSteeringAngle() > 75 )	_front_wheel.spring().setSteeringAngle(75);
 
+    if (_trimInput != 0)
+        _trimReset = false;
+    _elevatorCommand = std::isfinite(elevatorCommand) ? std::clamp(elevatorCommand, -elevatorLimit, elevatorLimit) : 0.0f;
     return true;
 }
 
 void BAAirbus320JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
 {
     roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));
-    pitch = hydraulics().getDeflection(_left_tail_wing.element(0)->controlSurfaceN(0));
+    pitch = _elevatorCommand;
 }
 
 void BAAirbus320JSONRigidBody::updateCameraView()
@@ -1145,6 +1103,22 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
     {
         body.build(path + "BAAirbusA320.body");
 
+        // The builder links the stabiliser pivot to panels that have an
+        // elevator boundary. Its incidence also applies to the fixed tail skin.
+        for (auto* tail : {&_left_tail_wing, &_right_tail_wing})
+        {
+            auto* stabiliser = tail->controlSurface0();
+            if (!stabiliser)
+                continue;
+            for (std::size_t s = 0; s < tail->size(); ++s)
+                for (std::size_t e = 0; e < tail->element(s)->size(); ++e)
+                {
+                    auto* strip = tail->element(s)->element(e);
+                    for (std::size_t p = 0; p < strip->size(); ++p)
+                        stabiliser->includePanel(strip->element(p));
+                }
+        }
+
         // Distribute the whole-aircraft incremental target across the existing wing
         // panels, retaining the original section polar at zero flap. The solver's
         // induced-drag term continues to use the corrected local lift.
@@ -1205,12 +1179,6 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
         hydraulics().setResponseRate( _right_wing.element(0)->controlSurfaceN(0), fResponseRate );
         hydraulics().setResponseRate( _right_wing.element(0)->controlSurfaceN(2), 40 );
         hydraulics().setResponseRate( _right_wing.element(1)->controlSurfaceN(1), 80 );
-
-        hydraulics().setResponseRate( _left_tail_wing.controlSurface0(), 1.0f );
-        hydraulics().setResponseRate( _left_tail_wing.element(0)->controlSurfaceN(0), fResponseRate );
-
-        hydraulics().setResponseRate( _right_tail_wing.controlSurface0(), 1.0f );
-        hydraulics().setResponseRate( _right_tail_wing.element(0)->controlSurfaceN(0), fResponseRate );
 
     }
     catch( const std::string& str )

@@ -17,6 +17,7 @@ public:
     virtual ~AeroControlSurface() = default;
 
 	void add( AeroSectionSubElementForceGenerator* s );
+    void includePanel(AeroSectionSubElementForceGenerator* panel);
 	void setDeflection(float deflection);
     void useExternalFlapAerodynamics() { _externalFlapAerodynamics = true; }
 	float getDeflection() const;

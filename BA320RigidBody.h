@@ -63,6 +63,7 @@ public:
     void requestAerodynamicSnapshot() { _diagnosticRequested = true; }
     std::optional<AerodynamicSnapshot> consumeAerodynamicSnapshot();
     double diagnosticSimulationSeconds() const { return _diagnosticSimulationSeconds; }
+    void clearManualPitchInput();
     void update(double dt) override;
     void reset() override;
 
@@ -126,8 +127,13 @@ private:
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void updateHighLift(double dt);
+    void updatePitchControls(double dt);
     double highLiftAirspeed();
     bool mainGearOnGround();
+    float _elevatorCommand = 0.0f;
+    int _trimInput = 0;
+    bool _trimReset = false;
+    bool _pitchGeometryDirty = false;
     A320HighLiftState _highLift;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};
 	void initSpeedAndPos();

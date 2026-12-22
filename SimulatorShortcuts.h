@@ -12,4 +12,7 @@ inline constexpr Qt::Key landingGear = Qt::Key_G;
 inline constexpr Qt::Key livery = Qt::Key_F10;
 inline constexpr Qt::Key ils = Qt::Key_F9;
 inline constexpr Qt::Key resetApproach = Qt::Key_F7;
+inline constexpr Qt::Key a320TrimDown = Qt::Key_3;
+inline constexpr Qt::Key a320TrimUp = Qt::Key_4;
+inline constexpr Qt::Key a320TrimNeutral = Qt::Key_0;
 }

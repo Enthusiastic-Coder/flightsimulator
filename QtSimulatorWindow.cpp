@@ -1289,6 +1289,11 @@ void QtSimulatorWindow::onUpdate()
     {
         auto* focus = _WorldSystem.focusedRigidBody();
         const bool playback = focus && focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+        const bool acceptsA320Input = isActive() && focus && focus->getShowState() && !playback;
+        for (auto* aircraft : _trackerAircraft)
+            if (auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(aircraft);
+                a320 && (a320 != focus || !acceptsA320Input))
+                a320->clearManualPitchInput();
         if (_pendingMouseToggle != focus || playback)
             _pendingMouseToggle = nullptr;
         const bool toggleMouse = _pendingMouseToggle != nullptr;
@@ -1300,7 +1305,8 @@ void QtSimulatorWindow::onUpdate()
         {
             _sampledMousePosition.reset();
             // Keep the mouse input centred for a full update before disabling it.
-            _WorldSystem.onAsyncKeyPress(this, dt);
+            if (acceptsA320Input || !dynamic_cast<BAAirbus320JSONRigidBody*>(focus))
+                _WorldSystem.onAsyncKeyPress(this, dt);
             if (focus && focus->getState() == JSONRigidBody::STATE::RECORDING)
             {
                 if (!_sampledMousePosition)
