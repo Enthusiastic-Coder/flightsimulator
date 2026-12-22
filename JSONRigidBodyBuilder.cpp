@@ -32,7 +32,7 @@ void JSONRigidBodyBuilder::trim2(std::string& str)
 void JSONRigidBodyBuilder::throwError( std::string title, std::string description )
 {
     char buf[128]={};
-    sprintf( buf, "%s : Line no [%d], Title [%s] > [%s]\n", _input_filename.c_str(), _line_count, title.c_str(), description.c_str() );
+    sprintf( buf, "%s : Line no [%zu], Title [%s] > [%s]\n", _input_filename.c_str(), _line_count, title.c_str(), description.c_str() );
 	_errorMsgs += buf;
 }
 
