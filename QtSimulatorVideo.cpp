@@ -358,9 +358,9 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         const QRect crop((fullScene.width() - cropWidth) / 2, 0, cropWidth, fullScene.height());
         if (capture.blur)
         {
-            const QRect small(QPoint(0, 0), capture.blur->size());
-            blit(*capture.scene, crop, *capture.blur, small, GL_LINEAR);
-            blit(*capture.blur, small, *capture.output, view, GL_LINEAR);
+            const QRect blurViewport(QPoint(0, 0), capture.blur->size());
+            blit(*capture.scene, crop, *capture.blur, blurViewport, GL_LINEAR);
+            blit(*capture.blur, blurViewport, *capture.output, view, GL_LINEAR);
             const int fittedHeight = std::min(view.height(), qRound(view.width() * 9.0 / 16.0));
             const QRect fitted(0, view.y() + (view.height() - fittedHeight) / 2, view.width(), fittedHeight);
             blit(*capture.scene, fullScene, *capture.output, fitted, GL_LINEAR);
