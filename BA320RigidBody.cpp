@@ -1138,7 +1138,7 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
                     weightedArea += projection * flapWeight(panel->getContactPoint().x);
                 }
 
-        constexpr double referenceArea = 122.4;
+        constexpr double referenceArea = A320HighLiftReference::referenceAreaM2;
         const double areaScale = referenceArea / std::max(1.0, weightedArea);
         const double profileScale = referenceArea / std::max(1.0, projectedArea);
         for (auto* wing : {&_left_wing, &_right_wing})

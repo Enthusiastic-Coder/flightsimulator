@@ -6,6 +6,7 @@
 // Standalone low-speed whole-aircraft calibration targets for a hobby simulator.
 // Not a certified flight model. Do not pass these directly as section .afl data.
 namespace A320HighLiftReference {
+inline constexpr double referenceAreaM2 = 122.4;
 struct Configuration {
     const char* name;
     int lever;

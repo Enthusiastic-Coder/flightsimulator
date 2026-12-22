@@ -42,11 +42,19 @@ void AerodynamicCapture::addGearDrag(DiagnosticWrench delta, const Vector3D& poi
 }
 
 void AerodynamicCapture::addPanel(const GSRigidBody& body, const Vector3D& point, const Vector3D& intrinsic,
-                                 const Vector3D& wake, double area, double aoa, double lift, double drag)
+                                 const Vector3D& wake, double area, double aoa, double lift, double drag,
+                                 double projectedArea, double dynamicPressureArea, const Vector3D& dragDirection,
+                                 double profileDrag, double inducedDrag, double controlDrag)
 {
     auto& c = snapshot.components[static_cast<std::size_t>(_group)];
     c.intrinsicMoment += body.toNonLocalFrame(intrinsic);
     c.area += area;
+    ++c.panels;
+    c.projectedArea += projectedArea;
+    c.dynamicPressureArea += dynamicPressureArea;
+    c.profileDragForce += dragDirection * profileDrag;
+    c.inducedDragForce += dragDirection * inducedDrag;
+    c.controlDragForce += dragDirection * controlDrag;
     c.aoaSum += aoa * area;
     c.wakeSum += wake * area;
     c.lift += lift;

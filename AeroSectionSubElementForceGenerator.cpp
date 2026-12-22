@@ -140,7 +140,8 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	double fForce = fDynamicPressureArea * cl ;
 
-	double fDrag = fDynamicPressureArea * cd;
+	const double profileDrag = fDynamicPressureArea * cd;
+	double fDrag = profileDrag;
 	double fInducedDrag = fDynamicPressureArea * cl*cl / (M_PI * dAspectRatio * dEfficiency);
 
 	double fFlagCoeff = 0.2 * fDynamicPressureArea / dArea;
@@ -162,7 +163,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     pBody->setTorque(pBody->getTorque() + intrinsic);
     if (auto* capture = pBody->aerodynamicCapture())
         capture->addPanel(*pBody, getContactPoint(), intrinsic, wake, dArea, fAoa,
-                          aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit);
+                          aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit,
+                          dArea * std::abs(normal.y), fDynamicPressureArea, dragUnit,
+                          profileDrag, fInducedDrag, fDrag - profileDrag);
 
 	if( parent()->parent()->parent()->isWashing() )
 	{

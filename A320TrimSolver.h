@@ -1,9 +1,12 @@
 #pragma once
 
+#include "AerodynamicDiagnostics.h"
+
 #include <array>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 enum class A320TrimCase { Cruise, Approach };
 
@@ -21,15 +24,8 @@ struct A320TrimPoint
     double aoaDeg = 0, trimDeg = 0, throttlePercent = 0, elevatorDeg = 0, pitchDeg = 0;
     double alongN = 0, normalN = 0, pitchNm = 0;
     double liftN = 0, dragN = 0, thrustN = 0;
-    std::array<double, 2> engineN1{}, engineN2{}, engineThrustN{};
+    std::array<double, 2> engineCommandedN1{}, engineN1{}, engineN2{}, engineThrustN{}, engineAvailableThrustN{};
     std::array<double, 2> wingPitchNm{}, tailPitchNm{}, enginePitchNm{};
-};
-
-struct A320TrimAttempt
-{
-    std::optional<A320TrimPoint> point;
-    int iterations = 0, starts = 0;
-    bool converged = false, saturated = false;
 };
 
 struct A320TrimDerivative
@@ -41,13 +37,46 @@ struct A320TrimDerivative
     std::optional<double> value;
 };
 
+struct A320TrimAudit
+{
+    AerodynamicSnapshot loads;
+    std::array<double, 2> wingGeometryPlanformM2{};
+};
+
+struct A320TrimAttempt
+{
+    std::optional<A320TrimPoint> point;
+    std::optional<A320TrimAudit> audit;
+    std::optional<std::array<A320TrimDerivative, 7>> derivatives;
+    int iterations = 0, starts = 0;
+    bool converged = false, saturated = false;
+};
+
+struct A320SweepSample
+{
+    double aoaDeg = 0;
+    std::optional<A320TrimPoint> point;
+    double qPa = 0, wingLiftN = 0, wingDragN = 0;
+    double profileDragN = 0, inducedDragN = 0, controlDragN = 0;
+    double aerodynamicPitchNm = 0;
+};
+
+struct A320AerodynamicSweep
+{
+    A320TrimCase speedCase;
+    A320TrimCondition condition;
+    std::vector<A320SweepSample> samples;
+};
+
 struct A320TrimResult
 {
     A320TrimCase test;
     A320TrimCondition condition;
     A320TrimAttempt neutral, sustained;
-    std::array<A320TrimDerivative, 7> derivatives{};
+    std::vector<A320AerodynamicSweep> sweeps;
     bool nearOrBeyondStall = false;
+    unsigned rejectedLimiterEvaluations = 0;
+    double maxLimiterAdjustmentNm = 0;
     std::string error;
 };
 

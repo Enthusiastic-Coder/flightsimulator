@@ -1,4 +1,5 @@
 #include "A320CalibrationPanel.h"
+#include "A320HighLiftReference.h"
 
 #include <QColor>
 #include <QDateTime>
@@ -17,6 +18,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <exception>
 #include <utility>
 #include <vector>
@@ -26,6 +28,7 @@ namespace
 struct CalibrationRow
 {
     QString section, quantity, display, raw, unit, input, low, high;
+    QString sweepAoA;
 };
 
 QString attemptStatus(const A320TrimAttempt& attempt)
@@ -44,12 +47,20 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
 {
     std::vector<CalibrationRow> rows;
     QString section;
+    QString sweepAoA;
     const auto value = [&](const QString& name, double number, const QString& unit = {}, int places = 2) {
-        rows.push_back({section, name, QString::number(number, 'f', places), QString::number(number, 'g', 17), unit, {}, {}, {}});
+        rows.push_back({section, name, QString::number(number, 'f', places), QString::number(number, 'g', 17),
+                        unit, {}, {}, {}, sweepAoA});
     };
     const auto text = [&](const QString& name, const QString& reading) {
-        rows.push_back({section, name, reading, reading, {}, {}, {}, {}});
+        rows.push_back({section, name, reading, reading, {}, {}, {}, {}, sweepAoA});
     };
+    const auto vector = [&](const QString& name, const Vector3D& v, const QString& unit) {
+        for (const auto& [axis, component] : {std::pair{'X', v.x}, std::pair{'Y', v.y}, std::pair{'Z', v.z}})
+            value(QStringLiteral("%1 %2").arg(name).arg(QChar::fromLatin1(axis)), component, unit, 4);
+    };
+    constexpr double radians = 0.017453292519943295;
+    constexpr auto referenceArea = A320HighLiftReference::referenceAreaM2;
 
     section = QObject::tr("Test condition");
     text(QObject::tr("Case"), result.test == A320TrimCase::Cruise ? QObject::tr("Clean cruise") : QObject::tr("Landing approach"));
@@ -66,6 +77,9 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
     value(QObject::tr("Flaps"), c.flapDeg, QStringLiteral("deg"));
     value(QObject::tr("Slats"), c.slatDeg, QStringLiteral("deg"));
     text(QObject::tr("Landing gear"), c.gearDown ? QObject::tr("Extended") : QObject::tr("Retracted"));
+    value(QObject::tr("A320 coefficient reference area"), referenceArea, QStringLiteral("m²"));
+    value(QObject::tr("Evaluations rejected for limiter adjustment"), result.rejectedLimiterEvaluations, {}, 0);
+    value(QObject::tr("Largest rejected moment adjustment"), result.maxLimiterAdjustmentNm, QStringLiteral("N m"));
 
     const auto attemptRows = [&](const QString& title, const A320TrimAttempt& attempt) {
         section = title;
@@ -90,35 +104,154 @@ std::vector<CalibrationRow> resultRows(const A320TrimResult& result)
         for (int i = 0; i < 2; ++i)
         {
             const QString side = i == 0 ? QObject::tr("Left") : QObject::tr("Right");
+            value(QObject::tr("%1 engine commanded N1").arg(side), p.engineCommandedN1[i], QStringLiteral("%"));
             value(QObject::tr("%1 engine N1").arg(side), p.engineN1[i], QStringLiteral("%"));
             value(QObject::tr("%1 engine N2").arg(side), p.engineN2[i], QStringLiteral("%"));
             value(QObject::tr("%1 engine thrust").arg(side), p.engineThrustN[i], QStringLiteral("N"));
+            value(QObject::tr("%1 engine available thrust").arg(side), p.engineAvailableThrustN[i], QStringLiteral("N"));
             value(QObject::tr("%1 wing pitch moment").arg(side), p.wingPitchNm[i], QStringLiteral("N m"));
             value(QObject::tr("%1 tail pitch moment").arg(side), p.tailPitchNm[i], QStringLiteral("N m"));
             value(QObject::tr("%1 engine pitch moment").arg(side), p.enginePitchNm[i], QStringLiteral("N m"));
+        }
+        if (attempt.audit)
+        {
+            const auto& audit = *attempt.audit;
+            const auto& loads = audit.loads;
+            const auto along = Vector3D(0, -std::sin(p.aoaDeg * radians), -std::cos(p.aoaDeg * radians));
+            const auto normal = Vector3D(0, std::cos(p.aoaDeg * radians), -std::sin(p.aoaDeg * radians));
+            section = QObject::tr("%1 · Reconciliation").arg(title);
+            value(QObject::tr("Freestream density"), loads.density, QStringLiteral("kg/m³"), 5);
+            value(QObject::tr("Freestream dynamic pressure"), loads.dynamicPressure, QStringLiteral("Pa"));
+            const double qS = loads.dynamicPressure * referenceArea;
+            if (qS > 0)
+            {
+                value(QObject::tr("Effective aircraft CL"), p.liftN / qS, {}, 4);
+                value(QObject::tr("Effective aircraft CD"), p.dragN / qS, {}, 4);
+            }
+            value(QObject::tr("Left wing source planform"), audit.wingGeometryPlanformM2[0], QStringLiteral("m²"));
+            value(QObject::tr("Right wing source planform"), audit.wingGeometryPlanformM2[1], QStringLiteral("m²"));
+            vector(QObject::tr("Solver net body force"), loads.total.force, QStringLiteral("N"));
+            vector(QObject::tr("Solver net body moment"), loads.total.moment, QStringLiteral("N m"));
+            vector(QObject::tr("Integration force adjustment"), loads.integrationAdjustment.force, QStringLiteral("N"));
+            vector(QObject::tr("Integration moment adjustment"), loads.integrationAdjustment.moment, QStringLiteral("N m"));
+            vector(QObject::tr("Group-sum force residual"), loads.residual.force, QStringLiteral("N"));
+            vector(QObject::tr("Group-sum moment residual"), loads.residual.moment, QStringLiteral("N m"));
+            const auto unexplained = loads.residual - loads.integrationAdjustment;
+            vector(QObject::tr("Unexplained force residual"), unexplained.force, QStringLiteral("N"));
+            vector(QObject::tr("Unexplained moment residual"), unexplained.moment, QStringLiteral("N m"));
+            double intrinsicMx = 0, forceArmMx = 0, otherMx = 0;
+            for (std::size_t i = 0; i < loads.components.size(); ++i)
+            {
+                const auto& component = loads.components[i];
+                intrinsicMx += component.intrinsicMoment.x;
+                forceArmMx += component.wrench.moment.x - component.intrinsicMoment.x;
+                if (i == static_cast<std::size_t>(ForceGroup::Fin) || i >= static_cast<std::size_t>(ForceGroup::GearDrag))
+                    otherMx += component.wrench.moment.x;
+            }
+            value(QObject::tr("Pitch Mx outside wing, tail and engine groups"), otherMx, QStringLiteral("N m"));
+            value(QObject::tr("Total intrinsic pitch Mx"), intrinsicMx, QStringLiteral("N m"));
+            value(QObject::tr("Total force-arm pitch Mx"), forceArmMx, QStringLiteral("N m"));
+
+            for (std::size_t i = 0; i < loads.components.size(); ++i)
+            {
+                const auto& group = loads.components[i];
+                section = QStringLiteral("%1 · %2").arg(title, QString::fromLatin1(forceGroupNames[i]));
+                vector(QObject::tr("Body force"), group.wrench.force, QStringLiteral("N"));
+                vector(QObject::tr("Body moment about CG"), group.wrench.moment, QStringLiteral("N m"));
+                value(QObject::tr("Normal force projection (lift axis)"), group.wrench.force * normal, QStringLiteral("N"));
+                const double aft = -(group.wrench.force * along);
+                value(QObject::tr("Aft force projection (drag axis)"), aft, QStringLiteral("N"));
+                value(QObject::tr("Intrinsic Cm pitch Mx"), group.intrinsicMoment.x, QStringLiteral("N m"));
+                value(QObject::tr("Force-arm pitch Mx"), group.wrench.moment.x - group.intrinsicMoment.x, QStringLiteral("N m"));
+                if (group.positionWeight > 0)
+                    vector(QObject::tr("Representative force point from body origin"),
+                           group.positionSum / group.positionWeight, QStringLiteral("m"));
+                if (group.panels > 0)
+                {
+                    const double profile = -(group.profileDragForce * along);
+                    const double induced = -(group.inducedDragForce * along);
+                    const double control = -(group.controlDragForce * along);
+                    value(QObject::tr("Profile drag projection"), profile, QStringLiteral("N"));
+                    value(QObject::tr("Induced drag projection"), induced, QStringLiteral("N"));
+                    value(QObject::tr("Control-boundary drag projection"), control, QStringLiteral("N"));
+                    value(QObject::tr("Lift projection onto drag axis"), aft - profile - induced - control, QStringLiteral("N"));
+                    value(QObject::tr("Evaluated aerodynamic panels"), group.panels, {}, 0);
+                    value(QObject::tr("Sum of panel areas"), group.area, QStringLiteral("m²"));
+                    value(QObject::tr("Projected panel area (body XZ)"), group.projectedArea, QStringLiteral("m²"));
+                    if (loads.dynamicPressure > 0)
+                        value(QObject::tr("Effective q-weighted area"), group.dynamicPressureArea / loads.dynamicPressure, QStringLiteral("m²"));
+                    if (group.area > 0)
+                    {
+                        value(QObject::tr("Area-weighted effective AoA"), group.aoaSum / group.area, QStringLiteral("deg"), 3);
+                        vector(QObject::tr("Applied area-weighted downwash (body)"), group.wakeSum / group.area, QStringLiteral("m/s"));
+                    }
+                }
+                else if (i == static_cast<std::size_t>(ForceGroup::GearDrag))
+                    value(QObject::tr("Gear drag projection"), aft, QStringLiteral("N"));
+            }
+        }
+        if (attempt.derivatives)
+        {
+            section = attempt.converged ? QObject::tr("%1 · Derivatives at equilibrium").arg(title)
+                                        : QObject::tr("%1 · Derivatives at unsuccessful candidate").arg(title);
+            const auto& derivatives = *attempt.derivatives;
+            if (attempt.converged && result.nearOrBeyondStall)
+                text(QObject::tr("Flight condition"), QObject::tr("Near/beyond reference stall or non-positive lift slope."));
+            if (derivatives[0].value)
+                text(QObject::tr("Local pitch slope"), *derivatives[0].value < 0 ? QObject::tr("Restoring") : QObject::tr("Non-restoring"));
+            if (derivatives[1].value)
+                text(QObject::tr("Local pitch-rate slope"), *derivatives[1].value < 0
+                    ? QObject::tr("Opposes pitch rate") : QObject::tr("Does not oppose pitch rate"));
+            text(QObject::tr("Interpretation"), QObject::tr("Local derivatives do not establish coupled dynamic stability."));
+            for (const auto& d : derivatives)
+                rows.push_back({section, QString::fromLatin1(d.label),
+                    d.value ? QString::number(*d.value, 'g', 7) : QStringLiteral("—"),
+                    d.value ? QString::number(*d.value, 'g', 17) : QString(), QString::fromLatin1(d.units),
+                    QString::fromLatin1(d.input), QString::number(d.minusOffset, 'g', 12), QString::number(d.plusOffset, 'g', 12), {}});
         }
     };
     attemptRows(QObject::tr("Neutral elevator"), result.neutral);
     if (!result.neutral.converged && result.sustained.starts > 0)
         attemptRows(QObject::tr("Sustained elevator search"), result.sustained);
 
-    if (result.neutral.converged || result.sustained.converged)
+    for (const auto& sweep : result.sweeps)
     {
-        section = QObject::tr("Local stability derivatives");
-        if (result.nearOrBeyondStall)
-            text(QObject::tr("Flight condition"), QObject::tr("Near/beyond reference stall or non-positive lift slope. Interpret the equilibrium with caution."));
-        if (result.derivatives[0].value)
-            text(QObject::tr("Static pitch response"), *result.derivatives[0].value < 0
-                ? QObject::tr("Restoring") : QObject::tr("Non-restoring"));
-        if (result.derivatives[1].value)
-            text(QObject::tr("Local pitch-rate response"), *result.derivatives[1].value < 0
-                ? QObject::tr("Opposes pitch rate") : QObject::tr("Does not oppose pitch rate"));
-        text(QObject::tr("Dynamic stability"), QObject::tr("Phugoid and short-period modes require a coupled dynamic analysis."));
-        for (const auto& d : result.derivatives)
-            rows.push_back({section, QString::fromLatin1(d.label),
-                d.value ? QString::number(*d.value, 'g', 7) : QStringLiteral("—"),
-                d.value ? QString::number(*d.value, 'g', 17) : QString(), QString::fromLatin1(d.units),
-                QString::fromLatin1(d.input), QString::number(d.minusOffset, 'g', 12), QString::number(d.plusOffset, 'g', 12)});
+        const auto& condition = sweep.condition;
+        const auto* config = A320HighLiftReference::configurations[condition.configuration].name;
+        section = QObject::tr("Sweep · %1 speed · %2").arg(
+            sweep.speedCase == A320TrimCase::Cruise ? QObject::tr("cruise") : QObject::tr("approach"),
+            condition.configuration == 0 ? QObject::tr("clean") : QString::fromLatin1(config));
+        text(QObject::tr("Fixed controls"), QObject::tr("Gear up, elevator and stabiliser neutral, flight idle, level path"));
+        value(QObject::tr("Altitude"), condition.altitudeM, QStringLiteral("m"));
+        value(QObject::tr("True airspeed"), condition.tasMps, QStringLiteral("m/s"));
+        value(QObject::tr("Flaps"), condition.flapDeg, QStringLiteral("deg"));
+        value(QObject::tr("Slats"), condition.slatDeg, QStringLiteral("deg"));
+        for (const auto& s : sweep.samples)
+        {
+            sweepAoA = QString::number(s.aoaDeg, 'g', 12);
+            if (!s.point)
+            {
+                text(QObject::tr("Sample"), QObject::tr("Invalid force evaluation"));
+                continue;
+            }
+            const double qS = s.qPa * referenceArea;
+            value(QObject::tr("Wing lift"), s.wingLiftN, QStringLiteral("N"));
+            value(QObject::tr("Wing drag"), s.wingDragN, QStringLiteral("N"));
+            value(QObject::tr("Aircraft aerodynamic lift"), s.point->liftN, QStringLiteral("N"));
+            value(QObject::tr("Aircraft aerodynamic drag"), s.point->dragN, QStringLiteral("N"));
+            if (qS > 0)
+            {
+                value(QObject::tr("Wing CL"), s.wingLiftN / qS, {}, 4);
+                value(QObject::tr("Wing CD"), s.wingDragN / qS, {}, 4);
+                value(QObject::tr("Aircraft CL"), s.point->liftN / qS, {}, 4);
+                value(QObject::tr("Aircraft CD"), s.point->dragN / qS, {}, 4);
+            }
+            value(QObject::tr("Profile drag projection"), s.profileDragN, QStringLiteral("N"));
+            value(QObject::tr("Induced drag projection"), s.inducedDragN, QStringLiteral("N"));
+            value(QObject::tr("Control-boundary drag projection"), s.controlDragN, QStringLiteral("N"));
+            value(QObject::tr("Aerodynamic pitch moment"), s.aerodynamicPitchNm, QStringLiteral("N m"));
+        }
+        sweepAoA.clear();
     }
     return rows;
 }
@@ -159,7 +292,7 @@ A320CalibrationPanel::A320CalibrationPanel(std::function<QString()> directory)
     _status->setWordWrap(true);
     _status->setTextFormat(Qt::PlainText);
     layout->addWidget(_status);
-    _results->setHeaderLabels({tr("Quantity"), tr("Result"), tr("Units"), tr("Perturbation offsets")});
+    _results->setHeaderLabels({tr("Quantity"), tr("Result"), tr("Units"), tr("Perturbation / sweep AoA")});
     _results->header()->setSectionResizeMode(QHeaderView::Stretch);
     _results->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     _results->setAlternatingRowColors(true);
@@ -246,10 +379,10 @@ void A320CalibrationPanel::showResult()
             section = entry.section;
             parent = new QTreeWidgetItem(_results, QStringList{section});
             parent->setFirstColumnSpanned(true);
-            parent->setExpanded(true);
+            parent->setExpanded(!section.startsWith(tr("Sweep ·")));
         }
-        const auto perturbation = entry.input.isEmpty() ? QString()
-            : tr("%1 / %2 %3").arg(entry.low, entry.high, entry.input);
+        const auto perturbation = !entry.sweepAoA.isEmpty() ? tr("AoA %1°").arg(entry.sweepAoA)
+            : entry.input.isEmpty() ? QString() : tr("%1 / %2 %3").arg(entry.low, entry.high, entry.input);
         auto* item = new QTreeWidgetItem(parent, {entry.quantity, entry.display, entry.unit, perturbation});
         item->setToolTip(0, entry.quantity);
         item->setToolTip(1, entry.display);
@@ -293,10 +426,10 @@ void A320CalibrationPanel::exportCsv()
     bool saved;
     {
         QTextStream output(&csv);
-        output << "section,quantity,value,unit,perturbation_input,minus_offset,plus_offset\n";
+        output << "section,quantity,value,unit,perturbation_input,minus_offset,plus_offset,sweep_aoa_deg\n";
         for (const auto& row : resultRows(*_result))
             output << field(row.section) << ',' << field(row.quantity) << ',' << field(row.raw) << ','
-                   << field(row.unit) << ',' << field(row.input) << ',' << row.low << ',' << row.high << '\n';
+                   << field(row.unit) << ',' << field(row.input) << ',' << row.low << ',' << row.high << ',' << row.sweepAoA << '\n';
         output.flush();
         saved = output.status() == QTextStream::Ok && csv.flush();
     }

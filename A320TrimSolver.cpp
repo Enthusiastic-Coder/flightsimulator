@@ -35,6 +35,31 @@ bool finite(const Vector3D& vector)
 {
     return std::isfinite(vector.x) && std::isfinite(vector.y) && std::isfinite(vector.z);
 }
+
+Vector3D pathDirection(double alphaDeg)
+{
+    return {0, -std::sin(alphaDeg * radians), -std::cos(alphaDeg * radians)};
+}
+
+Vector3D pathNormal(double alphaDeg)
+{
+    return {0, std::cos(alphaDeg * radians), -std::sin(alphaDeg * radians)};
+}
+
+double planformArea(const AeroForceGenerator& wing)
+{
+    double area = 0;
+    for (std::size_t i = 0; i < wing.size(); ++i)
+    {
+        const auto* section = wing.element(i);
+        const auto origin = section->getBoundary(0).toDouble();
+        const auto a = section->getBoundary(1).toDouble() - origin;
+        const auto b = section->getBoundary(2).toDouble() - origin;
+        const auto c = section->getBoundary(3).toDouble() - origin;
+        area += (std::abs((a ^ b).y) + std::abs((b ^ c).y)) / 2;
+    }
+    return area;
+}
 }
 
 class A320TrimAircraft final : public BAAirbus320JSONRigidBody
@@ -52,7 +77,17 @@ public:
 
     bool ready() const { return _ready; }
 
-    std::optional<A320TrimPoint> evaluate(const A320TrimCondition& c, const Triple& vars, double elevator, double rate = 0)
+    void clearLimiterDiagnostics()
+    {
+        rejectedLimiterEvaluations = 0;
+        maxLimiterAdjustmentNm = 0;
+    }
+
+    unsigned rejectedLimiterEvaluations = 0;
+    double maxLimiterAdjustmentNm = 0;
+
+    std::optional<A320TrimPoint> evaluate(const A320TrimCondition& c, const Triple& vars, double elevator,
+                                         double rate = 0, A320TrimAudit* audit = nullptr)
     {
         const auto [alpha, trim, throttle] = vars;
         const double pitch = alpha + c.flightPathDeg;
@@ -73,7 +108,7 @@ public:
         if (!c.gearDown && !_landingGear.toggle(*this))
             return std::nullopt;
         _landingGear.update(AircraftLandingGear::travelSeconds);
-        _highLift = {c.configuration == 0 ? 0 : 3, c.configuration,
+        _highLift = {A320HighLiftReference::configurations[c.configuration].lever, c.configuration,
             static_cast<float>(c.flapDeg), static_cast<float>(c.slatDeg), 1};
         updateHighLift(0.0);
 
@@ -101,6 +136,19 @@ public:
         // its ordered force groups once. Zero dt keeps position and rates fixed.
         onUpdate(0.0);
         const auto sample = consumeAerodynamicSnapshot();
+        // Keep the observed accumulator adjustment even if this evaluation
+        // is rejected by the trim solver's existing torque-limit guard.
+        if (sample && audit)
+            *audit = {*sample, {planformArea(_left_wing), planformArea(_right_wing)}};
+        if (sample && finite(sample->integrationAdjustment.moment))
+        {
+            const double adjustment = sample->integrationAdjustment.moment.Magnitude();
+            if (adjustment > 1.0)
+            {
+                ++rejectedLimiterEvaluations;
+                maxLimiterAdjustmentNm = std::max(maxLimiterAdjustmentNm, adjustment);
+            }
+        }
         if (!sample || !finite(sample->total.force) || !finite(sample->total.moment)
             || !finite(sample->integrationAdjustment.moment)
             || sample->integrationAdjustment.moment.Magnitude() > 1.0
@@ -108,8 +156,8 @@ public:
             || std::abs(sample->aoa - alpha) > 1e-4 || std::abs(sample->sideslip) > 1e-4)
             return std::nullopt;
 
-        const Vector3D along(0, -std::sin(alpha * radians), -std::cos(alpha * radians));
-        const Vector3D normal(0, std::cos(alpha * radians), -std::sin(alpha * radians));
+        const auto along = pathDirection(alpha);
+        const auto normal = pathNormal(alpha);
         Vector3D aerodynamic;
         for (const auto group : {ForceGroup::LeftWing, ForceGroup::RightWing, ForceGroup::LeftTail,
                                   ForceGroup::RightTail, ForceGroup::Fin, ForceGroup::GearDrag})
@@ -132,9 +180,11 @@ public:
         result.enginePitchNm = {pitchMoment(ForceGroup::LeftEngine), pitchMoment(ForceGroup::RightEngine)};
         for (int i = 0; i < 2; ++i)
         {
+            result.engineCommandedN1[i] = sample->engines[i].commandedN1;
             result.engineN1[i] = sample->engines[i].n1;
             result.engineN2[i] = sample->engines[i].n2;
             result.engineThrustN[i] = sample->engines[i].thrustNewtons;
+            result.engineAvailableThrustN[i] = sample->engines[i].availableThrustNewtons;
             result.thrustN += result.engineThrustN[i];
         }
         return result;
@@ -325,10 +375,10 @@ A320TrimAttempt findRoot(A320TrimAircraft& aircraft, const A320TrimCondition& co
     return best;
 }
 
-void stability(A320TrimAircraft& aircraft, A320TrimResult& result, const A320TrimPoint& trim)
+void stability(A320TrimAircraft& aircraft, const A320TrimCondition& condition, A320TrimAttempt& attempt)
 {
+    const auto& trim = *attempt.point;
     const auto x = coordinates(trim);
-    const auto& condition = result.condition;
     const auto evaluate = [&](const Triple& vars, double elevator, double pitchRate = 0) {
         return aircraft.evaluate(condition, vars, elevator, pitchRate);
     };
@@ -345,7 +395,7 @@ void stability(A320TrimAircraft& aircraft, A320TrimResult& result, const A320Tri
     };
     const auto [aoaLo, aoaHi] = perturb(0, 0.1);
     const auto lo = evaluate(aoaLo, trim.elevatorDeg), hi = evaluate(aoaHi, trim.elevatorDeg);
-    auto& d = result.derivatives;
+    auto& d = attempt.derivatives.emplace();
     d[0] = {"Pitch moment vs AoA", "N m/deg", "deg AoA", aoaLo[0]-x[0], aoaHi[0]-x[0], {}};
     finish(d[0], lo, hi, pitch);
     d[1] = {"Pitch moment vs pitch rate", "N m/(rad/s)", "rad/s pitch rate", -0.01, 0.01, {}};
@@ -376,6 +426,75 @@ void stability(A320TrimAircraft& aircraft, A320TrimResult& result, const A320Tri
     finish(d[6], aircraft.evaluate(slower, x, trim.elevatorDeg), aircraft.evaluate(faster, x, trim.elevatorDeg),
            [](const A320TrimPoint& point) { return point.dragN; });
 }
+
+A320TrimCondition conditionFor(A320TrimCase test, double massKg)
+{
+    A320TrimCondition c;
+    c.massKg = massKg;
+    if (test == A320TrimCase::Cruise)
+    {
+        c.altitudeM = 38000 * foot;
+        c.mach = 0.78;
+        c.tasMps = c.mach * AirProperties::SpeedOfSound(c.altitudeM, 0);
+        c.iasKnots = AirProperties::Airspeed(c.tasMps / knot, c.altitudeM, 0);
+    }
+    else
+    {
+        c.altitudeM = 1000 * foot;
+        c.iasKnots = 160;
+        c.tasMps = AirProperties::TAS(c.iasKnots, c.altitudeM, 0) * knot;
+        c.mach = c.tasMps / AirProperties::SpeedOfSound(c.altitudeM, 0);
+        c.flightPathDeg = -3;
+        c.gearDown = true;
+        c.configuration = 4;
+        c.flapDeg = 20;
+        c.slatDeg = 22;
+    }
+    return c;
+}
+
+void addSweep(A320TrimAircraft& aircraft, A320TrimResult& result, A320TrimCase speedCase, int index)
+{
+    auto c = conditionFor(speedCase, result.condition.massKg);
+    const auto& config = A320HighLiftReference::configurations[index];
+    // Fixed gear-up, level flight path, neutral controls and flight idle
+    // isolate the aerodynamic comparison across the flap/slat settings.
+    c.configuration = index;
+    c.flapDeg = config.flapDeg;
+    c.slatDeg = config.slatDeg;
+    c.flightPathDeg = 0;
+    c.gearDown = false;
+    A320AerodynamicSweep sweep{speedCase, c, {}};
+    for (int alpha = -10; alpha <= 26; ++alpha)
+    {
+        A320SweepSample sample;
+        sample.aoaDeg = alpha;
+        A320TrimAudit audit;
+        sample.point = aircraft.evaluate(c, {sample.aoaDeg, 0, 0}, 0, 0, &audit);
+        if (sample.point)
+        {
+            sample.qPa = audit.loads.dynamicPressure;
+            const auto along = pathDirection(alpha);
+            const auto normal = pathNormal(alpha);
+            for (const auto group : {ForceGroup::LeftWing, ForceGroup::RightWing, ForceGroup::LeftTail,
+                                     ForceGroup::RightTail, ForceGroup::Fin})
+            {
+                const auto& loads = component(audit.loads, group);
+                sample.aerodynamicPitchNm += loads.wrench.moment.x;
+                if (group == ForceGroup::LeftWing || group == ForceGroup::RightWing)
+                {
+                    sample.wingLiftN += loads.wrench.force * normal;
+                    sample.wingDragN -= loads.wrench.force * along;
+                }
+                sample.profileDragN -= loads.profileDragForce * along;
+                sample.inducedDragN -= loads.inducedDragForce * along;
+                sample.controlDragN -= loads.controlDragForce * along;
+            }
+        }
+        sweep.samples.push_back(std::move(sample));
+    }
+    result.sweeps.push_back(std::move(sweep));
+}
 }
 
 A320TrimSolver::A320TrimSolver()
@@ -393,27 +512,8 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg)
 {
     A320TrimResult result{};
     result.test = test;
-    auto& c = result.condition;
-    c.massKg = massKg;
-    if (test == A320TrimCase::Cruise)
-    {
-        c.altitudeM = 38000 * foot;
-        c.mach = 0.78;
-        c.tasMps = c.mach * AirProperties::SpeedOfSound(c.altitudeM, 0);
-        c.iasKnots = AirProperties::Airspeed(c.tasMps / knot, c.altitudeM, 0);
-    }
-    else
-    {
-        c.altitudeM = 1000 * foot;
-        c.iasKnots = 160;
-        c.tasMps = AirProperties::TAS(c.iasKnots, c.altitudeM, 0) * knot;
-        c.mach = c.tasMps / AirProperties::SpeedOfSound(c.altitudeM, 0);
-        c.flightPathDeg = -3;
-        c.gearDown = true;
-        c.configuration = 4; // CONF 3 in the simulator's high-lift table.
-        c.flapDeg = 20;
-        c.slatDeg = 22;
-    }
+    result.condition = conditionFor(test, massKg);
+    const auto& c = result.condition;
 
     if (!_aircraft || !_aircraft->ready())
     {
@@ -426,6 +526,7 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg)
         return result;
     }
 
+    _aircraft->clearLimiterDiagnostics();
     const std::vector<Triple> starts{{2, 0, 40}, {6, 2, 25}, {0, -3, 65}, {10, -6, 75}, {-4, 6, 20}, {15, 0, 90}};
     result.neutral = findRoot(*_aircraft, c, 0.0, starts);
     if (!result.neutral.converged && result.neutral.point)
@@ -446,15 +547,30 @@ A320TrimResult A320TrimSolver::solve(A320TrimCase test, double massKg)
                 break;
         }
     }
+    for (auto* attempt : {&result.neutral, &result.sustained})
+    {
+        if (!attempt->point)
+            continue;
+        auto& audit = attempt->audit.emplace();
+        const auto& point = *attempt->point;
+        if (!_aircraft->evaluate(c, coordinates(point), point.elevatorDeg, 0, &audit))
+            attempt->audit.reset();
+        stability(*_aircraft, c, *attempt);
+    }
     const auto& solution = result.neutral.converged ? result.neutral : result.sustained;
     if (solution.converged)
     {
-        stability(*_aircraft, result, *solution.point);
         const double referenceStall = A320HighLiftReference::configurations[c.configuration].stallDeg;
+        const auto& derivatives = *solution.derivatives;
         result.nearOrBeyondStall = solution.point->aoaDeg >= referenceStall - 1.0
-            || (result.derivatives[5].value && *result.derivatives[5].value <= 0);
+            || (derivatives[5].value && *derivatives[5].value <= 0);
     }
     else if (!result.neutral.point)
         result.error = "No valid force samples. Check geometry, pose and torque-limiter intervention.";
+    addSweep(*_aircraft, result, A320TrimCase::Cruise, 0);
+    for (int index = 0; index < static_cast<int>(A320HighLiftReference::configurations.size()); ++index)
+        addSweep(*_aircraft, result, A320TrimCase::Approach, index);
+    result.rejectedLimiterEvaluations = _aircraft->rejectedLimiterEvaluations;
+    result.maxLimiterAdjustmentNm = _aircraft->maxLimiterAdjustmentNm;
     return result;
 }

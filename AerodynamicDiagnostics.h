@@ -31,7 +31,10 @@ struct DiagnosticComponent
 {
     DiagnosticWrench wrench;
     Vector3D intrinsicMoment, positionSum, wakeSum;
+    Vector3D profileDragForce, inducedDragForce, controlDragForce;
     double positionWeight = 0, area = 0, aoaSum = 0, lift = 0, drag = 0;
+    double projectedArea = 0, dynamicPressureArea = 0;
+    std::size_t panels = 0;
 };
 
 struct AerodynamicSnapshot
@@ -60,7 +63,9 @@ public:
     static DiagnosticWrench worldWrench(const GSRigidBody& body);
     void finishGenerator(DiagnosticWrench delta, const Vector3D& point);
     void addPanel(const GSRigidBody& body, const Vector3D& point, const Vector3D& intrinsic,
-                  const Vector3D& wake, double area, double aoa, double lift, double drag);
+                  const Vector3D& wake, double area, double aoa, double lift, double drag,
+                  double projectedArea, double dynamicPressureArea, const Vector3D& dragDirection,
+                  double profileDrag, double inducedDrag, double controlDrag);
     void addGearDrag(DiagnosticWrench delta, const Vector3D& point);
     void resolveComponents(const GSRigidBody& body);
     void finishStep(const GSRigidBody& body);
