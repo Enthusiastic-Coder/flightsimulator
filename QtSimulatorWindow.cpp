@@ -2181,9 +2181,15 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     // Keep the full-window vertical framing when the cockpit panel reduces the viewport height.
     const int framingHeight = _videoCapture && _videoCapture->options.framing == ReplayVideoOptions::Framing::Native
         ? cy + _videoCapture->panelHeight : cy;
-    const double verticalFov = std::min(70.0 * framingHeight / cx, _videoCapture ? 100.0 : 120.0);
+    const double aspect = static_cast<double>(cx) / outsideHeight;
+    double verticalFov = std::min(70.0 * framingHeight / cx, _videoCapture ? 100.0 : 120.0);
+    if (_WorldSystem.isCockpitCamera() && dynamic_cast<const AudiA8RigidBody*>(cameraBody))
+    {
+        const double halfHorizontal = DegreesToRadians(AudiA8RigidBody::driverHorizontalFovDegrees / 2.0);
+        verticalFov = RadiansToDegrees(2.0 * std::atan(std::tan(halfHorizontal) / aspect));
+    }
     pipeline.GetProjection().LoadIdentity();
-    pipeline.GetProjection().SetPerspective(verticalFov, static_cast<double>(cx) / outsideHeight, 0.1f, 1000000);
+    pipeline.GetProjection().SetPerspective(verticalFov, aspect, 0.1f, 1000000);
     glViewport(0, panelHeight, cx, outsideHeight);
 
     setupCameraOrientation();
@@ -2630,7 +2636,7 @@ void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, const RecordedMous
 
 int QtSimulatorWindow::driverPanelHeight(int width, int height)
 {
-    return std::min(height / 6, width / 8);
+    return std::min(height / 10, width / 8);
 }
 
 void QtSimulatorWindow::paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi)

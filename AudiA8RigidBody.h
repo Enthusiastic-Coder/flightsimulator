@@ -14,6 +14,7 @@ public:
     void initialiseGeometry() override;
     void reset() override;
     void updateCameraView() override;
+    static constexpr double driverHorizontalFovDegrees = 92.0;
     void applyBrakes(bool enabled) override;
     bool brakesSelected() const { return _brakesSelected; }
     void clearDriveInput();

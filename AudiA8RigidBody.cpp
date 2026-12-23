@@ -107,8 +107,12 @@ void AudiA8RigidBody::updateCameraView()
     }
 
     auto* view = getCameraView();
-    view->setPosition(toNonLocalTranslateFrame(Vector3D(-0.404, 1.12, -0.16)));
-    view->setOrientation(getEuler().toFloat());
+    // The OBJ faces -Z. Raising the eye above the seat back leaves room to move aft.
+    const Vector3D driverEye(-0.38, 1.20, 0.09);
+    const auto lookDown = MathSupport<double>::MakeQ(-8.0, 0.0, 0.0);
+    view->setPosition(toNonLocalTranslateFrame(driverEye));
+    const auto orientation = getGroundOrientation() * lookDown;
+    view->setOrientation((-MathSupport<double>::MakeEuler(orientation)).toFloat());
     view->setDescription("AudiA8:Driver");
     view->setSmoothMode(false);
     view->setFixedTrackingMode(false);
