@@ -1111,30 +1111,54 @@ void AerodynamicDiagnosticsWindow::openSelectedReplay(bool exportVideo)
     openReplayPath(_library->item(row, 0)->data(Qt::UserRole).toString(), exportVideo);
 }
 
-void AerodynamicDiagnosticsWindow::openReplayPath(const QString& path, bool exportVideo)
+void AerodynamicDiagnosticsWindow::playLastReplay()
 {
     if (isRecording())
     {
         showNotice(tr("Stop recording before opening a replay."));
         return;
     }
+
+    auto path = _lastSavedReplayPath;
+    if (!QFileInfo(path).isFile())
+    {
+        const auto files = QDir(_directory).entryInfoList({QStringLiteral("*.bin")}, QDir::Files, QDir::Time);
+        if (files.isEmpty())
+        {
+            showNotice(tr("No saved BIN recordings found."), QDir::toNativeSeparators(_directory));
+            return;
+        }
+        path = files.front().absoluteFilePath();
+    }
+    if (openReplayPath(path, false) && !_simulator.isRunning())
+        _simulator.setRunning(true);
+}
+
+bool AerodynamicDiagnosticsWindow::openReplayPath(const QString& path, bool exportVideo)
+{
+    if (isRecording())
+    {
+        showNotice(tr("Stop recording before opening a replay."));
+        return false;
+    }
     const auto entry = ReplayLibrary::inspect(path);
     if (!entry.native)
     {
         showNotice(tr("Could not read the recording header."), QDir::toNativeSeparators(path));
-        return;
+        return false;
     }
     const auto error = _loadReplay(entry);
     if (!error.isEmpty())
     {
         showNotice(error, QDir::toNativeSeparators(path));
-        return;
+        return false;
     }
     showNotice(tr("Opened %1").arg(QFileInfo(path).fileName()), QDir::toNativeSeparators(path));
     if (exportVideo)
         _exportVideo();
     else
         _simulator.requestActivate();
+    return true;
 }
 
 void AerodynamicDiagnosticsWindow::saveReplayAs()

@@ -39,6 +39,7 @@ constexpr ActionButton actionButtons[] = {
     {Action::Brakes, "BRAKES"},
     {Action::Record, "RECORD"},
     {Action::Playback, "PLAYBACK"},
+    {Action::PlayLast, "PLAY LAST"},
 };
 constexpr qreal actionButtonWidth = 84;
 constexpr qreal actionButtonStep = actionButtonWidth + 4;
@@ -65,8 +66,9 @@ struct ControlsLayout
                          : compact ? QRectF(183, 34, 178, 23) : QRectF(428, 8, 178, 23);
         timeline = QRectF(8, timelineTop, std::min(473.0, availableWidth / scale - 16), 50);
         const qreal actionWidth = availableWidth - 16;
-        actionColumns = actionWidth >= actionButtonStep * actionButtonCount ? actionButtonCount : 3;
-        const qreal actionHeight = actionColumns == actionButtonCount ? 49 : 75;
+        actionColumns = actionWidth >= actionButtonStep * actionButtonCount ? actionButtonCount : 4;
+        const int actionRows = (actionButtonCount + actionColumns - 1) / actionColumns;
+        const qreal actionHeight = 26 * actionRows + 23;
         actionScale = std::max(0.01, std::min({1.0, actionWidth / (actionColumns * actionButtonStep - 4),
                                                (outsideView.height() - 16) / actionHeight}));
         actionOrigin = QPointF(outsideView.width() - 8 - (actionColumns * actionButtonStep - 4) * actionScale, 8);

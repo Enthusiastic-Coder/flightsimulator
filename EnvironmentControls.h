@@ -15,7 +15,8 @@ class QWindow;
 class EnvironmentControls
 {
 public:
-    enum class Action { None, ResetPosition, ResetApproach, ToggleInfo, Brakes, Record, Playback, PreviousCamera, NextCamera };
+    enum class Action { None, ResetPosition, ResetApproach, ToggleInfo, Brakes, Record, Playback, PlayLast,
+                        PreviousCamera, NextCamera };
 
     const EnvironmentalClock& clock() const { return _clock; }
     bool runwayLightsVisible() const { return _runwayLightsVisible; }

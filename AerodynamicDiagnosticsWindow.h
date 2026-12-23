@@ -41,6 +41,7 @@ public:
     bool isRecording() const { return _recordingBody != nullptr; }
     bool isNativeRecording() const { return isRecording() && _nativeRecording; }
     void showRecordingLibrary();
+    void playLastReplay();
     QString csvDirectory() const { return _directory; }
     QString toolbarStatus() const;
 
@@ -67,7 +68,7 @@ private:
     void saveCsvAs();
     void openReplay();
     void openSelectedReplay(bool exportVideo);
-    void openReplayPath(const QString& path, bool exportVideo);
+    bool openReplayPath(const QString& path, bool exportVideo);
     void saveReplayAs();
     void refreshLibrary(const QString& newlySavedPath = {});
     bool startCsv(const QString& path);

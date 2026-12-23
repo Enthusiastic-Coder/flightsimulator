@@ -266,6 +266,11 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         aerodynamicWindow().showRecordingLibrary();
         return;
     }
+    if (action == Action::PlayLast)
+    {
+        aerodynamicWindow().playLastReplay();
+        return;
+    }
     auto* body = _WorldSystem.focusedRigidBody();
     if (!body)
         return;
@@ -311,6 +316,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         break;
     case Action::Record:
     case Action::Playback:
+    case Action::PlayLast:
     case Action::None:
     case Action::ToggleInfo:
     case Action::PreviousCamera:
