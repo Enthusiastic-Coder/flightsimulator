@@ -32,6 +32,7 @@ struct AircraftExteriorPose
     float propellerAngle = 0;
     float aileronLeft = 0, aileronRight = 0;
     float elevatorLeft = 0, elevatorRight = 0;
+    float stabiliserLeft = 0, stabiliserRight = 0;
     float rudder = 0;
     float flapLeft = 0, flapRight = 0;
     float slatLeft = 0, slatRight = 0;

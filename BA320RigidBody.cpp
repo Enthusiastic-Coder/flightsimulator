@@ -356,6 +356,8 @@ AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
     auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.stabiliserLeft = _left_tail_wing.controlSurface0()->getDeflection();
+    pose.stabiliserRight = _right_tail_wing.controlSurface0()->getDeflection();
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
     const auto highLift = highLiftState();
     pose.flapLeft = pose.flapRight = highLift.flap;

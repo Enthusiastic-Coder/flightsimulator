@@ -424,8 +424,14 @@ vn 0.7368 -0.0463 0.6745
 vn -0.8480 0.0846 0.5233
 usemtl Material__198__4.002
 s off
+o LeftStabilizer_Elevator_part_0
+usemtl Material__198__4.002
+s off
 f 94/112/76 93/113/76 92/114/76
 f 94/112/77 92/114/77 93/113/77
+s 1
+o LeftStabilizer_part_0
+usemtl Material__198__4.002
 s 1
 f 89/115/78 91/116/79 90/117/80
 f 89/115/78 88/118/81 91/116/79
@@ -577,8 +583,14 @@ vn -0.0132 0.9620 -0.2726
 vn 0.8479 0.0843 0.5234
 usemtl Material__198__4.001
 s off
+o RightStabilizer_LeftStabilizer.001_Elevator_part_0
+usemtl Material__198__4.001
+s off
 f 132/148/106 130/149/106 131/150/106
 f 132/148/107 131/150/107 130/149/107
+s 1
+o RightStabilizer_LeftStabilizer.001_part_0
+usemtl Material__198__4.001
 s 1
 f 127/151/108 128/152/109 129/153/110
 f 127/151/108 129/153/110 126/154/111

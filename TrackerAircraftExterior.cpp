@@ -104,6 +104,13 @@ struct CacheEntry
     bool failed = false;
 };
 
+struct ChildHinge
+{
+    Vector3F center;
+    Vector3F axis;
+    float angle = 0;
+};
+
 struct PartMotion
 {
     Vector3F hinge;
@@ -111,6 +118,7 @@ struct PartMotion
     Vector3F hingeAxis;
     float hingeAngle = 0;
     Vector3F slide;
+    ChildHinge child;
     Vector3F wheelCenter;
     Vector3F wheelRotation;
     float suspension = 0;
@@ -215,6 +223,28 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
         }
         return motion;
     }
+    if (type == AircraftType::A320 && (begins("LeftStabilizer") || begins("RightStabilizer")))
+    {
+        const bool rightTail = begins("RightStabilizer");
+        const float tailSide = rightTail ? 1.0f : -1.0f;
+        // The tailplane incidence axis passes through the two body pivots at Y=4.83,
+        // Z=17.0. Express the shared X-axis in the original, unaligned OBJ frame.
+        motion.hinge = {0, 4.78f, 16.28f};
+        motion.hingeAxis = {1, 0, 0};
+        // Positive aerodynamic deflection is a right-handed turn about the
+        // directed axis. The model rotation convention uses the opposite sign.
+        motion.hingeAngle = -(rightTail ? pose.stabiliserRight : pose.stabiliserLeft);
+        if (name.find("_Elevator") != name.npos)
+        {
+            const Vector3F root(tailSide * 0.90955f, 4.63879f, 16.57519f);
+            const Vector3F tip(tailSide * 6.26188f, 5.19509f, 18.51003f);
+            // The hinge endpoints mirror, and both directed axes point towards +X.
+            motion.child = {root, (tip - root).Unit() * tailSide,
+                            -(rightTail ? pose.elevatorRight : pose.elevatorLeft)};
+        }
+        return motion;
+    }
+
     if (begins("WHEEL"))
     {
         const bool nose = large ? begins("WHEEL_nose_") : begins("WHEELFront") || begins("WHEELN");
@@ -271,7 +301,7 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
         motion.hinge = Vector3F(center.x, center.y, part.low.z);
         if (begins("aileron"))
             motion.rotation.x = right ? pose.aileronRight : pose.aileronLeft;
-        else if (begins("elevator") || (!large && name.find("Stabilizer") != name.npos))
+        else if (begins("elevator"))
             motion.rotation.x = right ? pose.elevatorRight : pose.elevatorLeft;
         else if (begins("rudder") || begins("Rudder"))
         {
@@ -286,6 +316,22 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     return motion;
 }
 
+void rotateAboutAxis(OpenGLMatrixStack& stack, const Vector3F& axis, float degrees)
+{
+    const double half = DegreesToRadians(-static_cast<double>(degrees)) / 2;
+    const auto vector = axis.toDouble() * std::sin(half);
+    const QuarternionD rotation(std::cos(half), vector.x, vector.y, vector.z);
+    const auto x = QVRotate(rotation, Vector3D(1, 0, 0));
+    const auto y = QVRotate(rotation, Vector3D(0, 1, 0));
+    const auto z = QVRotate(rotation, Vector3D(0, 0, 1));
+    Matrix4x4D transform;
+    transform.LoadIdentity();
+    transform.m11 = x.x; transform.m12 = y.x; transform.m13 = z.x;
+    transform.m21 = x.y; transform.m22 = y.y; transform.m23 = z.y;
+    transform.m31 = x.z; transform.m32 = y.z; transform.m33 = z.z;
+    stack.Top() *= transform;
+}
+
 void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vector3F& alignment)
 {
     const auto hinge = motion.hinge + alignment;
@@ -293,27 +339,29 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
         stack.Translate(motion.slide);
     stack.Translate(hinge);
     if (motion.hingeAngle != 0)
-    {
-        const double half = DegreesToRadians(-static_cast<double>(motion.hingeAngle)) / 2;
-        const auto axis = motion.hingeAxis.toDouble() * std::sin(half);
-        const QuarternionD rotation(std::cos(half), axis.x, axis.y, axis.z);
-        const auto x = QVRotate(rotation, Vector3D(1, 0, 0));
-        const auto y = QVRotate(rotation, Vector3D(0, 1, 0));
-        const auto z = QVRotate(rotation, Vector3D(0, 0, 1));
-        Matrix4x4D transform;
-        transform.LoadIdentity();
-        transform.m11 = x.x; transform.m12 = y.x; transform.m13 = z.x;
-        transform.m21 = x.y; transform.m22 = y.y; transform.m23 = z.y;
-        transform.m31 = x.z; transform.m32 = y.z; transform.m33 = z.z;
-        stack.Top() *= transform;
-    }
+        rotateAboutAxis(stack, motion.hingeAxis, motion.hingeAngle);
     else
         stack.Top().RotateModel(motion.rotation);
     stack.Translate(-hinge);
-    const auto center = motion.wheelCenter + alignment;
-    stack.Translate(center + Vector3F(0, motion.suspension, 0));
-    stack.Top().RotateModel(motion.wheelRotation);
-    stack.Translate(-center);
+
+    // Apply child rotations in the deployed, suspension-shifted parent frame.
+    // Wheel spin is innermost so steering carries the axle axis with it.
+    if (motion.suspension != 0)
+        stack.Translate(0, motion.suspension, 0);
+    if (motion.child.angle != 0)
+    {
+        const auto center = motion.child.center + alignment;
+        stack.Translate(center);
+        rotateAboutAxis(stack, motion.child.axis, motion.child.angle);
+        stack.Translate(-center);
+    }
+    if (!(motion.wheelRotation == Vector3F::Null()))
+    {
+        const auto center = motion.wheelCenter + alignment;
+        stack.Translate(center);
+        stack.Top().RotateModel(motion.wheelRotation);
+        stack.Translate(-center);
+    }
 }
 }
 
@@ -447,7 +495,7 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
         const auto motion = motionFor(part, _state->type, pose);
         if (motion.hidden)
             continue;
-        const bool moving = motion.hingeAngle != 0 || !(motion.rotation == Vector3F::Null()) ||
+        const bool moving = motion.hingeAngle != 0 || motion.child.angle != 0 || !(motion.rotation == Vector3F::Null()) ||
             !(motion.wheelRotation == Vector3F::Null()) || motion.suspension != 0;
         if (moving)
         {
