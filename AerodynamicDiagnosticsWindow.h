@@ -36,7 +36,7 @@ public:
                                 std::function<QString(const ReplayLibrary::Entry&)> loadReplay,
                                 std::function<void()> toggleMemoryReplay);
     void clearSnapshot();
-    void toggleRecording(bool paired);
+    void toggleRecording(bool native);
     void stopRecording();
     bool isRecording() const { return _recordingBody != nullptr; }
     bool isNativeRecording() const { return isRecording() && _nativeRecording; }
@@ -72,12 +72,12 @@ private:
     void refreshLibrary();
     bool startCsv(const QString& path);
     QString defaultFileName(const QString& prefix, const QDateTime& localTime) const;
-    void startRecording(bool paired, const QString& manualPath = {});
+    void startRecording(bool native, const QString& manualPath = {});
     void finishRecording(const QString& error = {});
     void handleCsvWriteFailure(const QString& error);
     bool writeCsv(const AerodynamicSnapshot& sample);
     bool flushCsv();
-    void showNotice(const QString& message, const QString& detail = {});
+    void showNotice(const QString& message, const QString& detail = {}, bool failed = false);
 
     QtSimulatorWindow& _simulator;
     Aircraft _aircraft;
@@ -89,6 +89,7 @@ private:
     QString _directory;
     QString _replayPath;
     QString _lastNotice;
+    bool _noticeFailed = false;
     JSONRigidBody* _recordingBody = nullptr; // Stopped before the airport scene is torn down.
     bool _nativeRecording = false;
     QDateTime _recordingDate;
@@ -110,7 +111,7 @@ private:
     QTableWidget *_components = nullptr, *_balance = nullptr, *_tail = nullptr, *_engineTable = nullptr;
     QWidget *_pitchBars = nullptr, *_forceBars = nullptr, *_momentBars = nullptr, *_forceDiagram = nullptr;
     QLabel *_limiter = nullptr, *_recordingMode = nullptr, *_recordingFolder = nullptr;
-    QPushButton *_csvButton = nullptr, *_saveAsButton = nullptr;
+    QPushButton *_recordButton = nullptr, *_csvButton = nullptr, *_saveAsButton = nullptr;
     QLabel* _csvStatus = nullptr;
     QTableWidget* _library = nullptr;
     QPushButton* _saveReplayButton = nullptr;

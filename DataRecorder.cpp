@@ -84,14 +84,25 @@ void DataRecorder::record(double dt)
     if (_blockSize == 0 || dt <= 0.0 || !std::isfinite(nextTime) || nextTime <= _time)
         return;
 
-    Record record{nextTime, std::vector<unsigned char>(_blockSize)};
+    _time = nextTime;
+    appendSample(_time);
+}
+
+void DataRecorder::recordInitialSample()
+{
+    if (_blockSize != 0 && _time == 0.0 && _records.empty())
+        appendSample(0.0);
+}
+
+void DataRecorder::appendSample(double time)
+{
+    Record record{time, std::vector<unsigned char>(_blockSize)};
     auto* dest = record.payload.data();
     for (const auto& field : _schema)
     {
         std::memcpy(dest, field.value.data(), field.value.size());
         dest += field.value.size();
     }
-    _time = nextTime;
     if (validPayload(record.payload))
         _records.push_back(std::move(record));
 }

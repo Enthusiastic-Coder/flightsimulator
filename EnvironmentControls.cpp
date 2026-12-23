@@ -123,13 +123,20 @@ void setBadgeStyle(QPainter& painter)
 }
 
 // Rounded radar badge treatment adapted from Tracker's drawRadarBadge.
-void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool selected = false)
+void drawBadge(QPainter& painter, const QRectF& rect, const QString& text, bool selected = false,
+               bool recording = false)
 {
     painter.setPen(Qt::NoPen);
-    painter.setBrush(selected ? QColor(29, 57, 112, 244) : QColor(22, 32, 44, 232));
+    painter.setBrush(recording ? QColor(104, 35, 48, 246)
+        : selected ? QColor(29, 57, 112, 244) : QColor(22, 32, 44, 232));
     painter.drawRoundedRect(rect, 6, 6);
+    if (recording)
+    {
+        painter.setBrush(QColor(255, 111, 111));
+        painter.drawEllipse(QPointF(rect.left() + 10, rect.center().y()), 3, 3);
+    }
     painter.setPen(QColor(235, 243, 251));
-    painter.drawText(rect, Qt::AlignCenter, text);
+    painter.drawText(recording ? rect.adjusted(13, 0, 0, 0) : rect, Qt::AlignCenter, text);
 }
 }
 
@@ -163,12 +170,11 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
     for (int i = 0; i < actionButtonCount; ++i)
     {
         const auto& button = actionButtons[i];
+        const bool activeRecording = button.action == Action::Record && recording;
         const bool selected = (button.action == Action::Brakes && brakes)
-                           || (button.action == Action::ToggleInfo && info)
-                           || (button.action == Action::Record && recording);
-        const auto label = button.action == Action::Record && recording ? QStringLiteral("STOP REC")
-                                                                        : QString::fromLatin1(button.label);
-        drawBadge(painter, layout.actionRect(i), label, selected);
+                           || (button.action == Action::ToggleInfo && info);
+        const auto label = activeRecording ? QStringLiteral("STOP REC") : QString::fromLatin1(button.label);
+        drawBadge(painter, layout.actionRect(i), label, selected, activeRecording);
     }
     painter.restore();
 

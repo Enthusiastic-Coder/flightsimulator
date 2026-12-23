@@ -157,6 +157,7 @@ public:
 	int addDataRef(DataValue data);
     void addOptionalDataRef(DataValue data, bool discrete = false, unsigned int sinceVersion = 1, int discreteMax = 1);
     bool hasRecording() const { return !_records.empty(); }
+    void recordInitialSample();
 	void record(double dt);
 	virtual bool moveFirst();
 	virtual bool moveNext(double dt);
@@ -186,6 +187,7 @@ private:
     };
 
     void apply(const Record& record);
+    void appendSample(double time);
     void interpolate(const Record& start, const Record& end);
     bool validPayload(const std::vector<unsigned char>& payload) const;
     QByteArray schemaDigest(unsigned int version) const;

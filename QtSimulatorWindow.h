@@ -56,6 +56,7 @@ class AerodynamicDiagnosticsWindow;
 class QtSimulatorWindow : public QtGameLoop
 {
 public:
+    void toggleFlightRecording();
 
     QtSimulatorWindow();
     ~QtSimulatorWindow();

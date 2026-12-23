@@ -676,6 +676,7 @@ void JSONRigidBody::applyBrakes(bool bApply)
 void JSONRigidBody::startRecording()
 {
     setState( JSONRigidBody::STATE::RECORDING );
+    _flightRecorder.recordInitialSample();
 }
 
 void JSONRigidBody::markRecorderSaved(std::string path)
@@ -711,7 +712,10 @@ void JSONRigidBody::persistReadState(const QJsonObject& doc)
 {
     const auto body = doc.value(QString::fromStdString(getID())).toObject();
     const int state = body.value(QStringLiteral("State")).toInt(-1);
-    if (state >= static_cast<int>(STATE::NORMAL) && state <= static_cast<int>(STATE::PLAYBACK))
+    // Recording is a UI-owned session and cannot resume from a saved pose.
+    if (state == static_cast<int>(STATE::RECORDING))
+        setState(STATE::NORMAL);
+    else if (state == static_cast<int>(STATE::NORMAL) || state == static_cast<int>(STATE::PLAYBACK))
         setState(static_cast<STATE>(state));
     if (const auto location = readJsonVector<double>(body.value(QStringLiteral("GPSLocation"))))
         setPosition(GPSLocation(location->x, location->y, location->z));
@@ -726,7 +730,7 @@ void JSONRigidBody::persistReadState(const QJsonObject& doc)
 void JSONRigidBody::persistWriteState(QJsonObject& doc)
 {
     doc.insert(QString::fromStdString(getID()), QJsonObject{
-        {QStringLiteral("State"), static_cast<int>(getState())},
+        {QStringLiteral("State"), static_cast<int>(getState() == STATE::PLAYBACK ? STATE::PLAYBACK : STATE::NORMAL)},
         {QStringLiteral("GPSLocation"), QString::fromStdString(getGPSLocation().toString())},
         {QStringLiteral("Euler"), QString::fromStdString(getEuler().toString())},
         {QStringLiteral("Velocity"), QString::fromStdString(velocity().toString())},

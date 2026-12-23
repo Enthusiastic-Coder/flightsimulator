@@ -258,7 +258,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
 
     if (action == Action::Record)
     {
-        aerodynamicWindow().toggleRecording(true);
+        toggleFlightRecording();
         return;
     }
     if (action == Action::Playback)
@@ -1391,13 +1391,27 @@ void QtSimulatorWindow::stopDiagnosticRecording()
         _aerodynamicWindow->stopRecording();
 }
 
+void QtSimulatorWindow::toggleFlightRecording()
+{
+    if (!_videoCapture)
+        aerodynamicWindow().toggleRecording(true);
+}
+
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
-    if (key == SimulatorShortcuts::csvRecord && e->modifiers() == SimulatorShortcuts::csvModifier)
+    if (key == SimulatorShortcuts::csvRecord)
     {
-        if (!e->isAutoRepeat())
-            aerodynamicWindow().toggleRecording(true);
+        if (e->isAutoRepeat())
+            return;
+        const auto modifiers = e->modifiers() &
+            (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);
+        if (modifiers == SimulatorShortcuts::csvModifier || modifiers == Qt::ShiftModifier)
+            toggleFlightRecording();
+        else if (modifiers == Qt::AltModifier)
+            handleSimulatorAction(EnvironmentControls::Action::Playback);
+        else if (modifiers == Qt::NoModifier)
+            setRunning(!isRunning());
         return;
     }
     if (key == SimulatorShortcuts::landingLights)
@@ -1468,7 +1482,6 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     }
     JSONRigidBody *pBody = _WorldSystem.focusedRigidBody();
     const bool bShiftPressed = e->modifiers().testFlag(Qt::ShiftModifier);
-    const bool bAltPressed = e->modifiers().testFlag(Qt::AltModifier);
 
     if (key == Qt::Key_F5)
     {
@@ -1491,13 +1504,6 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         if( key == Qt::Key_F2)
             pBody->airFlapIncr( 1 );
 
-        if( key == Qt::Key_R)
-        {
-            if( bShiftPressed )
-                handleSimulatorAction(EnvironmentControls::Action::Record);
-            else if( bAltPressed )
-                handleSimulatorAction(EnvironmentControls::Action::Playback);
-        }
     }
 
     if( key == Qt::Key_F)
@@ -1516,17 +1522,6 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 
     if( _WorldSystem.onSyncKeyPress())
         return;
-
-    if( key == Qt::Key_R )
-    {
-        if( !bShiftPressed && !bAltPressed)
-        {
-            setRunning(!isRunning());
-
-            if( !isRunning() )
-                update();
-        }
-    }
 
     if( key == Qt::Key_P )
     {
@@ -2423,23 +2418,6 @@ void QtSimulatorWindow::paintPlaybackControls(QPainter& painter, JSONRigidBody& 
     {
         playbackPanel().paint(painter, recorder.timeSoFar(), recorder.totalTime(),
                               !isRunning() || body.playbackPaused(), body.playbackSpeed());
-    }
-    else if (body.getState() == JSONRigidBody::STATE::RECORDING)
-    {
-        const QSizeF viewport = environmentViewport();
-        const QRectF badge(viewport.width() / 2 - 27, _environment.bottomEdge(viewport) + 8, 54, 23);
-        painter.save();
-        painter.setRenderHint(QPainter::Antialiasing);
-        QFont font = painter.font();
-        font.setPixelSize(12);
-        font.setWeight(QFont::DemiBold);
-        painter.setFont(font);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(22, 32, 44, 232));
-        painter.drawRoundedRect(badge, 6, 6);
-        painter.setPen(QColor(255, 113, 117));
-        painter.drawText(badge, Qt::AlignCenter, QStringLiteral("REC"));
-        painter.restore();
     }
 }
 
