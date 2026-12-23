@@ -106,6 +106,7 @@ set(FLIGHTSIM_SOURCES
 	QtSimulatorVideo.cpp
 	EnvironmentWeather.cpp
 	EnvironmentClouds.cpp
+	FlightEffects.cpp
 	OpenGLFontMeshBuilder.cpp
 	OpenGLFontRenderer.cpp
 	OpenGLFontTexture.cpp

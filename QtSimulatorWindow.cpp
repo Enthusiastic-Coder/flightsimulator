@@ -770,6 +770,8 @@ bool QtSimulatorWindow::onInitialise()
     {
         if (!createFrameBufferAndShaders() || !_environmentSky.initialise() || !_environmentClouds.initialise())
             return false;
+        if (!_flightEffects.initialise())
+            qWarning("Could not initialise flight effects");
 
         //_myFontTexture.loadfile("fonts/MS Shell Dlg 2-16.png");
         //_myFontTexture.loadfile("fonts/Verdana-20.png");
@@ -970,6 +972,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _renderer->releaseProgram();
     if (airport == Airport::EGLL)
         _gibraltarGraphics.reset();
+    _flightEffects.clear();
     _trackerAircraft.clear();
     _sr22 = nullptr;
     _throttleDragBody = nullptr;
@@ -1176,6 +1179,7 @@ void QtSimulatorWindow::releaseGraphics()
     _gibraltarGraphics.reset();
     _environmentSky.release();
     _environmentClouds.release();
+    _flightEffects.release();
     _shadowDepthMap1.destroy();
     _shadowTextureMap1.destroy();
     _cockpitPanelTexture.destroy();
@@ -1675,6 +1679,7 @@ void QtSimulatorWindow::onUpdate()
             }
         }
         _WorldSystem.update(dt);
+        _flightEffects.updateLive(_WorldSystem, dt, _environment.weather().conditions(), _environment.effects());
         if (disableMouse)
             focus->setUsingMouse(false);
         _pendingMouseToggle = nullptr;
@@ -2194,7 +2199,15 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     glViewport(0, panelHeight, cx, outsideHeight);
 
     setupCameraOrientation();
+    const auto effectView = pipeline.GetView().Top();
     updateEnvironment(utc);
+    const bool replayEffects = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK;
+    if (replayEffects)
+        _flightEffects.updateReplay(_WorldSystem, *cameraBody,
+            _videoCapture ? _videoCapture->weather : _environment.weather().conditions(),
+            _environment.effects(), bool(_videoCapture));
+    else
+        _flightEffects.resetReplay();
     glClearColor(80.0/255, 121.0/255, 168.0/255, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     OnRenderSkyBox();
@@ -2276,6 +2289,9 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     if (_sr22)
         drawAircraftLights(_sr22, _sr22->exterior(), _sr22->exteriorPose());
     _environmentClouds.render(*_renderer);
+    _flightEffects.render(*_renderer, _renderCameraView.getPosition(), effectView,
+                          pipeline.GetProjection().Top(), _skyConditions.daylight,
+                          _weatherVisibility.rangeMetres, _environment.effects(), replayEffects);
     glFunctions().glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
     OnInitPolyMode();
     glDepthMask(writeDepth);
@@ -2512,6 +2528,7 @@ void QtSimulatorWindow::seekPlayback(JSONRigidBody& body, double seconds)
     if (!body.seekPlayback(seconds))
         return;
 
+    _flightEffects.resetReplay();
     _WorldSystem.updateCameraView();
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
     _camera.fastForwardLocalView();

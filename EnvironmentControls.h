@@ -3,6 +3,7 @@
 #include "EnvironmentalClock.h"
 #include "Airport.h"
 #include "EnvironmentWeather.h"
+#include "FlightEffects.h"
 
 #include <QPointF>
 #include <QRectF>
@@ -19,6 +20,7 @@ public:
     const EnvironmentalClock& clock() const { return _clock; }
     bool runwayLightsVisible() const { return _runwayLightsVisible; }
     bool landingLightsOn() const { return _landingLightsOn; }
+    const FlightEffectSettings& effects() const { return _effects; }
     void toggleLandingLights() { _landingLightsOn = !_landingLightsOn; }
     EnvironmentWeather& weather() { return _weather; }
     const QString& preset() const { return _preset; }
@@ -41,6 +43,7 @@ private:
 
     EnvironmentalClock _clock;
     EnvironmentWeather _weather;
+    FlightEffectSettings _effects;
     QString _preset = QStringLiteral("SkyLive");
     bool _visible = true;
     bool _runwayLightsVisible = true;

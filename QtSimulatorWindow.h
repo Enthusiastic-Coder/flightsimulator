@@ -283,6 +283,7 @@ private:
     EnvironmentSky _environmentSky;
     SkyConditions _skyConditions;
     EnvironmentClouds _environmentClouds;
+    FlightEffects _flightEffects;
     WeatherVisibility _weatherVisibility;
     QElapsedTimer _cloudClock;
 

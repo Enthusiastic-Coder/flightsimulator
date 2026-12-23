@@ -260,6 +260,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->lightFraction = _WorldSystem.getLightFraction();
     capture->loading.start();
     _videoCapture = std::move(capture);
+    _flightEffects.resetReplay();
     _flightDirector = {};
     _flightDirectorBody = nullptr;
     _pfdBody = nullptr;
@@ -441,6 +442,7 @@ void QtSimulatorWindow::endVideoCapture()
     if (!_videoCapture)
         return;
     auto capture = std::move(_videoCapture);
+    _flightEffects.resetReplay();
     capture->body->seekPlayback(capture->savedSeconds);
     _WorldSystem.restoreReplayCamera(*capture->body, *capture->worldCamera);
     _camera = capture->camera;

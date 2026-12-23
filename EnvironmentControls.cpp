@@ -3,6 +3,7 @@
 #include "EnvironmentSky.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QDateEdit>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -434,6 +435,17 @@ void EnvironmentControls::chooseWeather(QWindow& window)
     auto* direction = spin(fields, "Wind from (true)", " deg", 0, 360, _weather.windFrom, 0);
     auto* visibility = spin(fields, "Visibility", " km", 0.05, 100, _weather.visibilityKm, 2);
     auto* opacity = spin(form, "Cloud opacity", " %", 0, 100, _weather.opacity * 100, 0);
+    const auto check = [&](const QString& text, bool enabled) {
+        auto* box = new QCheckBox(text, &dialog);
+        box->setChecked(enabled);
+        form->addRow(box);
+        return box;
+    };
+    auto* tyreSmoke = check(QStringLiteral("Tyre smoke"), _effects.smoke);
+    auto* rubber = check(QStringLiteral("Runway rubber"), _effects.rubber);
+    auto* contrails = check(QStringLiteral("Engine contrails"), _effects.contrails);
+    auto* moisture = spin(form, "Upper-air moisture estimate", " %", 0, 100, _effects.upperAirMoisture * 100, 0);
+    moisture->setToolTip(QStringLiteral("Visual estimate for contrail formation and persistence. METAR does not measure cruise-level humidity."));
     QObject::connect(profile, &QComboBox::currentIndexChanged, coverage, [coverage](int index) {
         coverage->setValue(100 * EnvironmentWeather::coverageFor(static_cast<EnvironmentWeather::Profile>(index)));
     });
@@ -457,9 +469,13 @@ void EnvironmentControls::chooseWeather(QWindow& window)
     dialog.winId();
     dialog.windowHandle()->setTransientParent(&window);
     if (dialog.exec() == QDialog::Accepted)
+    {
         _weather.configure(source->currentIndex() == 1, static_cast<EnvironmentWeather::Profile>(profile->currentIndex()),
                            height->value(), coverage->value() / 100, opacity->value() / 100,
                            wind->value(), direction->value(), visibility->value());
+        _effects = {tyreSmoke->isChecked(), rubber->isChecked(), contrails->isChecked(),
+                    static_cast<float>(moisture->value() / 100)};
+    }
 }
 
 QJsonObject EnvironmentControls::save() const
@@ -471,6 +487,10 @@ QJsonObject EnvironmentControls::save() const
     state.insert(QStringLiteral("RunwayLights"), _runwayLightsVisible);
     state.insert(QStringLiteral("LandingLights"), _landingLightsOn);
     state.insert(QStringLiteral("Timeline"), _timeline);
+    state.insert(QStringLiteral("FlightEffects"), QJsonObject{
+        {QStringLiteral("TyreSmoke"), _effects.smoke}, {QStringLiteral("RunwayRubber"), _effects.rubber},
+        {QStringLiteral("Contrails"), _effects.contrails},
+        {QStringLiteral("UpperAirMoisture"), _effects.upperAirMoisture}});
     return state;
 }
 
@@ -485,4 +505,10 @@ void EnvironmentControls::restore(const QJsonObject& state)
     _runwayLightsVisible = state.value(QStringLiteral("RunwayLights")).toBool(true);
     _landingLightsOn = state.value(QStringLiteral("LandingLights")).toBool(false);
     _timeline = state.value(QStringLiteral("Timeline")).toBool(false);
+    const auto effects = state.value(QStringLiteral("FlightEffects")).toObject();
+    _effects.smoke = effects.value(QStringLiteral("TyreSmoke")).toBool(true);
+    _effects.rubber = effects.value(QStringLiteral("RunwayRubber")).toBool(true);
+    _effects.contrails = effects.value(QStringLiteral("Contrails")).toBool(true);
+    _effects.upperAirMoisture = static_cast<float>(
+        std::clamp(effects.value(QStringLiteral("UpperAirMoisture")).toDouble(0.55), 0.0, 1.0));
 }

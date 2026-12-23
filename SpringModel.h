@@ -38,6 +38,7 @@ public:
 	double normalMass() const;
 	double springMass() const;
 	double springForce() const;
+    double staticCompressionLoad() const;
 	double getMaxFrictionForce() const;
 	double groundFrictionCoefficient() const;
 
@@ -68,6 +69,11 @@ public:
     double getWheelSpeed();
     double getSteeringAngle();
 	bool isGroundContact();
+    struct TyreContact
+    {
+        double slip = 0, speed = 0, load = 0;
+    };
+    TyreContact takeTyreContact();
 	Vector3D separatorPosition(const Vector3D& contactPos) const;
     Vector3D equilibriumContactPosition(const Vector3D& attachment) const;
 
@@ -85,6 +91,7 @@ protected:
 	void onUpdateWheelRotation(double dt);
 
 private:
+    TyreContact _tyreContact;
 	bool _bHasWheels;
 	double _channel_mass;
 	double _restitution;

@@ -30,6 +30,7 @@ SpringModel::SpringModel()
 
 void SpringModel::reset()
 {
+    _tyreContact = {};
 	_separator_velocity = 0.0;
 	_separator_distance = _spring_equilibrium;
 	_resting_mass_velocity = 0.0;
@@ -115,6 +116,11 @@ double SpringModel::springMass() const
 double SpringModel::springForce() const
 {
 	return _springForce;
+}
+
+double SpringModel::staticCompressionLoad() const
+{
+    return std::max(0.0, _spring_constant * (_spring_length - _separator_distance));
 }
 
 double SpringModel::getMaxFrictionForce() const
@@ -349,6 +355,13 @@ bool SpringModel::isGroundContact()
 	return getHeightData().Height() <= 0.1;
 }
 
+SpringModel::TyreContact SpringModel::takeTyreContact()
+{
+    const auto contact = _tyreContact;
+    _tyreContact = {};
+    return contact;
+}
+
 Vector3D SpringModel::separatorPosition(const Vector3D& contactPos) const
 {
 	// Local Model coordinates
@@ -378,6 +391,10 @@ void SpringModel::onApplySteeringForce(double dt)
 {
 	double fMaxLinearAcceleration = groundFrictionCoefficient() * getGravity().y * dt;
 	double fDv = getVelocityBody().z - _wheel_linear_velocity;
+    // Capture the peak visual sample before the existing friction step spins up the tyre.
+    const TyreContact contact{std::abs(fDv), std::abs(_velocityBodyGroundFrame.z), _springForce};
+    if (contact.slip * contact.speed * contact.load > _tyreContact.slip * _tyreContact.speed * _tyreContact.load)
+        _tyreContact = contact;
 	double fMaxRotDv = 2.0 * _normalMass / _spring_mass * fMaxLinearAcceleration;
 
 	// Wheel is Slave to friction
