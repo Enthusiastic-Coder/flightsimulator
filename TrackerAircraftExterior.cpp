@@ -165,6 +165,60 @@ void setA380Hinge(PartMotion& motion, const A380Hinge& hinge, bool right, float 
     motion.hingeAngle = angle;
 }
 
+// LOD 0 tyre centres measured in the original OBJ, before exterior alignment.
+// Each row is one suspension channel and each point is the centre of a tyre pair.
+const Vector3F a380Axles[5][3] = {
+    {{ 0.0024f, 0.6753f, -30.2288f}},
+    {{-5.8222f, 0.6753f,  -5.0230f}, {-5.8222f, 0.6753f, -3.4591f}},
+    {{ 5.7905f, 0.6753f,  -5.0230f}, { 5.7905f, 0.6753f, -3.4591f}},
+    {{-2.2112f, 0.6753f,  -1.1235f}, {-2.2112f, 0.6753f,  0.4355f}, {-2.2112f, 0.6753f, 2.0948f}},
+    {{ 2.2259f, 0.6753f,  -1.1235f}, { 2.2259f, 0.6753f,  0.4355f}, { 2.2259f, 0.6753f, 2.0948f}},
+};
+
+PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pose)
+{
+    const bool nose = name.find("WHEEL_nose_") == 0;
+    const bool body = name.find("WHEEL_body_") == 0;
+    const bool right = name.find("_rh") != name.npos;
+    const float side = right ? 1.0f : -1.0f;
+    const int gear = nose ? 0 : (body ? 3 : 1) + static_cast<int>(right);
+    const float fold = 1 - smoothUnit((pose.gear - 0.14) / 0.86);
+    PartMotion motion{};
+    motion.hidden = pose.gear <= 0.14;
+    // Keep the original deployment hinge and fold direction for each strut.
+    if (nose)
+        motion.hinge = {0, 3.03f, -30.04f};
+    else if (body)
+        motion.hinge = {side * 2.22f, 2.87f, 0.68f};
+    else
+        motion.hinge = {side * 5.81f, 4.04f, -4.03f};
+    motion.rotation = nose || body ? Vector3F(-90 * fold, 0, 0) : Vector3F(0, 0, side * 90 * fold);
+
+    const bool truck = name.find("_LG_") != name.npos || name.find("WHEEL_nose_wheels") == 0;
+    const bool fork = name.find("WHEEL_nose_fork") == 0;
+    if (truck || fork)
+        motion.suspension = -pose.suspension[gear] * (1 - fold);
+    if (nose && (truck || fork))
+    {
+        // Steer around the sliding nose strut centreline, above the spin joint.
+        motion.child = {{-0.0088f, 0.6753f, -30.2155f}, {0, 1, 0}, pose.steering};
+    }
+    const auto axleMarker = name.find("_axle_");
+    if (axleMarker != name.npos && axleMarker + 6 < name.size())
+    {
+        const int axle = name[axleMarker + 6] - '0';
+        const int axleCount = nose ? 1 : body ? 3 : 2;
+        if (axle >= 0 && axle < axleCount)
+        {
+            motion.wheelCenter = a380Axles[gear][axle];
+            // Physics/replay provide one wheel phase per strut. Reuse it on
+            // each pair's own axis without spinning the bogie or brakes.
+            motion.wheelRotation.x = -pose.wheelAngle[gear];
+        }
+    }
+    return motion;
+}
+
 PartMotion motionFor(const Part& part, AircraftType type, const AircraftExteriorPose& pose)
 {
     const std::string_view name = part.name;
@@ -223,6 +277,9 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
         }
         return motion;
     }
+    if (large && begins("WHEEL_"))
+        return a380GearMotion(name, pose);
+
     if (type == AircraftType::A320 && (begins("LeftStabilizer") || begins("RightStabilizer")))
     {
         const bool rightTail = begins("RightStabilizer");
@@ -247,22 +304,17 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
 
     if (begins("WHEEL"))
     {
-        const bool nose = large ? begins("WHEEL_nose_") : begins("WHEELFront") || begins("WHEELN");
-        const bool body = large && begins("WHEEL_body_");
-        const bool tyre = large ? name.find("_LG_") != name.npos || name == "WHEEL_nose_wheels"
-                                : name.find("Tire") != name.npos;
-        const auto wheel = nose ? 0 : (body ? 3 : 1) + static_cast<int>(right);
+        const bool nose = begins("WHEELFront") || begins("WHEELN");
+        const bool tyre = name.find("Tire") != name.npos;
+        const auto wheel = nose ? 0 : 1 + static_cast<int>(right);
         const float fold = 1 - smoothUnit((pose.gear - 0.14) / 0.86);
         motion.hidden = pose.gear <= 0.14;
         // Hinge points and fold directions from Tracker View3D::gearLayout.
         if (nose)
-            motion.hinge = large ? Vector3F(0, 3.03f, -30.04f) : Vector3F(0, 1.92f, -13.0f);
-        else if (body)
-            motion.hinge = Vector3F(side * 2.22f, 2.87f, 0.68f);
+            motion.hinge = Vector3F(0, 1.92f, -13.0f);
         else
-            motion.hinge = large ? Vector3F(side * 5.81f, 4.04f, -4.03f)
-                                 : Vector3F(side * 3.68f, 3.03f, -0.39f);
-        motion.rotation = nose || body ? Vector3F(-90 * fold, 0, 0) : Vector3F(0, 0, side * 90 * fold);
+            motion.hinge = Vector3F(side * 3.68f, 3.03f, -0.39f);
+        motion.rotation = nose ? Vector3F(-90 * fold, 0, 0) : Vector3F(0, 0, side * 90 * fold);
         if (tyre)
         {
             motion.wheelCenter = center;

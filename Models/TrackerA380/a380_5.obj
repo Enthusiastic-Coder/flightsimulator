@@ -616,6 +616,10 @@ o WHEEL_body_LG_lh
 g WHEEL_body_LG_lh
 s off
 usemtl Material__20
+o WHEEL_body_LG_lh_axle_2_part_0
+g WHEEL_body_LG_lh_axle_2_part_0
+usemtl Material__20
+s off
 f 83/150/84 84/151/84 85/152/85
 f 84/151/84 83/150/84 86/153/86
 f 83/154/87 85/155/88 87/156/88
@@ -632,6 +636,10 @@ f 91/171/100 94/172/101 93/170/100
 f 91/171/102 92/169/102 94/172/103
 f 91/171/102 90/167/104 92/169/102
 f 92/173/105 93/174/105 94/175/105
+o WHEEL_body_LG_lh_axle_1_part_0
+g WHEEL_body_LG_lh_axle_1_part_0
+usemtl Material__20
+s off
 f 95/176/106 96/177/106 97/178/107
 f 96/177/106 95/176/106 98/179/108
 f 96/180/109 99/181/109 97/182/109
@@ -648,6 +656,10 @@ f 103/192/120 106/193/120 105/191/120
 f 103/192/121 102/189/121 106/193/121
 f 102/189/122 104/190/122 106/193/122
 f 104/194/123 105/195/123 106/196/123
+o WHEEL_body_LG_lh_axle_0_part_0
+g WHEEL_body_LG_lh_axle_0_part_0
+usemtl Material__20
+s off
 f 107/197/124 108/198/124 109/199/125
 f 108/198/124 107/197/124 110/200/126
 f 107/197/127 109/199/127 111/201/127
@@ -830,6 +842,10 @@ o WHEEL_body_LG_rh
 g WHEEL_body_LG_rh
 s off
 usemtl Material__20
+o WHEEL_body_LG_rh_axle_2_part_0
+g WHEEL_body_LG_rh_axle_2_part_0
+usemtl Material__20
+s off
 f 119/222/142 120/223/143 121/224/143
 f 119/225/144 122/226/145 120/227/145
 f 119/225/146 121/228/146 122/226/146
@@ -844,6 +860,10 @@ f 125/236/154 127/238/154 129/241/154
 f 127/242/155 124/243/155 128/244/155
 f 126/245/156 129/246/157 128/244/157
 f 128/244/157 129/246/157 127/242/158
+o WHEEL_body_LG_rh_axle_1_part_0
+g WHEEL_body_LG_rh_axle_1_part_0
+usemtl Material__20
+s off
 f 130/247/159 131/248/159 132/249/159
 f 130/250/160 132/251/160 133/238/160
 f 132/251/161 131/239/161 134/240/161
@@ -862,10 +882,18 @@ f 138/259/166 137/255/166 140/256/173
 f 140/260/168 139/231/168 141/261/174
 s off
 usemtl Material__343
+o WHEEL_body_LG_rh_part_0
+g WHEEL_body_LG_rh_part_0
+usemtl Material__343
+s off
 f 142/262/175 143/263/175 144/264/175
 f 142/262/176 144/264/176 143/263/176
 s off
 usemtl Material__20
+o WHEEL_body_LG_rh_axle_0_part_0
+g WHEEL_body_LG_rh_axle_0_part_0
+usemtl Material__20
+s off
 f 145/265/177 146/266/177 147/267/178
 f 146/266/177 145/265/177 148/268/179
 f 146/269/180 148/270/180 149/271/180
@@ -1057,6 +1085,10 @@ o WHEEL_nose_leg
 g WHEEL_nose_leg
 s off
 usemtl Material__344
+o WHEEL_nose_leg_part_0
+g WHEEL_nose_leg_part_0
+usemtl Material__344
+s off
 f 185/330/222 186/331/222 187/332/222
 f 185/330/223 188/333/223 189/334/224
 f 185/330/223 187/332/225 188/333/223
@@ -1119,6 +1151,10 @@ o WHEEL_nose_wheels
 g WHEEL_nose_wheels
 s off
 usemtl Material__20
+o WHEEL_nose_wheels_axle_0_part_0
+g WHEEL_nose_wheels_axle_0_part_0
+usemtl Material__20
+s off
 f 197/342/237 198/343/237 199/344/237
 f 197/345/238 199/346/238 200/347/238
 f 198/348/239 201/349/239 199/346/239
@@ -1243,6 +1279,10 @@ o WHEEL_wing_LG_lh
 g WHEEL_wing_LG_lh
 s off
 usemtl Material__20
+o WHEEL_wing_LG_lh_axle_1_part_0
+g WHEEL_wing_LG_lh_axle_1_part_0
+usemtl Material__20
+s off
 f 207/363/252 208/364/252 209/365/252
 f 209/366/253 208/367/253 210/368/253
 f 208/367/254 207/369/254 211/370/254
@@ -1255,6 +1295,10 @@ f 215/378/260 214/379/260 216/380/261
 f 214/379/262 213/381/262 216/380/262
 f 212/382/263 215/378/264 213/381/264
 f 213/383/264 215/384/264 216/385/265
+o WHEEL_wing_LG_lh_axle_0_part_0
+g WHEEL_wing_LG_lh_axle_0_part_0
+usemtl Material__20
+s off
 f 217/386/266 218/387/266 219/388/267
 f 217/386/266 220/389/268 218/387/266
 f 220/390/269 217/391/270 221/392/270
@@ -1379,6 +1423,10 @@ o WHEEL_wing_LG_rh
 g WHEEL_wing_LG_rh
 s off
 usemtl Material__20
+o WHEEL_wing_LG_rh_axle_1_part_0
+g WHEEL_wing_LG_rh_axle_1_part_0
+usemtl Material__20
+s off
 f 229/413/288 230/414/288 231/415/288
 f 231/416/289 232/417/289 229/418/289
 f 229/418/290 233/419/290 230/420/290
@@ -1393,6 +1441,10 @@ f 237/431/300 239/432/300 235/433/300
 f 235/433/301 239/432/302 236/429/302
 f 236/434/302 239/435/302 238/436/303
 f 239/435/304 237/437/304 238/436/304
+o WHEEL_wing_LG_rh_axle_0_part_0
+g WHEEL_wing_LG_rh_axle_0_part_0
+usemtl Material__20
+s off
 f 240/438/305 241/439/306 242/440/306
 f 241/441/307 243/442/307 244/443/307
 f 241/441/306 244/443/308 242/444/306
