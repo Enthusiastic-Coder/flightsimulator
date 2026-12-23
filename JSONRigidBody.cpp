@@ -560,11 +560,6 @@ void JSONRigidBody::applyModelMatrix(OpenGLMatrixStack& mv)
 	mv.Translate(-cg());
 }
 
-bool JSONRigidBody::saveRecorder(std::string sfilename)
-{
-	return _flightRecorder.save(sfilename);
-}
-
 bool JSONRigidBody::loadRecorder(std::string sfilename)
 {
 	if (!_flightRecorder.load(sfilename))

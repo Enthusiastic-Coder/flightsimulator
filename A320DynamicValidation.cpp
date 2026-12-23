@@ -5,7 +5,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStringList>
-#include <QTemporaryFile>
 #include <QTextStream>
 #include <algorithm>
 #include <array>
@@ -299,16 +298,11 @@ A320DynamicResult exportA320Dynamics(const A320TrimCondition& c, const A320TrimP
     else if (replay)
     {
         const auto replayPath = dir.absoluteFilePath(QFileInfo(result.csvPath).completeBaseName() + QStringLiteral(".bin"));
-        QTemporaryFile staging(dir.absoluteFilePath(QStringLiteral(".a320-dynamics-XXXXXX")));
-        if (staging.open())
-        {
-            const auto temporary = staging.fileName();
-            staging.close();
-            if (replay->save(temporary.toStdString()) && QFile::rename(temporary, replayPath))
-                result.replayPath = replayPath;
-        }
-        if (result.replayPath.isEmpty())
-            result.error = QStringLiteral("CSV saved. Could not publish the native BIN.");
+        QString error;
+        if (replay->save(replayPath, &error))
+            result.replayPath = replayPath;
+        else
+            result.error = QStringLiteral("CSV saved. %1").arg(error);
     }
     return result;
 }

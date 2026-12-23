@@ -165,7 +165,7 @@ public:
 	double timeSoFar() const { return _time; }
     double totalTime() const;
 	void reset();
-	bool save(std::string sfilename);
+    bool save(const QString& filename, QString* error = nullptr) const;
 	bool load(std::string sfilename);
 
 protected:

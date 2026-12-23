@@ -7,15 +7,20 @@
 #include "DataRecorder.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
-#include <QSaveFile>
+#include <QFileInfo>
+#include <QTemporaryFile>
 #include <QtEndian>
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstring>
+#include <io.h>
 #include <iterator>
 #include <limits>
 #include <new>
+#include <system_error>
 #include <utility>
 
 namespace
@@ -253,19 +258,46 @@ size_t DataRecorder::payloadSizeForVersion(unsigned int version) const
     return size;
 }
 
-bool DataRecorder::save(std::string filename)
+bool DataRecorder::save(const QString& filename, QString* error) const
 {
-    if (!hasRecording() || _blockSize > std::numeric_limits<quint32>::max() - sizeof(double))
+    const auto fail = [error](const QString& message) {
+        if (error)
+            *error = message;
         return false;
+    };
+    if (error)
+        error->clear();
+    if (!hasRecording())
+        return fail(QStringLiteral("The replay has no samples."));
+    if (_blockSize == 0 || _blockSize > std::numeric_limits<quint32>::max() - sizeof(double))
+        return fail(QStringLiteral("The BIN record size cannot be represented by this format."));
+    if (filename.isEmpty())
+        return fail(QStringLiteral("No BIN destination was specified."));
 
-    QSaveFile file(QString::fromStdString(filename));
-    if (!file.open(QIODevice::WriteOnly))
-        return false;
+    const QFileInfo destination(filename);
+    if (destination.exists() || destination.isSymLink())
+        return fail(QStringLiteral("A file already exists at the BIN destination."));
 
+    QTemporaryFile file(destination.absoluteDir().filePath(QStringLiteral(".flight-XXXXXX")));
+    const auto fileFailure = [&file, &fail](const QString& operation) {
+        return fail(QStringLiteral("%1. %2 (Qt file error %3)")
+                        .arg(operation, file.errorString()).arg(int(file.error())));
+    };
+    if (!file.open())
+        return fileFailure(QStringLiteral("Could not create the BIN staging file in %1")
+                               .arg(QDir::toNativeSeparators(destination.absolutePath())));
+
+    const auto write = [&file, &fail, &fileFailure](QByteArrayView bytes, const QString& section) {
+        const auto written = file.write(bytes.data(), bytes.size());
+        if (written == bytes.size() && file.error() == QFileDevice::NoError)
+            return true;
+        const auto message = QStringLiteral("Could not write BIN %1 (write returned %2 of %3 bytes)")
+                                 .arg(section).arg(written).arg(bytes.size());
+        return file.error() == QFileDevice::NoError ? fail(message) : fileFailure(message);
+    };
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    auto write = [&](QByteArrayView bytes)
-    {
-        if (file.write(bytes.data(), bytes.size()) != bytes.size())
+    const auto writeHashed = [&write, &hash](QByteArrayView bytes, const QString& section) {
+        if (!write(bytes, section))
             return false;
         hash.addData(bytes);
         return true;
@@ -277,7 +309,7 @@ bool DataRecorder::save(std::string filename)
     appendLittleEndian(header, quint32(_blockSize + sizeof(double)));
     appendLittleEndian(header, quint64(_records.size()));
     header.append(schemaDigest(formatVersion));
-    if (!write(header))
+    if (!writeHashed(header, QStringLiteral("header")))
         return false;
 
     for (const auto& record : _records)
@@ -285,11 +317,31 @@ bool DataRecorder::save(std::string filename)
         const QByteArrayView time(reinterpret_cast<const char*>(&record.time), sizeof(record.time));
         const QByteArrayView payload(reinterpret_cast<const char*>(record.payload.data()),
                                      static_cast<qsizetype>(record.payload.size()));
-        if (!write(time) || !write(payload))
+        if (!writeHashed(time, QStringLiteral("sample timestamp")) ||
+            !writeHashed(payload, QStringLiteral("sample payload")))
             return false;
     }
     const QByteArray digest = hash.result();
-    return file.write(digest) == digest.size() && file.commit();
+    if (!write(digest, QStringLiteral("checksum")))
+        return false;
+    if (!file.flush() || file.error() != QFileDevice::NoError)
+        return fileFailure(QStringLiteral("Could not flush the BIN staging file"));
+
+    // Flush the Windows file buffers before publishing, as QSaveFile does during commit.
+    const int descriptor = file.handle();
+    if (descriptor < 0 || _commit(descriptor) != 0)
+    {
+        const std::error_code syncError(errno, std::generic_category());
+        return fail(QStringLiteral("Could not sync the BIN staging file to disk. %1 (errno %2)")
+                        .arg(QString::fromLocal8Bit(syncError.message().c_str())).arg(syncError.value()));
+    }
+
+    // QTemporaryFile::rename releases the native handle and publishes atomically without replacing a file.
+    if (!file.rename(destination.absoluteFilePath()))
+        return fileFailure(QStringLiteral("Could not publish the BIN by renaming it to %1")
+                               .arg(QDir::toNativeSeparators(destination.absoluteFilePath())));
+    file.setAutoRemove(false);
+    return true;
 }
 
 std::optional<DataRecorder::FileInfo> DataRecorder::inspect(const QString& filename)

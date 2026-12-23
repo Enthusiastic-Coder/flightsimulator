@@ -57,8 +57,12 @@ QString ReplayLibrary::checkDirectory(const QString& path)
     // Probe with Qt's native path handling. Directory permission bits alone
     // do not show whether redirected Documents or a sync provider allows writes.
     QTemporaryFile probe(QDir(path).filePath(QStringLiteral(".flight-write-test-XXXXXX")));
-    if (!probe.open() || probe.write("1", 1) != 1 || !probe.flush())
-        return QStringLiteral("The recordings folder is not writable. %1").arg(probe.errorString());
+    if (!probe.open())
+        return QStringLiteral("Could not create a write probe in the recordings folder. %1").arg(probe.errorString());
+    if (probe.write("1", 1) != 1)
+        return QStringLiteral("Could not write the recordings folder probe. %1").arg(probe.errorString());
+    if (!probe.flush())
+        return QStringLiteral("Could not flush the recordings folder probe. %1").arg(probe.errorString());
     return {};
 }
 
@@ -118,26 +122,8 @@ ReplayLibrary::Entry ReplayLibrary::inspect(const QString& path)
 bool ReplayLibrary::save(JSONRigidBody& body, const QString& path, const QString& airport, const QDateTime& date,
                          QString* error)
 {
-    const auto fail = [error](const QString& message) {
-        if (error)
-            *error = message;
+    if (!body.getFlightRecorder().save(path, error))
         return false;
-    };
-    if (!body.getFlightRecorder().hasRecording())
-        return fail(QStringLiteral("The replay has no samples."));
-    if (occupied(path))
-        return fail(QStringLiteral("A file already exists at the recording destination."));
-    const auto folder = QFileInfo(path).absoluteDir();
-    QTemporaryFile staging(folder.filePath(QStringLiteral(".flight-XXXXXX")));
-    if (!staging.open())
-        return fail(QStringLiteral("Could not create a temporary recording file. %1").arg(staging.errorString()));
-    const auto temporary = staging.fileName();
-    staging.close();
-    if (!body.saveRecorder(temporary.toStdString()))
-        return fail(QStringLiteral("Could not write or finalise the temporary BIN file."));
-    QFile pending(temporary);
-    if (!pending.rename(path))
-        return fail(QStringLiteral("Could not publish the BIN file. %1").arg(pending.errorString()));
 
     const auto original = body.recordingSource().empty() ? Entry{} : inspect(QString::fromStdString(body.recordingSource()));
     const auto stamp = date.isValid() ? date : original.date.isValid() ? original.date : QDateTime::currentDateTime();

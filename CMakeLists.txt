@@ -245,3 +245,22 @@ add_custom_target(FlightSimulatorShaders
 )
 
 add_dependencies(FlightSimulator FlightSimulatorShaders)
+
+include(CTest)
+if(BUILD_TESTING)
+	add_executable(FlightSimulatorNativeRecordingTest
+		tests/NativeRecordingRoundTrip.cpp
+		DataRecorder.cpp
+		FlightRecorder.cpp
+	)
+	target_compile_options(FlightSimulatorNativeRecordingTest PRIVATE /EHsc)
+	target_include_directories(FlightSimulatorNativeRecordingTest PRIVATE
+		"${FLIGHTSIM_ROOT}"
+		"${FLIGHTSIM_ROOT}/sdk/include"
+	)
+	target_link_libraries(FlightSimulatorNativeRecordingTest PRIVATE Qt6::Core Qt6::OpenGL glm::glm)
+	add_test(NAME FlightSimulator.NativeRecordingRoundTrip
+		COMMAND "${CMAKE_COMMAND}" -E env "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}"
+			"$<TARGET_FILE:FlightSimulatorNativeRecordingTest>"
+	)
+endif()
