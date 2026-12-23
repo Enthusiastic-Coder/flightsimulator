@@ -175,6 +175,13 @@ const Vector3F a380Axles[5][3] = {
     {{ 2.2259f, 0.6753f,  -1.1235f}, { 2.2259f, 0.6753f,  0.4355f}, { 2.2259f, 0.6753f, 2.0948f}},
 };
 
+// Bogie pin on each lower strut centreline, at the neutral truck beam height.
+// Unaligned OBJ coordinates, ordered left/right wing then left/right body.
+const Vector3F a380BogieHinges[] = {
+    {-5.8227f, 0.6769f, -4.2436f}, {5.7910f, 0.6769f, -4.2436f},
+    {-2.2170f, 0.6753f,  0.4248f}, {2.2318f, 0.6753f,  0.4248f},
+};
+
 PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pose)
 {
     const bool nose = name.find("WHEEL_nose_") == 0;
@@ -202,6 +209,17 @@ PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pos
     {
         // Steer around the sliding nose strut centreline, above the spin joint.
         motion.child = {{-0.0088f, 0.6753f, -30.2155f}, {0, 1, 0}, pose.steering};
+    }
+    else if (truck)
+    {
+        const auto& surface = pose.mainBogieSurfaces[gear - 1];
+        const float deployment = smoothUnit((pose.gear - 0.45) / 0.55);
+        // Visual estimates. Negative model pitch hangs the rear axle lower.
+        const float droop = body ? -6.0f : -10.0f;
+        // Match the existing spring contact threshold, fading in over the last 20 cm.
+        const float ground = 1.0f - smoothUnit((surface.clearanceMetres - 0.10) / 0.20);
+        const float angle = droop + ground * (surface.levelAngleDegrees - droop);
+        motion.child = {a380BogieHinges[gear - 1], {1, 0, 0}, deployment * angle};
     }
     const auto axleMarker = name.find("_axle_");
     if (axleMarker != name.npos && axleMarker + 6 < name.size())
@@ -397,7 +415,7 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
     stack.Translate(-hinge);
 
     // Apply child rotations in the deployed, suspension-shifted parent frame.
-    // Wheel spin is innermost so steering carries the axle axis with it.
+    // Wheel spin is innermost so steering and bogie tilt carry the axle with them.
     if (motion.suspension != 0)
         stack.Translate(0, motion.suspension, 0);
     if (motion.child.angle != 0)

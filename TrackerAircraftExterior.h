@@ -23,11 +23,19 @@ struct AircraftSpotlight
 
 struct AircraftExteriorPose
 {
+    struct BogieSurface
+    {
+        float clearanceMetres = 1;
+        float levelAngleDegrees = 0;
+    };
+
     double gear = 1;
     double time = 0;
     // Nose, left wing, right wing, left body, right body.
     std::array<float, 5> suspension{};
     std::array<float, 5> wheelAngle{};
+    // A380 only, in the same order as suspension, excluding the nose gear.
+    std::array<BogieSurface, 4> mainBogieSurfaces{};
     float steering = 0;
     float propellerAngle = 0;
     float aileronLeft = 0, aileronRight = 0;

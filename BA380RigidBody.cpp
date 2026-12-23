@@ -8,7 +8,9 @@
 #include "JSONRigidBodyBuilder.h"
 #include <iostream>
 #include "WorldSystem.h"
+#include <HeightData.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 void A380HighLiftWing::onApplyForce(Particle* particle, double dt)
@@ -760,6 +762,32 @@ double BAAirbus380JSONRigidBody::highLiftAirspeed()
 AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
 {
     auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
+    if (const auto* world = _custom_fg.getWorld(); world && pose.gear > 0.45)
+    {
+        // The separator distance and body pose are already sampled in replay.
+        // Recompute surface clearance instead of using the last live contact flag.
+        const std::array wheels{&_left_front_wheel, &_right_front_wheel,
+                                &_left_back_wheel, &_right_back_wheel};
+        for (std::size_t i = 0; i < wheels.size(); ++i)
+        {
+            auto& wheel = *wheels[i];
+            const GPSLocation contact(toNonLocalTranslateFrame(
+                wheel.spring().separatorPosition(wheel.getContactPoint())));
+            HeightData surface;
+            if (!world->getHeightFromPosition(contact, surface) || !std::isfinite(surface.Height()))
+                continue;
+
+            auto& bogie = pose.mainBogieSurfaces[i];
+            bogie.clearanceMetres = surface.Height();
+            // Solve for the pitch that puts the bogie's fore-aft axis in the
+            // local ground plane. The truck has no visual roll joint.
+            const auto up = toLocalFrame(QVRotate(contact.makeQOrientation() * surface.qNormal().toDouble(),
+                                                   Vector3D(0, 1, 0)));
+            if (up.y > 0.5)
+                bogie.levelAngleDegrees = static_cast<float>(
+                    std::clamp(RadiansToDegrees(std::atan2(-up.z, up.y)), -15.0, 15.0));
+        }
+    }
     pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
