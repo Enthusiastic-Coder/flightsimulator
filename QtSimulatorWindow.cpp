@@ -2090,7 +2090,7 @@ void QtSimulatorWindow::RenderScene()
 
     const auto* focus = _WorldSystem.focusedRigidBody();
 
-    const bool hideExterior = _cockpitView &&
+    const bool hideExterior = _WorldSystem.isCockpitCamera() &&
                               (dynamic_cast<const TrackerAirbusRigidBody*>(focus) ||
                                dynamic_cast<const SR22RigidBody*>(focus));
 
@@ -2183,7 +2183,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         ? cy + _videoCapture->panelHeight : cy;
     const double aspect = static_cast<double>(cx) / outsideHeight;
     double verticalFov = std::min(70.0 * framingHeight / cx, _videoCapture ? 100.0 : 120.0);
-    if (_WorldSystem.isCockpitCamera() && dynamic_cast<const AudiA8RigidBody*>(cameraBody))
+    const bool cockpitCamera = _WorldSystem.isCockpitCamera();
+    if (cockpitCamera && dynamic_cast<const AudiA8RigidBody*>(cameraBody))
     {
         const double halfHorizontal = DegreesToRadians(AudiA8RigidBody::driverHorizontalFovDegrees / 2.0);
         verticalFov = RadiansToDegrees(2.0 * std::atan(std::tan(halfHorizontal) / aspect));
@@ -2256,7 +2257,7 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     const auto drawAircraftLights = [&](JSONRigidBody* body, TrackerAircraftExterior& exterior,
                                         const AircraftExteriorPose& pose)
     {
-        if (_cockpitView && body == _WorldSystem.focusedRigidBody())
+        if (cockpitCamera && body == cameraBody)
             return;
         auto& model = pipeline.GetModel();
         model.Push();

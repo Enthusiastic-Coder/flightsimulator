@@ -367,7 +367,14 @@ int WorldSystem::curViewIdx() const
 
 bool WorldSystem::isCockpitCamera() const
 {
-    return _cameraMode == CameraMode::Cockpit && _rigidBodyCollection.focusedRigidBody();
+    const auto* body = focusedRigidBody();
+    return body && isCockpitCamera(_cameraMode, *body);
+}
+
+bool WorldSystem::isCockpitCamera(CameraMode mode, const JSONRigidBody& body)
+{
+    return mode == CameraMode::Cockpit ||
+        (mode == CameraMode::Passenger && dynamic_cast<const BAAirbus320JSONRigidBody*>(&body));
 }
 
 bool WorldSystem::isHandheldCamera() const

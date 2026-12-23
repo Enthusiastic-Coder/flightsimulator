@@ -156,6 +156,7 @@ void QtSimulatorWindow::showVideoExport()
     const auto airport = _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL");
     _videoDialog = std::make_unique<ReplayVideoExportDialog>(aircraft + QLatin1Char('_') + airport,
         body->getFlightRecorder().totalTime(), static_cast<WorldSystem::CameraMode>(_WorldSystem.curViewIdx()),
+        WorldSystem::isCockpitCamera(WorldSystem::CameraMode::Passenger, *body),
         ReplayVideoExportDialog::Capture{
             [this](const auto& options) { return beginVideoCapture(options); },
             [this](double seconds, QString& error) { return captureVideoFrame(seconds, error); },
@@ -180,7 +181,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->options = options;
     capture->body = body;
     const int width = options.size.width(), height = options.size.height();
-    if (options.cockpit)
+    if (options.cockpit && WorldSystem::isCockpitCamera(options.camera, *body))
         capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
             ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
     const int sceneHeight = height - capture->panelHeight;
@@ -263,8 +264,8 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     _flightDirectorBody = nullptr;
     _pfdBody = nullptr;
     _camera = Camera();
-    _cockpitView = options.camera == WorldSystem::CameraMode::Cockpit;
     _WorldSystem.selectCamera(options.camera);
+    _cockpitView = _WorldSystem.isCockpitCamera();
     setRunning(false);
     return {};
 }

@@ -928,13 +928,9 @@ void BAAirbus320JSONRigidBody::updateCameraView()
         view->setPosition(toNonLocalTranslateFrame(Vector3D(-0.45, 4.80, -15.0)));
         break;
     case PassengerLeftMiddle :
-    {
-        QuarternionD q = MathSupport<double>::MakeQHeading(90);
-        Vector3D e = -MathSupport<double>::MakeEuler(getGroundOrientation() * q);
-        view->setPosition(toNonLocalTranslateFrame(Vector3D(1.7, 4.5, 3.4)));
-        view->setOrientation(e.toFloat());
+        // The A320 uses this attachment for its forward-facing left flight-deck seat.
+        view->setPosition(toNonLocalTranslateFrame(Vector3D(-0.70, 4.80, -15.0)));
         view->setDescription("LeftSeat");
-    }
         break;
     case RightGearWheel :
         break;

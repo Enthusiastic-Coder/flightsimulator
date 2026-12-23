@@ -42,7 +42,8 @@ public:
         std::function<void()> end;
     };
 
-    ReplayVideoExportDialog(QString prefix, double duration, WorldSystem::CameraMode camera, Capture capture);
+    ReplayVideoExportDialog(QString prefix, double duration, WorldSystem::CameraMode camera,
+                            bool hasLeftSeatCockpit, Capture capture);
     ~ReplayVideoExportDialog() override;
     void abortForShutdown();
     void reject() override;

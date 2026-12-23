@@ -57,7 +57,7 @@ QString unusedFile(const QDir& directory, const QString& stem)
 }
 
 ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration, WorldSystem::CameraMode camera,
-                                                 Capture capture)
+                                                 bool hasLeftSeatCockpit, Capture capture)
     : _capture(std::move(capture)), _prefix(std::move(prefix)),
       _stamp(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")))
 {
@@ -144,8 +144,13 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     form->addRow(tr("Frame rate / quality"), row({_fps, _quality}));
 
     _camera = new QComboBox;
-    for (const auto* name : cameraNames)
-        _camera->addItem(tr(name));
+    for (int i = 0; i < static_cast<int>(WorldSystem::CameraMode::Count); ++i)
+    {
+        const auto mode = static_cast<WorldSystem::CameraMode>(i);
+        const bool leftSeat = hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger;
+        _camera->addItem(leftSeat ? tr("LeftSeat") : tr(cameraNames[i]),
+                         QString::fromLatin1(leftSeat ? "LeftSeat" : cameraNames[i]));
+    }
     _camera->setCurrentIndex(std::clamp(settings.value(QStringLiteral("camera"), int(camera)).toInt(),
                                         0, _camera->count() - 1));
     _framing = new QComboBox;
@@ -191,12 +196,14 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     const auto directory = settings.value(QStringLiteral("directory"),
         QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("FlightVideos"))).toString();
     _destination->setText(QDir(directory).filePath(QStringLiteral("replay.mp4")));
-    const auto updateOptions = [this] {
+    const auto updateOptions = [this, hasLeftSeatCockpit] {
         const auto size = resolutions[_resolution->currentIndex()].size;
         _width->setEnabled(!size.isValid());
         _height->setEnabled(!size.isValid());
         _framing->setEnabled((_height->value() > _width->value() && !size.isValid()) || size.height() > size.width());
-        _cockpit->setEnabled(_camera->currentIndex() == int(WorldSystem::CameraMode::Cockpit));
+        const auto mode = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
+        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit ||
+                             (hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger));
         if (_automaticPath)
             suggestPath();
     };
@@ -255,7 +262,7 @@ void ReplayVideoExportDialog::suggestPath()
     auto suffix = QString::fromLatin1(preset.suffix);
     if (suffix.isEmpty())
         suffix = QStringLiteral("%1x%2_").arg(_width->value()).arg(_height->value());
-    auto camera = QString::fromLatin1(cameraNames[_camera->currentIndex()]);
+    auto camera = _camera->currentData().toString();
     camera.remove(QLatin1Char(' '));
     const auto stem = QStringLiteral("%1_%2_%3_%4%5")
         .arg(_prefix, _stamp, camera, suffix, _fps->currentData().toString());

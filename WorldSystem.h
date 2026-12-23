@@ -55,6 +55,7 @@ public:
     void restoreReplayCamera(JSONRigidBody& body, const ReplayCameraState& snapshot);
     void selectCamera(CameraMode mode);
     bool isCockpitCamera() const;
+    static bool isCockpitCamera(CameraMode mode, const JSONRigidBody& body);
     bool isHandheldCamera() const;
 
 	bool onInitialise(Airport airport = Airport::EGLL);
