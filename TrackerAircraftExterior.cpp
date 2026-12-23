@@ -182,6 +182,107 @@ const Vector3F a380BogieHinges[] = {
     {-2.2170f, 0.6753f,  0.4248f}, {2.2318f, 0.6753f,  0.4248f},
 };
 
+// Split the existing gear cycle into door opening, leg travel and door closing.
+// A single curve in recorded extension also supports a mid-cycle reversal.
+constexpr double a380LegStarts = 0.20;
+constexpr double a380LegEnds = 0.80;
+
+float a380LegTravel(double extension)
+{
+    return smoothUnit((extension - a380LegStarts) / (a380LegEnds - a380LegStarts));
+}
+
+float a380BayDoorTravel(double extension)
+{
+    return smoothUnit(extension / a380LegStarts) *
+           smoothUnit((1.0 - extension) / (1.0 - a380LegEnds));
+}
+
+Vector3F a380WingGearHinge(float side)
+{
+    return {side * 5.81f, 4.04f, -4.03f};
+}
+
+struct A380DoorHinge
+{
+    std::string_view prefix;
+    Vector3F forward;
+    Vector3F aft;
+    float centreX;
+    float rightAngle;
+};
+
+// Hinge lines follow the LOD 0 panel edges in unaligned mesh coordinates.
+// The lower LODs use the same pivots, even when a mesh omits part of an edge.
+const A380DoorHinge a380BodyOuterDoor{
+    "body_door_out_", {3.45f, 1.77f, -2.55f}, {3.57f, 2.12f, 2.63f}, 0.001f, -99.0f
+};
+const A380DoorHinge a380BayDoors[] = {
+    {"nose_door_fwd_", {0.98f, 3.76f, -34.87f}, {1.27f, 3.36f, -32.78f},  0.003f, -62.0f},
+    {"wing_door_inb_", {1.47f, 1.80f,  -6.04f}, {1.50f, 1.87f,  -3.07f}, -0.031f,  79.0f},
+    {"body_door_inb_", {0.95f, 1.93f,  -2.54f}, {0.95f, 2.10f,   2.64f},  0.001f,  94.0f},
+    a380BodyOuterDoor,
+};
+const A380DoorHinge a380LinkedDoors[] = {
+    {"nose_door_aft_",       {0.72f, 2.90f, -32.63f}, {0.77f, 2.68f, -30.32f}, 0.004f, -69.2f},
+    {"wing_door_out_up_",    {6.59f, 3.32f,  -4.48f}, {6.36f, 3.36f,  -3.26f}, 0.028f, -35.0f},
+};
+const A380DoorHinge a380BodyCentreDoor{
+    "body_door_outinner_", {2.72f, 1.84f, -0.66f}, {2.72f, 1.94f, 2.52f}, 0.001f, -72.0f
+};
+
+ChildHinge a380DoorRotation(const A380DoorHinge& door, bool right, float travel)
+{
+    auto forward = door.forward;
+    auto aft = door.aft;
+    if (!right)
+    {
+        forward.x = 2 * door.centreX - forward.x;
+        aft.x = 2 * door.centreX - aft.x;
+    }
+    return {forward, (aft - forward).Unit(), (right ? 1.0f : -1.0f) * door.rightAngle * travel};
+}
+
+PartMotion a380DoorMotion(std::string_view name, const AircraftExteriorPose& pose)
+{
+    PartMotion motion{};
+    const bool right = name.find("_rh") != name.npos;
+    const float leg = a380LegTravel(pose.gear);
+    const float bay = a380BayDoorTravel(pose.gear);
+    if (name.find("wing_door_out_lw_") == 0)
+    {
+        // This fairing is authored in the stowed position and follows the wing strut.
+        const float side = right ? 1.0f : -1.0f;
+        motion.hinge = a380WingGearHinge(side);
+        motion.rotation.z = -side * 90 * leg;
+        return motion;
+    }
+    for (const auto& door : a380LinkedDoors)
+        if (name.find(door.prefix) == 0)
+        {
+            motion.child = a380DoorRotation(door, right, leg);
+            return motion;
+        }
+    if (name.find(a380BodyCentreDoor.prefix) == 0)
+    {
+        // The inset panel shares the outer door's motion and hinges clear of
+        // the deployed leg when that outer door returns flush.
+        const auto outer = a380DoorRotation(a380BodyOuterDoor, right, bay);
+        motion.hinge = outer.center;
+        motion.hingeAxis = outer.axis;
+        motion.hingeAngle = outer.angle;
+        motion.child = a380DoorRotation(a380BodyCentreDoor, right, leg);
+        return motion;
+    }
+    for (const auto& door : a380BayDoors)
+        if (name.find(door.prefix) == 0)
+        {
+            motion.child = a380DoorRotation(door, right, bay);
+            break;
+        }
+    return motion;
+}
+
 PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pose)
 {
     const bool nose = name.find("WHEEL_nose_") == 0;
@@ -189,17 +290,18 @@ PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pos
     const bool right = name.find("_rh") != name.npos;
     const float side = right ? 1.0f : -1.0f;
     const int gear = nose ? 0 : (body ? 3 : 1) + static_cast<int>(right);
-    const float fold = 1 - smoothUnit((pose.gear - 0.14) / 0.86);
+    const float fold = 1 - a380LegTravel(pose.gear);
     PartMotion motion{};
-    motion.hidden = pose.gear <= 0.14;
-    // Keep the original deployment hinge and fold direction for each strut.
+    motion.hidden = pose.gear <= a380LegStarts;
+    // The nose retracts forwards, the body gears aft and the wing gears inboard.
     if (nose)
         motion.hinge = {0, 3.03f, -30.04f};
     else if (body)
         motion.hinge = {side * 2.22f, 2.87f, 0.68f};
     else
-        motion.hinge = {side * 5.81f, 4.04f, -4.03f};
-    motion.rotation = nose || body ? Vector3F(-90 * fold, 0, 0) : Vector3F(0, 0, side * 90 * fold);
+        motion.hinge = a380WingGearHinge(side);
+    motion.rotation = nose ? Vector3F(-90 * fold, 0, 0)
+        : body ? Vector3F(90 * fold, 0, 0) : Vector3F(0, 0, side * 90 * fold);
 
     const bool truck = name.find("_LG_") != name.npos || name.find("WHEEL_nose_wheels") == 0;
     const bool fork = name.find("WHEEL_nose_fork") == 0;
@@ -341,11 +443,7 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
         }
     }
     else if (large && name.find("_door_") != name.npos)
-    {
-        // Tracker does not define Airbus door hinges. Approximate them at the outer mesh edge.
-        motion.hinge = Vector3F(right ? part.high.x : part.low.x, center.y, center.z);
-        motion.rotation.z = -side * 75 * (1 - smoothUnit(pose.gear / 0.30));
-    }
+        return a380DoorMotion(name, pose);
     else
     {
         if (large)
