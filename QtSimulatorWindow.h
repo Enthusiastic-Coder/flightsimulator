@@ -144,6 +144,7 @@ protected:
     QString applyA320TrimSolution(const A320TrimCondition& condition, const A320TrimPoint& point, bool useIls);
     void finishFlightPlacement(bool pause);
     void stopDiagnosticRecording();
+    void toggleMemoryReplay();
     bool loadAirportScene(Airport airport);
     bool initialiseGibraltarGraphics();
     bool switchAirport(Airport airport);

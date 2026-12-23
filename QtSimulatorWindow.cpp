@@ -1291,27 +1291,8 @@ AerodynamicDiagnosticsWindow& QtSimulatorWindow::aerodynamicWindow()
             _diagnosticsDirectory, [this] { showVideoExport(); },
             [this](const auto& condition, const auto& point, bool ils) {
                 return applyA320TrimSolution(condition, point, ils);
-            }, [this](const auto& entry) { return loadReplayEntry(entry); }, [this] {
-                auto* body = _WorldSystem.focusedRigidBody();
-                if (_videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
-                    _aerodynamicWindow->isRecording() || !body ||
-                    !body->getFlightRecorder().hasRecording())
-                    return;
-                cancelPendingApproachResets();
-                releasePlaybackPanel();
-                if (body->getState() == JSONRigidBody::STATE::PLAYBACK)
-                {
-                    body->setState(JSONRigidBody::STATE::NORMAL);
-                    resetTimer();
-                    refreshActiveCamera();
-                }
-                else
-                {
-                    body->setState(JSONRigidBody::STATE::PLAYBACK);
-                    seekPlayback(*body, 0.0);
-                }
-                _aerodynamicWindow->clearSnapshot();
-            });
+            }, [this](const auto& entry) { return loadReplayEntry(entry); },
+            [this] { toggleMemoryReplay(); });
     }
     return *_aerodynamicWindow;
 }
@@ -1395,6 +1376,33 @@ void QtSimulatorWindow::toggleFlightRecording()
 {
     if (!_videoCapture)
         aerodynamicWindow().toggleRecording(true);
+}
+
+void QtSimulatorWindow::toggleMemoryReplay()
+{
+    auto* body = _WorldSystem.focusedRigidBody();
+    if (_videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
+        (_aerodynamicWindow && _aerodynamicWindow->isRecording()) || !body ||
+        !body->getFlightRecorder().hasRecording())
+        return;
+
+    cancelPendingApproachResets();
+    releasePlaybackPanel();
+    if (body->getState() == JSONRigidBody::STATE::PLAYBACK)
+    {
+        body->setState(JSONRigidBody::STATE::NORMAL);
+        _flightEffects.resetReplay();
+        resetTimer();
+        refreshActiveCamera(true);
+        update();
+    }
+    else
+    {
+        body->setState(JSONRigidBody::STATE::PLAYBACK);
+        seekPlayback(*body, 0.0);
+    }
+    if (_aerodynamicWindow)
+        _aerodynamicWindow->clearSnapshot();
 }
 
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
@@ -2493,6 +2501,9 @@ bool QtSimulatorWindow::pressPlaybackPanel(QPointF point)
     case Control::Export:
         releasePlaybackPanel();
         showVideoExport();
+        break;
+    case Control::Exit:
+        toggleMemoryReplay();
         break;
     case Control::None:
         break;
