@@ -69,7 +69,7 @@ private:
     void openSelectedReplay(bool exportVideo);
     void openReplayPath(const QString& path, bool exportVideo);
     void saveReplayAs();
-    void refreshLibrary();
+    void refreshLibrary(const QString& newlySavedPath = {});
     bool startCsv(const QString& path);
     QString defaultFileName(const QString& prefix, const QDateTime& localTime) const;
     void startRecording(bool native, const QString& manualPath = {});
@@ -88,6 +88,7 @@ private:
     std::function<void()> _toggleMemoryReplay;
     QString _directory;
     QString _replayPath;
+    QString _lastSavedReplayPath;
     QString _lastNotice;
     bool _noticeFailed = false;
     JSONRigidBody* _recordingBody = nullptr; // Stopped before the airport scene is torn down.

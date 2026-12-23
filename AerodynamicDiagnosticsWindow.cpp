@@ -975,15 +975,28 @@ void AerodynamicDiagnosticsWindow::showRecordingLibrary()
     activateWindow();
 }
 
-void AerodynamicDiagnosticsWindow::refreshLibrary()
+void AerodynamicDiagnosticsWindow::refreshLibrary(const QString& newlySavedPath)
 {
     const int oldRow = _library->currentRow();
     const auto* oldItem = oldRow >= 0 ? _library->item(oldRow, 0) : nullptr;
     const auto oldPath = oldItem ? oldItem->data(Qt::UserRole).toString() : QString();
-    const auto files = QDir(_directory).entryInfoList({QStringLiteral("*.bin")}, QDir::Files, QDir::Time);
+    if (!newlySavedPath.isEmpty())
+        _lastSavedReplayPath = QFileInfo(newlySavedPath).absoluteFilePath();
+    const auto samePath = [](const QString& first, const QString& second) {
+        return first.compare(second, Qt::CaseInsensitive) == 0;
+    };
+    auto files = QDir(_directory).entryInfoList({QStringLiteral("*.bin")}, QDir::Files, QDir::Time);
+    // Save Replay As can publish outside the library folder. Keep that BIN
+    // available during this session without changing the recording directory.
+    const QFileInfo lastSaved(_lastSavedReplayPath);
+    if (lastSaved.isFile() && std::none_of(files.cbegin(), files.cend(), [&](const QFileInfo& file) {
+            return samePath(file.absoluteFilePath(), _lastSavedReplayPath);
+        }))
+        files.prepend(lastSaved);
     const int count = static_cast<int>(files.size());
     _library->setRowCount(count);
     int selected = -1;
+    int newlySaved = -1;
     for (int row = 0; row < count; ++row)
     {
         const auto& file = files[row];
@@ -1002,11 +1015,18 @@ void AerodynamicDiagnosticsWindow::refreshLibrary()
                 item->setData(Qt::UserRole, entry.path);
             _library->setItem(row, col, item);
         }
-        if (entry.path == oldPath)
+        if (samePath(entry.path, oldPath))
             selected = row;
+        if (!newlySavedPath.isEmpty() && samePath(entry.path, _lastSavedReplayPath))
+            newlySaved = row;
     }
     if (count > 0)
-        _library->setCurrentCell(selected >= 0 ? selected : 0, 0);
+    {
+        const int row = newlySaved >= 0 ? newlySaved : std::max(0, selected);
+        _library->setCurrentCell(row, 0);
+        if (newlySaved >= 0)
+            _library->scrollToItem(_library->item(row, 0));
+    }
 }
 
 QString AerodynamicDiagnosticsWindow::defaultFileName(const QString& prefix, const QDateTime& localTime) const
@@ -1136,7 +1156,7 @@ void AerodynamicDiagnosticsWindow::saveReplayAs()
     {
         showNotice(tr("Saved %1 · %2 s").arg(QFileInfo(path).fileName())
                    .arg(body->getFlightRecorder().totalTime(), 0, 'f', 2), QDir::toNativeSeparators(path));
-        refreshLibrary();
+        refreshLibrary(path);
     }
     else
         showNotice(tr("Could not save the replay. It is still in memory."),
@@ -1281,6 +1301,7 @@ void AerodynamicDiagnosticsWindow::handleCsvWriteFailure(const QString& error)
 void AerodynamicDiagnosticsWindow::finishRecording(const QString& error)
 {
     QStringList messages, locations;
+    QString savedBin;
     bool failed = !error.isEmpty() || !_csvError.isEmpty();
     if (!_csvError.isEmpty())
         messages << _csvError;
@@ -1315,6 +1336,7 @@ void AerodynamicDiagnosticsWindow::finishRecording(const QString& error)
         }
         else if (ReplayLibrary::save(body, _replayPath, _recordingAirport, _recordingDate, &saveError))
         {
+            savedBin = _replayPath;
             messages.prepend(tr("Saved %1 · %2 s.").arg(QFileInfo(_replayPath).fileName())
                              .arg(body.getFlightRecorder().totalTime(), 0, 'f', 2));
             locations.prepend(QDir::toNativeSeparators(_replayPath));
@@ -1336,7 +1358,7 @@ void AerodynamicDiagnosticsWindow::finishRecording(const QString& error)
     _csvButton->setText(tr("Start CSV Only"));
     showNotice(messages.join(QLatin1Char(' ')), locations.join(QLatin1Char('\n')), failed);
     refreshRecordings();
-    refreshLibrary();
+    refreshLibrary(savedBin);
     _simulator.resetTimer();
     updatePolling();
 }
