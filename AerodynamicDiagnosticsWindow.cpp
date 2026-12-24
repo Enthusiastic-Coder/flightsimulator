@@ -743,7 +743,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
-        {tr("Mouse · cockpit centre"), tr("Hover over the joystick area and click MOUSE ON/OFF. Move the cursor to command roll and pitch, with steering or rudder where supported. See Mouse Controls to adjust the response.")},
+        {tr("Mouse · cockpit centre"), tr("Click inside the windscreen rectangle to toggle mouse flight control. The activation click starts at neutral. Move the cursor to command roll and pitch. See Mouse Controls to adjust the response.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
         {tr("Page Up / Page Down"), tr("Increase / decrease throttle on the Airbus and SR22.")},

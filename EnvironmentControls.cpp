@@ -237,15 +237,6 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
     painter.restore();
 }
 
-void EnvironmentControls::paintMouseToggle(QPainter& painter, const QRectF& rect, bool enabled, bool highlighted) const
-{
-    painter.save();
-    setBadgeStyle(painter);
-    drawBadge(painter, rect, enabled ? QStringLiteral("MOUSE ON") : QStringLiteral("MOUSE OFF"),
-              enabled || highlighted);
-    painter.restore();
-}
-
 void EnvironmentControls::scrub(qreal fraction)
 {
     fraction = std::clamp(fraction, 0.0, 1.0);

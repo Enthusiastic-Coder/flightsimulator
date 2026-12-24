@@ -108,7 +108,7 @@ protected:
     void endVideoCapture();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
-    void paintMouseJoystick(QPainter& painter, const RecordedMouseJoystick* replay = nullptr);
+    void paintMouseJoystick(QPainter& painter, bool enabled, const RecordedMouseJoystick* replay = nullptr);
     PlaybackPanel playbackPanel() const;
     void paintPlaybackControls(QPainter& painter, JSONRigidBody& body) const;
     bool pressPlaybackPanel(QPointF point);
@@ -138,7 +138,6 @@ protected:
     void dragCockpitThrottle(int y);
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
-    QRectF mouseToggleRect() const;
     QRectF mouseJoystickRect() const;
     void sampleMouseFlightInput();
     void handleSimulatorAction(EnvironmentControls::Action action);
@@ -329,10 +328,13 @@ private:
     OpenGLFontTexture _myFontTexture;
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
-    mutable std::optional<QPoint> _sampledMousePosition;
     std::array<MouseJoystickSettings, mouseJoystickProfileNames.size()> _mouseJoystickProfiles{};
     MouseJoystickInput _mouseFlightInput;
-    bool _mouseTogglePressed = false;
+    JSONRigidBody* _mouseToggleBody = nullptr;
+    const JSONRigidBody* _mouseNeutralBody = nullptr;
+    const JSONRigidBody* _mouseActivationBody = nullptr;
+    QPointF _mouseActivationOffset;
+    QPointF _pendingMousePosition;
     TrackerAirbusRigidBody* _gearLeverPressed = nullptr;
     JSONRigidBody* _pendingMouseToggle = nullptr;
 

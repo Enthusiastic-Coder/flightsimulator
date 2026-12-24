@@ -141,14 +141,17 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
         update();
         return;
     }
-    if (e->button() == Qt::LeftButton && _mouseTogglePressed)
+    if (e->button() == Qt::LeftButton && _mouseToggleBody)
     {
-        _mouseTogglePressed = false;
-        if (_cockpitView && mouseToggleRect().contains(e->position()))
+        const auto* pressedBody = std::exchange(_mouseToggleBody, nullptr);
+        auto* focus = _WorldSystem.focusedRigidBody();
+        if (_cockpitView && focus == pressedBody && focus->getState() != JSONRigidBody::STATE::PLAYBACK &&
+            mouseJoystickRect().contains(e->position()) && !mouseOverInstrumentControls(e->position()) &&
+            !landingGearLeverAt(landingGearPanelRect()).contains(e->position()) &&
+            !_cockpitThrottleViewport.contains(framebufferPoint(e->position())))
         {
-            auto* focus = _WorldSystem.focusedRigidBody();
-            if (focus && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
-                _pendingMouseToggle = _pendingMouseToggle == focus ? nullptr : focus;
+            _pendingMouseToggle = _pendingMouseToggle == focus ? nullptr : focus;
+            _pendingMousePosition = mapFromGlobal(QPointF(QCursor::pos()));
         }
         update();
         return;
@@ -172,6 +175,12 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 {
     releaseInstrumentOverlays();
+    _mouseToggleBody = nullptr;
+    _pendingMouseToggle = nullptr;
+    _mouseActivationBody = nullptr;
+    auto* focus = _WorldSystem.focusedRigidBody();
+    if (focus && focus->isUsingMouse() && activeMouseJoystickProfile())
+        _mouseNeutralBody = focus;
     if (auto* audi = dynamic_cast<AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
         if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
             audi->clearDriveInput();
@@ -230,14 +239,14 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
             return;
         _gearLeverPressed = nullptr;
     }
-    if (_mouseTogglePressed)
+    if (_mouseToggleBody)
     {
         if (e->buttons().testFlag(Qt::LeftButton))
         {
             update();
             return;
         }
-        _mouseTogglePressed = false;
+        _mouseToggleBody = nullptr;
     }
     if (_environment.move(e->position(), environmentViewport()))
     {
@@ -556,16 +565,6 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
             return;
         }
     }
-    if (e->button() == Qt::LeftButton && _cockpitView && mouseToggleRect().contains(e->position()))
-    {
-        auto* focus = _WorldSystem.focusedRigidBody();
-        if (focus && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
-        {
-            _mouseTogglePressed = true;
-            update();
-            return;
-        }
-    }
     Airport requestedAirport = _airport;
     auto action = EnvironmentControls::Action::None;
     if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this,
@@ -590,6 +589,19 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
                 _throttleDragBody = focus;
                 dragCockpitThrottle(point.y());
             }
+            return;
+        }
+    }
+    if (e->button() == Qt::LeftButton && _cockpitView && mouseJoystickRect().contains(e->position()) &&
+        !mouseOverInstrumentControls(e->position()))
+    {
+        auto* focus = _WorldSystem.focusedRigidBody();
+        if (focus && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
+        {
+            _mouseToggleBody = focus;
+            if (focus->isUsingMouse() && activeMouseJoystickProfile())
+                _mouseNeutralBody = focus;
+            update();
             return;
         }
     }
@@ -990,6 +1002,12 @@ void QtSimulatorWindow::refreshActiveCamera(bool snap)
     _airbusDisplays.invalidate();
     _performance.resetFrameHistory();
     releaseInstrumentOverlays();
+    _mouseToggleBody = nullptr;
+    _pendingMouseToggle = nullptr;
+    auto* focus = _WorldSystem.focusedRigidBody();
+    if (focus && focus->isUsingMouse() && activeMouseJoystickProfile())
+        _mouseNeutralBody = focus;
+    _mouseActivationBody = nullptr;
     _WorldSystem.updateCameraView();
     auto* view = _WorldSystem.getCameraView();
     _camera.setRemoteViewPtr(view);
@@ -1067,7 +1085,9 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _oceanSeconds = 0.0;
     _brakesSelected = false;
     _gearLeverPressed = nullptr;
-    _mouseTogglePressed = false;
+    _mouseToggleBody = nullptr;
+    _mouseNeutralBody = nullptr;
+    _mouseActivationBody = nullptr;
     _pendingMouseToggle = nullptr;
 
     const bool gibraltar = airport == Airport::LXGB;
@@ -1725,32 +1745,37 @@ void QtSimulatorWindow::onUpdate()
         const bool toggleMouse = _pendingMouseToggle != nullptr;
         const bool disableMouse = toggleMouse && focus->isUsingMouse();
         if (toggleMouse && !disableMouse)
+        {
             focus->setUsingMouse(true);
+            if (activeMouseJoystickProfile())
+            {
+                const auto bounds = mouseJoystickRect();
+                if (!bounds.isEmpty())
+                {
+                    // The activation point is neutral. Keep the normal pixels-to-travel ratio.
+                    const auto offset = _pendingMousePosition - bounds.center();
+                    _mouseActivationOffset = QPointF(std::clamp(2.0 * offset.x() / bounds.width(), -1.0, 1.0),
+                                                     std::clamp(2.0 * offset.y() / bounds.height(), -1.0, 1.0));
+                    _mouseActivationBody = focus;
+                }
+                _mouseNeutralBody = nullptr;
+            }
+        }
 
         sampleMouseFlightInput();
         if (!playback)
         {
-            _sampledMousePosition.reset();
             // Keep the mouse input centred for a full update before disabling it.
             if (acceptsA320Input || !dynamic_cast<BAAirbus320JSONRigidBody*>(focus))
                 _WorldSystem.onAsyncKeyPress(this, dt);
             if (focus && focus->getState() == JSONRigidBody::STATE::RECORDING)
             {
-                if (!_sampledMousePosition)
-                {
-                    int x, y;
-                    GetMousePos(x, y);
-                }
-                int widthPx, heightPx;
-                GetScreenDims(widthPx, heightPx);
                 const QRectF joystick = mouseJoystickRect();
-                const qreal halfWidthPx = joystick.width() * devicePixelRatio() / 2;
-                const qreal halfHeightPx = joystick.height() * devicePixelRatio() / 2;
-                if (halfWidthPx > 0 && halfHeightPx > 0)
+                if (!joystick.isEmpty())
                 {
-                    const QPoint position = *_sampledMousePosition;
-                    focus->sampleMouseJoystick((position.x() - widthPx / 2) / halfWidthPx,
-                                               (position.y() - heightPx / 2) / halfHeightPx,
+                    const auto displacement = _mouseFlightInput.suppressed ? MouseJoystickAxes{} : _mouseFlightInput.displacement;
+                    focus->sampleMouseJoystick(2.0 * displacement.roll / joystick.width(),
+                                               -2.0 * displacement.pitch / joystick.height(),
                                                focus->isUsingMouse(),
                                                QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
                 }
@@ -1762,7 +1787,11 @@ void QtSimulatorWindow::onUpdate()
         _performance.recordPhysics(physicsTimer.nsecsElapsed() / 1.0e6);
         _flightEffects.updateLive(_WorldSystem, dt, _environment.weather().conditions(), _environment.effects());
         if (disableMouse)
+        {
             focus->setUsingMouse(false);
+            _mouseNeutralBody = nullptr;
+            _mouseActivationBody = nullptr;
+        }
         _pendingMouseToggle = nullptr;
         _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
         _camera.onUpdate(dt);
@@ -2483,37 +2512,16 @@ void QtSimulatorWindow::onRender()
     if (!_cockpitView)
         return;
 
-    const QRectF rect = mouseToggleRect();
     if (focus->getState() == JSONRigidBody::STATE::PLAYBACK)
     {
         const auto& joystick = focus->recordedMouseJoystick();
         if (joystick.available)
-        {
-            paintMouseJoystick(painter, &joystick);
-            _environment.paintMouseToggle(painter, rect, joystick.enabled, joystick.buttonPressed);
-            if (joystick.buttonPressed)
-            {
-                painter.save();
-                painter.setRenderHint(QPainter::Antialiasing);
-                painter.setPen(QPen(QColor(88, 218, 246), 1.0));
-                painter.setBrush(Qt::NoBrush);
-                painter.drawRoundedRect(rect, 6, 6);
-                painter.restore();
-            }
-        }
+            paintMouseJoystick(painter, joystick.enabled, &joystick);
         return;
     }
 
-    if (_WorldSystem.isUsingMouse())
-        paintMouseJoystick(painter);
-
-    const QPointF cursor = mapFromGlobal(QCursor::pos());
-    if (_mouseTogglePressed || rect.contains(cursor) || mouseJoystickRect().contains(cursor))
-    {
-        const bool enabled = _WorldSystem.isUsingMouse() != (_pendingMouseToggle == focus);
-        _environment.paintMouseToggle(painter, rect, enabled,
-                                      _mouseTogglePressed || rect.contains(cursor));
-    }
+    const bool enabled = focus->isUsingMouse() != (_pendingMouseToggle == focus);
+    paintMouseJoystick(painter, enabled);
 }
 
 PlaybackPanel QtSimulatorWindow::playbackPanel() const
@@ -2672,48 +2680,29 @@ void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy,
     glEnable(GL_DEPTH_TEST);
 }
 
-void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, const RecordedMouseJoystick* replay)
+void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, bool enabled, const RecordedMouseJoystick* replay)
 {
     const QRectF bounds = mouseJoystickRect();
-    int widthPx, heightPx;
-    GetScreenDims(widthPx, heightPx);
-    const qreal pixelRatio = devicePixelRatio();
-    const QPointF centre((widthPx / 2) / pixelRatio, (heightPx / 2) / pixelRatio);
-    QPointF input;
-    if (replay)
-        input = centre + QPointF(replay->x * bounds.width() / 2, replay->y * bounds.height() / 2);
-    else
+    const QPointF centre = bounds.center();
+    QPointF marker = centre;
+    if (enabled)
     {
-#ifdef ANDROID
-        if (auto* body = _WorldSystem.focusedRigidBody())
-        {
-            static std::array<QPointF, 10> samples{};
-            static std::size_t index = 0;
-            samples[index] = QPointF(body->airGetAileron() * width() / 120.0,
-                                     -body->airGetPitch() * height() / 120.0);
-            index = (index + 1) % samples.size();
-
-            QPointF displacement;
-            for (const QPointF& sample : samples)
-                displacement += sample;
-            input = centre + displacement / samples.size();
-        }
-        else
-            input = centre;
-#else
-        int x, y;
-        GetMousePos(x, y);
-        input = QPointF(x / pixelRatio, y / pixelRatio);
-#endif
+        if (replay)
+            marker += QPointF(std::clamp(replay->x, -1.0, 1.0) * bounds.width() / 2,
+                              std::clamp(replay->y, -1.0, 1.0) * bounds.height() / 2);
+        else if (!_mouseFlightInput.suppressed)
+            marker += QPointF(_mouseFlightInput.normalised.roll * bounds.width() / 2,
+                              -_mouseFlightInput.normalised.pitch * bounds.height() / 2);
     }
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(QColor(204, 223, 235, 112), 1.0));
+    painter.setPen(QPen(enabled ? QColor(120, 214, 227, 105) : QColor(185, 205, 220, 64), 1.0));
+    painter.setBrush(QColor(12, 23, 36, enabled ? 48 : 32));
+    painter.drawRect(bounds);
     painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(bounds, 5, 5);
 
-    painter.setPen(QPen(QColor(204, 223, 235, 66), 1.0));
+    painter.setPen(QPen(QColor(204, 223, 235, 48), 1.0));
     painter.drawLine(QPointF(bounds.left(), centre.y()), QPointF(bounds.right(), centre.y()));
     painter.drawLine(QPointF(centre.x(), bounds.top()), QPointF(centre.x(), bounds.bottom()));
     constexpr int divisions = 5;
@@ -2731,16 +2720,16 @@ void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, const RecordedMous
         }
     }
 
-    painter.setPen(QPen(QColor(224, 241, 250, 180), 1.0));
+    painter.setPen(QPen(QColor(224, 241, 250, 70), 1.0));
     painter.drawEllipse(centre, 5, 5);
-    if (input != centre)
+    if (marker != centre)
     {
-        const QColor cyan(88, 218, 246);
-        painter.setPen(QPen(cyan, 1.5));
-        painter.drawLine(centre, input);
+        const QColor cyan(105, 218, 235, 142);
+        painter.setPen(QPen(cyan, 1.0));
+        painter.drawLine(centre, marker);
         painter.setPen(Qt::NoPen);
         painter.setBrush(cyan);
-        painter.drawEllipse(input, 3, 3);
+        painter.drawEllipse(marker, 2, 2);
     }
     painter.restore();
 }
@@ -3671,14 +3660,13 @@ void QtSimulatorWindow::OnInitPolyMode()
 #endif
 }
 
-QRectF QtSimulatorWindow::mouseToggleRect() const
-{
-    return QRectF(width() * 0.5 - 44, height() * 0.5 - 30, 88, 23);
-}
-
 QRectF QtSimulatorWindow::mouseJoystickRect() const
 {
-    return QRectF(width() * 0.4, height() * 0.4, width() * 0.2, height() * 0.2);
+    const qreal ratio = devicePixelRatio();
+    const int framebufferHeight = qRound(height() * ratio);
+    const int panelHeight = _WorldSystem.isCockpitCamera() && activeMouseJoystickProfile() ? framebufferHeight / 2 : 0;
+    const qreal centreY = (framebufferHeight - panelHeight) / (2 * ratio);
+    return QRectF(width() * 0.4, centreY - height() * 0.1, width() * 0.2, height() * 0.2);
 }
 
 std::optional<MouseJoystickProfile> QtSimulatorWindow::activeMouseJoystickProfile() const
@@ -3722,14 +3710,34 @@ void QtSimulatorWindow::sampleMouseFlightInput()
         return;
 
     const auto cursor = mapFromGlobal(QPointF(QCursor::pos()));
-    const auto delta = cursor - bounds.center();
+    auto* focus = _WorldSystem.focusedRigidBody();
+    if (_mouseActivationBody && (_mouseActivationBody != focus || !focus->isUsingMouse() ||
+                                  focus->getState() == JSONRigidBody::STATE::PLAYBACK))
+        _mouseActivationBody = nullptr;
+    auto delta = cursor - bounds.center();
+    if (_mouseActivationBody)
+        delta -= QPointF(_mouseActivationOffset.x() * bounds.width() / 2, _mouseActivationOffset.y() * bounds.height() / 2);
     _mouseFlightInput.displacement = {delta.x(), -delta.y()};
     _mouseFlightInput.normalised = {std::clamp(2.0 * delta.x() / bounds.width(), -1.0, 1.0),
                                    std::clamp(-2.0 * delta.y() / bounds.height(), -1.0, 1.0)};
-    auto* focus = _WorldSystem.focusedRigidBody();
+    if (_mouseNeutralBody && (_mouseNeutralBody != focus || !focus->isUsingMouse() ||
+                              focus->getState() == JSONRigidBody::STATE::PLAYBACK))
+        _mouseNeutralBody = nullptr;
     _mouseFlightInput.suppressed = !isRunning() || !isActive() || mouseControlNeutral() ||
         !QRectF(0, 0, width(), height()).contains(cursor) || !focus ||
         !focus->isUsingMouse() || !focus->getShowState() || focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+    if (_mouseNeutralBody && isActive() && !_mouseToggleBody && !_pendingMouseToggle &&
+        !mouseOverInstrumentControls(cursor))
+    {
+        if (const auto profile = activeMouseJoystickProfile())
+        {
+            const double deadzone = mouseJoystickSettings(*profile).deadzone;
+            // A half logical pixel permits rearming even when the exact centre falls between cursor pixels.
+            if (std::abs(delta.x()) <= std::max(0.5, bounds.width() * deadzone / 2) &&
+                std::abs(delta.y()) <= std::max(0.5, bounds.height() * deadzone / 2))
+                _mouseNeutralBody = nullptr;
+        }
+    }
     if (_mouseFlightInput.suppressed)
         return;
     if (const auto profile = activeMouseJoystickProfile())
@@ -3738,13 +3746,22 @@ void QtSimulatorWindow::sampleMouseFlightInput()
 
 void QtSimulatorWindow::GetMousePos(int& x, int& y) const
 {
-    QtGameLoop::GetMousePos(x, y);
-    _sampledMousePosition = QPoint(x, y);
+    if (!activeMouseJoystickProfile())
+    {
+        QtGameLoop::GetMousePos(x, y);
+        return;
+    }
+    // The existing steering consumers expect offsets from the full framebuffer midpoint.
+    GetScreenDims(x, y);
+    const auto displacement = _mouseFlightInput.suppressed ? MouseJoystickAxes{} : _mouseFlightInput.displacement;
+    x = x / 2 + qRound(displacement.roll * devicePixelRatio());
+    y = y / 2 - qRound(displacement.pitch * devicePixelRatio());
 }
 
 bool QtSimulatorWindow::mouseControlNeutral() const
 {
-    if (_playbackPanelBody || _mouseTogglePressed || _pendingMouseToggle)
+    if (_playbackPanelBody || _mouseToggleBody || _pendingMouseToggle ||
+        (_mouseNeutralBody && _mouseNeutralBody == _WorldSystem.focusedRigidBody()))
         return true;
     if (mouseOverInstrumentControls(mapFromGlobal(QCursor::pos())))
         return true;
