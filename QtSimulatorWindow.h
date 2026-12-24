@@ -62,8 +62,9 @@ public:
     ~QtSimulatorWindow();
     bool mouseControlNeutral() const override;
     const MouseJoystickInput& mouseFlightInput() const override { return _mouseFlightInput; }
-    MouseJoystickSettings mouseJoystickSettings() const { return _mouseJoystickSettings; }
-    void setMouseJoystickSettings(MouseJoystickSettings settings);
+    std::optional<MouseJoystickProfile> activeMouseJoystickProfile() const;
+    MouseJoystickSettings mouseJoystickSettings(MouseJoystickProfile profile) const;
+    void setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings);
     QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
     void cancelPendingApproachResets();
     void GetMousePos(int& x, int& y) const override;
@@ -297,7 +298,7 @@ private:
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
     mutable std::optional<QPoint> _sampledMousePosition;
-    MouseJoystickSettings _mouseJoystickSettings;
+    std::array<MouseJoystickSettings, mouseJoystickProfileNames.size()> _mouseJoystickProfiles{};
     MouseJoystickInput _mouseFlightInput;
     bool _mouseTogglePressed = false;
     TrackerAirbusRigidBody* _gearLeverPressed = nullptr;

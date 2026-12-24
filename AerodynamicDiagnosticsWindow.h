@@ -14,6 +14,8 @@
 
 class BAAirbus320JSONRigidBody;
 class JSONRigidBody;
+class MouseResponsePlot;
+class QComboBox;
 class QLabel;
 class QPushButton;
 class QTabWidget;
@@ -119,5 +121,7 @@ private:
     QPushButton* _saveReplayButton = nullptr;
     QPushButton* _memoryReplayButton = nullptr;
     QLabel* _mouseStatus = nullptr;
+    QComboBox* _mouseProfile = nullptr;
+    MouseResponsePlot* _mouseResponsePlot = nullptr;
     QTableWidget* _mouseTelemetry = nullptr;
 };

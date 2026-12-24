@@ -10,6 +10,7 @@
 #include "SimulatorShortcuts.h"
 #include "SR22RigidBody.h"
 
+#include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDoubleSpinBox>
@@ -25,11 +26,14 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTabWidget>
@@ -311,6 +315,108 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
 
 enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls };
 }
+
+class MouseResponsePlot final : public QWidget
+{
+public:
+    MouseResponsePlot()
+    {
+        setMinimumSize(310, 180);
+        setMouseTracking(true);
+    }
+
+    void setSettings(MouseJoystickSettings settings)
+    {
+        _settings = settings;
+        update();
+    }
+
+    void setLiveInput(std::optional<MouseJoystickInput> input)
+    {
+        _live = input;
+        update();
+    }
+
+protected:
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        const auto plot = plotRect();
+        _preview = plot.contains(event->position())
+            ? std::optional<double>(2.0 * (event->position().x() - plot.left()) / plot.width() - 1.0)
+            : std::nullopt;
+        update();
+    }
+
+    void leaveEvent(QEvent*) override
+    {
+        _preview.reset();
+        update();
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto plot = plotRect();
+        const auto point = [&plot](double input, double command) {
+            return QPointF(plot.center().x() + input * plot.width() / 2.0,
+                           plot.center().y() - command * plot.height() / 2.0);
+        };
+        painter.setPen(rule);
+        painter.drawRect(plot);
+        painter.fillRect(QRectF(point(-_settings.deadzone, 1.0), point(_settings.deadzone, -1.0)), QColor(50, 72, 92, 100));
+        painter.drawLine(point(-1, 0), point(1, 0));
+        painter.drawLine(point(0, -1), point(0, 1));
+        painter.setPen(muted);
+        painter.drawText(QPointF(4, 15), tr("Command"));
+        const QRectF inputLabels(plot.left(), plot.bottom() + 3, plot.width(), 20);
+        painter.drawText(inputLabels, Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("−1"));
+        painter.drawText(inputLabels, Qt::AlignCenter, tr("Mouse input"));
+        painter.drawText(inputLabels, Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("+1"));
+
+        QPainterPath roll, pitch;
+        roll.moveTo(point(-1, -1));
+        pitch.moveTo(point(-1, -1));
+        for (int i = 1; i <= 160; ++i)
+        {
+            const double input = i / 80.0 - 1.0;
+            const auto command = _settings.map({input, input});
+            roll.lineTo(point(input, command.roll));
+            pitch.lineTo(point(input, command.pitch));
+        }
+        painter.setPen(QPen(accent, 2));
+        painter.drawPath(roll);
+        painter.drawText(QPointF(plot.right() - 100, 15), tr("Roll"));
+        painter.setPen(QPen(amber, 2));
+        painter.drawPath(pitch);
+        painter.drawText(QPointF(plot.right() - 54, 15), tr("Pitch"));
+
+        if (_preview)
+        {
+            const double input = *_preview;
+            const auto command = _settings.map({input, input});
+            painter.setPen(QPen(muted, 1, Qt::DashLine));
+            painter.drawLine(point(input, -1), point(input, 1));
+            painter.setPen(ink);
+            painter.drawText(QPointF(plot.left(), height() - 5), tr("Preview %1   Roll %2   Pitch %3")
+                .arg(signedNumber(input, 3), signedNumber(command.roll, 3), signedNumber(command.pitch, 3)));
+        }
+        else if (_live)
+        {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(accent);
+            painter.drawEllipse(point(_live->normalised.roll, _live->processed.roll), 4, 4);
+            painter.setBrush(amber);
+            painter.drawEllipse(point(_live->normalised.pitch, _live->processed.pitch), 4, 4);
+        }
+    }
+
+private:
+    QRectF plotRect() const { return QRectF(rect()).adjusted(12, 22, -12, -43); }
+    MouseJoystickSettings _settings;
+    std::optional<MouseJoystickInput> _live;
+    std::optional<double> _preview;
+};
 
 AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& simulator, Aircraft aircraft,
     std::function<JSONRigidBody*()> focusedBody, std::function<QString()> airportCode, QString directory,
@@ -697,8 +803,27 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
 {
     auto* root = page(_tabs, tr("Mouse Controls"));
     auto* response = section(root, tr("Virtual joystick response"));
+    auto* layout = new QHBoxLayout;
+    response->addLayout(layout);
     auto* settings = new QGridLayout;
-    response->addLayout(settings);
+    layout->addLayout(settings);
+    _mouseResponsePlot = new MouseResponsePlot;
+    layout->addWidget(_mouseResponsePlot, 1);
+    _mouseProfile = new QComboBox;
+    for (const auto* name : mouseJoystickProfileNames)
+        _mouseProfile->addItem(QString::fromLatin1(name));
+    _mouseProfile->setCurrentIndex(static_cast<int>(_simulator.activeMouseJoystickProfile().value_or(MouseJoystickProfile::A320)));
+    auto* profileLabel = new QLabel(tr("Aircraft profile"));
+    profileLabel->setBuddy(_mouseProfile);
+    settings->addWidget(profileLabel, 0, 0);
+    settings->addWidget(_mouseProfile, 0, 1);
+
+    struct Field
+    {
+        QDoubleSpinBox* box;
+        double MouseJoystickSettings::* member;
+        double scale;
+    };
     const auto setting = [this, settings](int row, const QString& label, const QString& suffix,
         double MouseJoystickSettings::* member, double scale, double minimum, double maximum, double step) {
         auto* caption = new QLabel(label);
@@ -707,29 +832,45 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         field->setRange(minimum, maximum);
         field->setSingleStep(step);
         field->setKeyboardTracking(false);
-        field->setValue(_simulator.mouseJoystickSettings().*member * scale);
         caption->setBuddy(field);
         settings->addWidget(caption, row, 0);
         settings->addWidget(field, row, 1, Qt::AlignLeft);
         connect(field, &QDoubleSpinBox::valueChanged, this, [this, member, scale](double value) {
-            auto settings = _simulator.mouseJoystickSettings();
+            const auto profile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
+            auto settings = _simulator.mouseJoystickSettings(profile);
             settings.*member = value / scale;
-            _simulator.setMouseJoystickSettings(settings);
+            _simulator.setMouseJoystickSettings(profile, settings);
+            _mouseResponsePlot->setSettings(_simulator.mouseJoystickSettings(profile));
         });
+        return Field{field, member, scale};
     };
-    setting(0, tr("Deadzone"), tr(" %"), &MouseJoystickSettings::deadzone, 100.0,
-        0.0, MouseJoystickSettings::maxDeadzone * 100.0, 0.5);
-    setting(1, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
-        MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05);
-    setting(2, tr("Pitch sensitivity"), tr(" ×"), &MouseJoystickSettings::pitchSensitivity, 1.0,
-        MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05);
-    setting(3, tr("Exponential response"), tr(" %"), &MouseJoystickSettings::exponential,
-        100.0, 0.0, 100.0, 5.0);
-    note(tr("Higher sensitivity makes the response quicker near centre. Increasing exponential response softens the centre while keeping full travel at the edges."), response);
+    const std::array fields{
+        setting(1, tr("Dead zone"), tr(" %"), &MouseJoystickSettings::deadzone, 100.0,
+            0.0, MouseJoystickSettings::maxDeadzone * 100.0, 0.5),
+        setting(2, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
+            MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05),
+        setting(3, tr("Pitch sensitivity"), tr(" ×"), &MouseJoystickSettings::pitchSensitivity, 1.0,
+            MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05),
+        setting(4, tr("Roll expo"), tr(" %"), &MouseJoystickSettings::rollExpo, 100.0, 0.0, 100.0, 5.0),
+        setting(5, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0)
+    };
+    const auto showProfile = [this, fields](int index) {
+        const auto settings = _simulator.mouseJoystickSettings(static_cast<MouseJoystickProfile>(index));
+        for (const auto& field : fields)
+        {
+            const QSignalBlocker blocker(field.box);
+            field.box->setValue(settings.*field.member * field.scale);
+        }
+        _mouseResponsePlot->setSettings(settings);
+        refreshMouseControls();
+    };
+    connect(_mouseProfile, &QComboBox::currentIndexChanged, this, showProfile);
+    note(tr("Hover over the graph to preview commands. Live dots appear while flying the selected profile. Higher expo softens the centre and keeps full travel at the edges."), response);
 
     auto* telemetry = section(root, tr("Live input and control surfaces"));
     _mouseStatus = note({}, telemetry);
     _mouseTelemetry = table(telemetry, {tr("Stage"), tr("Roll / left aileron"), tr("Pitch / left elevator")}, 5, 120, 245);
+    showProfile(_mouseProfile->currentIndex());
     root->addStretch();
 }
 
@@ -740,6 +881,10 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     const auto& input = _simulator.mouseFlightInput();
     const bool playback = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
     const bool live = surfaces && !playback && body->isUsingMouse() && !input.suppressed;
+    const auto activeProfile = _simulator.activeMouseJoystickProfile();
+    const auto shownProfile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
+    _mouseResponsePlot->setLiveInput(live && activeProfile == shownProfile
+        ? std::optional<MouseJoystickInput>(input) : std::nullopt);
     if (!surfaces)
         status(_mouseStatus, tr("Flight-control telemetry is unavailable for this vehicle."), muted);
     else if (playback)

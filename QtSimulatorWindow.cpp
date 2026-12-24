@@ -3255,6 +3255,17 @@ void QtSimulatorWindow::processInputsForCamera()
 void QtSimulatorWindow::saveSettings()
 {
     const auto filename = QStringLiteral("lastpos.json");
+    QJsonObject mouseProfiles;
+    for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
+    {
+        const auto& mouse = _mouseJoystickProfiles[i];
+        mouseProfiles.insert(QString::fromLatin1(mouseJoystickProfileNames[i]), QJsonObject{
+            {QStringLiteral("Deadzone"), mouse.deadzone},
+            {QStringLiteral("RollSensitivity"), mouse.rollSensitivity},
+            {QStringLiteral("PitchSensitivity"), mouse.pitchSensitivity},
+            {QStringLiteral("RollExpo"), mouse.rollExpo},
+            {QStringLiteral("PitchExpo"), mouse.pitchExpo}});
+    }
     QJsonObject state{
         {QStringLiteral("Airport"), _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")},
         {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
@@ -3264,11 +3275,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
-        {QStringLiteral("MouseJoystick"), QJsonObject{
-            {QStringLiteral("Deadzone"), _mouseJoystickSettings.deadzone},
-            {QStringLiteral("RollSensitivity"), _mouseJoystickSettings.rollSensitivity},
-            {QStringLiteral("PitchSensitivity"), _mouseJoystickSettings.pitchSensitivity},
-            {QStringLiteral("Exponential"), _mouseJoystickSettings.exponential}}},
+        {QStringLiteral("MouseJoystickProfiles"), mouseProfiles},
         {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
@@ -3327,12 +3334,24 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
-    const auto mouse = state.value(QStringLiteral("MouseJoystick")).toObject();
+    const auto legacyMouse = state.value(QStringLiteral("MouseJoystick")).toObject();
+    const auto mouseProfiles = state.value(QStringLiteral("MouseJoystickProfiles")).toObject();
     const MouseJoystickSettings defaults;
-    setMouseJoystickSettings({mouse.value(QStringLiteral("Deadzone")).toDouble(defaults.deadzone),
-        mouse.value(QStringLiteral("RollSensitivity")).toDouble(defaults.rollSensitivity),
-        mouse.value(QStringLiteral("PitchSensitivity")).toDouble(defaults.pitchSensitivity),
-        mouse.value(QStringLiteral("Exponential")).toDouble(defaults.exponential)});
+    // The legacy default was linear, so migrate zero to the new per-axis defaults.
+    const auto legacyExpo = legacyMouse.value(QStringLiteral("Exponential")).toDouble();
+    for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
+    {
+        const auto mouse = mouseProfiles.value(QString::fromLatin1(mouseJoystickProfileNames[i])).toObject();
+        const auto setting = [&mouse, &legacyMouse](const QString& key, double fallback) {
+            return mouse.value(key).toDouble(legacyMouse.value(key).toDouble(fallback));
+        };
+        _mouseJoystickProfiles[i] = MouseJoystickSettings{
+            setting(QStringLiteral("Deadzone"), defaults.deadzone),
+            setting(QStringLiteral("RollSensitivity"), defaults.rollSensitivity),
+            setting(QStringLiteral("PitchSensitivity"), defaults.pitchSensitivity),
+            mouse.value(QStringLiteral("RollExpo")).toDouble(legacyExpo > 0.0 ? legacyExpo : defaults.rollExpo),
+            mouse.value(QStringLiteral("PitchExpo")).toDouble(legacyExpo > 0.0 ? legacyExpo : defaults.pitchExpo)}.bounded();
+    }
     _diagnosticsDirectory = state.value(QStringLiteral("DiagnosticsDirectory")).toString();
 }
 
@@ -3356,9 +3375,28 @@ QRectF QtSimulatorWindow::mouseJoystickRect() const
     return QRectF(width() * 0.4, height() * 0.4, width() * 0.2, height() * 0.2);
 }
 
-void QtSimulatorWindow::setMouseJoystickSettings(MouseJoystickSettings settings)
+std::optional<MouseJoystickProfile> QtSimulatorWindow::activeMouseJoystickProfile() const
 {
-    _mouseJoystickSettings = settings.bounded();
+    const auto* body = _WorldSystem.focusedRigidBody();
+    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(body))
+        return MouseJoystickProfile::A320;
+    if (dynamic_cast<const BAAirbus380JSONRigidBody*>(body))
+        return MouseJoystickProfile::A380;
+    if (dynamic_cast<const SR22RigidBody*>(body))
+        return MouseJoystickProfile::SR22;
+    if (dynamic_cast<const HarrierJSONRigidBody*>(body))
+        return MouseJoystickProfile::Harrier;
+    return std::nullopt;
+}
+
+MouseJoystickSettings QtSimulatorWindow::mouseJoystickSettings(MouseJoystickProfile profile) const
+{
+    return _mouseJoystickProfiles[static_cast<std::size_t>(profile)];
+}
+
+void QtSimulatorWindow::setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings)
+{
+    _mouseJoystickProfiles[static_cast<std::size_t>(profile)] = settings.bounded();
     update();
 }
 
@@ -3378,8 +3416,10 @@ void QtSimulatorWindow::sampleMouseFlightInput()
     _mouseFlightInput.suppressed = !isRunning() || !isActive() || mouseControlNeutral() ||
         !QRectF(0, 0, width(), height()).contains(cursor) || !focus ||
         !focus->isUsingMouse() || !focus->getShowState() || focus->getState() == JSONRigidBody::STATE::PLAYBACK;
-    if (!_mouseFlightInput.suppressed)
-        _mouseFlightInput.processed = _mouseJoystickSettings.map(_mouseFlightInput.normalised);
+    if (_mouseFlightInput.suppressed)
+        return;
+    if (const auto profile = activeMouseJoystickProfile())
+        _mouseFlightInput.processed = mouseJoystickSettings(*profile).map(_mouseFlightInput.normalised);
 }
 
 void QtSimulatorWindow::GetMousePos(int& x, int& y) const
