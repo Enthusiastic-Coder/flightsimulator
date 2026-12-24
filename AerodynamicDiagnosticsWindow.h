@@ -43,6 +43,7 @@ public:
     bool isRecording() const { return _recordingBody != nullptr; }
     bool isNativeRecording() const { return isRecording() && _nativeRecording; }
     void showRecordingLibrary();
+    void showAndActivate();
     void playLastReplay();
     QString csvDirectory() const { return _directory; }
     QString toolbarStatus() const;

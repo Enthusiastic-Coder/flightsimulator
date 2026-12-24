@@ -429,7 +429,6 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
 {
     setWindowTitle(tr("FlightSimulator | Aerodynamic diagnostics"));
     setWindowModality(Qt::NonModal);
-    setAttribute(Qt::WA_ShowWithoutActivating);
     resize(1120, 760);
     setMinimumSize(720, 470);
     setStyleSheet(R"(
@@ -776,7 +775,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Shift+R"), tr("Start / stop native recording. Also available as RECORD.")},
         {tr("Alt+R"), tr("Open the Recording Library. Also available as PLAYBACK.")},
         {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
-        {keyText(diagnostics), tr("Show / hide this diagnostics window.")},
+        {keyText(diagnostics), tr("Open or focus diagnostics from the simulator. Press again in diagnostics to hide it.")},
         {tr("Esc"), tr("Close the simulator window.")},
     });
     bindings(tr("Environment and rendering"), {
@@ -1178,6 +1177,13 @@ void AerodynamicDiagnosticsWindow::showRecordingLibrary()
     else
         _tabs->setCurrentIndex(Recordings);
     refreshRecordings();
+    showAndActivate();
+}
+
+void AerodynamicDiagnosticsWindow::showAndActivate()
+{
+    if (isMinimized())
+        setWindowState(windowState() & ~Qt::WindowMinimized);
     show();
     raise();
     activateWindow();

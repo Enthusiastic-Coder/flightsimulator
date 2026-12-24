@@ -1534,8 +1534,7 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (e->isAutoRepeat())
             return;
-        auto& window = aerodynamicWindow();
-        window.setVisible(!window.isVisible());
+        aerodynamicWindow().showAndActivate();
         return;
     }
     if (key == SimulatorShortcuts::landingGear)
