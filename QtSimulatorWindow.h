@@ -72,6 +72,7 @@ public:
     void setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings);
     const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
     void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
+    FramePerformance& performanceCapture() { return _performance; }
     int instrumentRefreshRate(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.refreshRate(display); }
     AirbusCockpitDisplays::Statistics instrumentStatistics(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.statistics(display); }
     void setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz);

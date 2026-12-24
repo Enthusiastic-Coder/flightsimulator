@@ -17,6 +17,7 @@
 #include "HeightData.h"
 
 #include "OpenGLRenderer.h"
+#include "FramePerformance.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -892,10 +893,14 @@ bool WorldSystem::isUsingMouse()
 
 void WorldSystem::RenderTerrain(Renderer* r, bool bLand, bool bReflection, unsigned int shadowMapCount, GPSLocation cameraPos)
 {
-    _TerrainCollection.Render(r, bLand, bReflection, shadowMapCount, cameraPos);
+    {
+        FramePerformance::Scope timing(r->performance(), bLand ? FramePerformance::Terrain : FramePerformance::Ocean);
+        _TerrainCollection.Render(r, bLand, bReflection, shadowMapCount, cameraPos);
+    }
 
 	if(bLand)	
     {
+        FramePerformance::Scope timing(r->performance(), FramePerformance::Pavement);
         glEnable(GL_BLEND);
         _TerrainCollection.RenderChildren(r, shadowMapCount, cameraPos);
         glDisable(GL_BLEND);
@@ -903,11 +908,11 @@ void WorldSystem::RenderTerrain(Renderer* r, bool bLand, bool bReflection, unsig
 }
 
 void WorldSystem::RenderModels(Renderer* r, bool bReflection, unsigned int shadowMapCount, double dt,
-                              const JSONRigidBody* cockpitAircraft)
+                              const JSONRigidBody* cockpitAircraft, bool profileMainPass)
 {
     r->fLightingFraction = _fLightingFraction;
 
-    _rigidBodyCollection.Render(r, bReflection, shadowMapCount, dt, cockpitAircraft);
+    _rigidBodyCollection.Render(r, bReflection, shadowMapCount, dt, cockpitAircraft, profileMainPass);
 }
 
 void WorldSystem::RenderModelForceGenerators(Renderer* r)

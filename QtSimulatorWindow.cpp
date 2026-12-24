@@ -653,6 +653,7 @@ QtSimulatorWindow::QtSimulatorWindow() :
 
 {
     memset( _framerate, 0, sizeof(_framerate) );
+    connect(this, &QOpenGLWindow::frameSwapped, this, [this] { _performance.presented(); });
     auto* environmentTimer = new QTimer(this);
     connect(environmentTimer, &QTimer::timeout, this, [this] {
         auto& weather = _environment.weather();
@@ -2162,40 +2163,31 @@ void QtSimulatorWindow::sendAircraftSpotlights(QOpenGLShaderProgram& shader)
 void QtSimulatorWindow::RenderScene()
 {
     const bool gibraltar = _airport == Airport::LXGB;
-    QElapsedTimer passTimer;
-    if (!_videoCapture)
-    {
-        _performance.mark(FramePerformance::ReflectionStart);
-        passTimer.start();
-    }
+    auto* performance = _renderer->performance();
     if (gibraltar)
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Reflection);
         RenderReflection();
-    if (!_videoCapture)
+    }
     {
+        FramePerformance::Scope timing(performance, FramePerformance::Shadows);
+        RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, ShadowReference::nearMap.centreAhead, ShadowReference::nearMap.widthMetres);
         if (gibraltar)
-            _performance.recordReflection(passTimer.nsecsElapsed() / 1.0e6);
-        _performance.mark(FramePerformance::ReflectionEnd);
-        passTimer.restart();
+        {
+            RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, ShadowReference::middleMap.centreAhead, ShadowReference::middleMap.widthMetres);
+            RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, ShadowReference::farMap.centreAhead, ShadowReference::farMap.widthMetres);
+        }
     }
 
-    RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, ShadowReference::nearMap.centreAhead, ShadowReference::nearMap.widthMetres);
-    if (gibraltar)
-    {
-        RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, ShadowReference::middleMap.centreAhead, ShadowReference::middleMap.widthMetres);
-        RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, ShadowReference::farMap.centreAhead, ShadowReference::farMap.widthMetres);
-    }
-    if (!_videoCapture)
-    {
-        _performance.recordShadows(passTimer.nsecsElapsed() / 1.0e6);
-        _performance.mark(FramePerformance::ShadowEnd);
-    }
-
+    FramePerformance::Scope stateTiming(performance, FramePerformance::GlState);
     int width, height;
     GetScreenDims(width, height);
 
     constexpr int slot = 2;
     glFunctions().glActiveTexture(GL_TEXTURE0 + slot);
     _shadowDepthMap1.bind();
+    if (performance)
+        performance->recordTexture();
 
     if (gibraltar)
     {
@@ -2209,6 +2201,9 @@ void QtSimulatorWindow::RenderScene()
         _gibraltarGraphics->normalMap.bind();
         glFunctions().glActiveTexture(GL_TEXTURE0 + slot + 5);
         _gibraltarGraphics->distortionMap.bind();
+        if (performance)
+            for (int i = 0; i < 5; ++i)
+                performance->recordTexture();
     }
     glFunctions().glActiveTexture(GL_TEXTURE0);
 
@@ -2220,6 +2215,7 @@ void QtSimulatorWindow::RenderScene()
     sendAircraftSpotlights(shadowShader);
     _renderer->fLightingFraction = _WorldSystem.getLightFraction();
 
+    stateTiming.finish();
     const unsigned int shadowCount = gibraltar ? 3 : 1;
     _WorldSystem.RenderTerrain(_renderer, true, false, shadowCount, _renderCameraView.getPosition());
     glEnable(GL_BLEND);
@@ -2231,12 +2227,13 @@ void QtSimulatorWindow::RenderScene()
                                dynamic_cast<const SR22RigidBody*>(focus));
 
     _WorldSystem.RenderModels(_renderer, false, shadowCount,
-                              renderStepSeconds(), hideExterior ? focus : nullptr);
+                              renderStepSeconds(), hideExterior ? focus : nullptr, true);
 
     glDisable(GL_BLEND);
 
     if (gibraltar)
     {
+        FramePerformance::Scope oceanSetup(performance, FramePerformance::Ocean);
         if (auto* enhanced = _gibraltarGraphics->enhancedOceanShader.get())
         {
             _renderer->useProgram(*enhanced);
@@ -2282,6 +2279,7 @@ void QtSimulatorWindow::RenderScene()
             _gibraltarGraphics->waterShader->setUniformValue("normalMap", slot + 4);
             _gibraltarGraphics->waterShader->setUniformValue("dudvMap", slot + 5);
         }
+        oceanSetup.finish();
         _WorldSystem.RenderTerrain(_renderer, false, false, shadowCount, _renderCameraView.getPosition());
     }
     glEnable(GL_BLEND);
@@ -2301,6 +2299,7 @@ void QtSimulatorWindow::RenderScene()
 
 bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const QDateTime& utc)
 {
+    auto* performance = _renderer->performance();
     OpenGLPipeline& pipeline = OpenGLPipeline::Get(0);
     auto* cameraBody = _WorldSystem.focusedRigidBody();
     const auto* replay = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK
@@ -2334,21 +2333,31 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
 
     setupCameraOrientation();
     const auto effectView = pipeline.GetView().Top();
-    updateEnvironment(utc);
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Environment);
+        updateEnvironment(utc);
+    }
     const bool replayEffects = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK;
     if (replayEffects)
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::ReplayEffects, false);
         _flightEffects.updateReplay(_WorldSystem, *cameraBody,
             _videoCapture ? _videoCapture->weather : _environment.weather().conditions(),
             _environment.effects(), bool(_videoCapture));
+    }
     else
         _flightEffects.resetReplay();
     glClearColor(80.0/255, 121.0/255, 168.0/255, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-    OnRenderSkyBox();
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Sky);
+        OnRenderSkyBox();
+    }
 
     OnInitPolyMode();
     setupCameraPosition();
 
+    FramePerformance::Scope aircraftPreparation(performance, FramePerformance::AircraftPreparation);
     bool loadingAircraft = false;
     const auto prepareAircraft = [&](JSONRigidBody* body, TrackerAircraftExterior& exterior)
     {
@@ -2366,6 +2375,14 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         prepareAircraft(body, body->exterior());
     if (_sr22)
         prepareAircraft(_sr22, _sr22->exterior());
+    aircraftPreparation.finish();
+    if (performance)
+    {
+        for (auto* body : _trackerAircraft)
+            performance->recordLod(QString::fromStdString(body->exterior().diagnosticLabel(true)));
+        if (_sr22)
+            performance->recordLod(QString::fromStdString(_sr22->exterior().diagnosticLabel(true)));
+    }
     if (loadingAircraft)
     {
         if (_videoCapture)
@@ -2376,6 +2393,7 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
 
     RenderScene();
 
+    FramePerformance::Scope lightingState(performance, FramePerformance::GlState);
     GLboolean writeDepth;
 
     glGetBooleanv(GL_DEPTH_WRITEMASK, &writeDepth);
@@ -2391,6 +2409,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    lightingState.finish();
+    FramePerformance::Scope lighting(performance, FramePerformance::Lighting);
     if (_environment.runwayLightsVisible())
     {
         _renderer->useProgram(*_runwayLightsShader);
@@ -2422,10 +2442,17 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         drawAircraftLights(body, body->exterior(), body->exteriorPose());
     if (_sr22)
         drawAircraftLights(_sr22, _sr22->exterior(), _sr22->exteriorPose());
-    _environmentClouds.render(*_renderer);
-    _flightEffects.render(*_renderer, _renderCameraView.getPosition(), effectView,
-                          pipeline.GetProjection().Top(), _skyConditions.daylight,
-                          _weatherVisibility.rangeMetres, _environment.effects(), replayEffects);
+    lighting.finish();
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Clouds);
+        _environmentClouds.render(*_renderer);
+    }
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Particles);
+        _flightEffects.render(*_renderer, _renderCameraView.getPosition(), effectView,
+                              pipeline.GetProjection().Top(), _skyConditions.daylight,
+                              _weatherVisibility.rangeMetres, _environment.effects(), replayEffects);
+    }
     glFunctions().glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
     OnInitPolyMode();
     glDepthMask(writeDepth);
@@ -2448,7 +2475,11 @@ void QtSimulatorWindow::onRender()
     GetScreenDims(cx, cy);
     if (cx <= 0 || cy <= 0)
         return;
-    const auto frame = qScopeGuard([this] { _performance.endFrame(); });
+    _renderer->setPerformance(_performance.detailed() ? &_performance : nullptr);
+    const auto frame = qScopeGuard([this] {
+        _performance.endFrame();
+        _renderer->setPerformance(nullptr);
+    });
     _cockpitView = _WorldSystem.isCockpitCamera();
     _cockpitThrottleViewport = {};
     _cockpitInstrumentViewports = {};
@@ -2461,25 +2492,62 @@ void QtSimulatorWindow::onRender()
     const int panelHeight = _cockpitView ? (audi ? driverPanelHeight(cx, cy) : cy / 2) : 0;
     const QSize reflection = _airport == Airport::LXGB && _gibraltarGraphics
         ? QSize(_gibraltarGraphics->reflectionTexture.width(), _gibraltarGraphics->reflectionTexture.height()) : QSize();
-    _performance.recordView(_cockpitView ? QStringLiteral("Cockpit") : QStringLiteral("Exterior"),
+    const auto depthSize = [](const QOpenGLTexture& map) { return QSize(map.width(), map.height()); };
+    const std::array<QSize, 3> shadowSizes{depthSize(_shadowDepthMap1),
+        _gibraltarGraphics ? depthSize(_gibraltarGraphics->shadowMap2) : QSize(),
+        _gibraltarGraphics ? depthSize(_gibraltarGraphics->shadowMap3) : QSize()};
+    static const char* cameraNames[] = {
+        "Free", "Fixed external", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld"
+    };
+    _performance.recordView(QString::fromLatin1(cameraNames[_WorldSystem.curViewIdx()]),
                             QSize(cx, cy), QSize(cx, cy - panelHeight), reflection, ratio,
-                            _airport == Airport::LXGB ? 3 : 1, redrawIntervalMilliseconds(), format().swapInterval());
+                            shadowSizes, redrawIntervalMilliseconds(), format().swapInterval());
     const auto utc = _environment.clock().utc();
     auto& pipeline = OpenGLPipeline::Get(0);
     pipeline.Push();
-    QElapsedTimer stage;
+    auto* performance = _renderer->performance();
     _performance.beginGpuFrame();
-    stage.start();
-    renderSceneFrame(cx, cy, panelHeight, utc);
-    _performance.recordScene(stage.nsecsElapsed() / 1.0e6);
-    _performance.mark(FramePerformance::SceneEnd);
-    stage.restart();
-
-    if (_cockpitView)
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Scene);
+        renderSceneFrame(cx, cy, panelHeight, utc);
+    }
+    if (performance)
+    {
+        const bool replay = focus && focus->getState() == JSONRigidBody::STATE::PLAYBACK;
+        const auto& weather = _environment.weather();
+        const auto& effects = _environment.effects();
+        const auto overlays = visibleInstrumentOverlays();
+        const QString settings = QStringLiteral(
+            "sky=%1; utc=%2; sky_live=%3; visibility_m=%4; metar=%5; weather_profile=%6; cloud_opacity=%7;"
+            " ocean=%8; runway_lights=%9; landing_lights=%10; smoke=%11; rubber=%12; contrails=%13;"
+            " aircraft_shadows=%14; wireframe=%15; overlays=%16%17%18; display_hz=%19/%20/%21;"
+            " zoom=%22; overcast=%23; cloud_base_ft=%24; cloud_coverage=%25; wind_kt=%26; wind_from=%27; shadow_debug=%28")
+            .arg(_environment.preset(), utc.toString(Qt::ISODate))
+            .arg(int(_environment.clock().isLive())).arg(_weatherVisibility.rangeMetres)
+            .arg(int(weather.live)).arg(int(weather.profile)).arg(weather.opacity)
+            .arg(!_gibraltarGraphics ? QStringLiteral("off") : _gibraltarGraphics->enhancedOceanShader
+                ? QStringLiteral("enhanced") : QStringLiteral("fallback"))
+            .arg(int(_environment.runwayLightsVisible())).arg(int(_environment.landingLightsOn()))
+            .arg(int(effects.smoke)).arg(int(effects.rubber)).arg(int(effects.contrails))
+            .arg(qEnvironmentVariable("FLIGHTSIM_AIRCRAFT_SHADOWS", QStringLiteral("default")))
+            .arg(int(_bUserPolygonLineView)).arg(int(overlays[0])).arg(int(overlays[1])).arg(int(overlays[2]))
+            .arg(instrumentRefreshRate(AirbusCockpitDisplays::Display::Pfd))
+            .arg(instrumentRefreshRate(AirbusCockpitDisplays::Nd))
+            .arg(instrumentRefreshRate(AirbusCockpitDisplays::Engine))
+            .arg(_renderCameraView.getZoom()).arg(_weatherVisibility.overcast)
+            .arg(weather.heightFeet).arg(weather.coverage).arg(weather.windKnots).arg(weather.windFrom)
+            .arg(int(global_fg_debug));
+        performance->recordContext(_airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL"),
+            settings, replay ? std::optional<double>(focus->getFlightRecorder().timeSoFar()) : std::nullopt,
+            replay && focus->playbackPaused(), replay ? focus->playbackSpeed() : 0.0);
+    }
+    if (_cockpitView && !audi)
+    {
+        FramePerformance::Scope timing(performance, FramePerformance::Cockpit);
         renderCockpitPanel(cx, cy, panelHeight);
-    _performance.addCockpit(stage.nsecsElapsed() / 1.0e6);
-    _performance.mark(FramePerformance::CockpitEnd);
+    }
 
+    FramePerformance::Scope ui(performance, FramePerformance::Ui);
     if (!global_info)
     {
         RenderFPS();
@@ -2498,28 +2566,16 @@ void QtSimulatorWindow::onRender()
 
     pipeline.Pop();
 
-    QElapsedTimer uiTimer;
-    uiTimer.start();
-    const auto ui = qScopeGuard([&] { _performance.recordUi(uiTimer.nsecsElapsed() / 1.0e6); });
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(ratio);
     QPainter painter(&paintDevice);
     const auto overlay = qScopeGuard([&] {
-        bool drewOverlay = false;
         if (instruments)
-        {
-            stage.restart();
-            drewOverlay = paintInstrumentOverlays(painter, size(), ratio, true, visibleInstrumentOverlays());
-            _performance.addCockpit(stage.nsecsElapsed() / 1.0e6);
-        }
-        if (!drewOverlay)
-        {
-            _performance.mark(FramePerformance::OverlayStart);
-            _performance.mark(FramePerformance::OverlayEnd);
-        }
+            paintInstrumentOverlays(painter, size(), ratio, true, visibleInstrumentOverlays());
     });
     if (_cockpitView && audi)
     {
+        // The vehicle panel is painted with the other UI in the same batch.
         paintDriverPanel(painter, QRectF(0, (cy - panelHeight) / ratio, cx / ratio, panelHeight / ratio), *audi);
     }
     if (!_cockpitView)
@@ -2918,11 +2974,10 @@ bool QtSimulatorWindow::paintInstrumentOverlays(QPainter& painter, QSizeF viewpo
     if (std::none_of(quads.begin(), quads.end(), [](const auto& quad) { return quad.first != nullptr; }))
         return false;
     painter.beginNativePainting();
-    if (interactive)
-        _performance.mark(FramePerformance::OverlayStart);
-    renderCockpitTextures({quads[0], quads[1], quads[2]});
-    if (interactive)
-        _performance.mark(FramePerformance::OverlayEnd);
+    {
+        FramePerformance::Scope timing(_renderer->performance(), FramePerformance::InstrumentOverlays);
+        renderCockpitTextures({quads[0], quads[1], quads[2]});
+    }
     painter.endNativePainting();
     for (int order = 0; order < 3; ++order)
     {
@@ -2950,6 +3005,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     if (scale <= 0)
         return;
 
+    FramePerformance::Scope instrumentUpdate(_renderer->performance(), FramePerformance::InstrumentUpdate);
     auto pfdParameters = _pfdParameters;
     pfdParameters.ils.runway = _ilsRunway;
     if (_ilsRunway != IlsRunway::Off && focus)
@@ -3133,6 +3189,8 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         _renderedPistonInstruments = pistonInstruments;
         _renderedThrottle = throttle;
     }
+
+    instrumentUpdate.finish();
 
     const int top = height - panelHeight;
     auto& pipeline = OpenGLPipeline::Get(_renderer->camID);

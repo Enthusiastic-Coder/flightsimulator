@@ -7,6 +7,7 @@
 class QOpenGLTexture;
 class QOpenGLBuffer;
 class QOpenGLShaderProgram;
+class FramePerformance;
 
 class Renderer
 {
@@ -46,12 +47,16 @@ public:
     void clearPrimitive();
 
     void Render();
+    FramePerformance* performance() const { return _performance; }
+    void setPerformance(FramePerformance* performance) { _performance = performance; }
+    void countDraw(GLenum mode, unsigned int count);
 
 
 private:
     void bindGenericBuffer(VertexType attribType, int attribSize, const float* data, QOpenGLBuffer* buffer);
 
     bool _bufferBindingFailed = false;
+    FramePerformance* _performance = nullptr;
 
     bool _indexBufferIsLocal = false;
     const unsigned short* _indexBufferPtr = 0;

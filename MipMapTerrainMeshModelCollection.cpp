@@ -6,6 +6,7 @@
 #include "MipMapTerrainMeshModelCollection.h"
 #include "MipMapTerrainMeshModel.h"
 #include "OpenGLRenderer.h"
+#include "FramePerformance.h"
 #include "OpenGLPipeline.h"
 #include "OceanReference.h"
 #include "GibraltarLayout.h"
@@ -71,7 +72,11 @@ void MipMapTerrainMeshModelCollection::Render(Renderer *args, bool bLand, bool b
 
         mat.bindMatrices(args->progId());
 
+        auto* performance = args->performance();
+        const auto before = performance ? performance->drawCount() : 0;
         it->Render(args, bLand, cameraPos);
+        if (performance)
+            performance->recordMeshSince(before);
 
         for (unsigned int shadowID = args->camID + 1; shadowID <= args->camID + shadowMapCount; ++shadowID)
 		{

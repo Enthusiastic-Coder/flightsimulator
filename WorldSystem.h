@@ -108,7 +108,7 @@ public:
 
     void RenderTerrain(Renderer *r, bool bLand, bool bReflection, unsigned int shadowMapCount, GPSLocation cameraPos);
     void RenderModels(Renderer *r, bool bReflection, unsigned int shadowMapCount, double dt,
-                      const JSONRigidBody* cockpitAircraft = nullptr);
+                      const JSONRigidBody* cockpitAircraft = nullptr, bool profileMainPass = false);
     void RenderModelForceGenerators(Renderer *r);
     void renderRunwayLights(Renderer& renderer, const GPSLocation& camera, std::int64_t elapsedMs, float daylight) const;
     const std::vector<std::pair<GPSLocation, GPSLocation>>& runwayEndpoints() const;

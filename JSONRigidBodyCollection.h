@@ -33,7 +33,7 @@ public:
 
 	void update( double dt );
     void Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt,
-                const JSONRigidBody* cockpitAircraft = nullptr);
+                const JSONRigidBody* cockpitAircraft = nullptr, bool profileMainPass = false);
     void RenderForceGenerators(Renderer *r);
 
     const JSONRigidBody* activeRigidBody() const;

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "OpenGLRenderer.h"
+#include "FramePerformance.h"
 #include "OpenGLPipeline.h"
 #include <QOpenGLBuffer>
 #include <QOpenGLTexture>
@@ -11,6 +12,8 @@ void Renderer::useProgram(QOpenGLShaderProgram& program)
 {
     if (!program.bind())
         qWarning("Could not bind shader program %u: %s", program.programId(), qPrintable(program.log()));
+    else if (_performance)
+        _performance->recordShader();
     _progId = &program;
 }
 
@@ -41,6 +44,13 @@ void Renderer::Render()
     }
     else
         glDrawArrays(_primitiveType, _offset, _count);
+    countDraw(_primitiveType, _count);
+}
+
+void Renderer::countDraw(GLenum mode, unsigned int count)
+{
+    if (_performance)
+        _performance->recordDraw(mode, count);
 }
 
 void Renderer::bindMaterial(Vector3F& diffuseColor, Vector3F& specularColor, float shininess)
@@ -60,7 +70,12 @@ void Renderer::bindMaterial(Vector3F& diffuseColor, Vector3F& specularColor, flo
 
 void Renderer::bindTexture(QOpenGLTexture* tex)
 {
-    if (tex != 0)  (_pTexture2D = tex)->bind();
+    if (tex)
+    {
+        (_pTexture2D = tex)->bind();
+        if (_performance)
+            _performance->recordTexture();
+    }
 }
 
 void Renderer::bindGenericBuffer(VertexType attribType, int attribSize, const float* data, QOpenGLBuffer* buffer)

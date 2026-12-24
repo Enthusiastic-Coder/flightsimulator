@@ -686,10 +686,10 @@ bool TrackerAircraftExterior::isLoading() const
     return _state->pending.valid();
 }
 
-std::string TrackerAircraftExterior::diagnosticLabel() const
+std::string TrackerAircraftExterior::diagnosticLabel(bool includeWhenHidden) const
 {
     const auto& state = *_state;
-    if (!state.diagnostics)
+    if (!state.diagnostics && !includeWhenHidden)
         return {};
 
     std::string label = state.active

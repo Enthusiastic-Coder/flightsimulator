@@ -10,6 +10,7 @@
 #include "TerrainMeshModel.h"
 #include "SRTM30HeightTerrainData.h"
 #include "OpenGLRenderer.h"
+#include "FramePerformance.h"
 #include <QOpenGLShaderProgram>
 #include "OpenGLPipeline.h"
 #include "Paths.h"
@@ -211,7 +212,11 @@ void MipMapTerrainMeshModel::RenderChildren(Renderer *r, unsigned int shadowMapC
                 OpenGLPipeline::Get(shadowID).ApplyLightBPMV(r->progId());
 			}
 
+            auto* performance = r->performance();
+            const auto before = performance ? performance->drawCount() : 0;
             it.meshModel->Render(r);
+            if (performance)
+                performance->recordMeshSince(before);
 
             for (unsigned int shadowID = r->camID + 1; shadowID <= r->camID + shadowMapCount; ++shadowID)
 			{

@@ -130,5 +130,8 @@ private:
     QTableWidget* _frameTimings = nullptr;
     QTableWidget* _instrumentTimings = nullptr;
     QLabel* _renderViewportInfo = nullptr;
+    QLabel* _renderCounterInfo = nullptr;
+    QLabel* _performanceCaptureInfo = nullptr;
+    QPushButton* _performanceCaptureButton = nullptr;
     QElapsedTimer _performanceRefresh;
 };

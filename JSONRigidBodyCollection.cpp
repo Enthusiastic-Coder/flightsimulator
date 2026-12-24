@@ -3,6 +3,11 @@
 #include "WorldSystem.h"
 #include "RigidBodyMeshManager.h"
 #include "OpenGLRenderer.h"
+#include "FramePerformance.h"
+#include "AircraftCarrierRigidBody.h"
+#include "CircularRunwayRigidBody.h"
+#include "HarrierRigidBody.h"
+#include "TrackerAirbusRigidBody.h"
 #include "HeightData.h"
 #include <algorithm>
 
@@ -158,15 +163,38 @@ void JSONRigidBodyCollection::update( double dt )
 }
 
 void JSONRigidBodyCollection::Render(Renderer *args, bool bReflection, unsigned int shadowMapCount, double dt,
-                                     const JSONRigidBody* cockpitAircraft)
+                                     const JSONRigidBody* cockpitAircraft, bool profileMainPass)
 {
+    auto* performance = profileMainPass ? args->performance() : nullptr;
+    const auto render = [&](JSONRigidBody* body, FramePerformance::Stage stage) {
+        FramePerformance::Scope timing(performance, stage);
+        const auto before = performance ? performance->drawCount() : 0;
+        body->Render(args, bReflection, shadowMapCount);
+        if (performance)
+            performance->recordMeshSince(before);
+    };
     for (JSONRigidBody* it : _bodyList)
         if (it != cockpitAircraft && it->getShowState())
-            it->Render(args, bReflection, shadowMapCount);
+        {
+            if (!performance)
+                it->Render(args, bReflection, shadowMapCount);
+            else
+            {
+                const bool aircraft = !dynamic_cast<AircraftCarrierJSONRigidBody*>(it) &&
+                    (it->typeMask(JSONRigidBody::Type::PLANE) || dynamic_cast<HarrierJSONRigidBody*>(it) ||
+                     dynamic_cast<TrackerAirbusRigidBody*>(it));
+                render(it, aircraft ? FramePerformance::Aircraft : FramePerformance::Vehicles);
+            }
+        }
 
     for (JSONRigidBody* it : _staticBodyList)
-		if (it->getShowState())
-            it->Render(args, bReflection, shadowMapCount);
+        if (it->getShowState())
+        {
+            if (!performance)
+                it->Render(args, bReflection, shadowMapCount);
+            else
+                render(it, dynamic_cast<CircularRunwayRigidBody*>(it) ? FramePerformance::Pavement : FramePerformance::Scenery);
+        }
 }
 
 void JSONRigidBodyCollection::RenderForceGenerators(Renderer* r)

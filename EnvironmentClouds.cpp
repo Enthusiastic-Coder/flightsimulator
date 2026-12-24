@@ -221,6 +221,7 @@ void EnvironmentClouds::render(Renderer& renderer)
     const auto uv = bind("textureIn", 2, offsetof(Vertex, u));
     glFunctions().glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, int(_vertices.size()));
+    renderer.countDraw(GL_TRIANGLES, static_cast<unsigned int>(_vertices.size()));
     glFunctions().glDisableVertexAttribArray(position);
     glFunctions().glDisableVertexAttribArray(colour);
     glFunctions().glDisableVertexAttribArray(uv);

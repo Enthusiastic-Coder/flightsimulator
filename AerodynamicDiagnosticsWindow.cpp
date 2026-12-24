@@ -922,8 +922,55 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
     auto* root = page(_tabs, tr("Performance"));
     auto* frame = section(root, tr("Frame timings"));
     _renderViewportInfo = note({}, frame);
-    _frameTimings = table(frame, {tr("Stage"), tr("CPU / wall"), tr("GPU elapsed")}, 11, 226, 245);
-    note(tr("Timings are in milliseconds. Frame interval includes time between draws. CPU submission and GPU elapsed time overlap. GPU samples exclude swap and CPU physics."), frame);
+    _renderCounterInfo = note({}, frame);
+    auto* capture = new QHBoxLayout;
+    frame->addLayout(capture);
+    _performanceCaptureButton = new QPushButton(tr("Start Performance Capture"));
+    auto* save = new QPushButton(tr("Save Performance CSV"));
+    capture->addWidget(_performanceCaptureButton);
+    capture->addWidget(save);
+    capture->addStretch();
+    _performanceCaptureInfo = note(tr("Capture up to 6,000 frames. GPU measurements are sampled and matched by frame ID."), frame);
+    connect(_performanceCaptureButton, &QPushButton::clicked, this, [this] {
+        auto& capture = _simulator.performanceCapture();
+        if (capture.capturing())
+            capture.stopCapture();
+        else
+        {
+            if (capture.capturedFrames() && QMessageBox::question(this, tr("Replace performance capture"),
+                tr("Start a new capture and replace the current performance samples?")) != QMessageBox::Yes)
+                return;
+            capture.startCapture();
+        }
+        refreshPerformance();
+    });
+    connect(save, &QPushButton::clicked, this, [this] {
+        const auto& capture = _simulator.performanceCapture();
+        if (!capture.capturedFrames())
+        {
+            QMessageBox::information(this, tr("Performance CSV"), tr("Start a capture to collect performance frames."));
+            return;
+        }
+        const QString name = QStringLiteral("FlightPerformance_%1.csv")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
+        const auto path = QFileDialog::getSaveFileName(this, tr("Save Performance CSV"),
+            QDir(_directory).filePath(name), tr("CSV files (*.csv)"));
+        if (path.isEmpty())
+            return;
+        QString error;
+        if (capture.saveCapture(path, error))
+            _performanceCaptureInfo->setText(tr("Saved %1 frames to %2.").arg(capture.capturedFrames()).arg(path));
+        else
+            QMessageBox::warning(this, tr("Performance CSV"), error);
+    });
+    _frameTimings = table(frame, {tr("Stage"), tr("Wall (ms)"), tr("GPU (ms)")},
+                          6 + FramePerformance::StageCount, 226, 245);
+    note(tr("Rows marked inclusive contain the indented rows beneath them. Scene rows cover the main view unless named shadow or reflection. "
+            "Landing-light shading is included in the receiving passes. Draw counts cover simulator GL draws across passes. "
+            "Qt painter internals and direct binds outside the tracked paths are excluded."), frame);
+    note(tr("Render-thread CPU time uses Windows thread accounting. It is coarse per frame, so compare averages. "
+            "A wall-time gap may include driver waits or OS scheduling. Paint end to frameSwapped includes Qt presentation work "
+            "and is an estimate. GPU timestamps may include idle gaps and are independent of wall time."), frame);
     auto* instruments = section(root, tr("Instrument timings and refresh rates"));
     _instrumentTimings = table(instruments, {tr("Instrument"), tr("Last paint (ms)"), tr("Redraws (Hz)"), tr("Texture"),
                                            tr("Renders"), tr("Hits"), tr("Misses")}, 3, 108, 185);
@@ -957,26 +1004,59 @@ void AerodynamicDiagnosticsWindow::refreshPerformance()
 {
     _performanceRefresh.start();
     const auto& sample = _simulator.performanceSample();
-    row(_frameTimings, 0, {tr("Frame interval (wall clock)"), number(sample.intervalMs), unavailable});
-    row(_frameTimings, 1, {tr("Total frame work"), number(sample.frameCpuMs), sample.gpu ? number(sample.gpu->frameMs) : unavailable});
-    row(_frameTimings, 2, {tr("3D scene"), number(sample.sceneCpuMs), sample.gpu ? number(sample.gpu->sceneMs) : unavailable});
-    row(_frameTimings, 3, {tr("Cockpit displays and composition"), number(sample.cockpitCpuMs), sample.gpu ? number(sample.gpu->cockpitMs) : unavailable});
+    const auto value = [](std::optional<double> ms) { return ms ? number(*ms) : unavailable; };
+    const auto size = [](QSize value) {
+        return value.isValid() ? QStringLiteral("%1 × %2").arg(value.width()).arg(value.height()) : unavailable;
+    };
+    row(_frameTimings, 0, {tr("Frame interval"), number(sample.intervalMs), unavailable});
+    row(_frameTimings, 1, {tr("Frame work (inclusive)"), number(sample.frameCpuMs), value(sample.gpuFrameMs)});
+    row(_frameTimings, 2, {tr("Frame render-thread CPU"), value(sample.frameThreadMs), unavailable});
+    row(_frameTimings, 3, {tr("Scene render-thread CPU"), value(sample.sceneThreadMs), unavailable});
     row(_frameTimings, 4, {tr("Physics / replay world update"), number(sample.physicsCpuMs), unavailable});
-    row(_frameTimings, 5, {tr("Current FPS"), sample.intervalMs > 0 ? number(1000.0 / sample.intervalMs, 1) : unavailable, unavailable});
-    row(_frameTimings, 6, {tr("Average frame interval"), number(sample.meanIntervalMs), unavailable});
-    row(_frameTimings, 7, {tr("95th percentile frame interval"), number(sample.p95IntervalMs), unavailable});
-    row(_frameTimings, 8, {tr("Shadow maps (within 3D scene)"), number(sample.shadowCpuMs),
-                          sample.gpu ? number(sample.gpu->shadowMs) : unavailable});
-    const bool reflects = sample.reflectionSize.isValid();
-    row(_frameTimings, 9, {tr("Ocean reflection (within 3D scene)"), reflects ? number(sample.reflectionCpuMs) : unavailable,
-                          reflects && sample.gpu ? number(sample.gpu->reflectionMs) : unavailable});
-    row(_frameTimings, 10, {tr("QPainter UI (includes enlarged overlays)"), number(sample.uiCpuMs), unavailable});
-    const auto size = [](const QSize& value) { return QStringLiteral("%1 × %2").arg(value.width()).arg(value.height()); };
-    _renderViewportInfo->setText(tr("%1 · framebuffer %2 px · 3D viewport %3 px · DPR %4\n"
-        "Redraw interval %5 ms · swap interval %6 · %7 shadow passes · reflection %8")
-        .arg(sample.camera, size(sample.framebuffer), size(sample.sceneViewport), number(sample.pixelRatio))
-        .arg(sample.redrawIntervalMs).arg(sample.swapInterval).arg(sample.shadowPasses)
-        .arg(reflects ? size(sample.reflectionSize) : tr("off")));
+    row(_frameTimings, 5, {tr("Paint end to frameSwapped"), value(sample.presentationMs), unavailable});
+    const QString stages[] = {
+        tr("3D scene (inclusive)"), tr("  Sky and atmosphere"), tr("  Environment setup"),
+        tr("  Replay effects reconstruction"), tr("  Aircraft LOD preparation"), tr("  Ocean reflection"),
+        tr("  Shadow depth"), tr("  Terrain"), tr("  Runways and taxiways"), tr("  Static airport scenery"),
+        tr("  Aircraft exteriors"), tr("  Other vehicles"), tr("  Main ocean surface"), tr("  Runway and aircraft lights"),
+        tr("  Clouds"), tr("  Particles and decals"), tr("  GL state and setup"), tr("Cockpit (inclusive)"),
+        tr("  Instrument updates"), tr("UI (inclusive)"), tr("  Enlarged instrument quads"), tr("  Unclassified scene"),
+        tr("  Cockpit composition (exclusive)"), tr("  Other UI (exclusive)")
+    };
+    static_assert(std::size(stages) == FramePerformance::StageCount);
+    int timingRow = 6;
+    const auto addStage = [&](FramePerformance::Stage stage) {
+        row(_frameTimings, timingRow++, {stages[stage], value(sample.cpu[stage]), value(sample.gpu[stage])});
+    };
+    for (int stage = FramePerformance::Scene; stage <= FramePerformance::GlState; ++stage)
+        addStage(static_cast<FramePerformance::Stage>(stage));
+    addStage(FramePerformance::SceneRemainder);
+    addStage(FramePerformance::Cockpit);
+    addStage(FramePerformance::InstrumentUpdate);
+    addStage(FramePerformance::CockpitComposition);
+    addStage(FramePerformance::Ui);
+    addStage(FramePerformance::InstrumentOverlays);
+    addStage(FramePerformance::UiRemainder);
+    _renderViewportInfo->setText(tr("%1 · %2 · framebuffer %3 px · 3D viewport %4 px · DPR %5\n"
+        "Redraw %6 ms · swap interval %7 · shadows %8 / %9 / %10 · reflection %11\n"
+        "%12 FPS · average %13 ms · p95 %14 ms · GPU frame %15 · pending %16 · ready after %17 ms")
+        .arg(sample.camera, sample.airport, size(sample.framebuffer), size(sample.sceneViewport), number(sample.pixelRatio))
+        .arg(sample.redrawIntervalMs).arg(sample.swapInterval)
+        .arg(size(sample.shadowSizes[0]), size(sample.shadowSizes[1]), size(sample.shadowSizes[2]), size(sample.reflectionSize))
+        .arg(sample.intervalMs > 0.0 ? number(1000.0 / sample.intervalMs, 1) : unavailable)
+        .arg(number(sample.meanIntervalMs), number(sample.p95IntervalMs))
+        .arg(sample.gpuFrameId ? QString::number(sample.gpuFrameId) : unavailable)
+        .arg(sample.pendingGpuFrames).arg(value(sample.gpuResultLagMs)));
+    _renderCounterInfo->setText(tr("Frame %1 · %2 tracked draw calls · %3 submitted triangles · %4 visible scene mesh instances\n"
+        "%5 tracked texture binds · %6 tracked shader binds · %7")
+        .arg(sample.id).arg(sample.draws).arg(sample.triangles).arg(sample.visibleMeshes)
+        .arg(sample.textures).arg(sample.shaders).arg(sample.aircraftLods.join(QStringLiteral(" | "))));
+    const auto& capture = _simulator.performanceCapture();
+    _performanceCaptureButton->setText(capture.capturing() ? tr("Stop Performance Capture") : tr("Start Performance Capture"));
+    if (capture.capturing())
+        _performanceCaptureInfo->setText(tr("Capturing · %1 frames").arg(capture.capturedFrames()));
+    else if (capture.capturedFrames() && !_performanceCaptureInfo->text().startsWith(tr("Saved")))
+        _performanceCaptureInfo->setText(tr("%1 frames ready to export.").arg(capture.capturedFrames()));
     const QString names[] = {tr("PFD"), tr("ND"), tr("Engine display")};
     for (int index = 0; index < 3; ++index)
     {

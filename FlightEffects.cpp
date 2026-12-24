@@ -420,6 +420,7 @@ void FlightEffects::render(Renderer& renderer, const GPSLocation& camera, const 
     glDisable(GL_CULL_FACE);
     glFunctions().glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, static_cast<int>(_vertices.size()));
+    renderer.countDraw(GL_TRIANGLES, static_cast<unsigned int>(_vertices.size()));
     if (culling)
         glEnable(GL_CULL_FACE);
     glFunctions().glDisableVertexAttribArray(position);

@@ -259,6 +259,7 @@ void RunwayLights::render(Renderer& renderer, const GPSLocation& camera, std::in
     const auto corner = bind("textureIn", 2, offsetof(Vertex, u));
     const auto style = bind("lampSpec", 4, offsetof(Vertex, size));
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_vertices.size()));
+    renderer.countDraw(GL_TRIANGLES, static_cast<unsigned int>(_vertices.size()));
     glFunctions().glDisableVertexAttribArray(position);
     glFunctions().glDisableVertexAttribArray(colour);
     glFunctions().glDisableVertexAttribArray(corner);

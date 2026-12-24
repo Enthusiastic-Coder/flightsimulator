@@ -4,62 +4,117 @@
 #include <QOpenGLTimerQuery>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <array>
 #include <optional>
+#include <vector>
 
 class FramePerformance
 {
 public:
+    enum Stage {
+        Scene, Sky, Environment, ReplayEffects, AircraftPreparation, Reflection, Shadows, Terrain,
+        Pavement, Scenery, Aircraft, Vehicles, Ocean, Lighting, Clouds, Particles, GlState,
+        Cockpit, InstrumentUpdate, Ui, InstrumentOverlays, SceneRemainder, CockpitComposition, UiRemainder, StageCount
+    };
+    using Timings = std::array<std::optional<double>, StageCount>;
     struct Sample
     {
-        double intervalMs = 0, frameCpuMs = 0, sceneCpuMs = 0, cockpitCpuMs = 0, physicsCpuMs = 0;
+        quint64 id = 0, gpuFrameId = 0;
+        double intervalMs = 0, frameCpuMs = 0, physicsCpuMs = 0;
         double meanIntervalMs = 0, p95IntervalMs = 0;
-        double shadowCpuMs = 0, reflectionCpuMs = 0, uiCpuMs = 0;
+        std::optional<double> frameThreadMs, sceneThreadMs, presentationMs, gpuFrameMs, gpuResultLagMs;
+        Timings cpu{}, gpu{};
         QSize framebuffer, sceneViewport, reflectionSize;
-        QString camera;
-        double pixelRatio = 1;
-        int shadowPasses = 0, redrawIntervalMs = 0, swapInterval = 0;
-        std::array<std::optional<double>, 3> instrumentCpuMs{};
+        std::array<QSize, 3> shadowSizes{};
+        QString camera, airport, settings;
+        QStringList aircraftLods;
+        std::optional<double> replaySeconds;
+        double replaySpeed = 0, pixelRatio = 1;
+        bool replayPaused = false;
+        int redrawIntervalMs = 0, swapInterval = 0, pendingGpuFrames = 0;
+        bool gpuSampleSkipped = false;
+        quint64 draws = 0, triangles = 0, visibleMeshes = 0, textures = 0, shaders = 0;
+        std::array<std::optional<double>, 3> instrumentCpuMs{}, instrumentFrameMs{};
         std::array<double, 3> instrumentHz{};
-        struct Gpu { double frameMs, sceneMs, cockpitMs, reflectionMs, shadowMs; };
-        std::optional<Gpu> gpu;
     };
 
-    enum Timestamp { SceneStart, ReflectionStart, ReflectionEnd, ShadowEnd, SceneEnd, CockpitEnd, OverlayStart, OverlayEnd, FrameEnd, Count };
+    class Scope
+    {
+    public:
+        Scope(FramePerformance* owner, Stage stage, bool gpu = true);
+        ~Scope();
+        void finish();
+        Scope(const Scope&) = delete;
+        Scope& operator=(const Scope&) = delete;
+    private:
+        FramePerformance* _owner;
+        Stage _stage;
+        QElapsedTimer _clock;
+        int _query = -1;
+        std::optional<double> _threadStart;
+    };
+
+    static const char* stageName(Stage stage);
     void setGpuEnabled(bool enabled);
+    bool detailed() const { return _requested || _capturing; }
     void resetFrameHistory();
     void beginFrame(double intervalMs);
     void beginGpuFrame();
-    void mark(Timestamp timestamp);
     void endFrame();
+    void presented();
     void release();
     void recordPhysics(double milliseconds) { _sample.physicsCpuMs = milliseconds; }
-    void recordScene(double milliseconds) { _sample.sceneCpuMs = milliseconds; }
-    void recordReflection(double milliseconds) { _sample.reflectionCpuMs = milliseconds; }
-    void recordShadows(double milliseconds) { _sample.shadowCpuMs = milliseconds; }
-    void recordUi(double milliseconds) { _sample.uiCpuMs = milliseconds; }
     void recordView(const QString& camera, QSize framebuffer, QSize viewport, QSize reflection, double pixelRatio,
-                    int shadowPasses, int redrawIntervalMs, int swapInterval);
-    void addCockpit(double milliseconds) { _sample.cockpitCpuMs += milliseconds; }
+                    const std::array<QSize, 3>& shadows, int redrawIntervalMs, int swapInterval);
+    void recordContext(QString airport, QString settings, std::optional<double> replaySeconds, bool paused, double speed);
+    void recordLod(const QString& selection) { if (detailed()) _sample.aircraftLods.push_back(selection); }
     void recordInstrument(int index, double milliseconds);
+    void recordDraw(GLenum mode, unsigned int count);
+    void recordTexture() { ++_sample.textures; }
+    void recordShader() { ++_sample.shaders; }
+    quint64 drawCount() const { return _sample.draws; }
+    void recordMeshSince(quint64 draws) { _sample.visibleMeshes += _sample.draws > draws; }
     const Sample& sample() const { return _sample; }
 
+    void startCapture();
+    void stopCapture() { _capturing = false; }
+    bool capturing() const { return _capturing; }
+    std::size_t capturedFrames() const { return _capture.size(); }
+    bool saveCapture(const QString& path, QString& error) const;
+
 private:
+    struct Segment
+    {
+        QOpenGLTimerQuery begin, end;
+        Stage stage = StageCount;
+    };
     struct QueryFrame
     {
-        std::array<QOpenGLTimerQuery, Count> queries;
-        bool pending = false;
-        quint64 viewGeneration = 0;
+        std::array<Segment, 64> segments;
+        int used = 0;
+        bool pending = false, incomplete = false;
+        quint64 id = 0, viewGeneration = 0;
+        qint64 submitMs = 0;
     };
+    int beginSegment(Stage stage);
+    void endSegment(int segment);
+    void recordStage(Stage stage, double milliseconds);
+    Sample* captured(quint64 id);
+
     Sample _sample;
-    QElapsedTimer _cpu, _refreshClock, _gpuClock;
+    QElapsedTimer _cpu, _refreshClock, _gpuClock, _paintEnd;
+    std::optional<double> _threadStart;
     std::array<int, 3> _refreshCount{};
     std::array<double, 512> _intervals{};
     std::size_t _nextInterval = 0, _intervalCount = 0;
     std::array<std::optional<double>, 3> _lastInstrumentMs{};
     std::array<QueryFrame, 3> _queryFrames;
     QueryFrame* _gpuFrame = nullptr;
-    quint64 _viewGeneration = 0;
-    bool _gpuRequested = false;
-    bool _gpuSupported = true;
+    quint64 _viewGeneration = 0, _awaitingPresentation = 0, _nextId = 0;
+    qint64 _lastGpuSubmission = -1;
+    using ReadTimestamp = void (QT_APIENTRYP)(GLuint, GLenum, GLuint64*);
+    ReadTimestamp _readTimestamp = nullptr;
+    bool _requested = false, _gpuSupported = true, _capturing = false;
+    std::vector<Sample> _capture;
 };
