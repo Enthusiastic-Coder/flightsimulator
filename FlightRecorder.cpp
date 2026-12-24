@@ -38,6 +38,16 @@ void FlightRecorder::hookEuler(const Vector3D& euler)
     _bankOffset = addDataRef(euler.z);
 }
 
+void FlightRecorder::hookWorldPosition(const Vector3D& position)
+{
+    _worldPositionOffset = addDataRef(position);
+}
+
+std::optional<Vector3D> FlightRecorder::worldPositionAt(double seconds) const
+{
+    return sampleDoubleVector(_worldPositionOffset, seconds);
+}
+
 void FlightRecorder::hookMouseJoystick(RecordedMouseJoystick& state)
 {
     constexpr unsigned int joystickVersion = 2;

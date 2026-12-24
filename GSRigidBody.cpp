@@ -18,7 +18,7 @@ GSRigidBody::GSRigidBody()
 void GSRigidBody::setRecorderHook(FlightRecorder& a)
 {
 	a.addDataRef( cg() );
-	a.addDataRef( _position.get() );
+	a.hookWorldPosition( _position.get() );
 	a.addDataRef( _velocity.get() );
 	a.addDataRef( _velocity_body );
 	a.addDataRef( _angular_vel.get() );

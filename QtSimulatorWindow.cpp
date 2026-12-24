@@ -1011,7 +1011,7 @@ void QtSimulatorWindow::refreshActiveCamera(bool snap)
     _WorldSystem.updateCameraView();
     auto* view = _WorldSystem.getCameraView();
     _camera.setRemoteViewPtr(view);
-    if (snap || !isRunning() || !view->getSmoothMode())
+    if (snap || !isRunning() || !view->getSmoothMode() || _WorldSystem.isHandheldCamera())
     {
         _camera.fastForwardLocalView();
         ensureCameraAboveGround();
@@ -1794,7 +1794,10 @@ void QtSimulatorWindow::onUpdate()
         }
         _pendingMouseToggle = nullptr;
         _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
-        _camera.onUpdate(dt);
+        const bool handheld = _WorldSystem.isHandheldCamera();
+        if (handheld && focus && !playback)
+            _camera.sampleHandheldTarget(renderSeconds(), focus->getGPSLocation().position());
+        _camera.onUpdate(dt, handheld);
         ensureCameraAboveGround();
     }
     else
@@ -2300,9 +2303,12 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
 {
     OpenGLPipeline& pipeline = OpenGLPipeline::Get(0);
     auto* cameraBody = _WorldSystem.focusedRigidBody();
-    const double cameraSeconds = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK
-        ? cameraBody->getFlightRecorder().timeSoFar() : renderSeconds();
-    _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), cameraSeconds);
+    const auto* replay = cameraBody && cameraBody->getState() == JSONRigidBody::STATE::PLAYBACK
+        ? &cameraBody->getFlightRecorder() : nullptr;
+    const double presentationSeconds = renderSeconds();
+    const double cameraSeconds = replay ? replay->timeSoFar() : presentationSeconds;
+    _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), cameraSeconds,
+                                           presentationSeconds, replay, !_videoCapture);
     const int outsideHeight = cy - panelHeight;
 
     pipeline.Push();

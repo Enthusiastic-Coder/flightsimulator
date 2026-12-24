@@ -18,6 +18,8 @@ class FlightRecorder : public DataRecorder
 {
 public:
     void hookEuler(const Vector3D& euler);
+    void hookWorldPosition(const Vector3D& position);
+    std::optional<Vector3D> worldPositionAt(double seconds) const;
     void hookMouseJoystick(RecordedMouseJoystick& state);
     bool seekForVideo(double seconds);
     const std::optional<QuarternionD>& videoOrientation() const { return _videoOrientation; }
@@ -32,4 +34,5 @@ private:
     int _headingOffset = -1;
     int _bankOffset = -1;
     int _pitchOffset = -1;
+    int _worldPositionOffset = -1;
 };

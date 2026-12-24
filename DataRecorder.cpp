@@ -117,6 +117,29 @@ double DataRecorder::totalTime() const
     return hasRecording() ? _records.back().time : 0.0;
 }
 
+std::optional<Vector3D> DataRecorder::sampleDoubleVector(int offset, double seconds) const
+{
+    if (!hasRecording() || !std::isfinite(seconds) || offset < 0 ||
+        static_cast<size_t>(offset) + 3 * sizeof(double) > _blockSize)
+        return std::nullopt;
+
+    const auto read = [offset](const Record& record) {
+        const auto* bytes = record.payload.data() + offset;
+        return Vector3D(readValue<double>(bytes), readValue<double>(bytes + sizeof(double)),
+                        readValue<double>(bytes + 2 * sizeof(double)));
+    };
+    const auto end = std::upper_bound(_records.begin(), _records.end(), seconds,
+                                      [](double time, const Record& record) { return time < record.time; });
+    if (end == _records.begin())
+        return read(*end);
+    const auto start = std::prev(end);
+    const auto first = read(*start);
+    if (end == _records.end())
+        return first;
+    const double fraction = (seconds - start->time) / (end->time - start->time);
+    return first * (1.0 - fraction) + read(*end) * fraction;
+}
+
 void DataRecorder::reset()
 {
     _records.clear();

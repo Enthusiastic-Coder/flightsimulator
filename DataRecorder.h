@@ -169,6 +169,7 @@ public:
 	bool load(std::string sfilename);
 
 protected:
+    std::optional<Vector3D> sampleDoubleVector(int offset, double seconds) const;
     virtual void interpolateChannels(const unsigned char*, const unsigned char*, double) {}
     virtual double interpolateDouble(int offset, double start, double end, double fraction) const;
 
