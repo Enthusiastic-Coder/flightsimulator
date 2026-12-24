@@ -348,8 +348,6 @@ void WorldSystem::selectCamera(CameraMode mode)
 bool WorldSystem::nextView()
 {
     _cameraMode = static_cast<CameraMode>((curViewIdx() + 1) % static_cast<int>(CameraMode::Count));
-    if (_cameraMode == CameraMode::SplitCockpit && !dynamic_cast<const BAAirbus320JSONRigidBody*>(focusedRigidBody()))
-        _cameraMode = CameraMode::Free;
     updateCameraView();
     return true;
 }
@@ -358,8 +356,6 @@ bool WorldSystem::prevView()
 {
     const int count = static_cast<int>(CameraMode::Count);
     _cameraMode = static_cast<CameraMode>((curViewIdx() + count - 1) % count);
-    if (_cameraMode == CameraMode::SplitCockpit && !dynamic_cast<const BAAirbus320JSONRigidBody*>(focusedRigidBody()))
-        _cameraMode = CameraMode::Handheld;
     updateCameraView();
     return true;
 }
@@ -377,20 +373,16 @@ bool WorldSystem::isCockpitCamera() const
 
 bool WorldSystem::isCockpitCamera(CameraMode mode, const JSONRigidBody& body)
 {
-    return mode == CameraMode::Cockpit || mode == CameraMode::SplitCockpit ||
+    return mode == CameraMode::Cockpit ||
         (mode == CameraMode::Passenger && dynamic_cast<const BAAirbus320JSONRigidBody*>(&body));
 }
 
-bool WorldSystem::isImmersiveCockpitCamera() const
+WorldSystem::CameraMode WorldSystem::cameraModeFromSettings(int saved, CameraMode fallback)
 {
-    const auto* body = focusedRigidBody();
-    return body && isImmersiveCockpitCamera(_cameraMode, *body);
-}
-
-bool WorldSystem::isImmersiveCockpitCamera(CameraMode mode, const JSONRigidBody& body)
-{
-    return (mode == CameraMode::Cockpit || mode == CameraMode::Passenger) &&
-        dynamic_cast<const BAAirbus320JSONRigidBody*>(&body);
+    // ID 8 was the additional split cockpit. ID 2 is now the same panel layout.
+    if (saved == 8)
+        return CameraMode::Cockpit;
+    return saved >= 0 && saved < static_cast<int>(CameraMode::Count) ? static_cast<CameraMode>(saved) : fallback;
 }
 
 bool WorldSystem::isHandheldCamera() const
@@ -424,10 +416,9 @@ void WorldSystem::incrChaseHeight(float diff)
 void WorldSystem::updateCameraView()
 {
     auto* body = focusedRigidBody();
-    if (body && (_cameraMode == CameraMode::SplitCockpit ||
-                 (_cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear)))
+    if (body && _cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear)
     {
-        const int offset = _cameraMode == CameraMode::SplitCockpit ? 0 : curViewIdx() - static_cast<int>(CameraMode::Cockpit);
+        const int offset = curViewIdx() - static_cast<int>(CameraMode::Cockpit);
         body->selectCameraAttachment(static_cast<JSONRigidBody::ViewPosition>(JSONRigidBody::CockpitForwards + offset));
         body->updateCameraView();
         return;
@@ -474,7 +465,7 @@ CameraView* WorldSystem::getCameraView()
 {
     if (auto* body = focusedRigidBody())
     {
-        if (_cameraMode == CameraMode::SplitCockpit || (_cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear))
+        if (_cameraMode >= CameraMode::Cockpit && _cameraMode <= CameraMode::Gear)
             return body->getCameraView();
         if (isChaseCamera())
             return &_chaseViews[_cameraMode == CameraMode::ChaseRotate];
@@ -486,8 +477,6 @@ CameraView* WorldSystem::getCameraView()
 
 std::string WorldSystem::getCameraDescription() const
 {
-    if (_cameraMode == CameraMode::SplitCockpit && dynamic_cast<const BAAirbus320JSONRigidBody*>(focusedRigidBody()))
-        return "A320:Split cockpit";
     return const_cast<WorldSystem*>(this)->getCameraView()->getDescription();
 }
 
@@ -827,9 +816,7 @@ void WorldSystem::persistReadState(const QJsonObject& doc)
     if (_handheldPlaced)
         _handheldView.persistReadState(doc);
     const auto camera = doc.value(QStringLiteral("ActiveCamera")).toObject();
-    const int mode = camera.value(QStringLiteral("Mode")).toInt(curViewIdx());
-    if (mode >= 0 && mode < static_cast<int>(CameraMode::Count))
-        _cameraMode = static_cast<CameraMode>(mode);
+    _cameraMode = cameraModeFromSettings(camera.value(QStringLiteral("Mode")).toInt(curViewIdx()), _cameraMode);
     _chaseAngle = camera.value(QStringLiteral("ChaseAngle")).toDouble(_chaseAngle);
     _chaseHeight = camera.value(QStringLiteral("ChaseHeight")).toDouble(_chaseHeight);
     _chaseDistance = std::max(1.0, camera.value(QStringLiteral("ChaseDistance")).toDouble(_chaseDistance));

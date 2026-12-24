@@ -122,19 +122,17 @@ protected:
     std::string aircraftLodDiagnostic();
     void RenderTexture(QOpenGLTexture &texID, float U, float V, float heightFraction = 0.75f);
     void renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity);
-    void renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork);
-    QRectF airbusCockpitArtworkRect(const QSizeF& viewport, const JSONRigidBody* body) const;
-    QRectF liveAirbusArtworkRect() const;
+    void renderCockpitPanel(int width, int height, int panelHeight);
+    bool instrumentOverlaysAvailable() const;
     QRectF instrumentOverlayArea(QSizeF viewport, bool interactive) const;
     bool mouseOverInstrumentControls(QPointF point) const;
     bool releaseInstrumentOverlays();
     void raiseInstrumentOverlay(int index);
     std::array<bool, 3> visibleInstrumentOverlays() const;
     AirbusCockpitDisplays& cockpitDisplays();
-    void renderAirbusCockpit(const QRectF& artwork, qreal pixelRatio);
     bool paintInstrumentOverlays(QPainter& painter, QSizeF viewport, qreal pixelRatio, bool interactive,
                                  const std::array<bool, 3>& visible);
-    void renderCockpitTextures(std::initializer_list<std::pair<QOpenGLTexture*, QRect>> quads, bool transparent);
+    void renderCockpitTextures(std::initializer_list<std::pair<QOpenGLTexture*, QRect>> quads);
     static int driverPanelHeight(int width, int height);
     void paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi);
     void dragCockpitThrottle(int y);
@@ -209,7 +207,6 @@ private:
         double seconds = 0, step = 0;
         std::optional<double> previousSeconds;
         int panelHeight = 0;
-        bool airbusArtwork = false;
         QSize viewSize;
         QImage readback;
         std::unique_ptr<AirbusCockpitDisplays> displays;
@@ -268,8 +265,8 @@ private:
     }};
     std::array<int, 3> _instrumentOverlayOrder{0, 1, 2};
     AirbusCockpitDisplays _airbusDisplays;
-    QOpenGLTexture _airbusArtworkTexture{QOpenGLTexture::Target2D};
     FramePerformance _performance;
+    std::array<QRect, 3> _cockpitInstrumentViewports{};
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
     SR22RigidBody* _sr22 = nullptr;

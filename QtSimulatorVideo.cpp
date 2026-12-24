@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "AudiA8RigidBody.h"
+#include "BA320RigidBody.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "TrackerAirbusRigidBody.h"
 #include "OpenGLPipeline.h"
@@ -182,13 +183,8 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->body = body;
     const int width = options.size.width(), height = options.size.height();
     if (options.cockpit && WorldSystem::isCockpitCamera(options.camera, *body))
-    {
-        capture->airbusArtwork = WorldSystem::isImmersiveCockpitCamera(options.camera, *body) &&
-            !airbusCockpitArtworkRect(QSizeF(options.size), body).isEmpty();
-        if (!capture->airbusArtwork)
-            capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
-                ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
-    }
+        capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
+            ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
     const int sceneHeight = height - capture->panelHeight;
     capture->viewSize = {width, sceneHeight};
     if (options.framing != ReplayVideoOptions::Framing::Native)
@@ -242,8 +238,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
             if (!capture->multisample->isValid() || capture->multisample->format().samples() < 2)
                 capture->multisample.reset();
         }
-        if ((capture->airbusArtwork || capture->panelHeight > 0) && _airbusDisplays.ready() &&
-            WorldSystem::isImmersiveCockpitCamera(WorldSystem::CameraMode::Cockpit, *body))
+        if (capture->panelHeight > 0 && _airbusDisplays.ready() && dynamic_cast<const BAAirbus320JSONRigidBody*>(body))
         {
             auto displays = std::make_unique<AirbusCockpitDisplays>();
             displays->restore(_airbusDisplays.save());
@@ -403,14 +398,12 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         return {};
     }
     glViewport(0, 0, outputSize.width(), outputSize.height());
-    const bool cockpit = capture.airbusArtwork || capture.panelHeight > 0;
+    const bool cockpit = capture.panelHeight > 0;
     if (cockpit)
     {
         updateInstruments(static_cast<float>(capture.step));
-        renderCockpitPanel(outputSize.width(), outputSize.height(), capture.panelHeight, capture.airbusArtwork);
+        renderCockpitPanel(outputSize.width(), outputSize.height(), capture.panelHeight);
     }
-    if (capture.airbusArtwork)
-        renderAirbusCockpit(airbusCockpitArtworkRect(QSizeF(outputSize), capture.body), 1.0);
     if (capture.options.info || cockpit)
     {
         QOpenGLPaintDevice device(outputSize);
@@ -424,7 +417,7 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
                                                  outputSize.width(), capture.panelHeight), *audi);
             if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(capture.body))
                 paintLandingGearPanel(painter, *airbus);
-            if (WorldSystem::isImmersiveCockpitCamera(capture.options.camera, *capture.body))
+            if (dynamic_cast<const BAAirbus320JSONRigidBody*>(capture.body))
                 paintInstrumentOverlays(painter, outputSize, 1.0, false, capture.options.instrumentOverlays);
         }
     }

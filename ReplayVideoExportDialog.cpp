@@ -38,7 +38,7 @@ const Resolution resolutions[] = {
     {"Square · 1080 × 1080", "Square", {1080, 1080}},
     {"Custom", "", {}}
 };
-const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld", "Split cockpit"};
+const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld"};
 const QString overlayKeys[] = {QStringLiteral("pfdOverlay"), QStringLiteral("ndOverlay"), QStringLiteral("ewdOverlay")};
 static_assert(std::size(cameraNames) == static_cast<int>(WorldSystem::CameraMode::Count));
 
@@ -148,14 +148,12 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     for (int i = 0; i < static_cast<int>(WorldSystem::CameraMode::Count); ++i)
     {
         const auto mode = static_cast<WorldSystem::CameraMode>(i);
-        if (mode == WorldSystem::CameraMode::SplitCockpit && !hasLeftSeatCockpit)
-            continue;
         const bool leftSeat = hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger;
         _camera->addItem(leftSeat ? tr("LeftSeat") : tr(cameraNames[i]),
                          QString::fromLatin1(leftSeat ? "LeftSeat" : cameraNames[i]));
     }
-    _camera->setCurrentIndex(std::clamp(settings.value(QStringLiteral("camera"), int(camera)).toInt(),
-                                        0, _camera->count() - 1));
+    const auto savedCamera = settings.value(QStringLiteral("camera"), int(camera)).toInt();
+    _camera->setCurrentIndex(static_cast<int>(WorldSystem::cameraModeFromSettings(savedCamera, camera)));
     _framing = new QComboBox;
     _framing->addItems({tr("Native portrait"), tr("Landscape with blurred background"), tr("Centre crop")});
     _framing->setCurrentIndex(std::clamp(settings.value(QStringLiteral("framing"), 0).toInt(), 0, 2));
@@ -215,7 +213,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         _height->setEnabled(!size.isValid());
         _framing->setEnabled((_height->value() > _width->value() && !size.isValid()) || size.height() > size.width());
         const auto mode = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
-        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit || mode == WorldSystem::CameraMode::SplitCockpit ||
+        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit ||
                              (hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger));
         for (auto* overlay : _instrumentOverlays)
             if (overlay)
