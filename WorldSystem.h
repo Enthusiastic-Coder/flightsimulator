@@ -41,7 +41,7 @@ public:
     };
 
     WorldSystem();
-    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Handheld, Count };
+    enum class CameraMode { Free, FreeLooking, Cockpit, Passenger, Gear, Chase, ChaseRotate, Handheld, SplitCockpit, Count };
     struct ReplayCameraState
     {
         CameraMode mode;
@@ -56,6 +56,8 @@ public:
     void selectCamera(CameraMode mode);
     bool isCockpitCamera() const;
     static bool isCockpitCamera(CameraMode mode, const JSONRigidBody& body);
+    bool isImmersiveCockpitCamera() const;
+    static bool isImmersiveCockpitCamera(CameraMode mode, const JSONRigidBody& body);
     bool isHandheldCamera() const;
 
 	bool onInitialise(Airport airport = Airport::EGLL);

@@ -182,8 +182,13 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->body = body;
     const int width = options.size.width(), height = options.size.height();
     if (options.cockpit && WorldSystem::isCockpitCamera(options.camera, *body))
-        capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
-            ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
+    {
+        capture->airbusArtwork = WorldSystem::isImmersiveCockpitCamera(options.camera, *body) &&
+            !airbusCockpitArtworkRect(QSizeF(options.size), body).isEmpty();
+        if (!capture->airbusArtwork)
+            capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
+                ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
+    }
     const int sceneHeight = height - capture->panelHeight;
     capture->viewSize = {width, sceneHeight};
     if (options.framing != ReplayVideoOptions::Framing::Native)
@@ -385,18 +390,21 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         return {};
     }
     glViewport(0, 0, outputSize.width(), outputSize.height());
-    if (capture.panelHeight > 0)
+    const bool cockpit = capture.airbusArtwork || capture.panelHeight > 0;
+    if (cockpit)
     {
         updateInstruments(static_cast<float>(capture.step));
-        renderCockpitPanel(outputSize.width(), outputSize.height(), capture.panelHeight);
+        renderCockpitPanel(outputSize.width(), outputSize.height(), capture.panelHeight, capture.airbusArtwork);
     }
-    if (capture.options.info || capture.panelHeight > 0)
+    if (capture.options.info || cockpit)
     {
         QOpenGLPaintDevice device(outputSize);
         QPainter painter(&device);
+        if (capture.airbusArtwork)
+            paintAirbusCockpit(painter, airbusCockpitArtworkRect(QSizeF(outputSize), capture.body), 1.0);
         if (capture.options.info)
             paintFlightInfo(painter, capture.body);
-        if (capture.panelHeight > 0)
+        if (cockpit)
         {
             if (auto* audi = dynamic_cast<AudiA8RigidBody*>(capture.body))
                 paintDriverPanel(painter, QRectF(0, outputSize.height() - capture.panelHeight,

@@ -38,7 +38,7 @@ const Resolution resolutions[] = {
     {"Square · 1080 × 1080", "Square", {1080, 1080}},
     {"Custom", "", {}}
 };
-const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld"};
+const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld", "Split cockpit"};
 static_assert(std::size(cameraNames) == static_cast<int>(WorldSystem::CameraMode::Count));
 
 QString clockLabel(qint64 seconds)
@@ -147,6 +147,8 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     for (int i = 0; i < static_cast<int>(WorldSystem::CameraMode::Count); ++i)
     {
         const auto mode = static_cast<WorldSystem::CameraMode>(i);
+        if (mode == WorldSystem::CameraMode::SplitCockpit && !hasLeftSeatCockpit)
+            continue;
         const bool leftSeat = hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger;
         _camera->addItem(leftSeat ? tr("LeftSeat") : tr(cameraNames[i]),
                          QString::fromLatin1(leftSeat ? "LeftSeat" : cameraNames[i]));
@@ -202,7 +204,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         _height->setEnabled(!size.isValid());
         _framing->setEnabled((_height->value() > _width->value() && !size.isValid()) || size.height() > size.width());
         const auto mode = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
-        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit ||
+        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit || mode == WorldSystem::CameraMode::SplitCockpit ||
                              (hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger));
         if (_automaticPath)
             suggestPath();
@@ -211,6 +213,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         connect(combo, &QComboBox::currentIndexChanged, this, updateOptions);
     for (auto* dimension : {_width, _height})
         connect(dimension, &QSpinBox::valueChanged, this, updateOptions);
+    connect(_cockpit, &QCheckBox::toggled, this, updateOptions);
     updateOptions();
     connect(_destination, &QLineEdit::textEdited, this, [this] { _automaticPath = false; });
     connect(browse, &QPushButton::clicked, this, [this] {

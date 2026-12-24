@@ -86,6 +86,25 @@ static_assert(SR22CockpitRenderer::Width == cockpitPanelWidth &&
 constexpr qreal gearPanelWidth = 158;
 constexpr qreal gearPanelHeight = 78;
 const QRectF gearLeverRect(109, 8, 41, 62);
+constexpr int cockpitDisplayBezel = 10;
+const QSizeF airbusArtworkSize(1344, 756);
+const QRectF airbusPfdRect(475, 615, 120, 120);
+const QRectF airbusThrottleRect(896, 615, 120.0 * ThrottleQuadrantRenderer::Width / displaySize, 120);
+const QRectF airbusGearRect(955, 647, 140, 140 * gearPanelHeight / gearPanelWidth);
+
+const QImage& airbusCockpitArtwork()
+{
+    // Tracker's Airbus dashboard (qml-qtatcx deb17f4) includes transparent glazing.
+    static const QImage artwork = QImage(QStringLiteral("images/cockpit/airbus.png"))
+        .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    return artwork;
+}
+
+QRectF airbusArtworkPanelRect(const QRectF& artwork, const QRectF& panel)
+{
+    const qreal scale = artwork.width() / airbusArtworkSize.width();
+    return QRectF(artwork.topLeft() + panel.topLeft() * scale, panel.size() * scale);
+}
 
 QRectF landingGearLeverAt(const QRectF& panel)
 {
@@ -242,7 +261,6 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         global_info = !global_info;
         return;
     }
-
     if (action == Action::PreviousCamera)
     {
         _WorldSystem.prevView();
@@ -508,7 +526,8 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
     }
     Airport requestedAirport = _airport;
     auto action = EnvironmentControls::Action::None;
-    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this, requestedAirport, action))
+    if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this,
+                                                           requestedAirport, action))
     {
         if (requestedAirport != _airport)
             switchAirport(requestedAirport);
@@ -666,7 +685,6 @@ bool QtSimulatorWindow::createFrameBufferAndShaders()
         qInfo("Failed to create cockpit display texture");
         return false;
     }
-
     qInfo("(%s, %d) - createFrameBufferAndShaders OK", __FUNCTION__, __LINE__);
 
     return true;
@@ -1214,6 +1232,13 @@ void QtSimulatorWindow::commandLandingGear()
 
 QRectF QtSimulatorWindow::landingGearPanelRect() const
 {
+    if (_videoCapture ? _videoCapture->airbusArtwork : _WorldSystem.isImmersiveCockpitCamera())
+    {
+        const QSizeF viewport = _videoCapture ? QSizeF(_videoCapture->options.size) : QSizeF(width(), height());
+        const auto artwork = airbusCockpitArtworkRect(viewport, _WorldSystem.focusedRigidBody());
+        if (!artwork.isEmpty())
+            return airbusArtworkPanelRect(artwork, airbusGearRect);
+    }
     const QSizeF view = environmentViewport();
     const qreal scale = std::max(0.0, std::min({1.0, view.width() / 350.0, view.height() / 190.0}));
     const QSizeF size(gearPanelWidth * scale, gearPanelHeight * scale);
@@ -2329,14 +2354,15 @@ void QtSimulatorWindow::onRender()
         _throttleDragBody = nullptr;
     auto* focus = _WorldSystem.focusedRigidBody();
     auto* audi = dynamic_cast<AudiA8RigidBody*>(focus);
-    const int panelHeight = _cockpitView ? (audi ? driverPanelHeight(cx, cy) : cy / 2) : 0;
+    const qreal ratio = devicePixelRatio();
+    const auto artwork = liveAirbusArtworkRect();
+    const int panelHeight = _cockpitView && artwork.isEmpty() ? (audi ? driverPanelHeight(cx, cy) : cy / 2) : 0;
     const auto utc = _environment.clock().utc();
     auto& pipeline = OpenGLPipeline::Get(0);
     pipeline.Push();
     renderSceneFrame(cx, cy, panelHeight, utc);
-
     if (_cockpitView)
-        renderCockpitPanel(cx, cy, panelHeight);
+        renderCockpitPanel(cx, cy, panelHeight, !artwork.isEmpty());
 
     if (!global_info)
     {
@@ -2357,11 +2383,12 @@ void QtSimulatorWindow::onRender()
     pipeline.Pop();
 
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
-    paintDevice.setDevicePixelRatio(devicePixelRatio());
+    paintDevice.setDevicePixelRatio(ratio);
     QPainter painter(&paintDevice);
+    if (!artwork.isEmpty())
+        paintAirbusCockpit(painter, artwork, ratio);
     if (_cockpitView && audi)
     {
-        const qreal ratio = devicePixelRatio();
         paintDriverPanel(painter, QRectF(0, (cy - panelHeight) / ratio, cx / ratio, panelHeight / ratio), *audi);
     }
     if (!_cockpitView)
@@ -2705,16 +2732,64 @@ void QtSimulatorWindow::paintDriverPanel(QPainter& painter, const QRectF& bounds
     painter.restore();
 }
 
-void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeight)
+QRectF QtSimulatorWindow::airbusCockpitArtworkRect(const QSizeF& viewport, const JSONRigidBody* body) const
+{
+    if (!dynamic_cast<const BAAirbus320JSONRigidBody*>(body) || viewport.height() <= 0 ||
+        viewport.width() < 860 || airbusCockpitArtwork().size() != airbusArtworkSize.toSize())
+        return {};
+    const qreal aspect = viewport.width() / viewport.height();
+    if (aspect < 1.25 || aspect > 2.50)
+        return {};
+    const QSizeF size = airbusArtworkSize * std::max(viewport.width() / airbusArtworkSize.width(),
+                                                   viewport.height() / airbusArtworkSize.height());
+    return QRectF(QPointF((viewport.width() - size.width()) / 2, viewport.height() - size.height()), size);
+}
+
+QRectF QtSimulatorWindow::liveAirbusArtworkRect() const
+{
+    return !_videoCapture && _WorldSystem.isImmersiveCockpitCamera()
+        ? airbusCockpitArtworkRect(size(), _WorldSystem.focusedRigidBody()) : QRectF();
+}
+
+void QtSimulatorWindow::paintAirbusCockpit(QPainter& painter, const QRectF& artwork, qreal pixelRatio)
+{
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(artwork, airbusCockpitArtwork());
+    const auto paintDisplay = [this, &painter](const QRectF& target, const QRectF& source) {
+        painter.save();
+        painter.translate(target.left(), target.bottom());
+        painter.scale(1, -1);
+        painter.drawImage(QRectF(QPointF(), target.size()), _cockpitPanelImage,
+                          QRectF(source.x(), displaySize - source.bottom(), source.width(), source.height()));
+        painter.restore();
+    };
+    constexpr qreal aperture = displaySize - 2 * cockpitDisplayBezel;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto display = airbusArtworkPanelRect(artwork, airbusPfdRect.translated(i * 140, 0));
+        painter.setPen(QColor(26, 39, 52));
+        painter.setBrush(QColor(10, 16, 22));
+        painter.drawRoundedRect(display.adjusted(-4, -4, 4, 4), 4, 4);
+        paintDisplay(display, QRectF(i * displaySize + cockpitDisplayBezel, cockpitDisplayBezel, aperture, aperture));
+    }
+    const auto throttle = airbusArtworkPanelRect(artwork, airbusThrottleRect);
+    paintDisplay(throttle, throttleDesignViewport);
+    if (!_videoCapture)
+        _cockpitThrottleViewport = QRectF(throttle.topLeft() * pixelRatio, throttle.size() * pixelRatio);
+    painter.restore();
+}
+
+void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork)
 {
     auto* focus = _WorldSystem.focusedRigidBody();
-    if (panelHeight < 4 || width < 8 || dynamic_cast<const AudiA8RigidBody*>(focus))
+    if ((!airbusArtwork && panelHeight < 4) || width < 8 || dynamic_cast<const AudiA8RigidBody*>(focus))
         return;
 
     const int margin = std::max(1, panelHeight / 36);
     const double scale = std::min((width - 2 * margin) / static_cast<double>(cockpitPanelWidth),
                                   (panelHeight - 2 * margin) / static_cast<double>(displaySize));
-    if (scale <= 0)
+    if (!airbusArtwork && scale <= 0)
         return;
 
     auto pfdParameters = _pfdParameters;
@@ -2838,7 +2913,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             }
             else
             {
-                constexpr int bezel = 10;
+                constexpr int bezel = cockpitDisplayBezel;
                 constexpr int aperture = displaySize - 2 * bezel;
                 const QRectF pfd(bezel, bezel, aperture, aperture);
                 const QRectF nd(displaySize + bezel, bezel, aperture, aperture);
@@ -2864,6 +2939,9 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         _renderedPistonInstruments = pistonInstruments;
         _renderedThrottle = throttle;
     }
+
+    if (airbusArtwork)
+        return;
 
     const int top = height - panelHeight;
     auto& pipeline = OpenGLPipeline::Get(_renderer->camID);

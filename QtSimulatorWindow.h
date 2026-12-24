@@ -111,7 +111,10 @@ protected:
     std::string aircraftLodDiagnostic();
     void RenderTexture(QOpenGLTexture &texID, float U, float V, float heightFraction = 0.75f);
     void renderTextureInRect(QOpenGLTexture& texture, const QRect& bounds, float opacity);
-    void renderCockpitPanel(int width, int height, int panelHeight);
+    void renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork);
+    QRectF airbusCockpitArtworkRect(const QSizeF& viewport, const JSONRigidBody* body) const;
+    QRectF liveAirbusArtworkRect() const;
+    void paintAirbusCockpit(QPainter& painter, const QRectF& artwork, qreal pixelRatio);
     static int driverPanelHeight(int width, int height);
     void paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi);
     void dragCockpitThrottle(int y);
@@ -186,6 +189,7 @@ private:
         double seconds = 0, step = 0;
         std::optional<double> previousSeconds;
         int panelHeight = 0;
+        bool airbusArtwork = false;
         QSize viewSize;
         std::unique_ptr<QOpenGLFramebufferObject> scene, multisample, output, blur;
     };
