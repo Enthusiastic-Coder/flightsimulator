@@ -70,6 +70,9 @@ public:
     std::optional<MouseJoystickProfile> activeMouseJoystickProfile() const;
     MouseJoystickSettings mouseJoystickSettings(MouseJoystickProfile profile) const;
     void setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings);
+    MouseJoystickLayout mouseJoystickLayout(MouseJoystickProfile profile) const;
+    void setMouseJoystickLayout(MouseJoystickProfile profile, MouseJoystickLayout layout);
+    bool mouseJoystickAwaitingCentre() const { return _mouseNeutralBody != nullptr; }
     const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
     void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
     FramePerformance& performanceCapture() { return _performance; }
@@ -140,6 +143,7 @@ protected:
     void OnRenderSkyBox();
     QSizeF environmentViewport() const;
     QRectF mouseJoystickRect() const;
+    void holdSidestickAtNeutral();
     void sampleMouseFlightInput();
     void handleSimulatorAction(EnvironmentControls::Action action);
     void resetApproach(JSONRigidBody& body);
@@ -329,7 +333,11 @@ private:
     OpenGLFontTexture _myFontTexture;
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
-    std::array<MouseJoystickSettings, mouseJoystickProfileNames.size()> _mouseJoystickProfiles{};
+    std::array<MouseJoystickSettings, mouseJoystickProfileNames.size()> _mouseJoystickProfiles{
+        MouseJoystickSettings::defaultsFor(MouseJoystickProfile::A320), {}, {}, {}};
+    std::array<MouseJoystickLayout, mouseJoystickProfileNames.size()> _mouseJoystickLayouts{
+        MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A320),
+        MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A380), {}, {}};
     MouseJoystickInput _mouseFlightInput;
     JSONRigidBody* _mouseToggleBody = nullptr;
     const JSONRigidBody* _mouseNeutralBody = nullptr;

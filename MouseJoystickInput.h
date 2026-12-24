@@ -24,6 +24,8 @@ struct MouseJoystickSettings
     double rollExpo = 0.60;
     double pitchExpo = 0.70;
 
+    static MouseJoystickSettings defaultsFor(MouseJoystickProfile profile);
+
     MouseJoystickSettings bounded() const
     {
         return {std::clamp(deadzone, 0.0, maxDeadzone),
@@ -48,6 +50,41 @@ private:
         const double adjusted = sensitivity * travel / (1.0 + (sensitivity - 1.0) * travel);
         const double output = (1.0 - expo) * adjusted + expo * adjusted * adjusted * adjusted;
         return input < 0.0 ? -output : output;
+    }
+};
+
+inline MouseJoystickSettings MouseJoystickSettings::defaultsFor(MouseJoystickProfile profile)
+{
+    MouseJoystickSettings settings;
+    if (profile == MouseJoystickProfile::A320)
+    {
+        settings.pitchSensitivity = 0.50;
+        settings.pitchExpo = 0.90;
+    }
+    return settings;
+}
+
+struct MouseJoystickLayout
+{
+    static constexpr double minSize = 0.15;
+
+    // Position is a fraction of the available travel after accounting for size.
+    double x = 0.50;
+    double y = 0.50;
+    double width = 0.20;
+    double height = 0.40;
+
+    static MouseJoystickLayout defaultsFor(MouseJoystickProfile profile)
+    {
+        if (profile == MouseJoystickProfile::A320 || profile == MouseJoystickProfile::A380)
+            return {0.50, 0.80, 0.82, 0.40};
+        return {};
+    }
+
+    MouseJoystickLayout bounded() const
+    {
+        return {std::clamp(x, 0.0, 1.0), std::clamp(y, 0.0, 1.0),
+                std::clamp(width, minSize, 1.0), std::clamp(height, minSize, 1.0)};
     }
 };
 

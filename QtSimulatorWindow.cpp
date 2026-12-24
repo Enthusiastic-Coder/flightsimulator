@@ -90,6 +90,16 @@ const QRectF gearLeverRect(109, 8, 41, 62);
 constexpr int cockpitDisplayBezel = 10;
 const std::array<QString, 3> airbusInstrumentKeys{QStringLiteral("PFD"), QStringLiteral("ND"), QStringLiteral("EWD")};
 
+bool usesSidestickArea(MouseJoystickProfile profile)
+{
+    return profile == MouseJoystickProfile::A320 || profile == MouseJoystickProfile::A380;
+}
+
+int sidestickAreaWidth(int width, int panelHeight)
+{
+    return std::min(qRound(width * 0.17), qRound(panelHeight * 0.62));
+}
+
 QRectF landingGearLeverAt(const QRectF& panel)
 {
     const qreal scale = panel.width() / gearPanelWidth;
@@ -536,6 +546,7 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
             const int index = *order;
             if (_instrumentOverlays[index].press(e->position(), area))
             {
+                holdSidestickAtNeutral();
                 raiseInstrumentOverlay(index);
                 update();
                 return;
@@ -545,6 +556,7 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
         {
             if (_cockpitInstrumentViewports[index].contains(point))
             {
+                holdSidestickAtNeutral();
                 _instrumentOverlays[index].toggle();
                 if (_instrumentOverlays[index].visible())
                     raiseInstrumentOverlay(index);
@@ -561,6 +573,7 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
         if (auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody()))
         {
             _gearLeverPressed = aircraft;
+            holdSidestickAtNeutral();
             update();
             return;
         }
@@ -587,6 +600,7 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
             if (focus && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
             {
                 _throttleDragBody = focus;
+                holdSidestickAtNeutral();
                 dragCockpitThrottle(point.y());
             }
             return;
@@ -630,6 +644,14 @@ void QtSimulatorWindow::dragCockpitThrottle(int y)
 
 void QtSimulatorWindow::onSize(int width, int height)
 {
+    const auto profile = activeMouseJoystickProfile();
+    if (profile && usesSidestickArea(*profile) && _WorldSystem.isCockpitCamera())
+    {
+        holdSidestickAtNeutral();
+        _mouseToggleBody = nullptr;
+        _pendingMouseToggle = nullptr;
+        _mouseActivationBody = nullptr;
+    }
     _currentDims = { width, height };
     QtGameLoop::onSize(width, height);
     _textureRenderer.onSize(0,0, width, height);
@@ -1748,18 +1770,24 @@ void QtSimulatorWindow::onUpdate()
         if (toggleMouse && !disableMouse)
         {
             focus->setUsingMouse(true);
-            if (activeMouseJoystickProfile())
+            if (const auto profile = activeMouseJoystickProfile())
             {
                 const auto bounds = mouseJoystickRect();
-                if (!bounds.isEmpty())
+                if (usesSidestickArea(*profile))
+                {
+                    // Pick up the fixed centre before sending any command.
+                    _mouseActivationBody = nullptr;
+                    _mouseNeutralBody = focus;
+                }
+                else if (!bounds.isEmpty())
                 {
                     // The activation point is neutral. Keep the normal pixels-to-travel ratio.
                     const auto offset = _pendingMousePosition - bounds.center();
                     _mouseActivationOffset = QPointF(std::clamp(2.0 * offset.x() / bounds.width(), -1.0, 1.0),
                                                      std::clamp(2.0 * offset.y() / bounds.height(), -1.0, 1.0));
                     _mouseActivationBody = focus;
+                    _mouseNeutralBody = nullptr;
                 }
-                _mouseNeutralBody = nullptr;
             }
         }
 
@@ -2771,6 +2799,8 @@ void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy,
 void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, bool enabled, const RecordedMouseJoystick* replay)
 {
     const QRectF bounds = mouseJoystickRect();
+    if (bounds.isEmpty())
+        return;
     const QPointF centre = bounds.center();
     QPointF marker = centre;
     if (enabled)
@@ -2808,7 +2838,9 @@ void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, bool enabled, cons
         }
     }
 
-    painter.setPen(QPen(QColor(224, 241, 250, 70), 1.0));
+    const bool waitingForCentre = enabled && !replay && _mouseNeutralBody &&
+                                  _mouseNeutralBody == _WorldSystem.focusedRigidBody();
+    painter.setPen(QPen(QColor(224, 241, 250, waitingForCentre ? 145 : 70), 1.0));
     painter.drawEllipse(centre, 5, 5);
     if (marker != centre)
     {
@@ -3000,7 +3032,8 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         return;
 
     const int margin = std::max(1, panelHeight / 36);
-    const double scale = std::min((width - 2 * margin) / static_cast<double>(cockpitPanelWidth),
+    const int leftSpace = dynamic_cast<const TrackerAirbusRigidBody*>(focus) ? sidestickAreaWidth(width, panelHeight) : 0;
+    const double scale = std::min((width - leftSpace - 2 * margin) / static_cast<double>(cockpitPanelWidth),
                                   (panelHeight - 2 * margin) / static_cast<double>(displaySize));
     if (scale <= 0)
         return;
@@ -3634,12 +3667,16 @@ void QtSimulatorWindow::saveSettings()
     for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
     {
         const auto& mouse = _mouseJoystickProfiles[i];
+        const auto& layout = _mouseJoystickLayouts[i];
         mouseProfiles.insert(QString::fromLatin1(mouseJoystickProfileNames[i]), QJsonObject{
             {QStringLiteral("Deadzone"), mouse.deadzone},
             {QStringLiteral("RollSensitivity"), mouse.rollSensitivity},
             {QStringLiteral("PitchSensitivity"), mouse.pitchSensitivity},
             {QStringLiteral("RollExpo"), mouse.rollExpo},
-            {QStringLiteral("PitchExpo"), mouse.pitchExpo}});
+            {QStringLiteral("PitchExpo"), mouse.pitchExpo},
+            {QStringLiteral("Layout"), QJsonObject{
+                {QStringLiteral("X"), layout.x}, {QStringLiteral("Y"), layout.y},
+                {QStringLiteral("Width"), layout.width}, {QStringLiteral("Height"), layout.height}}}});
     }
     QJsonObject instruments;
     for (int i = 0; i < 3; ++i)
@@ -3721,12 +3758,12 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
     const auto legacyMouse = state.value(QStringLiteral("MouseJoystick")).toObject();
     const auto mouseProfiles = state.value(QStringLiteral("MouseJoystickProfiles")).toObject();
-    const MouseJoystickSettings defaults;
-    // The legacy default was linear, so migrate zero to the new per-axis defaults.
-    const auto legacyExpo = legacyMouse.value(QStringLiteral("Exponential")).toDouble();
     for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
     {
+        const auto profile = static_cast<MouseJoystickProfile>(i);
+        const auto defaults = MouseJoystickSettings::defaultsFor(profile);
         const auto mouse = mouseProfiles.value(QString::fromLatin1(mouseJoystickProfileNames[i])).toObject();
+        const auto legacyExpo = legacyMouse.value(QStringLiteral("Exponential"));
         const auto setting = [&mouse, &legacyMouse](const QString& key, double fallback) {
             return mouse.value(key).toDouble(legacyMouse.value(key).toDouble(fallback));
         };
@@ -3734,8 +3771,15 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
             setting(QStringLiteral("Deadzone"), defaults.deadzone),
             setting(QStringLiteral("RollSensitivity"), defaults.rollSensitivity),
             setting(QStringLiteral("PitchSensitivity"), defaults.pitchSensitivity),
-            mouse.value(QStringLiteral("RollExpo")).toDouble(legacyExpo > 0.0 ? legacyExpo : defaults.rollExpo),
-            mouse.value(QStringLiteral("PitchExpo")).toDouble(legacyExpo > 0.0 ? legacyExpo : defaults.pitchExpo)}.bounded();
+            mouse.value(QStringLiteral("RollExpo")).toDouble(legacyExpo.toDouble(defaults.rollExpo)),
+            mouse.value(QStringLiteral("PitchExpo")).toDouble(legacyExpo.toDouble(defaults.pitchExpo))}.bounded();
+        const auto layout = mouse.value(QStringLiteral("Layout")).toObject();
+        const auto defaultLayout = MouseJoystickLayout::defaultsFor(profile);
+        _mouseJoystickLayouts[i] = MouseJoystickLayout{
+            layout.value(QStringLiteral("X")).toDouble(defaultLayout.x),
+            layout.value(QStringLiteral("Y")).toDouble(defaultLayout.y),
+            layout.value(QStringLiteral("Width")).toDouble(defaultLayout.width),
+            layout.value(QStringLiteral("Height")).toDouble(defaultLayout.height)}.bounded();
     }
     _diagnosticsDirectory = state.value(QStringLiteral("DiagnosticsDirectory")).toString();
 }
@@ -3753,10 +3797,28 @@ void QtSimulatorWindow::OnInitPolyMode()
 QRectF QtSimulatorWindow::mouseJoystickRect() const
 {
     const qreal ratio = devicePixelRatio();
-    const int framebufferHeight = qRound(height() * ratio);
-    const int panelHeight = _WorldSystem.isCockpitCamera() && activeMouseJoystickProfile() ? framebufferHeight / 2 : 0;
-    const qreal centreY = (framebufferHeight - panelHeight) / (2 * ratio);
-    return QRectF(width() * 0.4, centreY - height() * 0.1, width() * 0.2, height() * 0.2);
+    int framebufferWidth, framebufferHeight;
+    GetScreenDims(framebufferWidth, framebufferHeight);
+    const auto profile = activeMouseJoystickProfile();
+    if (!profile || !_WorldSystem.isCockpitCamera())
+        return QRectF(width() * 0.4, framebufferHeight / (2 * ratio) - height() * 0.1,
+                      width() * 0.2, height() * 0.2);
+
+    const int panelHeight = framebufferHeight / 2;
+    const int top = framebufferHeight - panelHeight;
+    QRectF area(0, 0, width(), top / ratio);
+    if (usesSidestickArea(*profile))
+    {
+        const qreal margin = std::max(1, panelHeight / 36) / ratio;
+        area = QRectF(0, top / ratio, sidestickAreaWidth(framebufferWidth, panelHeight) / ratio, panelHeight / ratio)
+            .adjusted(margin, margin, -margin, -margin);
+    }
+    if (area.isEmpty())
+        return {};
+    const auto layout = mouseJoystickLayout(*profile);
+    const QSizeF box(area.width() * layout.width, area.height() * layout.height);
+    return QRectF(area.topLeft() + QPointF((area.width() - box.width()) * layout.x,
+                                          (area.height() - box.height()) * layout.y), box);
 }
 
 std::optional<MouseJoystickProfile> QtSimulatorWindow::activeMouseJoystickProfile() const
@@ -3792,6 +3854,33 @@ void QtSimulatorWindow::setMouseJoystickSettings(MouseJoystickProfile profile, M
     update();
 }
 
+MouseJoystickLayout QtSimulatorWindow::mouseJoystickLayout(MouseJoystickProfile profile) const
+{
+    return _mouseJoystickLayouts[static_cast<std::size_t>(profile)];
+}
+
+void QtSimulatorWindow::setMouseJoystickLayout(MouseJoystickProfile profile, MouseJoystickLayout layout)
+{
+    _mouseJoystickLayouts[static_cast<std::size_t>(profile)] = layout.bounded();
+    if (activeMouseJoystickProfile() == profile && _WorldSystem.isCockpitCamera())
+    {
+        auto* focus = _WorldSystem.focusedRigidBody();
+        _mouseToggleBody = nullptr;
+        _pendingMouseToggle = nullptr;
+        _mouseActivationBody = nullptr;
+        if (focus->isUsingMouse() && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
+            _mouseNeutralBody = focus;
+    }
+    update();
+}
+
+void QtSimulatorWindow::holdSidestickAtNeutral()
+{
+    auto* aircraft = dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+    if (aircraft && aircraft->isUsingMouse() && aircraft->getState() != JSONRigidBody::STATE::PLAYBACK)
+        _mouseNeutralBody = aircraft;
+}
+
 void QtSimulatorWindow::sampleMouseFlightInput()
 {
     _mouseFlightInput = {};
@@ -3817,6 +3906,7 @@ void QtSimulatorWindow::sampleMouseFlightInput()
         !QRectF(0, 0, width(), height()).contains(cursor) || !focus ||
         !focus->isUsingMouse() || !focus->getShowState() || focus->getState() == JSONRigidBody::STATE::PLAYBACK;
     if (_mouseNeutralBody && isActive() && !_mouseToggleBody && !_pendingMouseToggle &&
+        !_throttleDragBody && !_gearLeverPressed &&
         !mouseOverInstrumentControls(cursor))
     {
         if (const auto profile = activeMouseJoystickProfile())

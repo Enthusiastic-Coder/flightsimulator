@@ -855,21 +855,81 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
             0.0, MouseJoystickSettings::maxDeadzone * 100.0, 0.5),
         setting(2, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
             MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05),
-        setting(3, tr("Pitch sensitivity"), tr(" ×"), &MouseJoystickSettings::pitchSensitivity, 1.0,
-            MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05),
+        setting(3, tr("Pitch sensitivity"), tr(" %"), &MouseJoystickSettings::pitchSensitivity, 100.0,
+            MouseJoystickSettings::minSensitivity * 100.0, MouseJoystickSettings::maxSensitivity * 100.0, 5.0),
         setting(4, tr("Roll expo"), tr(" %"), &MouseJoystickSettings::rollExpo, 100.0, 0.0, 100.0, 5.0),
         setting(5, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0)
     };
-    const auto showProfile = [this, fields](int index) {
-        const auto settings = _simulator.mouseJoystickSettings(static_cast<MouseJoystickProfile>(index));
+    auto* recommended = new QPushButton(tr("Use Recommended A320 Pitch"));
+    response->addWidget(recommended, 0, Qt::AlignLeft);
+    note(tr("The A320 preset sets pitch sensitivity to 50%, pitch expo to 90% and the shared dead zone to 2%. Roll sensitivity and expo stay as set."), response);
+
+    auto* position = section(root, tr("Cockpit joystick position"));
+    auto* positionFields = new QGridLayout;
+    position->addLayout(positionFields);
+    const auto layoutField = [this, positionFields](int row, int column, const QString& label,
+                                                   double MouseJoystickLayout::* member, int minimum) {
+        auto* caption = new QLabel(label);
+        auto* field = new QSpinBox;
+        field->setRange(minimum, 100);
+        field->setSuffix(tr(" %"));
+        field->setSingleStep(5);
+        field->setKeyboardTracking(false);
+        caption->setBuddy(field);
+        positionFields->addWidget(caption, row, column);
+        positionFields->addWidget(field, row, column + 1, Qt::AlignLeft);
+        connect(field, &QSpinBox::valueChanged, this, [this, member](int value) {
+            const auto profile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
+            auto layout = _simulator.mouseJoystickLayout(profile);
+            layout.*member = value / 100.0;
+            _simulator.setMouseJoystickLayout(profile, layout);
+        });
+        return field;
+    };
+    constexpr int minSizePercent = static_cast<int>(MouseJoystickLayout::minSize * 100.0);
+    auto* horizontal = layoutField(0, 0, tr("Left to right"), &MouseJoystickLayout::x, 0);
+    auto* vertical = layoutField(1, 0, tr("Top to bottom"), &MouseJoystickLayout::y, 0);
+    auto* width = layoutField(0, 2, tr("Width"), &MouseJoystickLayout::width, minSizePercent);
+    auto* height = layoutField(1, 2, tr("Height"), &MouseJoystickLayout::height, minSizePercent);
+    auto* resetPosition = new QPushButton(tr("Reset Position and Size"));
+    position->addWidget(resetPosition, 0, Qt::AlignLeft);
+    note(tr("Position and size are saved for the selected aircraft. Airbus adjustments stay within the lower-left sidestick area."), position);
+
+    const auto showProfile = [this, fields, recommended, horizontal, vertical, width, height](int index) {
+        const auto profile = static_cast<MouseJoystickProfile>(index);
+        const auto settings = _simulator.mouseJoystickSettings(profile);
         for (const auto& field : fields)
         {
             const QSignalBlocker blocker(field.box);
             field.box->setValue(settings.*field.member * field.scale);
         }
+        const auto layout = _simulator.mouseJoystickLayout(profile);
+        for (const auto& [field, value] : {std::pair{horizontal, layout.x}, std::pair{vertical, layout.y},
+                                          std::pair{width, layout.width}, std::pair{height, layout.height}})
+        {
+            const QSignalBlocker blocker(field);
+            field->setValue(qRound(value * 100.0));
+        }
+        recommended->setEnabled(profile == MouseJoystickProfile::A320);
         _mouseResponsePlot->setSettings(settings);
         refreshMouseControls();
     };
+    connect(resetPosition, &QPushButton::clicked, this, [this, showProfile] {
+        const int index = _mouseProfile->currentIndex();
+        const auto profile = static_cast<MouseJoystickProfile>(index);
+        _simulator.setMouseJoystickLayout(profile, MouseJoystickLayout::defaultsFor(profile));
+        showProfile(index);
+    });
+    connect(recommended, &QPushButton::clicked, this, [this, showProfile] {
+        const auto profile = MouseJoystickProfile::A320;
+        const auto defaults = MouseJoystickSettings::defaultsFor(profile);
+        auto settings = _simulator.mouseJoystickSettings(profile);
+        settings.pitchSensitivity = defaults.pitchSensitivity;
+        settings.pitchExpo = defaults.pitchExpo;
+        settings.deadzone = defaults.deadzone;
+        _simulator.setMouseJoystickSettings(profile, settings);
+        showProfile(static_cast<int>(profile));
+    });
     connect(_mouseProfile, &QComboBox::currentIndexChanged, this, showProfile);
     note(tr("Hover over the graph to preview commands. Live dots appear while flying the selected profile. Higher expo softens the centre and keeps full travel at the edges."), response);
 
@@ -897,6 +957,8 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
         status(_mouseStatus, tr("Replay active. Live mouse input is disabled."), muted);
     else if (!body->isUsingMouse())
         status(_mouseStatus, tr("Mouse control is off. Surface angles reflect the current controls."), muted);
+    else if (_simulator.mouseJoystickAwaitingCentre())
+        status(_mouseStatus, tr("Mouse control is on. Return the pointer to the crosshair to resume flight input."), amber);
     else if (input.suppressed)
         status(_mouseStatus, tr("Mouse control is on. Flight input is currently suspended."), amber);
     else
@@ -914,7 +976,7 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     values(1, tr("Normalised input (−1 to +1)"), input.normalised, 4, !playback);
     values(2, tr("Processed flight input (−1 to +1)"), live ? input.processed : MouseJoystickAxes{}, 4, surfaces && !playback);
     values(3, tr("Commanded deflection (°)"), surfaces ? surfaces->commanded : MouseJoystickAxes{}, 3, surfaces && !playback);
-    values(4, tr("Actual deflection (°)"), surfaces ? surfaces->actual : MouseJoystickAxes{}, 3, surfaces.has_value());
+    values(4, tr("Actual surface deflection (°)"), surfaces ? surfaces->actual : MouseJoystickAxes{}, 3, surfaces.has_value());
 }
 
 void AerodynamicDiagnosticsWindow::buildPerformance()
