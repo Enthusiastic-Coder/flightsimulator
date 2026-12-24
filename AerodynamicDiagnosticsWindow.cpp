@@ -520,11 +520,12 @@ void AerodynamicDiagnosticsWindow::clearSnapshot()
 
 void AerodynamicDiagnosticsWindow::poll()
 {
-    auto* body = _aircraft({});
     if (isRecording() && (_focusedBody() != _recordingBody ||
         _recordingBody->getState() != (_nativeRecording ? JSONRigidBody::STATE::RECORDING : JSONRigidBody::STATE::NORMAL)))
         stopRecording();
 
+    const bool performanceTab = _tabs->currentIndex() == Performance;
+    auto* body = !performanceTab || _csv.isOpen() ? _aircraft({}) : nullptr;
     std::optional<AerodynamicSnapshot> sample;
     if (body && _simulator.isRunning() && body->getState() != JSONRigidBody::STATE::PLAYBACK)
     {
@@ -546,7 +547,8 @@ void AerodynamicDiagnosticsWindow::poll()
     {
         _sampleBody = sample ? body : nullptr;
         _sample = std::move(sample);
-        refreshActiveTab();
+        if (!performanceTab || !_performanceRefresh.isValid() || _performanceRefresh.elapsed() >= 250)
+            refreshActiveTab();
     }
 }
 
@@ -919,7 +921,8 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
 {
     auto* root = page(_tabs, tr("Performance"));
     auto* frame = section(root, tr("Frame timings"));
-    _frameTimings = table(frame, {tr("Stage"), tr("CPU / wall"), tr("GPU elapsed")}, 8, 168, 245);
+    _renderViewportInfo = note({}, frame);
+    _frameTimings = table(frame, {tr("Stage"), tr("CPU / wall"), tr("GPU elapsed")}, 11, 226, 245);
     note(tr("Timings are in milliseconds. Frame interval includes time between draws. CPU submission and GPU elapsed time overlap. GPU samples exclude swap and CPU physics."), frame);
     auto* instruments = section(root, tr("Instrument timings and refresh rates"));
     _instrumentTimings = table(instruments, {tr("Instrument"), tr("Last paint (ms)"), tr("Redraws (Hz)"), tr("Texture"),
@@ -952,6 +955,7 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
 
 void AerodynamicDiagnosticsWindow::refreshPerformance()
 {
+    _performanceRefresh.start();
     const auto& sample = _simulator.performanceSample();
     row(_frameTimings, 0, {tr("Frame interval (wall clock)"), number(sample.intervalMs), unavailable});
     row(_frameTimings, 1, {tr("Total frame work"), number(sample.frameCpuMs), sample.gpu ? number(sample.gpu->frameMs) : unavailable});
@@ -961,6 +965,18 @@ void AerodynamicDiagnosticsWindow::refreshPerformance()
     row(_frameTimings, 5, {tr("Current FPS"), sample.intervalMs > 0 ? number(1000.0 / sample.intervalMs, 1) : unavailable, unavailable});
     row(_frameTimings, 6, {tr("Average frame interval"), number(sample.meanIntervalMs), unavailable});
     row(_frameTimings, 7, {tr("95th percentile frame interval"), number(sample.p95IntervalMs), unavailable});
+    row(_frameTimings, 8, {tr("Shadow maps (within 3D scene)"), number(sample.shadowCpuMs),
+                          sample.gpu ? number(sample.gpu->shadowMs) : unavailable});
+    const bool reflects = sample.reflectionSize.isValid();
+    row(_frameTimings, 9, {tr("Ocean reflection (within 3D scene)"), reflects ? number(sample.reflectionCpuMs) : unavailable,
+                          reflects && sample.gpu ? number(sample.gpu->reflectionMs) : unavailable});
+    row(_frameTimings, 10, {tr("QPainter UI (includes enlarged overlays)"), number(sample.uiCpuMs), unavailable});
+    const auto size = [](const QSize& value) { return QStringLiteral("%1 × %2").arg(value.width()).arg(value.height()); };
+    _renderViewportInfo->setText(tr("%1 · framebuffer %2 px · 3D viewport %3 px · DPR %4\n"
+        "Redraw interval %5 ms · swap interval %6 · %7 shadow passes · reflection %8")
+        .arg(sample.camera, size(sample.framebuffer), size(sample.sceneViewport), number(sample.pixelRatio))
+        .arg(sample.redrawIntervalMs).arg(sample.swapInterval).arg(sample.shadowPasses)
+        .arg(reflects ? size(sample.reflectionSize) : tr("off")));
     const QString names[] = {tr("PFD"), tr("ND"), tr("Engine display")};
     for (int index = 0; index < 3; ++index)
     {

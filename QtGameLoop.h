@@ -39,6 +39,7 @@ protected:
     QPoint framebufferPoint(const QPointF& point) const;
     qint64 elapsedMilliseconds() const;
     double frameIntervalMilliseconds() const { return _frameIntervalMs; }
+    int redrawIntervalMilliseconds() const { return _redrawTimer.interval(); }
 
 private:
     void initializeGL() override;

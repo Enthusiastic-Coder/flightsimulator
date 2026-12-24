@@ -2159,14 +2159,32 @@ void QtSimulatorWindow::sendAircraftSpotlights(QOpenGLShaderProgram& shader)
 void QtSimulatorWindow::RenderScene()
 {
     const bool gibraltar = _airport == Airport::LXGB;
+    QElapsedTimer passTimer;
+    if (!_videoCapture)
+    {
+        _performance.mark(FramePerformance::ReflectionStart);
+        passTimer.start();
+    }
     if (gibraltar)
         RenderReflection();
+    if (!_videoCapture)
+    {
+        if (gibraltar)
+            _performance.recordReflection(passTimer.nsecsElapsed() / 1.0e6);
+        _performance.mark(FramePerformance::ReflectionEnd);
+        passTimer.restart();
+    }
 
     RenderDepthTextures(1, _shadowDepthMap1, _shadowTextureMap1, ShadowReference::nearMap.centreAhead, ShadowReference::nearMap.widthMetres);
     if (gibraltar)
     {
         RenderDepthTextures(2, _gibraltarGraphics->shadowMap2, _gibraltarGraphics->shadowColor2, ShadowReference::middleMap.centreAhead, ShadowReference::middleMap.widthMetres);
         RenderDepthTextures(3, _gibraltarGraphics->shadowMap3, _gibraltarGraphics->shadowColor3, ShadowReference::farMap.centreAhead, ShadowReference::farMap.widthMetres);
+    }
+    if (!_videoCapture)
+    {
+        _performance.recordShadows(passTimer.nsecsElapsed() / 1.0e6);
+        _performance.mark(FramePerformance::ShadowEnd);
     }
 
     int width, height;
@@ -2435,6 +2453,11 @@ void QtSimulatorWindow::onRender()
     const qreal ratio = devicePixelRatio();
     const bool instruments = instrumentOverlaysAvailable();
     const int panelHeight = _cockpitView ? (audi ? driverPanelHeight(cx, cy) : cy / 2) : 0;
+    const QSize reflection = _airport == Airport::LXGB && _gibraltarGraphics
+        ? QSize(_gibraltarGraphics->reflectionTexture.width(), _gibraltarGraphics->reflectionTexture.height()) : QSize();
+    _performance.recordView(_cockpitView ? QStringLiteral("Cockpit") : QStringLiteral("Exterior"),
+                            QSize(cx, cy), QSize(cx, cy - panelHeight), reflection, ratio,
+                            _airport == Airport::LXGB ? 3 : 1, redrawIntervalMilliseconds(), format().swapInterval());
     const auto utc = _environment.clock().utc();
     auto& pipeline = OpenGLPipeline::Get(0);
     pipeline.Push();
@@ -2469,6 +2492,9 @@ void QtSimulatorWindow::onRender()
 
     pipeline.Pop();
 
+    QElapsedTimer uiTimer;
+    uiTimer.start();
+    const auto ui = qScopeGuard([&] { _performance.recordUi(uiTimer.nsecsElapsed() / 1.0e6); });
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(ratio);
     QPainter painter(&paintDevice);

@@ -129,4 +129,6 @@ private:
     QTableWidget* _mouseTelemetry = nullptr;
     QTableWidget* _frameTimings = nullptr;
     QTableWidget* _instrumentTimings = nullptr;
+    QLabel* _renderViewportInfo = nullptr;
+    QElapsedTimer _performanceRefresh;
 };

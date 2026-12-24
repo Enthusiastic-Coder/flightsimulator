@@ -16,6 +16,8 @@ void FramePerformance::resetFrameHistory()
 {
     _nextInterval = _intervalCount = 0;
     _sample.meanIntervalMs = _sample.p95IntervalMs = 0;
+    _sample.gpu.reset();
+    ++_viewGeneration;
 }
 
 void FramePerformance::beginFrame(double intervalMs)
@@ -28,6 +30,7 @@ void FramePerformance::beginFrame(double intervalMs)
         _intervalCount = std::min(_intervalCount + 1, _intervals.size());
     }
     _sample.physicsCpuMs = _sample.sceneCpuMs = _sample.cockpitCpuMs = 0;
+    _sample.shadowCpuMs = _sample.reflectionCpuMs = _sample.uiCpuMs = 0;
     if (!_refreshClock.isValid())
         _refreshClock.start();
     _cpu.start();
@@ -49,13 +52,16 @@ void FramePerformance::beginGpuFrame()
         if (!frame.pending || !std::all_of(frame.queries.begin(), frame.queries.end(),
                                            [](const auto& query) { return query.isResultAvailable(); }))
             continue;
+        frame.pending = false;
+        if (frame.viewGeneration != _viewGeneration)
+            continue;
         const auto duration = [&](Timestamp begin, Timestamp end) {
             // Read only completed timestamps. Query exhaustion skips a sample.
             return (frame.queries[end].waitForResult() - frame.queries[begin].waitForResult()) / 1.0e6;
         };
         _sample.gpu = Sample::Gpu{duration(SceneStart, FrameEnd), duration(SceneStart, SceneEnd),
-                                 duration(SceneEnd, CockpitEnd) + duration(OverlayStart, OverlayEnd)};
-        frame.pending = false;
+                                 duration(SceneEnd, CockpitEnd) + duration(OverlayStart, OverlayEnd),
+                                 duration(ReflectionStart, ReflectionEnd), duration(ReflectionEnd, ShadowEnd)};
     }
     if (_gpuClock.isValid() && _gpuClock.elapsed() < 100)
         return;
@@ -73,6 +79,7 @@ void FramePerformance::beginGpuFrame()
             }
         }
         _gpuFrame = &frame;
+        frame.viewGeneration = _viewGeneration;
         _gpuClock.start();
         mark(SceneStart);
         break;
@@ -124,6 +131,22 @@ void FramePerformance::recordInstrument(int index, double milliseconds)
         ++_refreshCount[index];
         _lastInstrumentMs[index] = milliseconds;
     }
+}
+
+void FramePerformance::recordView(const QString& camera, QSize framebuffer, QSize viewport, QSize reflection, double pixelRatio,
+                                  int shadowPasses, int redrawIntervalMs, int swapInterval)
+{
+    if (_sample.camera != camera || _sample.framebuffer != framebuffer || _sample.sceneViewport != viewport ||
+        _sample.reflectionSize != reflection || _sample.shadowPasses != shadowPasses)
+        resetFrameHistory();
+    _sample.camera = camera;
+    _sample.framebuffer = framebuffer;
+    _sample.sceneViewport = viewport;
+    _sample.reflectionSize = reflection;
+    _sample.pixelRatio = pixelRatio;
+    _sample.shadowPasses = shadowPasses;
+    _sample.redrawIntervalMs = redrawIntervalMs;
+    _sample.swapInterval = swapInterval;
 }
 
 void FramePerformance::release()
