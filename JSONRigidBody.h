@@ -84,7 +84,7 @@ public:
     void reset() override;
 
 	void setState(STATE state);
-	STATE getState();
+	STATE getState() const;
 
 	void setShowState(bool bShow);
 	bool getShowState() const;

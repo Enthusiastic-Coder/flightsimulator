@@ -49,6 +49,8 @@ constexpr Action navigationActions[] = {Action::PreviousCamera, Action::NextCame
 constexpr int navigationCount = sizeof(navigationActions) / sizeof(navigationActions[0]);
 constexpr qreal navigationWidth = 58;
 constexpr qreal navigationStep = navigationWidth + 4;
+constexpr Action instrumentActions[] = {Action::TogglePfd, Action::ToggleNd, Action::ToggleEngine};
+constexpr const char* instrumentLabels[] = {"PFD", "ND", "ENG"};
 
 struct ControlsLayout
 {
@@ -93,6 +95,8 @@ struct ControlsLayout
         constexpr qreal width = 130;
         return QRectF(navigationRect(0).left() - 4 - width, 0, width, 23);
     }
+
+    QRectF instrumentRect(int index) const { return QRectF(landingLightsRect().left() - (3 - index) * 31, 0, 27, 23); }
 
     Action navigationAt(QPointF point) const
     {
@@ -154,7 +158,7 @@ qreal EnvironmentControls::bottomEdge(QSizeF outsideView) const
 }
 
 void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,
-                                const QString& recordingStatus, bool recording) const
+                                const QString& recordingStatus, bool recording, bool showInstruments, const std::array<bool, 3>& expanded) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
@@ -169,6 +173,9 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
               _navigationPressed == Action::PreviousCamera);
     drawBadge(painter, layout.navigationRect(1), QStringLiteral("CAM \u203a"),
               _navigationPressed == Action::NextCamera);
+    if (showInstruments)
+        for (int i = 0; i < 3; ++i)
+            drawBadge(painter, layout.instrumentRect(i), QString::fromLatin1(instrumentLabels[i]), expanded[i]);
     for (int i = 0; i < actionButtonCount; ++i)
     {
         const auto& button = actionButtons[i];
@@ -245,10 +252,28 @@ void EnvironmentControls::scrub(qreal fraction)
     _clock.selectTime(QTime(0, 0).addSecs(qRound(fraction * 86399)));
 }
 
-bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action)
+bool EnvironmentControls::overInstrumentButton(QSizeF outsideView, QPointF point)
 {
     const ControlsLayout layout(outsideView);
     const QPointF actionPoint = (point - layout.actionOrigin) / layout.actionScale;
+    for (int i = 0; i < 3; ++i)
+        if (layout.instrumentRect(i).contains(actionPoint))
+            return true;
+    return false;
+}
+
+bool EnvironmentControls::press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action, bool showInstruments)
+{
+    const ControlsLayout layout(outsideView);
+    const QPointF actionPoint = (point - layout.actionOrigin) / layout.actionScale;
+    if (showInstruments)
+        for (int i = 0; i < 3; ++i)
+            if (layout.instrumentRect(i).contains(actionPoint))
+            {
+                action = instrumentActions[i];
+                _pressed = true;
+                return true;
+            }
     if (layout.landingLightsRect().contains(actionPoint))
     {
         toggleLandingLights();

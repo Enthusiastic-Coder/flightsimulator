@@ -120,6 +120,7 @@ set(FLIGHTSIM_SOURCES
 	OpenGLSliderControl.cpp
 	OpenGLTextureRenderer2D.cpp
 	PfdRenderer.cpp
+	InstrumentOverlay.cpp
 	PerlinNoise.cpp
 	PivotObjects.cpp
 	ReferenceFrame.cpp

@@ -39,6 +39,7 @@ const Resolution resolutions[] = {
     {"Custom", "", {}}
 };
 const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld", "Split cockpit"};
+const QString overlayKeys[] = {QStringLiteral("pfdOverlay"), QStringLiteral("ndOverlay"), QStringLiteral("ewdOverlay")};
 static_assert(std::size(cameraNames) == static_cast<int>(WorldSystem::CameraMode::Count));
 
 QString clockLabel(qint64 seconds)
@@ -165,6 +166,16 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     _cockpit->setChecked(settings.value(QStringLiteral("cockpit"), true).toBool());
     _info->setChecked(settings.value(QStringLiteral("info"), false).toBool());
     form->addRow(tr("Overlays"), row({_cockpit, _info}));
+    if (hasLeftSeatCockpit)
+    {
+        const QString labels[] = {tr("Enlarged PFD"), tr("Enlarged ND"), tr("Enlarged EWD")};
+        for (int i = 0; i < 3; ++i)
+        {
+            _instrumentOverlays[i] = new QCheckBox(labels[i]);
+            _instrumentOverlays[i]->setChecked(settings.value(overlayKeys[i], false).toBool());
+        }
+        form->addRow(tr("A320 displays"), row({_instrumentOverlays[0], _instrumentOverlays[1], _instrumentOverlays[2]}));
+    }
     auto* audio = new QLabel(tr("Silent video · replay audio is unavailable"));
     form->addRow(tr("Audio"), audio);
     _encoder = new QComboBox;
@@ -206,6 +217,10 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         const auto mode = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
         _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit || mode == WorldSystem::CameraMode::SplitCockpit ||
                              (hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger));
+        for (auto* overlay : _instrumentOverlays)
+            if (overlay)
+                overlay->setEnabled(_cockpit->isChecked() &&
+                    (mode == WorldSystem::CameraMode::Cockpit || mode == WorldSystem::CameraMode::Passenger));
         if (_automaticPath)
             suggestPath();
     };
@@ -286,6 +301,8 @@ void ReplayVideoExportDialog::startExport()
     _options.framing = _options.size.height() > _options.size.width()
         ? static_cast<ReplayVideoOptions::Framing>(_framing->currentIndex()) : ReplayVideoOptions::Framing::Native;
     _options.cockpit = _cockpit->isEnabled() && _cockpit->isChecked();
+    for (int i = 0; i < 3; ++i)
+        _options.instrumentOverlays[i] = _instrumentOverlays[i] && _instrumentOverlays[i]->isEnabled() && _instrumentOverlays[i]->isChecked();
     _options.info = _info->isChecked();
     const auto [width, height] = std::pair{_options.size.width(), _options.size.height()};
     if (width % 2 || height % 2 || qint64(width) * height > 8192LL * 4320)
@@ -360,6 +377,9 @@ void ReplayVideoExportDialog::startExport()
     settings.setValue(QStringLiteral("camera"), _camera->currentIndex());
     settings.setValue(QStringLiteral("framing"), _framing->currentIndex());
     settings.setValue(QStringLiteral("cockpit"), _cockpit->isChecked());
+    for (int i = 0; i < 3; ++i)
+        if (_instrumentOverlays[i])
+            settings.setValue(overlayKeys[i], _instrumentOverlays[i]->isChecked());
     settings.setValue(QStringLiteral("info"), _options.info);
     settings.setValue(QStringLiteral("encoder"), _encoder->currentIndex());
 

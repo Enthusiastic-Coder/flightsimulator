@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QSize>
 #include <QTimer>
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -29,6 +30,7 @@ struct ReplayVideoOptions
     WorldSystem::CameraMode camera = WorldSystem::CameraMode::Chase;
     Framing framing = Framing::Native;
     bool cockpit = true, info = false;
+    std::array<bool, 3> instrumentOverlays{};
 };
 
 class ReplayVideoExportDialog final : public QDialog
@@ -68,6 +70,7 @@ private:
     QSpinBox *_width = nullptr, *_height = nullptr;
     QDoubleSpinBox *_start = nullptr, *_end = nullptr;
     QCheckBox *_cockpit = nullptr, *_info = nullptr;
+    std::array<QCheckBox*, 3> _instrumentOverlays{};
     QLabel* _status = nullptr;
     QProgressBar* _progress = nullptr;
     QPushButton *_export = nullptr, *_cancel = nullptr;

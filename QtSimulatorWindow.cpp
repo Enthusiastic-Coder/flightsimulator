@@ -18,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
+#include <QRegion>
 #include <QOpenGLPaintDevice>
 #include <QOpenGLContext>
 #include <QSaveFile>
@@ -89,6 +90,7 @@ const QRectF gearLeverRect(109, 8, 41, 62);
 constexpr int cockpitDisplayBezel = 10;
 const QSizeF airbusArtworkSize(1344, 756);
 const QRectF airbusPfdRect(475, 615, 120, 120);
+const std::array<QString, 3> airbusInstrumentKeys{QStringLiteral("PFD"), QStringLiteral("ND"), QStringLiteral("EWD")};
 const QRectF airbusThrottleRect(896, 615, 120.0 * ThrottleQuadrantRenderer::Width / displaySize, 120);
 const QRectF airbusGearRect(955, 647, 140, 140 * gearPanelHeight / gearPanelWidth);
 
@@ -127,6 +129,11 @@ struct QtSimulatorWindow::ApproachResetJob
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton && releaseInstrumentOverlays())
+    {
+        update();
+        return;
+    }
     if (e->button() == Qt::LeftButton && _playbackPanelBody)
     {
         scrubPlayback(e->position());
@@ -174,6 +181,7 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 
 void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 {
+    releaseInstrumentOverlays();
     if (auto* audi = dynamic_cast<AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
         if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
             audi->clearDriveInput();
@@ -182,6 +190,8 @@ void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 
 void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 {
+    if (mouseOverInstrumentControls(e->position()))
+        return;
     constexpr int unitsPerStep = 120;
     _wheelDelta += e->angleDelta().y();
     const int steps = _wheelDelta / unitsPerStep;
@@ -199,6 +209,20 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (!e->buttons().testFlag(Qt::LeftButton))
+        releaseInstrumentOverlays();
+    bool instrumentGesture = false;
+    if (!liveAirbusArtworkRect().isEmpty())
+    {
+        const auto area = instrumentOverlayArea(size(), true);
+        for (auto& instrument : _instrumentOverlays)
+            instrumentGesture |= instrument.move(e->position(), area);
+    }
+    if (instrumentGesture)
+    {
+        update();
+        return;
+    }
     if (_playbackPanelBody)
     {
         if (e->buttons().testFlag(Qt::LeftButton))
@@ -253,6 +277,15 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
         global_info = !global_info;
         return;
     }
+    if (action == Action::TogglePfd || action == Action::ToggleNd || action == Action::ToggleEngine)
+    {
+        const int index = action == Action::TogglePfd ? 0 : action == Action::ToggleNd ? 1 : 2;
+        _instrumentOverlays[index].toggle();
+        if (_instrumentOverlays[index].visible())
+            raiseInstrumentOverlay(index);
+        return;
+    }
+
     if (action == Action::PreviousCamera)
     {
         _WorldSystem.prevView();
@@ -494,6 +527,32 @@ void QtSimulatorWindow::showApproachStatus(const QString& message)
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    const auto artwork = liveAirbusArtworkRect();
+    if (e->button() == Qt::LeftButton && !artwork.isEmpty())
+    {
+        const auto area = instrumentOverlayArea(size(), true);
+        for (auto order = _instrumentOverlayOrder.rbegin(); order != _instrumentOverlayOrder.rend(); ++order)
+        {
+            const int index = *order;
+            if (_instrumentOverlays[index].press(e->position(), area))
+            {
+                raiseInstrumentOverlay(index);
+                update();
+                return;
+            }
+        }
+        for (int index = 0; index < 3; ++index)
+        {
+            if (airbusArtworkPanelRect(artwork, airbusPfdRect.translated(index * 140, 0)).contains(e->position()))
+            {
+                _instrumentOverlays[index].toggle();
+                if (_instrumentOverlays[index].visible())
+                    raiseInstrumentOverlay(index);
+                update();
+                return;
+            }
+        }
+    }
     if (e->button() == Qt::LeftButton && pressPlaybackPanel(e->position()))
         return;
     if (e->button() == Qt::LeftButton && _cockpitView
@@ -519,7 +578,7 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
     Airport requestedAirport = _airport;
     auto action = EnvironmentControls::Action::None;
     if (e->button() == Qt::LeftButton && _environment.press(e->position(), environmentViewport(), *this,
-                                                           requestedAirport, action))
+                                                           requestedAirport, action, !artwork.isEmpty()))
     {
         if (requestedAirport != _airport)
             switchAirport(requestedAirport);
@@ -946,6 +1005,7 @@ void QtSimulatorWindow::refreshActiveCamera(bool snap)
 {
     _airbusDisplays.invalidate();
     _performance.resetFrameHistory();
+    releaseInstrumentOverlays();
     _WorldSystem.updateCameraView();
     auto* view = _WorldSystem.getCameraView();
     _camera.setRemoteViewPtr(view);
@@ -2409,8 +2469,20 @@ void QtSimulatorWindow::onRender()
     QOpenGLPaintDevice paintDevice(QSize(cx, cy));
     paintDevice.setDevicePixelRatio(ratio);
     QPainter painter(&paintDevice);
-    _performance.mark(FramePerformance::OverlayStart);
-    _performance.mark(FramePerformance::OverlayEnd);
+    const auto overlay = qScopeGuard([&] {
+        bool drewOverlay = false;
+        if (!artwork.isEmpty())
+        {
+            stage.restart();
+            drewOverlay = paintInstrumentOverlays(painter, size(), ratio, true, visibleInstrumentOverlays());
+            _performance.addCockpit(stage.nsecsElapsed() / 1.0e6);
+        }
+        if (!drewOverlay)
+        {
+            _performance.mark(FramePerformance::OverlayStart);
+            _performance.mark(FramePerformance::OverlayEnd);
+        }
+    });
     if (_cockpitView && audi)
     {
         paintDriverPanel(painter, QRectF(0, (cy - panelHeight) / ratio, cx / ratio, panelHeight / ratio), *audi);
@@ -2421,7 +2493,7 @@ void QtSimulatorWindow::onRender()
                                      : _brakesSelected;
     _environment.paint(painter, environmentViewport(), utc, _airport, brakesSelected, global_info,
                        _aerodynamicWindow ? _aerodynamicWindow->toolbarStatus() : QString(),
-                       _aerodynamicWindow && _aerodynamicWindow->isRecording());
+                       _aerodynamicWindow && _aerodynamicWindow->isRecording(), !artwork.isEmpty(), visibleInstrumentOverlays());
 
     if (global_info)
         paintFlightInfo(painter, focus);
@@ -2776,6 +2848,64 @@ QRectF QtSimulatorWindow::liveAirbusArtworkRect() const
         ? airbusCockpitArtworkRect(size(), _WorldSystem.focusedRigidBody()) : QRectF();
 }
 
+QRectF QtSimulatorWindow::instrumentOverlayArea(QSizeF viewport, bool interactive) const
+{
+    constexpr qreal margin = 10;
+    qreal top = margin;
+    if (interactive)
+    {
+        top += _environment.bottomEdge(environmentViewport());
+        const auto* focus = _WorldSystem.focusedRigidBody();
+        if (focus && focus->getState() == JSONRigidBody::STATE::PLAYBACK)
+            top = std::max(top, playbackPanel().bounds().bottom() + margin);
+    }
+    return QRectF(margin, top, viewport.width() - 2 * margin, viewport.height() - top - margin);
+}
+
+bool QtSimulatorWindow::mouseOverInstrumentControls(QPointF point) const
+{
+    const auto artwork = liveAirbusArtworkRect();
+    if (artwork.isEmpty())
+        return false;
+    if (EnvironmentControls::overInstrumentButton(environmentViewport(), point))
+        return true;
+    const auto area = instrumentOverlayArea(size(), true);
+    for (int i = 0; i < 3; ++i)
+        if (airbusArtworkPanelRect(artwork, airbusPfdRect.translated(i * 140, 0)).contains(point) ||
+            _instrumentOverlays[i].blocksMouse(point, area))
+            return true;
+    return false;
+}
+
+bool QtSimulatorWindow::releaseInstrumentOverlays()
+{
+    bool handled = false;
+    for (auto& instrument : _instrumentOverlays)
+        handled |= instrument.release();
+    return handled;
+}
+
+void QtSimulatorWindow::raiseInstrumentOverlay(int index)
+{
+    const auto position = std::find(_instrumentOverlayOrder.begin(), _instrumentOverlayOrder.end(), index);
+    std::rotate(position, position + 1, _instrumentOverlayOrder.end());
+}
+
+std::array<bool, 3> QtSimulatorWindow::visibleInstrumentOverlays() const
+{
+    return {_instrumentOverlays[0].visible(), _instrumentOverlays[1].visible(), _instrumentOverlays[2].visible()};
+}
+
+void QtSimulatorWindow::resetInstrumentLayout()
+{
+    if (_videoCapture)
+        return;
+    for (auto& instrument : _instrumentOverlays)
+        instrument.reset();
+    _instrumentOverlayOrder = {0, 1, 2};
+    update();
+}
+
 AirbusCockpitDisplays& QtSimulatorWindow::cockpitDisplays()
 {
     return _videoCapture && _videoCapture->displays ? *_videoCapture->displays : _airbusDisplays;
@@ -2796,6 +2926,51 @@ void QtSimulatorWindow::renderAirbusCockpit(const QRectF& artwork, qreal pixelRa
         {&displays.texture(AirbusCockpitDisplays::Throttle), throttle}}, true);
     if (!_videoCapture)
         _cockpitThrottleViewport = throttle;
+}
+
+bool QtSimulatorWindow::paintInstrumentOverlays(QPainter& painter, QSizeF viewport, qreal pixelRatio, bool interactive,
+                                                const std::array<bool, 3>& visible)
+{
+    auto& displays = cockpitDisplays();
+    if (!displays.ready() || std::none_of(visible.begin(), visible.end(), [](bool shown) { return shown; }))
+        return false;
+    const auto area = instrumentOverlayArea(viewport, interactive);
+    std::array<std::pair<QOpenGLTexture*, QRect>, 3> quads{};
+    std::array<QRect, 3> bounds{};
+    for (int order = 0; order < 3; ++order)
+    {
+        const int index = _instrumentOverlayOrder[order];
+        if (!visible[index])
+            continue;
+        const auto& instrument = _instrumentOverlays[index];
+        const auto rect = instrument.displayRect(area);
+        if (rect.isEmpty())
+            continue;
+        bounds[order] = instrument.bounds(area).toAlignedRect();
+        quads[order] = {&displays.texture(static_cast<AirbusCockpitDisplays::Display>(index)),
+                       QRectF(rect.topLeft() * pixelRatio, rect.size() * pixelRatio).toAlignedRect()};
+    }
+    if (std::none_of(quads.begin(), quads.end(), [](const auto& quad) { return quad.first != nullptr; }))
+        return false;
+    painter.beginNativePainting();
+    if (interactive)
+        _performance.mark(FramePerformance::OverlayStart);
+    renderCockpitTextures({quads[0], quads[1], quads[2]}, false);
+    if (interactive)
+        _performance.mark(FramePerformance::OverlayEnd);
+    painter.endNativePainting();
+    for (int order = 0; order < 3; ++order)
+    {
+        if (bounds[order].isEmpty())
+            continue;
+        painter.save();
+        for (int above = order + 1; above < 3; ++above)
+            if (bounds[order].intersects(bounds[above]))
+                painter.setClipRegion(QRegion(bounds[order]) - QRegion(bounds[above]), Qt::IntersectClip);
+        _instrumentOverlays[_instrumentOverlayOrder[order]].paintChrome(painter, area);
+        painter.restore();
+    }
+    return true;
 }
 
 void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork)
@@ -2919,11 +3094,23 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     const bool useCachedDisplays = displays.ready() && dynamic_cast<const BAAirbus320JSONRigidBody*>(focus);
     if (useCachedDisplays)
     {
-        const qreal embeddedSide = airbusArtwork
-            ? airbusPfdRect.width() * std::max(width / airbusArtworkSize.width(), height / airbusArtworkSize.height())
-            : (displaySize - 2 * cockpitDisplayBezel) * scale;
-        for (int i = 0; i < 3; ++i)
-            displays.ensureSide(static_cast<AirbusCockpitDisplays::Display>(i), embeddedSide);
+        // Resize only after a drag finishes. Growing to a bucket keeps later window resizes cheap.
+        if (std::none_of(_instrumentOverlays.begin(), _instrumentOverlays.end(), [](const auto& instrument) { return instrument.interacting(); }))
+        {
+            const bool interactive = !_videoCapture;
+            const qreal ratio = interactive ? devicePixelRatio() : 1.0;
+            const qreal embeddedSide = airbusArtwork
+                ? airbusPfdRect.width() * std::max(width / airbusArtworkSize.width(), height / airbusArtworkSize.height())
+                : (displaySize - 2 * cockpitDisplayBezel) * scale;
+            const auto visible = interactive ? visibleInstrumentOverlays() : _videoCapture->options.instrumentOverlays;
+            const auto area = instrumentOverlayArea(QSizeF(width / ratio, height / ratio), interactive);
+            for (int i = 0; i < 3; ++i)
+            {
+                const qreal enlarged = visible[i] && (airbusArtwork || !interactive)
+                    ? _instrumentOverlays[i].displayRect(area).width() * ratio : 0.0;
+                displays.ensureSide(static_cast<AirbusCockpitDisplays::Display>(i), std::max(embeddedSide, enlarged));
+            }
+        }
         const auto timings = displays.refresh(renderSeconds(), pfdParameters, _ndParameters, engines, highLift, throttle);
         if (!_videoCapture)
             for (int index = 0; index < 3; ++index)
@@ -3445,6 +3632,9 @@ void QtSimulatorWindow::saveSettings()
             {QStringLiteral("RollExpo"), mouse.rollExpo},
             {QStringLiteral("PitchExpo"), mouse.pitchExpo}});
     }
+    QJsonObject instruments;
+    for (int i = 0; i < 3; ++i)
+        instruments.insert(airbusInstrumentKeys[i], _instrumentOverlays[i].save());
     QJsonObject state{
         {QStringLiteral("Airport"), _airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL")},
         {QStringLiteral("UserPolyLineView"), _bUserPolygonLineView},
@@ -3455,6 +3645,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
         {QStringLiteral("MouseJoystickProfiles"), mouseProfiles},
+        {QStringLiteral("InstrumentOverlays"), instruments},
         {QStringLiteral("A320InstrumentRates"), _airbusDisplays.save()},
         {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
@@ -3496,6 +3687,10 @@ QJsonObject QtSimulatorWindow::readSettings()
 
 void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
 {
+    const auto instruments = state.value(QStringLiteral("InstrumentOverlays")).toObject();
+    _instrumentOverlays[0].restore(state.value(QStringLiteral("PfdOverlay")).toObject());
+    for (int i = 0; i < 3; ++i)
+        _instrumentOverlays[i].restore(instruments.value(airbusInstrumentKeys[i]).toObject());
     _airbusDisplays.restore(state.value(QStringLiteral("A320InstrumentRates")).toObject());
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
@@ -3620,6 +3815,8 @@ void QtSimulatorWindow::GetMousePos(int& x, int& y) const
 bool QtSimulatorWindow::mouseControlNeutral() const
 {
     if (_playbackPanelBody || _mouseTogglePressed || _pendingMouseToggle)
+        return true;
+    if (mouseOverInstrumentControls(mapFromGlobal(QCursor::pos())))
         return true;
     // The car uses its own steering and acceleration mapping.
     return dynamic_cast<const AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()) &&

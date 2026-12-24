@@ -424,6 +424,8 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
                                                  outputSize.width(), capture.panelHeight), *audi);
             if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(capture.body))
                 paintLandingGearPanel(painter, *airbus);
+            if (WorldSystem::isImmersiveCockpitCamera(capture.options.camera, *capture.body))
+                paintInstrumentOverlays(painter, outputSize, 1.0, false, capture.options.instrumentOverlays);
         }
     }
 

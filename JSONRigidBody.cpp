@@ -102,7 +102,7 @@ void JSONRigidBody::setState(STATE state)
         _recordedMouseJoystick = {};
 }
 
-JSONRigidBody::STATE JSONRigidBody::getState()
+JSONRigidBody::STATE JSONRigidBody::getState() const
 {
 	return _state;
 }

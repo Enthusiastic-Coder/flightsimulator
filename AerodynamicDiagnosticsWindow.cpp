@@ -944,6 +944,9 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
         });
     }
     rates->addStretch();
+    auto* reset = new QPushButton(tr("Reset Instrument Layout"));
+    rates->addWidget(reset);
+    connect(reset, &QPushButton::clicked, &_simulator, &QtSimulatorWindow::resetInstrumentLayout);
     note(tr("The limits and cache counters apply to A320 displays. Reusing a texture counts as a hit. Rendering a fresh texture counts as a miss."), instruments);
     root->addStretch();
 }

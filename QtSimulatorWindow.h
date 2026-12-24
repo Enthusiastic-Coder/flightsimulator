@@ -15,6 +15,7 @@
 #include "MeshModel.h"
 #include "SimpleSpringModel.h"
 #include "PfdRenderer.h"
+#include "InstrumentOverlay.h"
 #include "AirbusCockpitDisplays.h"
 #include "FramePerformance.h"
 #include "NavigationDisplayRenderer.h"
@@ -74,6 +75,7 @@ public:
     int instrumentRefreshRate(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.refreshRate(display); }
     AirbusCockpitDisplays::Statistics instrumentStatistics(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.statistics(display); }
     void setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz);
+    void resetInstrumentLayout();
     QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
     void cancelPendingApproachResets();
     void GetMousePos(int& x, int& y) const override;
@@ -123,8 +125,15 @@ protected:
     void renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork);
     QRectF airbusCockpitArtworkRect(const QSizeF& viewport, const JSONRigidBody* body) const;
     QRectF liveAirbusArtworkRect() const;
+    QRectF instrumentOverlayArea(QSizeF viewport, bool interactive) const;
+    bool mouseOverInstrumentControls(QPointF point) const;
+    bool releaseInstrumentOverlays();
+    void raiseInstrumentOverlay(int index);
+    std::array<bool, 3> visibleInstrumentOverlays() const;
     AirbusCockpitDisplays& cockpitDisplays();
     void renderAirbusCockpit(const QRectF& artwork, qreal pixelRatio);
+    bool paintInstrumentOverlays(QPainter& painter, QSizeF viewport, qreal pixelRatio, bool interactive,
+                                 const std::array<bool, 3>& visible);
     void renderCockpitTextures(std::initializer_list<std::pair<QOpenGLTexture*, QRect>> quads, bool transparent);
     static int driverPanelHeight(int width, int height);
     void paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi);
@@ -252,6 +261,12 @@ private:
     QRectF _cockpitThrottleViewport;
     JSONRigidBody* _throttleDragBody = nullptr;
     bool _cockpitView = false;
+    std::array<InstrumentOverlay, 3> _instrumentOverlays{{
+        {QStringLiteral("PFD"), {0.0, 1.0}, 0.42},
+        {QStringLiteral("ND"), {1.0, 1.0}, 0.30},
+        {QStringLiteral("EWD"), {1.0, 0.10}, 0.30}
+    }};
+    std::array<int, 3> _instrumentOverlayOrder{0, 1, 2};
     AirbusCockpitDisplays _airbusDisplays;
     QOpenGLTexture _airbusArtworkTexture{QOpenGLTexture::Target2D};
     FramePerformance _performance;
