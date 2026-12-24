@@ -15,6 +15,8 @@
 #include "MeshModel.h"
 #include "SimpleSpringModel.h"
 #include "PfdRenderer.h"
+#include "AirbusCockpitDisplays.h"
+#include "FramePerformance.h"
 #include "NavigationDisplayRenderer.h"
 #include "ThrottleQuadrantRenderer.h"
 #include "SR22CockpitRenderer.h"
@@ -33,7 +35,9 @@
 #include "OpenGLSliderControl.h"
 
 #include <array>
+#include <initializer_list>
 #include <string>
+#include <utility>
 #include <vector>
 
 class TrackerAirbusRigidBody;
@@ -65,6 +69,11 @@ public:
     std::optional<MouseJoystickProfile> activeMouseJoystickProfile() const;
     MouseJoystickSettings mouseJoystickSettings(MouseJoystickProfile profile) const;
     void setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings);
+    const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
+    void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
+    int instrumentRefreshRate(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.refreshRate(display); }
+    AirbusCockpitDisplays::Statistics instrumentStatistics(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.statistics(display); }
+    void setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz);
     QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
     void cancelPendingApproachResets();
     void GetMousePos(int& x, int& y) const override;
@@ -114,7 +123,9 @@ protected:
     void renderCockpitPanel(int width, int height, int panelHeight, bool airbusArtwork);
     QRectF airbusCockpitArtworkRect(const QSizeF& viewport, const JSONRigidBody* body) const;
     QRectF liveAirbusArtworkRect() const;
-    void paintAirbusCockpit(QPainter& painter, const QRectF& artwork, qreal pixelRatio);
+    AirbusCockpitDisplays& cockpitDisplays();
+    void renderAirbusCockpit(const QRectF& artwork, qreal pixelRatio);
+    void renderCockpitTextures(std::initializer_list<std::pair<QOpenGLTexture*, QRect>> quads, bool transparent);
     static int driverPanelHeight(int width, int height);
     void paintDriverPanel(QPainter& painter, const QRectF& bounds, AudiA8RigidBody& audi);
     void dragCockpitThrottle(int y);
@@ -191,6 +202,8 @@ private:
         int panelHeight = 0;
         bool airbusArtwork = false;
         QSize viewSize;
+        QImage readback;
+        std::unique_ptr<AirbusCockpitDisplays> displays;
         std::unique_ptr<QOpenGLFramebufferObject> scene, multisample, output, blur;
     };
     std::unique_ptr<VideoCaptureState> _videoCapture;
@@ -239,6 +252,9 @@ private:
     QRectF _cockpitThrottleViewport;
     JSONRigidBody* _throttleDragBody = nullptr;
     bool _cockpitView = false;
+    AirbusCockpitDisplays _airbusDisplays;
+    QOpenGLTexture _airbusArtworkTexture{QOpenGLTexture::Target2D};
+    FramePerformance _performance;
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
     SR22RigidBody* _sr22 = nullptr;

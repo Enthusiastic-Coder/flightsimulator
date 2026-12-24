@@ -38,6 +38,7 @@ protected:
 
     QPoint framebufferPoint(const QPointF& point) const;
     qint64 elapsedMilliseconds() const;
+    double frameIntervalMilliseconds() const { return _frameIntervalMs; }
 
 private:
     void initializeGL() override;
@@ -53,6 +54,7 @@ private:
     QElapsedTimer _applicationClock;
     QSet<int> _pressedKeys;
     float _dt = 0.0f;
+    double _frameIntervalMs = 0;
     bool _running = true;
     bool _initialised = false;
 };

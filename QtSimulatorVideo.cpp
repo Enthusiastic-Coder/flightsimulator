@@ -213,6 +213,10 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
             qint64(capture->viewSize.width()) * capture->viewSize.height() > 8192LL * 4320)
             return tr("This resolution and framing exceed the OpenGL capture limits. Choose a smaller size.");
 
+        capture->readback = QImage(options.size, QImage::Format_RGBA8888);
+        if (capture->readback.isNull())
+            return tr("Could not allocate pixel readback for this resolution.");
+
         QOpenGLFramebufferObjectFormat sceneFormat;
         sceneFormat.setInternalTextureFormat(GL_RGBA8);
         sceneFormat.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
@@ -237,6 +241,14 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
             capture->multisample = std::make_unique<QOpenGLFramebufferObject>(capture->viewSize, sceneFormat);
             if (!capture->multisample->isValid() || capture->multisample->format().samples() < 2)
                 capture->multisample.reset();
+        }
+        if ((capture->airbusArtwork || capture->panelHeight > 0) && _airbusDisplays.ready() &&
+            WorldSystem::isImmersiveCockpitCamera(WorldSystem::CameraMode::Cockpit, *body))
+        {
+            auto displays = std::make_unique<AirbusCockpitDisplays>();
+            displays->restore(_airbusDisplays.save());
+            if (displays->initialise())
+                capture->displays = std::move(displays);
         }
     }
     releasePlaybackPanel();
@@ -265,6 +277,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->lightFraction = _WorldSystem.getLightFraction();
     capture->loading.start();
     _videoCapture = std::move(capture);
+    _airbusDisplays.invalidate();
     _flightEffects.resetReplay();
     _flightDirector = {};
     _flightDirectorBody = nullptr;
@@ -396,12 +409,12 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         updateInstruments(static_cast<float>(capture.step));
         renderCockpitPanel(outputSize.width(), outputSize.height(), capture.panelHeight, capture.airbusArtwork);
     }
+    if (capture.airbusArtwork)
+        renderAirbusCockpit(airbusCockpitArtworkRect(QSizeF(outputSize), capture.body), 1.0);
     if (capture.options.info || cockpit)
     {
         QOpenGLPaintDevice device(outputSize);
         QPainter painter(&device);
-        if (capture.airbusArtwork)
-            paintAirbusCockpit(painter, airbusCockpitArtworkRect(QSizeF(outputSize), capture.body), 1.0);
         if (capture.options.info)
             paintFlightInfo(painter, capture.body);
         if (cockpit)
@@ -416,12 +429,8 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
 
     // Feed tightly packed, top-down RGBA bytes. Flip in place and keep the
     // offscreen target's display RGB values for FFmpeg's BT.709 conversion.
-    QImage image(outputSize, QImage::Format_RGBA8888);
-    if (image.isNull())
-    {
-        error = tr("Could not allocate pixel readback for this resolution.");
-        return {};
-    }
+    // The encoder releases its reference before requesting the next frame.
+    QImage& image = capture.readback;
     auto& gl = glFunctions();
     gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, capture.output->handle());
     glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -450,6 +459,7 @@ void QtSimulatorWindow::endVideoCapture()
     if (!_videoCapture)
         return;
     auto capture = std::move(_videoCapture);
+    _airbusDisplays.invalidate();
     _flightEffects.resetReplay();
     capture->body->seekPlayback(capture->savedSeconds);
     _WorldSystem.restoreReplayCamera(*capture->body, *capture->worldCamera);

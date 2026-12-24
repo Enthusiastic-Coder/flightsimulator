@@ -35,6 +35,7 @@ set(FLIGHTSIM_OPENAL_DIR "${FLIGHTSIM_ROOT}/openal/libs/Win64")
 set(FLIGHTSIM_ASSIMP_DIR "${FLIGHTSIM_ROOT}/assimp2")
 
 set(FLIGHTSIM_SOURCES
+	AirbusCockpitDisplays.cpp
 	AeroControlSurface.cpp
 	AeroControlSurfaceBoundary.cpp
 	AeroForceGenerator.cpp
@@ -107,6 +108,7 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentWeather.cpp
 	EnvironmentClouds.cpp
 	FlightEffects.cpp
+	FramePerformance.cpp
 	OpenGLFontMeshBuilder.cpp
 	OpenGLFontRenderer.cpp
 	OpenGLFontTexture.cpp

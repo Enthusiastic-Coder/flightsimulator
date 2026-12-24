@@ -34,6 +34,7 @@
 #include <QShortcut>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTabWidget>
@@ -313,7 +314,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -467,6 +468,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildRecordings();
     buildControls();
     buildMouseControls();
+    buildPerformance();
     auto* calibration = new QTabWidget(_tabs);
     const auto recordings = [this] { return _directory; };
     calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
@@ -474,6 +476,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::SR22, recordings, _simulator), QStringLiteral("SR22"));
     _tabs->addTab(calibration, tr("Flight Calibration"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+        _simulator.setGpuPerformanceEnabled(isVisible() && index == Performance);
         refreshActiveTab();
         if (index == Recordings)
             refreshLibrary();
@@ -494,12 +497,14 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
 void AerodynamicDiagnosticsWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    _simulator.setGpuPerformanceEnabled(_tabs->currentIndex() == Performance);
     refreshActiveTab();
     updatePolling();
 }
 
 void AerodynamicDiagnosticsWindow::hideEvent(QHideEvent* event)
 {
+    _simulator.setGpuPerformanceEnabled(false);
     clearSnapshot();
     QWidget::hideEvent(event);
     updatePolling();
@@ -911,6 +916,60 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     values(4, tr("Actual deflection (°)"), surfaces ? surfaces->actual : MouseJoystickAxes{}, 3, surfaces.has_value());
 }
 
+void AerodynamicDiagnosticsWindow::buildPerformance()
+{
+    auto* root = page(_tabs, tr("Performance"));
+    auto* frame = section(root, tr("Frame timings"));
+    _frameTimings = table(frame, {tr("Stage"), tr("CPU / wall"), tr("GPU elapsed")}, 8, 168, 245);
+    note(tr("Timings are in milliseconds. Frame interval includes time between draws. CPU submission and GPU elapsed time overlap. GPU samples exclude swap and CPU physics."), frame);
+    auto* instruments = section(root, tr("Instrument timings and refresh rates"));
+    _instrumentTimings = table(instruments, {tr("Instrument"), tr("Last paint (ms)"), tr("Redraws (Hz)"), tr("Texture"),
+                                           tr("Renders"), tr("Hits"), tr("Misses")}, 3, 108, 185);
+    auto* rates = new QHBoxLayout;
+    instruments->addLayout(rates);
+    const QString names[] = {tr("PFD"), tr("ND"), tr("Engine display")};
+    for (int index = 0; index < 3; ++index)
+    {
+        const auto display = static_cast<AirbusCockpitDisplays::Display>(index);
+        auto* label = new QLabel(names[index]);
+        auto* rate = new QSpinBox;
+        rate->setRange(5, 60);
+        rate->setSuffix(tr(" Hz"));
+        rate->setValue(_simulator.instrumentRefreshRate(display));
+        label->setBuddy(rate);
+        rates->addWidget(label);
+        rates->addWidget(rate);
+        connect(rate, &QSpinBox::valueChanged, this, [this, display](int hz) {
+            _simulator.setInstrumentRefreshRate(display, hz);
+        });
+    }
+    rates->addStretch();
+    note(tr("The limits and cache counters apply to A320 displays. Reusing a texture counts as a hit. Rendering a fresh texture counts as a miss."), instruments);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshPerformance()
+{
+    const auto& sample = _simulator.performanceSample();
+    row(_frameTimings, 0, {tr("Frame interval (wall clock)"), number(sample.intervalMs), unavailable});
+    row(_frameTimings, 1, {tr("Total frame work"), number(sample.frameCpuMs), sample.gpu ? number(sample.gpu->frameMs) : unavailable});
+    row(_frameTimings, 2, {tr("3D scene"), number(sample.sceneCpuMs), sample.gpu ? number(sample.gpu->sceneMs) : unavailable});
+    row(_frameTimings, 3, {tr("Cockpit displays and composition"), number(sample.cockpitCpuMs), sample.gpu ? number(sample.gpu->cockpitMs) : unavailable});
+    row(_frameTimings, 4, {tr("Physics / replay world update"), number(sample.physicsCpuMs), unavailable});
+    row(_frameTimings, 5, {tr("Current FPS"), sample.intervalMs > 0 ? number(1000.0 / sample.intervalMs, 1) : unavailable, unavailable});
+    row(_frameTimings, 6, {tr("Average frame interval"), number(sample.meanIntervalMs), unavailable});
+    row(_frameTimings, 7, {tr("95th percentile frame interval"), number(sample.p95IntervalMs), unavailable});
+    const QString names[] = {tr("PFD"), tr("ND"), tr("Engine display")};
+    for (int index = 0; index < 3; ++index)
+    {
+        const auto stats = _simulator.instrumentStatistics(static_cast<AirbusCockpitDisplays::Display>(index));
+        const QString texture = stats.size.isValid() ? tr("%1 × %2").arg(stats.size.width()).arg(stats.size.height()) : unavailable;
+        row(_instrumentTimings, index, {names[index], sample.instrumentCpuMs[index] ? number(*sample.instrumentCpuMs[index]) : unavailable,
+                                       number(sample.instrumentHz[index], 1), texture, QString::number(stats.misses),
+                                       QString::number(stats.hits), QString::number(stats.misses)});
+    }
+}
+
 void AerodynamicDiagnosticsWindow::refreshActiveTab()
 {
     switch (_tabs->currentIndex())
@@ -921,6 +980,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Recordings: refreshRecordings(); break;
     case Controls: break;
     case MouseControls: refreshMouseControls(); break;
+    case Performance: refreshPerformance(); break;
     }
 }
 

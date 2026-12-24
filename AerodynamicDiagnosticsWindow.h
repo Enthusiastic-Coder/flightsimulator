@@ -60,12 +60,14 @@ private:
     void buildRecordings();
     void buildControls();
     void buildMouseControls();
+    void buildPerformance();
     void refreshActiveTab();
     void refreshOverview();
     void refreshForces();
     void refreshEngines();
     void refreshRecordings();
     void refreshMouseControls();
+    void refreshPerformance();
     void chooseDirectory();
     void saveCsvAs();
     void openReplay();
@@ -124,4 +126,6 @@ private:
     QComboBox* _mouseProfile = nullptr;
     MouseResponsePlot* _mouseResponsePlot = nullptr;
     QTableWidget* _mouseTelemetry = nullptr;
+    QTableWidget* _frameTimings = nullptr;
+    QTableWidget* _instrumentTimings = nullptr;
 };

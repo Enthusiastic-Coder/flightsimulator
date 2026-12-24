@@ -75,6 +75,7 @@ void QtGameLoop::paintGL()
 
     const qint64 elapsed = _frameClock.nsecsElapsed();
     _frameClock.restart();
+    _frameIntervalMs = elapsed / 1.0e6;
     _dt = _running ? static_cast<float>(elapsed / 1.0e9) : 0.0f;
     onUpdate();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
