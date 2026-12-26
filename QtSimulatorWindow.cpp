@@ -669,12 +669,10 @@ QtSimulatorWindow::QtSimulatorWindow() :
     _showCursor(true),
     _bUserPolygonLineView(false),
     //_paused(false),
-    _framecount(0),
     _font(_renderer),
     _textureRenderer(_renderer)
 
 {
-    memset( _framerate, 0, sizeof(_framerate) );
     connect(this, &QOpenGLWindow::frameSwapped, this, [this] { _performance.presented(); });
     auto* environmentTimer = new QTimer(this);
     connect(environmentTimer, &QTimer::timeout, this, [this] {
@@ -1703,11 +1701,11 @@ void QtSimulatorWindow::onUpdate()
     _performance.beginFrame(frameIntervalMilliseconds());
     float dt = frameTime();
 
-    if( dt >= std::numeric_limits<float>::epsilon())
-        _framerate[_framecount++] = 1/dt;
-
-    if( _framecount >= FPS_RESOLUTION )
-        _framecount = 0;
+    if (const double interval = frameIntervalMilliseconds(); interval > 0.0)
+    {
+        _frameIntervals[_nextFrameInterval] = interval;
+        _nextFrameInterval = (_nextFrameInterval + 1) % _frameIntervals.size();
+    }
 
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
     if (_playbackPanelBody && (_playbackPanelBody != focus || focus->getState() != JSONRigidBody::STATE::PLAYBACK
@@ -2577,10 +2575,7 @@ void QtSimulatorWindow::onRender()
 
     FramePerformance::Scope ui(performance, FramePerformance::Ui);
     if (!global_info)
-    {
-        RenderFPS();
         renderAircraftLodDiagnostic();
-    }
     if( global_fg_debug )
     {
         RenderTexture(_shadowTextureMap1, 0, 1);
@@ -2612,7 +2607,8 @@ void QtSimulatorWindow::onRender()
                                      : _brakesSelected;
     _environment.paint(painter, environmentViewport(), utc, _airport, brakesSelected, global_info,
                        _aerodynamicWindow ? _aerodynamicWindow->toolbarStatus() : QString(),
-                       _aerodynamicWindow && _aerodynamicWindow->isRecording(), instruments, visibleInstrumentOverlays());
+                       _aerodynamicWindow && _aerodynamicWindow->isRecording(), instruments,
+                       visibleInstrumentOverlays(), renderedFps());
 
     if (global_info)
         paintFlightInfo(painter, focus);
@@ -3032,8 +3028,8 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         return;
 
     const int margin = std::max(1, panelHeight / 36);
-    const int leftSpace = dynamic_cast<const TrackerAirbusRigidBody*>(focus) ? sidestickAreaWidth(width, panelHeight) : 0;
-    const double scale = std::min((width - leftSpace - 2 * margin) / static_cast<double>(cockpitPanelWidth),
+    const int rightSpace = dynamic_cast<const TrackerAirbusRigidBody*>(focus) ? sidestickAreaWidth(width, panelHeight) : 0;
+    const double scale = std::min((width - rightSpace - 2 * margin) / static_cast<double>(cockpitPanelWidth),
                                   (panelHeight - 2 * margin) / static_cast<double>(displaySize));
     if (scale <= 0)
         return;
@@ -3234,7 +3230,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
 
     const int textureWidth = qRound(cockpitPanelWidth * scale);
     const int textureHeight = qRound(displaySize * scale);
-    const QRect panel(width - margin - textureWidth, top + (panelHeight - textureHeight) / 2,
+    const QRect panel(width - rightSpace - margin - textureWidth, top + (panelHeight - textureHeight) / 2,
                       textureWidth, textureHeight);
     _cockpitThrottleViewport = QRectF(
         panel.x() + throttleDesignViewport.x() * panel.width() / cockpitPanelWidth, panel.y(),
@@ -3327,36 +3323,17 @@ void QtSimulatorWindow::renderTextureInRect(QOpenGLTexture& texture, const QRect
     _renderer->releaseProgram();
 }
 
-void QtSimulatorWindow::RenderFPS()
+double QtSimulatorWindow::renderedFps() const
 {
-    glEnable(GL_BLEND);
-    _renderer->dt = frameTime();
-    _renderer->camID = 0;
-
-    _font.selectFont(&_myFontTexture);
-    _font.setColor(Vector4F(1,1,1,1));
-
-    int w, h;
-    GetScreenDims(w, h);
-
-    OpenGLPipeline& p = OpenGLPipeline::Get(_renderer->camID);
-    p.Push();
-    OpenGLPipeline::applyScreenProjection(p, 0, 0, w, h);
-    p.GetModel().Translate(0, 30,0);
-
-    _font.beginRender();
-
-    float fps = 0.0f;
-    for( int i=0; i < FPS_RESOLUTION; i++ )
-        fps += _framerate[i];
-
-    char text[256]="";
-    sprintf( text, "%.0f", fps / FPS_RESOLUTION);
-    _font.renderText( 15, 5, text );
-
-    _font.endRender();
-    p.Pop();
-    glDisable(GL_BLEND);
+    double total = 0.0;
+    int frames = 0;
+    for (const double interval : _frameIntervals)
+        if (interval > 0.0)
+        {
+            total += interval;
+            ++frames;
+        }
+    return frames ? 1000.0 * frames / total : 0.0;
 }
 
 std::string QtSimulatorWindow::aircraftLodDiagnostic()
@@ -3453,10 +3430,7 @@ void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
     const QString unavailable = QStringLiteral("—");
     const auto camera = _renderCameraView.getPosition();
     const auto position = focus ? focus->getGPSLocation() : GPSLocation();
-    double fps = 0;
-    if (isRunning())
-        for (int i = 0; i < FPS_RESOLUTION; ++i)
-            fps += _framerate[i] / FPS_RESOLUTION;
+    const double fps = renderedFps();
     QString load = unavailable;
     if (focus && focus->getMass() > 0 && std::abs(focus->gravity().y) > 1e-9)
         load = number(1 + focus->getForce().y / focus->getMass() / focus->gravity().y, 2);
@@ -3464,7 +3438,7 @@ void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
         {QStringLiteral("SPEED · KT"), focus ? number(MS_TO_KTS(focus->velocity().Magnitude()), 0) : unavailable},
         {QStringLiteral("ALTITUDE · M"), focus ? number(position._height, 0) : unavailable},
         {QStringLiteral("LOAD · G"), load},
-        {QStringLiteral("FPS"), isRunning() ? number(fps, 0) : unavailable},
+        {QStringLiteral("FPS"), !_videoCapture && fps > 0.0 ? number(fps, 1) : unavailable},
     }};
 
     const int columns = panelWidth >= 285 ? 4 : 2;
@@ -3674,6 +3648,7 @@ void QtSimulatorWindow::saveSettings()
             {QStringLiteral("PitchSensitivity"), mouse.pitchSensitivity},
             {QStringLiteral("RollExpo"), mouse.rollExpo},
             {QStringLiteral("PitchExpo"), mouse.pitchExpo},
+            {QStringLiteral("TravelGain"), mouse.travelGain},
             {QStringLiteral("Layout"), QJsonObject{
                 {QStringLiteral("X"), layout.x}, {QStringLiteral("Y"), layout.y},
                 {QStringLiteral("Width"), layout.width}, {QStringLiteral("Height"), layout.height}}}});
@@ -3772,7 +3747,8 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
             setting(QStringLiteral("RollSensitivity"), defaults.rollSensitivity),
             setting(QStringLiteral("PitchSensitivity"), defaults.pitchSensitivity),
             mouse.value(QStringLiteral("RollExpo")).toDouble(legacyExpo.toDouble(defaults.rollExpo)),
-            mouse.value(QStringLiteral("PitchExpo")).toDouble(legacyExpo.toDouble(defaults.pitchExpo))}.bounded();
+            mouse.value(QStringLiteral("PitchExpo")).toDouble(legacyExpo.toDouble(defaults.pitchExpo)),
+            mouse.value(QStringLiteral("TravelGain")).toDouble(defaults.travelGain)}.bounded();
         const auto layout = mouse.value(QStringLiteral("Layout")).toObject();
         const auto defaultLayout = MouseJoystickLayout::defaultsFor(profile);
         _mouseJoystickLayouts[i] = MouseJoystickLayout{
@@ -3810,7 +3786,8 @@ QRectF QtSimulatorWindow::mouseJoystickRect() const
     if (usesSidestickArea(*profile))
     {
         const qreal margin = std::max(1, panelHeight / 36) / ratio;
-        area = QRectF(0, top / ratio, sidestickAreaWidth(framebufferWidth, panelHeight) / ratio, panelHeight / ratio)
+        const int sideWidth = sidestickAreaWidth(framebufferWidth, panelHeight);
+        area = QRectF((framebufferWidth - sideWidth) / ratio, top / ratio, sideWidth / ratio, panelHeight / ratio)
             .adjusted(margin, margin, -margin, -margin);
     }
     if (area.isEmpty())

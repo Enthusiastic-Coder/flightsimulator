@@ -858,7 +858,9 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         setting(3, tr("Pitch sensitivity"), tr(" %"), &MouseJoystickSettings::pitchSensitivity, 100.0,
             MouseJoystickSettings::minSensitivity * 100.0, MouseJoystickSettings::maxSensitivity * 100.0, 5.0),
         setting(4, tr("Roll expo"), tr(" %"), &MouseJoystickSettings::rollExpo, 100.0, 0.0, 100.0, 5.0),
-        setting(5, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0)
+        setting(5, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0),
+        setting(6, tr("Mouse travel gain"), tr(" %"), &MouseJoystickSettings::travelGain, 100.0,
+            MouseJoystickSettings::minTravelGain * 100.0, 100.0, 5.0)
     };
     auto* recommended = new QPushButton(tr("Use Recommended A320 Pitch"));
     response->addWidget(recommended, 0, Qt::AlignLeft);
@@ -893,7 +895,7 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     auto* height = layoutField(1, 2, tr("Height"), &MouseJoystickLayout::height, minSizePercent);
     auto* resetPosition = new QPushButton(tr("Reset Position and Size"));
     position->addWidget(resetPosition, 0, Qt::AlignLeft);
-    note(tr("Position and size are saved for the selected aircraft. Airbus adjustments stay within the lower-left sidestick area."), position);
+    note(tr("Position and size are saved for the selected aircraft. Airbus adjustments stay within the lower-right sidestick area."), position);
 
     const auto showProfile = [this, fields, recommended, horizontal, vertical, width, height](int index) {
         const auto profile = static_cast<MouseJoystickProfile>(index);
@@ -931,7 +933,7 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         showProfile(static_cast<int>(profile));
     });
     connect(_mouseProfile, &QComboBox::currentIndexChanged, this, showProfile);
-    note(tr("Hover over the graph to preview commands. Live dots appear while flying the selected profile. Higher expo softens the centre and keeps full travel at the edges."), response);
+    note(tr("Hover over the graph to preview commands. Lower mouse travel gain softens both axes while preserving full control at the edges. Live dots appear while flying the selected profile."), response);
 
     auto* telemetry = section(root, tr("Live input and control surfaces"));
     _mouseStatus = note({}, telemetry);

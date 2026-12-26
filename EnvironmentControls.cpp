@@ -51,6 +51,15 @@ constexpr qreal navigationWidth = 58;
 constexpr qreal navigationStep = navigationWidth + 4;
 constexpr Action instrumentActions[] = {Action::TogglePfd, Action::ToggleNd, Action::ToggleEngine};
 constexpr const char* instrumentLabels[] = {"PFD", "ND", "ENG"};
+constexpr qreal fpsBadgeWidth = 80;
+constexpr qreal fpsBadgeHeight = 23;
+constexpr qreal fpsBadgeTop = 34;
+
+qreal fpsBadgeScale(QSizeF outsideView)
+{
+    return std::clamp(std::min((outsideView.width() * 0.2 - 8) / fpsBadgeWidth,
+                               outsideView.height() / 65), 0.0, 1.0);
+}
 
 struct ControlsLayout
 {
@@ -154,11 +163,13 @@ qreal EnvironmentControls::bottomEdge(QSizeF outsideView) const
         : visibility.bottom();
     const qreal actionBottom = layout.actionOrigin.y()
         + layout.actionRect(actionButtonCount - 1).bottom() * layout.actionScale;
-    return std::max(environmentBottom * layout.scale, actionBottom);
+    return std::max({environmentBottom * layout.scale, actionBottom,
+                     fpsBadgeTop + fpsBadgeHeight * fpsBadgeScale(outsideView)});
 }
 
 void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,
-                                const QString& recordingStatus, bool recording, bool showInstruments, const std::array<bool, 3>& expanded) const
+                                const QString& recordingStatus, bool recording, bool showInstruments,
+                                const std::array<bool, 3>& expanded, double fps) const
 {
     painter.save();
     const ControlsLayout layout(outsideView);
@@ -202,6 +213,16 @@ void EnvironmentControls::paint(QPainter& painter, QSizeF outsideView, const QDa
             painter.drawText(badge, Qt::AlignCenter, recordingStatus);
             painter.restore();
         }
+    }
+
+    if (const qreal scale = fpsBadgeScale(outsideView); scale > 0)
+    {
+        painter.save();
+        painter.translate((outsideView.width() - fpsBadgeWidth * scale) / 2, fpsBadgeTop);
+        painter.scale(scale, scale);
+        drawBadge(painter, QRectF(0, 0, fpsBadgeWidth, fpsBadgeHeight),
+                  fps > 0.0 ? QStringLiteral("%1 FPS").arg(fps, 0, 'f', 1) : QStringLiteral("— FPS"));
+        painter.restore();
     }
 
     painter.scale(layout.scale, layout.scale);

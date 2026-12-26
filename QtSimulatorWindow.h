@@ -120,7 +120,7 @@ protected:
     void scrubPlayback(QPointF point);
     void releasePlaybackPanel();
     void RenderTransparentRectangle( int x, int y, int cx, int cy, float R, float G, float B, float A);
-    void RenderFPS();
+    double renderedFps() const;
     void renderAircraftLodDiagnostic();
     void paintFlightInfo(QPainter& painter, JSONRigidBody* focus);
     std::string aircraftLodDiagnostic();
@@ -242,8 +242,8 @@ private:
     //bool _paused;
     std::pair<int, int> _currentDims;
     bool _bUserPolygonLineView;
-    float _framerate[FPS_RESOLUTION];
-    int _framecount;
+    std::array<double, FPS_RESOLUTION> _frameIntervals{};
+    std::size_t _nextFrameInterval = 0;
 
     PfdParameters _pfdParameters;
     IlsRunway _ilsRunway = IlsRunway::Off;
@@ -334,7 +334,8 @@ private:
     OpenGLTextureRenderer2D _textureRenderer;
     bool _brakesSelected = false;
     std::array<MouseJoystickSettings, mouseJoystickProfileNames.size()> _mouseJoystickProfiles{
-        MouseJoystickSettings::defaultsFor(MouseJoystickProfile::A320), {}, {}, {}};
+        MouseJoystickSettings::defaultsFor(MouseJoystickProfile::A320),
+        MouseJoystickSettings::defaultsFor(MouseJoystickProfile::A380), {}, {}};
     std::array<MouseJoystickLayout, mouseJoystickProfileNames.size()> _mouseJoystickLayouts{
         MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A320),
         MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A380), {}, {}};

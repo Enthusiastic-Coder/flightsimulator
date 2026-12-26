@@ -28,7 +28,8 @@ public:
     const QString& preset() const { return _preset; }
     qreal bottomEdge(QSizeF outsideView) const;
     void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,
-               const QString& recordingStatus, bool recording, bool showInstruments, const std::array<bool, 3>& expanded) const;
+               const QString& recordingStatus, bool recording, bool showInstruments,
+               const std::array<bool, 3>& expanded, double fps) const;
     static bool overInstrumentButton(QSizeF outsideView, QPointF point);
     bool press(QPointF point, QSizeF outsideView, QWindow& window, Airport& requestedAirport, Action& action, bool showInstruments);
     bool move(QPointF point, QSizeF outsideView);

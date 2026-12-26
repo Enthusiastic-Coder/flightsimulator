@@ -17,12 +17,14 @@ struct MouseJoystickSettings
     static constexpr double maxDeadzone = 0.30;
     static constexpr double minSensitivity = 0.25;
     static constexpr double maxSensitivity = 3.0;
+    static constexpr double minTravelGain = 0.25;
 
     double deadzone = 0.02;
     double rollSensitivity = 1.0;
     double pitchSensitivity = 1.0;
     double rollExpo = 0.60;
     double pitchExpo = 0.70;
+    double travelGain = 1.0;
 
     static MouseJoystickSettings defaultsFor(MouseJoystickProfile profile);
 
@@ -32,7 +34,8 @@ struct MouseJoystickSettings
                 std::clamp(rollSensitivity, minSensitivity, maxSensitivity),
                 std::clamp(pitchSensitivity, minSensitivity, maxSensitivity),
                 std::clamp(rollExpo, 0.0, 1.0),
-                std::clamp(pitchExpo, 0.0, 1.0)};
+                std::clamp(pitchExpo, 0.0, 1.0),
+                std::clamp(travelGain, minTravelGain, 1.0)};
     }
 
     MouseJoystickAxes map(MouseJoystickAxes normalised) const
@@ -47,7 +50,8 @@ private:
         const double magnitude = input < 0.0 ? -input : input;
         const double travel = std::clamp((magnitude - deadzone) / (1.0 - deadzone), 0.0, 1.0);
         // Sensitivity changes the slope while anchoring zero and full travel.
-        const double adjusted = sensitivity * travel / (1.0 + (sensitivity - 1.0) * travel);
+        const double gain = travelGain * sensitivity;
+        const double adjusted = gain * travel / (1.0 + (gain - 1.0) * travel);
         const double output = (1.0 - expo) * adjusted + expo * adjusted * adjusted * adjusted;
         return input < 0.0 ? -output : output;
     }
@@ -56,6 +60,8 @@ private:
 inline MouseJoystickSettings MouseJoystickSettings::defaultsFor(MouseJoystickProfile profile)
 {
     MouseJoystickSettings settings;
+    if (profile == MouseJoystickProfile::A320 || profile == MouseJoystickProfile::A380)
+        settings.travelGain = 0.65;
     if (profile == MouseJoystickProfile::A320)
     {
         settings.pitchSensitivity = 0.50;
