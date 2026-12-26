@@ -25,6 +25,7 @@ public:
     const FlightEffectSettings& effects() const { return _effects; }
     void toggleLandingLights() { _landingLightsOn = !_landingLightsOn; }
     EnvironmentWeather& weather() { return _weather; }
+    const EnvironmentWeather& weather() const { return _weather; }
     const QString& preset() const { return _preset; }
     qreal bottomEdge(QSizeF outsideView) const;
     void paint(QPainter& painter, QSizeF outsideView, const QDateTime& utc, Airport airport, bool brakes, bool info,

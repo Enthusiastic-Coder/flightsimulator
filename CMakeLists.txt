@@ -109,6 +109,7 @@ set(FLIGHTSIM_SOURCES
 	EnvironmentClouds.cpp
 	FlightEffects.cpp
 	FramePerformance.cpp
+	QtSimulatorBenchmark.cpp
 	OpenGLFontMeshBuilder.cpp
 	OpenGLFontRenderer.cpp
 	OpenGLFontTexture.cpp
@@ -174,6 +175,32 @@ foreach(library IN LISTS FLIGHTSIM_REQUIRED_LIBRARIES)
 endforeach()
 
 add_executable(FlightSimulator ${FLIGHTSIM_SOURCES})
+
+find_package(Git QUIET)
+set(FLIGHTSIM_BUILD_COMMIT unknown)
+if(Git_FOUND)
+	execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+		OUTPUT_VARIABLE FLIGHTSIM_GIT_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+	if(FLIGHTSIM_GIT_HEAD MATCHES "^[0-9a-f]+$")
+		set(FLIGHTSIM_BUILD_COMMIT "${FLIGHTSIM_GIT_HEAD}")
+		execute_process(COMMAND "${GIT_EXECUTABLE}" symbolic-ref -q HEAD
+			WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+			OUTPUT_VARIABLE FLIGHTSIM_GIT_REF OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+		foreach(ref IN ITEMS HEAD packed-refs "${FLIGHTSIM_GIT_REF}")
+			if(NOT ref STREQUAL "")
+				execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --path-format=absolute --git-path "${ref}"
+					WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+					OUTPUT_VARIABLE git_path OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+				if(EXISTS "${git_path}")
+					set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${git_path}")
+				endif()
+			endif()
+		endforeach()
+	endif()
+endif()
+set_property(SOURCE QtSimulatorBenchmark.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+	FLIGHTSIM_BUILD_COMMIT="${FLIGHTSIM_BUILD_COMMIT}" FLIGHTSIM_BUILD_CONFIG="$<CONFIG>")
 
 target_compile_options(FlightSimulator PRIVATE
 	"$<$<COMPILE_LANGUAGE:CXX>:/EHsc>"

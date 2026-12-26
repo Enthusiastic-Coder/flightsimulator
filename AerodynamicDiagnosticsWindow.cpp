@@ -30,7 +30,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QShowEvent>
@@ -1022,18 +1024,84 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
 void AerodynamicDiagnosticsWindow::buildPerformance()
 {
     auto* root = page(_tabs, tr("Performance"));
+    auto* benchmark = section(root, tr("Replay performance benchmark"));
+    auto* benchmarkActions = new QHBoxLayout;
+    benchmark->addLayout(benchmarkActions);
+    _runBenchmark = new QPushButton(tr("Run Performance Benchmark"));
+    _cancelBenchmark = new QPushButton(tr("Cancel"));
+    _openBenchmark = new QPushButton(tr("Open Benchmark Folder"));
+    _exportBenchmark = new QPushButton(tr("Export Benchmark ZIP"));
+    for (auto* button : {_runBenchmark, _cancelBenchmark, _openBenchmark, _exportBenchmark})
+        benchmarkActions->addWidget(button);
+    benchmarkActions->addStretch();
+    _benchmarkProgress = new QProgressBar;
+    _benchmarkProgress->setRange(0, 100);
+    benchmark->addWidget(_benchmarkProgress);
+    _benchmarkInfo = note(tr("Load a BIN replay and seek to the starting point. Leave at least 15 seconds of footage."), benchmark);
+    _cancelBenchmark->setEnabled(false);
+    _openBenchmark->setEnabled(false);
+    _exportBenchmark->setEnabled(false);
+    connect(_runBenchmark, &QPushButton::clicked, this, [this] {
+        const auto error = _simulator.startPerformanceBenchmark(_directory);
+        if (!error.isEmpty())
+            QMessageBox::warning(this, tr("Performance benchmark"), error);
+        refreshPerformance();
+    });
+    connect(_cancelBenchmark, &QPushButton::clicked, this, [this] {
+        _simulator.cancelPerformanceBenchmark();
+        refreshPerformance();
+    });
+    connect(_openBenchmark, &QPushButton::clicked, this, [this] {
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(_simulator.benchmarkFolder())))
+            QMessageBox::warning(this, tr("Performance benchmark"), tr("Could not open the benchmark folder."));
+    });
+    connect(_exportBenchmark, &QPushButton::clicked, this, [this] {
+        const auto archive = _simulator.benchmarkZip();
+        if (archive.isEmpty())
+            return;
+        const auto fileName = QFileInfo(_simulator.benchmarkFolder()).fileName() + QStringLiteral(".zip");
+        auto path = QFileDialog::getSaveFileName(this, tr("Export Benchmark ZIP"),
+            QDir(_directory).filePath(fileName), tr("ZIP archives (*.zip)"));
+        if (path.isEmpty())
+            return;
+        if (QFileInfo(path).absoluteFilePath().compare(QFileInfo(archive).absoluteFilePath(), Qt::CaseInsensitive) == 0)
+            return;
+        QFile source(archive);
+        QSaveFile destination(path);
+        if (!source.open(QIODevice::ReadOnly) || !destination.open(QIODevice::WriteOnly))
+        {
+            QMessageBox::warning(this, tr("Export Benchmark ZIP"),
+                source.isOpen() ? destination.errorString() : source.errorString());
+            return;
+        }
+        while (!source.atEnd())
+        {
+            const auto bytes = source.read(65536);
+            if (bytes.isEmpty() || destination.write(bytes) != bytes.size())
+            {
+                QMessageBox::warning(this, tr("Export Benchmark ZIP"),
+                    bytes.isEmpty() ? source.errorString() : destination.errorString());
+                return;
+            }
+        }
+        if (!destination.commit())
+            QMessageBox::warning(this, tr("Export Benchmark ZIP"), destination.errorString());
+    });
+
     auto* frame = section(root, tr("Frame timings"));
     _renderViewportInfo = note({}, frame);
     _renderCounterInfo = note({}, frame);
     auto* capture = new QHBoxLayout;
     frame->addLayout(capture);
     _performanceCaptureButton = new QPushButton(tr("Start Performance Capture"));
-    auto* save = new QPushButton(tr("Save Performance CSV"));
+    _performanceSave = new QPushButton(tr("Save Performance CSV"));
     capture->addWidget(_performanceCaptureButton);
-    capture->addWidget(save);
+    capture->addWidget(_performanceSave);
     capture->addStretch();
     _performanceCaptureInfo = note(tr("Capture up to 6,000 frames. GPU measurements are sampled and matched by frame ID."), frame);
     connect(_performanceCaptureButton, &QPushButton::clicked, this, [this] {
+        if (_simulator.benchmarkRunning())
+            return;
         auto& capture = _simulator.performanceCapture();
         if (capture.capturing())
             capture.stopCapture();
@@ -1046,7 +1114,9 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
         }
         refreshPerformance();
     });
-    connect(save, &QPushButton::clicked, this, [this] {
+    connect(_performanceSave, &QPushButton::clicked, this, [this] {
+        if (_simulator.benchmarkRunning())
+            return;
         const auto& capture = _simulator.performanceCapture();
         if (!capture.capturedFrames())
         {
@@ -1105,6 +1175,17 @@ void AerodynamicDiagnosticsWindow::buildPerformance()
 void AerodynamicDiagnosticsWindow::refreshPerformance()
 {
     _performanceRefresh.start();
+    const bool benchmarking = _simulator.benchmarkRunning();
+    _runBenchmark->setEnabled(!benchmarking && !_simulator.benchmarkPackaging() && !_simulator.performanceCapture().capturing());
+    _cancelBenchmark->setEnabled(benchmarking);
+    _openBenchmark->setEnabled(!_simulator.benchmarkFolder().isEmpty());
+    _exportBenchmark->setEnabled(!_simulator.benchmarkZip().isEmpty());
+    _benchmarkProgress->setValue(_simulator.benchmarkProgress());
+    const auto benchmarkStatus = _simulator.benchmarkStatus();
+    if (!benchmarkStatus.isEmpty())
+        _benchmarkInfo->setText(benchmarkStatus);
+    _performanceCaptureButton->setEnabled(!benchmarking);
+    _performanceSave->setEnabled(!benchmarking);
     const auto& sample = _simulator.performanceSample();
     const auto value = [](std::optional<double> ms) { return ms ? number(*ms) : unavailable; };
     const auto size = [](QSize value) {
@@ -1602,7 +1683,7 @@ void AerodynamicDiagnosticsWindow::saveReplayAs()
 
 void AerodynamicDiagnosticsWindow::startRecording(bool native, const QString& manualPath)
 {
-    if (isRecording())
+    if (isRecording() || _simulator.benchmarkRunning())
         return;
     auto* body = _focusedBody();
     auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(body);

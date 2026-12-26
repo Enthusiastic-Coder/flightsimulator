@@ -171,6 +171,8 @@ void QtSimulatorWindow::showVideoExport()
 
 QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
 {
+    if (benchmarkRunning())
+        return tr("Cancel the performance benchmark before exporting video.");
     auto* body = _WorldSystem.focusedRigidBody();
     if (_videoCapture || !body || body->getState() != JSONRigidBody::STATE::PLAYBACK ||
         options.end > body->getFlightRecorder().totalTime() + 1e-6)

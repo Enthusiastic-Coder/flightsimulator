@@ -149,6 +149,8 @@ struct QtSimulatorWindow::ApproachResetJob
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (benchmarkRunning())
+        return;
     if (e->button() == Qt::LeftButton && std::exchange(_consumeMouseControlRelease, false))
         return;
     if (e->button() == Qt::LeftButton && _relativeMousePressed)
@@ -234,6 +236,8 @@ void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 
 void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 {
+    if (benchmarkRunning())
+        return;
     if (mouseOverInstrumentControls(e->position()))
         return;
     constexpr int unitsPerStep = 120;
@@ -253,6 +257,8 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (benchmarkRunning())
+        return;
     if (_relativeMouseBody)
         return; // Qt motion events, including generated recenter events, never feed raw flight input.
     if (_relativeMousePressed && !e->buttons().testFlag(Qt::LeftButton))
@@ -575,6 +581,8 @@ void QtSimulatorWindow::showApproachStatus(const QString& message)
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (benchmarkRunning())
+        return;
     if (_relativeMouseBody && e->button() == Qt::LeftButton)
     {
         _consumeMouseControlRelease = true;
@@ -734,7 +742,10 @@ QtSimulatorWindow::QtSimulatorWindow() :
     _textureRenderer(_renderer)
 
 {
-    connect(this, &QOpenGLWindow::frameSwapped, this, [this] { _performance.presented(); });
+    connect(this, &QOpenGLWindow::frameSwapped, this, [this] {
+        _performance.presented();
+        benchmarkFramePresented();
+    });
     auto* environmentTimer = new QTimer(this);
     connect(environmentTimer, &QTimer::timeout, this, [this] {
         auto& weather = _environment.weather();
@@ -1244,6 +1255,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
 
 bool QtSimulatorWindow::switchAirport(Airport airport)
 {
+    if (benchmarkRunning())
+        return false;
     if (airport == _airport)
         return true;
     stopDiagnosticRecording();
@@ -1281,12 +1294,21 @@ bool QtSimulatorWindow::confirmDiscardUnsavedReplays()
 
 bool QtSimulatorWindow::canClose()
 {
+    if (benchmarkRunning())
+    {
+        cancelPerformanceBenchmark();
+        return false;
+    }
+    if (benchmarkPackaging())
+        return false;
     stopDiagnosticRecording();
     return confirmDiscardUnsavedReplays();
 }
 
 QString QtSimulatorWindow::loadReplayEntry(const ReplayLibrary::Entry& entry)
 {
+    if (benchmarkRunning())
+        return tr("Cancel the performance benchmark before changing the replay.");
     if (!entry.native || _videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
         (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
         return tr("Finish the active recording or export before opening another replay.");
@@ -1513,6 +1535,8 @@ QString QtSimulatorWindow::applyA320TrimSolution(const A320TrimCondition& condit
 
 QString QtSimulatorWindow::applyFlightCalibration(const FlightCalibration::Result& result, bool useIls)
 {
+    if (benchmarkRunning())
+        return tr("Cancel the performance benchmark before applying calibration.");
     auto* aircraft = _WorldSystem.focusedRigidBody();
     if (!aircraft || aircraft->getState() != JSONRigidBody::STATE::NORMAL || !aircraft->getShowState())
         return tr("Focus the corresponding live aircraft and leave recording or playback before applying trim.");
@@ -1562,12 +1586,14 @@ void QtSimulatorWindow::stopDiagnosticRecording()
 
 void QtSimulatorWindow::toggleFlightRecording()
 {
-    if (!_videoCapture)
+    if (!_videoCapture && !benchmarkRunning())
         aerodynamicWindow().toggleRecording(true);
 }
 
 void QtSimulatorWindow::toggleMemoryReplay()
 {
+    if (benchmarkRunning())
+        return;
     auto* body = _WorldSystem.focusedRigidBody();
     if (_videoCapture || (_videoDialog && _videoDialog->isVisible()) ||
         (_aerodynamicWindow && _aerodynamicWindow->isRecording()) || !body ||
@@ -1598,6 +1624,8 @@ void QtSimulatorWindow::toggleMemoryReplay()
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (benchmarkRunning() && key != SimulatorShortcuts::diagnostics)
+        return;
     if (key == SimulatorShortcuts::csvRecord)
     {
         if (e->isAutoRepeat())
@@ -1788,6 +1816,11 @@ void QtSimulatorWindow::onUpdate()
     {
         _frameIntervals[_nextFrameInterval] = interval;
         _nextFrameInterval = (_nextFrameInterval + 1) % _frameIntervals.size();
+    }
+    if (updateBenchmarkReplay(dt))
+    {
+        updateInstruments(dt);
+        return;
     }
 
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
@@ -2331,7 +2364,7 @@ void QtSimulatorWindow::RenderScene()
         {
             _renderer->useProgram(*enhanced);
             sendDataToShader(*enhanced, slot, width, height);
-            const auto weather = _videoCapture ? _videoCapture->weather : _environment.weather().conditions();
+            const auto weather = renderWeather();
             const auto wind = GibraltarOcean::windTo(weather.windFrom);
             enhanced->setUniformValue("oceanSeconds", static_cast<float>(_oceanSeconds));
             enhanced->setUniformValue("oceanWindStrength", static_cast<float>(GibraltarOcean::strength(weather.windKnots)));
@@ -2434,8 +2467,7 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     if (replayEffects)
     {
         FramePerformance::Scope timing(performance, FramePerformance::ReplayEffects, false);
-        _flightEffects.updateReplay(_WorldSystem, *cameraBody,
-            _videoCapture ? _videoCapture->weather : _environment.weather().conditions(),
+        _flightEffects.updateReplay(_WorldSystem, *cameraBody, renderWeather(),
             _environment.effects(), bool(_videoCapture));
     }
     else
@@ -2509,7 +2541,7 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         _renderer->useProgram(*_runwayLightsShader);
         _runwayLightsShader->setUniformValue("weatherVisibility", _weatherVisibility.rangeMetres);
         _runwayLightsShader->setUniformValue("viewportSize", static_cast<float>(cx), static_cast<float>(outsideHeight));
-        _WorldSystem.renderRunwayLights(*_renderer, _renderCameraView.getPosition(), qRound64(renderSeconds() * 1000),
+        _WorldSystem.renderRunwayLights(*_renderer, _renderCameraView.getPosition(), qRound64(runwayLightSeconds() * 1000),
                                         _skyConditions.daylight);
     }
     _renderer->useProgram(*_aircraftLightsShader);
@@ -2595,7 +2627,7 @@ void QtSimulatorWindow::onRender()
     _performance.recordView(QString::fromLatin1(cameraNames[_WorldSystem.curViewIdx()]),
                             QSize(cx, cy), QSize(cx, cy - panelHeight), reflection, ratio,
                             shadowSizes, redrawIntervalMilliseconds(), format().swapInterval());
-    const auto utc = _environment.clock().utc();
+    const auto utc = renderEnvironmentUtc();
     auto& pipeline = OpenGLPipeline::Get(0);
     pipeline.Push();
     auto* performance = _renderer->performance();
@@ -2614,7 +2646,8 @@ void QtSimulatorWindow::onRender()
             "sky=%1; utc=%2; sky_live=%3; visibility_m=%4; metar=%5; weather_profile=%6; cloud_opacity=%7;"
             " ocean=%8; runway_lights=%9; landing_lights=%10; smoke=%11; rubber=%12; contrails=%13;"
             " aircraft_shadows=%14; wireframe=%15; overlays=%16%17%18; display_hz=%19/%20/%21;"
-            " zoom=%22; overcast=%23; cloud_base_ft=%24; cloud_coverage=%25; wind_kt=%26; wind_from=%27; shadow_debug=%28")
+            " zoom=%22; overcast=%23; cloud_base_ft=%24; cloud_coverage=%25; wind_kt=%26; wind_from=%27; shadow_debug=%28;"
+            " environment_fixed=%29")
             .arg(_environment.preset(), utc.toString(Qt::ISODate))
             .arg(int(_environment.clock().isLive())).arg(_weatherVisibility.rangeMetres)
             .arg(int(weather.live)).arg(int(weather.profile)).arg(weather.opacity)
@@ -2629,7 +2662,7 @@ void QtSimulatorWindow::onRender()
             .arg(instrumentRefreshRate(AirbusCockpitDisplays::Engine))
             .arg(_renderCameraView.getZoom()).arg(_weatherVisibility.overcast)
             .arg(weather.heightFeet).arg(weather.coverage).arg(weather.windKnots).arg(weather.windFrom)
-            .arg(int(global_fg_debug));
+            .arg(int(global_fg_debug)).arg(int(benchmarkRunning()));
         performance->recordContext(_airport == Airport::LXGB ? QStringLiteral("LXGB") : QStringLiteral("EGLL"),
             settings, replay ? std::optional<double>(focus->getFlightRecorder().timeSoFar()) : std::nullopt,
             replay && focus->playbackPaused(), replay ? focus->playbackSpeed() : 0.0);
@@ -2639,6 +2672,12 @@ void QtSimulatorWindow::onRender()
         FramePerformance::Scope timing(performance, FramePerformance::Cockpit);
         renderCockpitPanel(cx, cy, panelHeight);
     }
+    if (_performance.capturing() && _cockpitView && dynamic_cast<const BAAirbus320JSONRigidBody*>(focus))
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto stats = instrumentStatistics(static_cast<AirbusCockpitDisplays::Display>(i));
+            _performance.recordInstrumentCache(i, {stats.size, stats.hits, stats.misses});
+        }
 
     FramePerformance::Scope ui(performance, FramePerformance::Ui);
     if (!global_info)
@@ -3031,6 +3070,8 @@ std::array<bool, 3> QtSimulatorWindow::visibleInstrumentOverlays() const
 
 void QtSimulatorWindow::resetInstrumentLayout()
 {
+    if (benchmarkRunning())
+        return;
     if (_videoCapture)
         return;
     for (auto& instrument : _instrumentOverlays)
@@ -3883,7 +3924,7 @@ MouseJoystickSettings QtSimulatorWindow::mouseJoystickSettings(MouseJoystickProf
 
 void QtSimulatorWindow::setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz)
 {
-    if (_videoCapture)
+    if (_videoCapture || benchmarkRunning())
         return;
     _airbusDisplays.setRefreshRate(display, hz);
     update();
@@ -3902,6 +3943,8 @@ MouseJoystickLayout QtSimulatorWindow::mouseJoystickLayout(MouseJoystickProfile 
 
 void QtSimulatorWindow::setMouseJoystickLayout(MouseJoystickProfile profile, MouseJoystickLayout layout)
 {
+    if (benchmarkRunning())
+        return;
     _mouseJoystickLayouts[static_cast<std::size_t>(profile)] = layout.bounded();
     if (activeMouseJoystickProfile() == profile)
     {
@@ -3923,6 +3966,8 @@ MouseFlightMode QtSimulatorWindow::mouseFlightMode(MouseJoystickProfile profile)
 
 void QtSimulatorWindow::setMouseFlightMode(MouseJoystickProfile profile, MouseFlightMode mode)
 {
+    if (benchmarkRunning())
+        return;
     auto& selected = _mouseFlightModes[static_cast<std::size_t>(profile)];
     if (selected == mode)
         return;
@@ -3955,6 +4000,8 @@ bool QtSimulatorWindow::relativeMouseIndicatorVisible(MouseJoystickProfile profi
 
 void QtSimulatorWindow::setRelativeMouseIndicatorVisible(MouseJoystickProfile profile, bool visible)
 {
+    if (benchmarkRunning())
+        return;
     _relativeMouseIndicators[static_cast<std::size_t>(profile)] = visible;
     update();
 }
@@ -4090,6 +4137,11 @@ void QtSimulatorWindow::releaseRelativeMouse()
 
 bool QtSimulatorWindow::handleEscape()
 {
+    if (benchmarkRunning())
+    {
+        cancelPerformanceBenchmark();
+        return true;
+    }
     if (_relativeMouseBody || _relativeMousePressed)
     {
         _consumeMouseControlRelease = _relativeMousePressed != nullptr;
@@ -4244,18 +4296,20 @@ void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
         aircraft = dynamic_cast<const SR22RigidBody*>(focus);
     if (!aircraft && !_trackerAircraft.empty())
         aircraft = _trackerAircraft.front();
-    const auto position = aircraft ? aircraft->getGPSLocation() : GPSLocation(51.47, -0.4543);
+    const auto position = environmentalReference(aircraft ? aircraft->getGPSLocation() : GPSLocation(51.47, -0.4543));
     _skyConditions = calculateSky(utc, position._lat, position._lng);
     auto& weather = _environment.weather();
     double elapsed = renderStepSeconds();
-    if (!_videoCapture)
+    if (benchmarkRunning())
+        elapsed = 0.0;
+    else if (!_videoCapture)
     {
         weather.update(position);
         elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
         _cloudClock.start();
     }
     _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _renderCameraView.getPosition(),
-                                                    position, _videoCapture ? _videoCapture->weather : weather.conditions(),
+                                                    position, renderWeather(),
                                                     _skyConditions, _videoCapture ? _videoCapture->cloudOpacity : weather.opacity, elapsed);
 
     // Astronomy is evaluated at the aircraft. Express its directions in the

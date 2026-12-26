@@ -18,6 +18,7 @@ class MouseResponsePlot;
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QProgressBar;
 class QTabWidget;
 class QTableWidget;
 class QtSimulatorWindow;
@@ -133,5 +134,9 @@ private:
     QLabel* _renderCounterInfo = nullptr;
     QLabel* _performanceCaptureInfo = nullptr;
     QPushButton* _performanceCaptureButton = nullptr;
+    QPushButton *_performanceSave = nullptr, *_runBenchmark = nullptr, *_cancelBenchmark = nullptr;
+    QPushButton *_openBenchmark = nullptr, *_exportBenchmark = nullptr;
+    QProgressBar* _benchmarkProgress = nullptr;
+    QLabel* _benchmarkInfo = nullptr;
     QElapsedTimer _performanceRefresh;
 };

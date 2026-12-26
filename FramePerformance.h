@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class FramePerformance
@@ -37,7 +38,10 @@ public:
         quint64 draws = 0, triangles = 0, visibleMeshes = 0, textures = 0, shaders = 0;
         std::array<std::optional<double>, 3> instrumentCpuMs{}, instrumentFrameMs{};
         std::array<double, 3> instrumentHz{};
+        struct InstrumentCache { QSize size; quint64 hits = 0, misses = 0; };
+        std::array<InstrumentCache, 3> instrumentCache{};
     };
+    using Capture = std::vector<Sample>;
 
     class Scope
     {
@@ -57,7 +61,8 @@ public:
 
     static const char* stageName(Stage stage);
     void setGpuEnabled(bool enabled);
-    bool detailed() const { return _requested || _capturing; }
+    bool detailed() const { return _requested || _capturing || _benchmark; }
+    void setBenchmark(bool enabled) { _benchmark = enabled; }
     void resetFrameHistory();
     void beginFrame(double intervalMs);
     void beginGpuFrame();
@@ -70,6 +75,7 @@ public:
     void recordContext(QString airport, QString settings, std::optional<double> replaySeconds, bool paused, double speed);
     void recordLod(const QString& selection) { if (detailed()) _sample.aircraftLods.push_back(selection); }
     void recordInstrument(int index, double milliseconds);
+    void recordInstrumentCache(int index, Sample::InstrumentCache statistics) { _sample.instrumentCache[index] = statistics; }
     void recordDraw(GLenum mode, unsigned int count);
     void recordTexture() { ++_sample.textures; }
     void recordShader() { ++_sample.shaders; }
@@ -79,9 +85,14 @@ public:
 
     void startCapture();
     void stopCapture() { _capturing = false; }
+    void drainCapture() { stopCapture(); _draining = true; }
+    bool captureGpuPending() const;
+    Capture takeCapture();
+    void restoreCapture(Capture capture) { _capture = std::move(capture); }
     bool capturing() const { return _capturing; }
     std::size_t capturedFrames() const { return _capture.size(); }
     bool saveCapture(const QString& path, QString& error) const;
+    static bool saveCapture(const Capture& capture, const QString& path, QString& error);
 
 private:
     struct Segment
@@ -115,6 +126,6 @@ private:
     qint64 _lastGpuSubmission = -1;
     using ReadTimestamp = void (QT_APIENTRYP)(GLuint, GLenum, GLuint64*);
     ReadTimestamp _readTimestamp = nullptr;
-    bool _requested = false, _gpuSupported = true, _capturing = false;
-    std::vector<Sample> _capture;
+    bool _requested = false, _gpuSupported = true, _capturing = false, _benchmark = false, _draining = false;
+    Capture _capture;
 };

@@ -46,6 +46,7 @@ class AudiA8RigidBody;
 class AircraftCarrierJSONRigidBody;
 class SR22RigidBody;
 class PlaybackPanel;
+class QProcess;
 namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
@@ -80,6 +81,14 @@ public:
     const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
     void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
     FramePerformance& performanceCapture() { return _performance; }
+    QString startPerformanceBenchmark(const QString& directory);
+    void cancelPerformanceBenchmark();
+    bool benchmarkRunning() const { return bool(_benchmark); }
+    bool benchmarkPackaging() const { return _benchmarkZipProcess != nullptr; }
+    int benchmarkProgress() const;
+    QString benchmarkStatus() const;
+    QString benchmarkFolder() const { return _benchmarkFolder; }
+    QString benchmarkZip() const { return _benchmarkZip; }
     int instrumentRefreshRate(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.refreshRate(display); }
     AirbusCockpitDisplays::Statistics instrumentStatistics(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.statistics(display); }
     void setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz);
@@ -168,6 +177,15 @@ protected:
     QRectF landingGearPanelRect() const;
     void paintLandingGearPanel(QPainter& painter, TrackerAirbusRigidBody& aircraft) const;
     void updateEnvironment(const QDateTime& utc);
+    bool updateBenchmarkReplay(double dt);
+    void benchmarkFramePresented();
+    void startBenchmarkCase();
+    void finishBenchmarkCase();
+    void finishPerformanceBenchmark();
+    QDateTime renderEnvironmentUtc() const;
+    WeatherConditions renderWeather() const;
+    double runwayLightSeconds() const;
+    GPSLocation environmentalReference(const GPSLocation& current) const;
     void ensureCameraAboveGround();
     void refreshActiveCamera(bool snap = false);
     void sendDataToShader(QOpenGLShaderProgram &progID, int slot, int width, int height);
@@ -284,6 +302,11 @@ private:
     std::array<int, 3> _instrumentOverlayOrder{0, 1, 2};
     AirbusCockpitDisplays _airbusDisplays;
     FramePerformance _performance;
+    struct PerformanceBenchmark;
+    std::shared_ptr<PerformanceBenchmark> _benchmark;
+    QProcess* _benchmarkZipProcess = nullptr;
+    QString _benchmarkFolder, _benchmarkZip, _benchmarkStatus;
+    int _benchmarkProgress = 0;
     std::array<QRect, 3> _cockpitInstrumentViewports{};
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;

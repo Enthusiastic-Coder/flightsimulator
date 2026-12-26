@@ -136,6 +136,7 @@ void FramePerformance::beginFrame(double intervalMs)
     }
     _sample.cpu = {};
     _sample.instrumentFrameMs = {};
+    _sample.instrumentCache = {};
     _sample.physicsCpuMs = 0;
     _sample.draws = _sample.triangles = _sample.textures = _sample.shaders = _sample.visibleMeshes = 0;
     _sample.aircraftLods.clear();
@@ -151,7 +152,7 @@ void FramePerformance::beginFrame(double intervalMs)
 
 void FramePerformance::beginGpuFrame()
 {
-    if (!detailed() || !_gpuSupported)
+    if ((!detailed() && !_draining) || (!_readTimestamp && !_gpuSupported))
         return;
     if (!_readTimestamp)
     {
@@ -218,6 +219,8 @@ void FramePerformance::beginGpuFrame()
     }
     if (!_gpuClock.isValid())
         _gpuClock.start();
+    if (_draining || !_gpuSupported)
+        return;
     // CPU and counters are per-frame. Sample GPU work at about 10 Hz.
     if (_lastGpuSubmission >= 0 && now - _lastGpuSubmission < 100)
         return;
@@ -408,6 +411,21 @@ void FramePerformance::startCapture()
     _capturing = true;
 }
 
+bool FramePerformance::captureGpuPending() const
+{
+    if (_capture.empty())
+        return false;
+    return std::any_of(_queryFrames.begin(), _queryFrames.end(), [&](const QueryFrame& frame) {
+        return frame.pending && !frame.incomplete && frame.id >= _capture.front().id && frame.id <= _capture.back().id;
+    });
+}
+
+FramePerformance::Capture FramePerformance::takeCapture()
+{
+    _capturing = _draining = false;
+    return std::exchange(_capture, Capture{});
+}
+
 FramePerformance::Sample* FramePerformance::captured(quint64 id)
 {
     if (_capture.empty() || id < _capture.front().id || id > _capture.back().id)
@@ -421,6 +439,11 @@ FramePerformance::Sample* FramePerformance::captured(quint64 id)
 }
 
 bool FramePerformance::saveCapture(const QString& path, QString& error) const
+{
+    return saveCapture(_capture, path, error);
+}
+
+bool FramePerformance::saveCapture(const Capture& capture, const QString& path, QString& error)
 {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
@@ -436,7 +459,10 @@ bool FramePerformance::saveCapture(const QString& path, QString& error) const
         "interval_ms", "frame_wall_ms", "frame_thread_ms", "scene_thread_ms", "physics_wall_ms",
         "paint_end_to_swapped_ms", "frame_gpu_ms", "gpu_result_lag_ms", "gpu_pending", "gpu_sample_skipped",
         "tracked_draw_calls", "submitted_triangles", "main_visible_mesh_instances", "tracked_texture_binds", "tracked_shader_binds",
-        "pfd_paint_ms", "nd_paint_ms", "ewd_paint_ms"
+        "pfd_paint_ms", "nd_paint_ms", "ewd_paint_ms",
+        "pfd_cache_hits", "pfd_cache_misses", "pfd_width", "pfd_height",
+        "nd_cache_hits", "nd_cache_misses", "nd_width", "nd_height",
+        "ewd_cache_hits", "ewd_cache_misses", "ewd_width", "ewd_height"
     };
     for (const auto& name : metricNames)
         out << ',' << name;
@@ -445,7 +471,7 @@ bool FramePerformance::saveCapture(const QString& path, QString& error) const
     out << '\n';
 
     std::vector<std::vector<double>> columns(metricNames.size() + 2 * StageCount);
-    for (const auto& frame : _capture)
+    for (const auto& frame : capture)
     {
         out << "frame," << frame.id << ',' << csvText(frame.camera) << ',' << csvText(frame.airport)
             << ',' << sizeText(frame.framebuffer) << ',' << sizeText(frame.sceneViewport) << ',' << frame.pixelRatio;
@@ -479,6 +505,13 @@ bool FramePerformance::saveCapture(const QString& path, QString& error) const
             metric(double(value));
         for (auto value : frame.instrumentFrameMs)
             metric(value);
+        for (const auto& cache : frame.instrumentCache)
+        {
+            metric(cache.size.isValid() ? std::optional<double>(cache.hits) : std::nullopt);
+            metric(cache.size.isValid() ? std::optional<double>(cache.misses) : std::nullopt);
+            metric(cache.size.isValid() ? std::optional<double>(cache.size.width()) : std::nullopt);
+            metric(cache.size.isValid() ? std::optional<double>(cache.size.height()) : std::nullopt);
+        }
         for (int stage = 0; stage < StageCount; ++stage)
         {
             metric(frame.cpu[stage]);
