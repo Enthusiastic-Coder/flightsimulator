@@ -120,6 +120,11 @@ QRectF joystickLayoutIn(QRectF area, MouseJoystickLayout layout)
                                           (area.height() - box.height()) * layout.y), box);
 }
 
+RECT nativeCursorClip(const QRect& box)
+{
+    return {box.x(), box.y(), box.x() + box.width(), box.y() + box.height()};
+}
+
 QRectF landingGearLeverAt(const QRectF& panel)
 {
     const qreal scale = panel.width() / gearPanelWidth;
@@ -250,7 +255,7 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
     if (_relativeMouseBody)
-        return; // Flight deltas come only from WM_INPUT while the pointer is confined.
+        return; // Qt motion events, including generated recenter events, never feed raw flight input.
     if (_relativeMousePressed && !e->buttons().testFlag(Qt::LeftButton))
         _relativeMousePressed = nullptr;
     if (!e->buttons().testFlag(Qt::LeftButton))
@@ -690,9 +695,10 @@ void QtSimulatorWindow::dragCockpitThrottle(int y)
 
 void QtSimulatorWindow::onSize(int width, int height)
 {
-    releaseRelativeMouse();
+    _relativeMousePressed = nullptr;
     const auto profile = activeMouseJoystickProfile();
-    if (profile && usesSidestickArea(*profile) && _WorldSystem.isCockpitCamera())
+    if (profile && usesSidestickArea(*profile) && _WorldSystem.isCockpitCamera() &&
+        mouseFlightMode(*profile) == MouseFlightMode::VirtualJoystick)
     {
         holdSidestickAtNeutral();
         _mouseToggleBody = nullptr;
@@ -703,6 +709,7 @@ void QtSimulatorWindow::onSize(int width, int height)
     QtGameLoop::onSize(width, height);
     _textureRenderer.onSize(0,0, width, height);
     _powerSliderControl.onSize(width, height);
+    updateRelativeMouseReference();
 
     for(int i=0; i < 3; ++i)
     {
@@ -1767,6 +1774,7 @@ void QtSimulatorWindow::onUpdate()
         (!isRunning() || !isActive() || mouseFocus != _relativeMouseBody ||
          !_relativeMouseBody->getShowState() || _relativeMouseBody->getState() == JSONRigidBody::STATE::PLAYBACK))
         releaseRelativeMouse();
+    updateRelativeMouseReference(); // Also catches window moves and monitor DPI changes.
     _performance.beginFrame(frameIntervalMilliseconds());
     float dt = frameTime();
 
@@ -3919,6 +3927,8 @@ void QtSimulatorWindow::setMouseJoystickLayout(MouseJoystickProfile profile, Mou
         if (focus->isUsingMouse() && focus->getState() != JSONRigidBody::STATE::PLAYBACK)
             _mouseNeutralBody = focus;
     }
+    if (activeMouseJoystickProfile() == profile)
+        updateRelativeMouseReference();
     update();
 }
 
@@ -3976,7 +3986,7 @@ QRectF QtSimulatorWindow::relativeMouseIndicatorRect(MouseJoystickProfile profil
 {
     int framebufferWidth, framebufferHeight;
     GetScreenDims(framebufferWidth, framebufferHeight);
-    const auto area = _cockpitView ? sidestickArea(framebufferWidth, framebufferHeight, devicePixelRatio())
+    const auto area = _WorldSystem.isCockpitCamera() ? sidestickArea(framebufferWidth, framebufferHeight, devicePixelRatio())
         : QRectF(width() * 0.68, height() * 0.60, width() * 0.20, height() * 0.34);
     return joystickLayoutIn(area, mouseJoystickLayout(profile));
 }
@@ -3992,11 +4002,53 @@ bool QtSimulatorWindow::relativeMouseCanStartAt(QPointF point) const
         !mouseOverInstrumentControls(point) && (!_cockpitView || !landingGearPanelRect().contains(point));
 }
 
+std::optional<QRect> QtSimulatorWindow::relativeMouseScreenClip() const
+{
+    const auto profile = activeMouseJoystickProfile();
+    if (!profile)
+        return std::nullopt;
+    const auto bounds = relativeMouseIndicatorRect(*profile);
+    if (bounds.isEmpty())
+        return std::nullopt;
+
+    // Scale in client space before asking Windows for the native screen coordinates.
+    // A global Qt position cannot simply be multiplied by this window's DPI ratio.
+    const QPoint local = framebufferPoint(bounds.center());
+    POINT screen{local.x(), local.y()};
+    if (!ClientToScreen(reinterpret_cast<HWND>(winId()), &screen))
+        return std::nullopt;
+    return QRect(screen.x, screen.y, 1, 1);
+}
+
+void QtSimulatorWindow::updateRelativeMouseReference()
+{
+    if (!_relativeMouseBody)
+        return;
+    const auto clip = relativeMouseScreenClip();
+    if (clip && *clip == _relativeMouseClip)
+        return;
+
+    // Only move the clip while it still belongs to this capture.
+    RECT current{};
+    const auto owned = nativeCursorClip(_relativeMouseClip);
+    if (clip && GetClipCursor(&current) && EqualRect(&current, &owned))
+    {
+        const auto target = nativeCursorClip(*clip);
+        if (ClipCursor(&target))
+        {
+            _relativeMouseClip = *clip;
+            if (SetCursorPos(target.left, target.top))
+                return;
+        }
+    }
+    releaseRelativeMouse();
+}
+
 void QtSimulatorWindow::engageRelativeMouse(JSONRigidBody& body)
 {
-    POINT pointer{};
+    const auto clip = relativeMouseScreenClip();
     RECT previousClip{};
-    if (!GetCursorPos(&pointer) || !GetClipCursor(&previousClip))
+    if (!clip || !GetClipCursor(&previousClip))
         return;
     const RAWINPUTDEVICE mouse{0x01, 0x02, 0, reinterpret_cast<HWND>(winId())};
     if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse)))
@@ -4004,8 +4056,8 @@ void QtSimulatorWindow::engageRelativeMouse(JSONRigidBody& body)
         QToolTip::showText(QCursor::pos(), tr("Could not capture raw mouse input."));
         return;
     }
-    const RECT clip{pointer.x, pointer.y, pointer.x + 1, pointer.y + 1};
-    if (!ClipCursor(&clip))
+    const auto target = nativeCursorClip(*clip);
+    if (!ClipCursor(&target))
     {
         const RAWINPUTDEVICE remove{0x01, 0x02, RIDEV_REMOVE, nullptr};
         RegisterRawInputDevices(&remove, 1, sizeof(remove));
@@ -4013,7 +4065,7 @@ void QtSimulatorWindow::engageRelativeMouse(JSONRigidBody& body)
         return;
     }
 
-    _relativeMouseClip = QRect(clip.left, clip.top, 1, 1);
+    _relativeMouseClip = *clip;
     _previousCursorClip = QRect(previousClip.left, previousClip.top,
                                previousClip.right - previousClip.left, previousClip.bottom - previousClip.top);
     _previousRelativeCursor = cursor();
@@ -4024,6 +4076,12 @@ void QtSimulatorWindow::engageRelativeMouse(JSONRigidBody& body)
     body.clearMouseFlightCommands();
     body.setUsingMouse(true);
     _relativeMouseBody = &body;
+    // This warp can post a Qt move event. Flight input comes from relative WM_INPUT only.
+    if (!SetCursorPos(target.left, target.top))
+    {
+        releaseRelativeMouse();
+        QToolTip::showText(QCursor::pos(), tr("Could not centre the mouse pointer."));
+    }
 }
 
 void QtSimulatorWindow::releaseRelativeMouse()
@@ -4042,13 +4100,13 @@ void QtSimulatorWindow::releaseRelativeMouse()
     const RAWINPUTDEVICE remove{0x01, 0x02, RIDEV_REMOVE, nullptr};
     RegisterRawInputDevices(&remove, 1, sizeof(remove));
     RECT current{};
-    if (GetClipCursor(&current) && _relativeMouseClip ==
-        QRect(current.left, current.top, current.right - current.left, current.bottom - current.top))
+    const auto owned = nativeCursorClip(_relativeMouseClip);
+    if (GetClipCursor(&current) && EqualRect(&current, &owned))
     {
         const auto& previous = _previousCursorClip;
         const QRect desktop(GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
                             GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
-        const RECT restore{previous.x(), previous.y(), previous.x() + previous.width(), previous.y() + previous.height()};
+        const auto restore = nativeCursorClip(previous);
         ClipCursor(previous == desktop ? nullptr : &restore);
     }
     setCursor(_previousRelativeCursor);

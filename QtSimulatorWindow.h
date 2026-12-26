@@ -156,6 +156,8 @@ protected:
     bool showRelativeMouseIndicator() const;
     QRectF relativeMouseIndicatorRect(MouseJoystickProfile profile) const;
     bool relativeMouseCanStartAt(QPointF point) const;
+    std::optional<QRect> relativeMouseScreenClip() const;
+    void updateRelativeMouseReference();
     void engageRelativeMouse(JSONRigidBody& body);
     void releaseRelativeMouse();
     void handleSimulatorAction(EnvironmentControls::Action action);
