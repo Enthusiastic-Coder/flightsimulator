@@ -66,6 +66,7 @@ public:
     bool onMouseWheel(int wheelDelta) override;
     bool onSyncKeyPress() override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
+    void clearMouseFlightCommands() override;
     void updateCameraView() override;
     void airFlapIncr(int increment) override;
     void update(double dt) override;

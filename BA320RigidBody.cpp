@@ -905,6 +905,15 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     return true;
 }
 
+void BAAirbus320JSONRigidBody::clearMouseFlightCommands()
+{
+    _elevatorCommand = 0.0f;
+    _front_wheel.spring().setSteeringAngle(0.0f);
+    hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
+    hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
+    hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
+}
+
 void BAAirbus320JSONRigidBody::readRollPitchCommands(float& roll, float& pitch)
 {
     roll = hydraulics().getDeflection(_left_wing.element(0)->controlSurfaceN(0));

@@ -122,6 +122,7 @@ public:
     virtual void setPower(float value);
 
     void setUsingMouse(bool value);
+    virtual void clearMouseFlightCommands() {}
 	GPSLocation getLastPosition();
 
 /// ISceneryEnvironment

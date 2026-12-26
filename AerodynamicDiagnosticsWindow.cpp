@@ -10,6 +10,7 @@
 #include "SimulatorShortcuts.h"
 #include "SR22RigidBody.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -745,7 +746,8 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
-        {tr("Mouse · cockpit centre"), tr("Click inside the windscreen rectangle to toggle mouse flight control. The activation click starts at neutral. Move the cursor to command roll and pitch. See Mouse Controls to adjust the response.")},
+        {tr("Mouse · Relative Mouse"), tr("Click an open part of the 3D view to capture the mouse at neutral. Move the mouse to change roll and pitch. Click again or press Escape to release.")},
+        {tr("Mouse · Virtual Joystick"), tr("Select Virtual Joystick in Mouse Controls, then click the cockpit rectangle to toggle it. Use Mouse Controls to adjust the layout and response.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
         {tr("Page Up / Page Down"), tr("Increase / decrease throttle on the Airbus and SR22.")},
@@ -778,7 +780,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Alt+R"), tr("Open the Recording Library. Also available as PLAYBACK.")},
         {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
         {keyText(diagnostics), tr("Open or focus diagnostics from the simulator. Press again in diagnostics to hide it.")},
-        {tr("Esc"), tr("Close the simulator window.")},
+        {tr("Esc"), tr("Release Relative Mouse when captured. Otherwise, close the simulator window.")},
     });
     bindings(tr("Environment and rendering"), {
         {keyText(landingLights), tr("Toggle the A320 landing lights. The LAND LIGHTS switch does the same.")},
@@ -823,6 +825,13 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     profileLabel->setBuddy(_mouseProfile);
     settings->addWidget(profileLabel, 0, 0);
     settings->addWidget(_mouseProfile, 0, 1);
+    auto* mouseMode = new QComboBox;
+    mouseMode->addItem(tr("Relative Mouse"), static_cast<int>(MouseFlightMode::RelativeMouse));
+    mouseMode->addItem(tr("Virtual Joystick"), static_cast<int>(MouseFlightMode::VirtualJoystick));
+    auto* modeLabel = new QLabel(tr("Control mode"));
+    modeLabel->setBuddy(mouseMode);
+    settings->addWidget(modeLabel, 1, 0);
+    settings->addWidget(mouseMode, 1, 1);
 
     struct Field
     {
@@ -851,15 +860,15 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         return Field{field, member, scale};
     };
     const std::array fields{
-        setting(1, tr("Dead zone"), tr(" %"), &MouseJoystickSettings::deadzone, 100.0,
+        setting(2, tr("Dead zone"), tr(" %"), &MouseJoystickSettings::deadzone, 100.0,
             0.0, MouseJoystickSettings::maxDeadzone * 100.0, 0.5),
-        setting(2, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
+        setting(3, tr("Roll sensitivity"), tr(" ×"), &MouseJoystickSettings::rollSensitivity, 1.0,
             MouseJoystickSettings::minSensitivity, MouseJoystickSettings::maxSensitivity, 0.05),
-        setting(3, tr("Pitch sensitivity"), tr(" %"), &MouseJoystickSettings::pitchSensitivity, 100.0,
+        setting(4, tr("Pitch sensitivity"), tr(" %"), &MouseJoystickSettings::pitchSensitivity, 100.0,
             MouseJoystickSettings::minSensitivity * 100.0, MouseJoystickSettings::maxSensitivity * 100.0, 5.0),
-        setting(4, tr("Roll expo"), tr(" %"), &MouseJoystickSettings::rollExpo, 100.0, 0.0, 100.0, 5.0),
-        setting(5, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0),
-        setting(6, tr("Mouse travel gain"), tr(" %"), &MouseJoystickSettings::travelGain, 100.0,
+        setting(5, tr("Roll expo"), tr(" %"), &MouseJoystickSettings::rollExpo, 100.0, 0.0, 100.0, 5.0),
+        setting(6, tr("Pitch expo"), tr(" %"), &MouseJoystickSettings::pitchExpo, 100.0, 0.0, 100.0, 5.0),
+        setting(7, tr("Mouse travel gain"), tr(" %"), &MouseJoystickSettings::travelGain, 100.0,
             MouseJoystickSettings::minTravelGain * 100.0, 100.0, 5.0)
     };
     auto* recommended = new QPushButton(tr("Use Recommended A320 Pitch"));
@@ -867,6 +876,8 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     note(tr("The A320 preset sets pitch sensitivity to 50%, pitch expo to 90% and the shared dead zone to 2%. Roll sensitivity and expo stay as set."), response);
 
     auto* position = section(root, tr("Cockpit joystick position"));
+    auto* showIndicator = new QCheckBox(tr("Show Relative Mouse indicator"));
+    position->addWidget(showIndicator);
     auto* positionFields = new QGridLayout;
     position->addLayout(positionFields);
     const auto layoutField = [this, positionFields](int row, int column, const QString& label,
@@ -895,11 +906,20 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     auto* height = layoutField(1, 2, tr("Height"), &MouseJoystickLayout::height, minSizePercent);
     auto* resetPosition = new QPushButton(tr("Reset Position and Size"));
     position->addWidget(resetPosition, 0, Qt::AlignLeft);
-    note(tr("Position and size are saved for the selected aircraft. Airbus adjustments stay within the lower-right sidestick area."), position);
+    note(tr("Both modes share the saved layout. In Relative Mouse, the outline shows the flight commands. Capture still uses the 3D view."), position);
 
-    const auto showProfile = [this, fields, recommended, horizontal, vertical, width, height](int index) {
+    const auto showProfile = [this, fields, mouseMode, recommended, showIndicator,
+                              horizontal, vertical, width, height, resetPosition](int index) {
         const auto profile = static_cast<MouseJoystickProfile>(index);
         const auto settings = _simulator.mouseJoystickSettings(profile);
+        const auto mode = _simulator.mouseFlightMode(profile);
+        const bool relative = mode == MouseFlightMode::RelativeMouse;
+        const bool indicator = _simulator.relativeMouseIndicatorVisible(profile);
+        const QSignalBlocker modeBlocker(mouseMode);
+        const QSignalBlocker indicatorBlocker(showIndicator);
+        mouseMode->setCurrentIndex(mouseMode->findData(static_cast<int>(mode)));
+        showIndicator->setChecked(indicator);
+        showIndicator->setEnabled(relative);
         for (const auto& field : fields)
         {
             const QSignalBlocker blocker(field.box);
@@ -911,11 +931,24 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         {
             const QSignalBlocker blocker(field);
             field->setValue(qRound(value * 100.0));
+            field->setEnabled(!relative || indicator);
         }
+        resetPosition->setEnabled(!relative || indicator);
         recommended->setEnabled(profile == MouseJoystickProfile::A320);
         _mouseResponsePlot->setSettings(settings);
         refreshMouseControls();
     };
+    connect(showIndicator, &QCheckBox::toggled, this, [this, showProfile](bool visible) {
+        const int index = _mouseProfile->currentIndex();
+        _simulator.setRelativeMouseIndicatorVisible(static_cast<MouseJoystickProfile>(index), visible);
+        showProfile(index);
+    });
+    connect(mouseMode, &QComboBox::currentIndexChanged, this, [this, mouseMode, showProfile](int index) {
+        const int profileIndex = _mouseProfile->currentIndex();
+        _simulator.setMouseFlightMode(static_cast<MouseJoystickProfile>(profileIndex),
+            static_cast<MouseFlightMode>(mouseMode->itemData(index).toInt()));
+        showProfile(profileIndex);
+    });
     connect(resetPosition, &QPushButton::clicked, this, [this, showProfile] {
         const int index = _mouseProfile->currentIndex();
         const auto profile = static_cast<MouseJoystickProfile>(index);
@@ -950,6 +983,7 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     const bool playback = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
     const bool live = surfaces && !playback && body->isUsingMouse() && !input.suppressed;
     const auto activeProfile = _simulator.activeMouseJoystickProfile();
+    const bool relative = activeProfile && _simulator.mouseFlightMode(*activeProfile) == MouseFlightMode::RelativeMouse;
     const auto shownProfile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
     _mouseResponsePlot->setLiveInput(live && activeProfile == shownProfile
         ? std::optional<MouseJoystickInput>(input) : std::nullopt);
@@ -958,13 +992,15 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     else if (playback)
         status(_mouseStatus, tr("Replay active. Live mouse input is disabled."), muted);
     else if (!body->isUsingMouse())
-        status(_mouseStatus, tr("Mouse control is off. Surface angles reflect the current controls."), muted);
+        status(_mouseStatus, relative ? tr("Relative Mouse is off. Click an open part of the 3D view to engage.")
+                                      : tr("Mouse control is off. Surface angles reflect the current controls."), muted);
     else if (_simulator.mouseJoystickAwaitingCentre())
         status(_mouseStatus, tr("Mouse control is on. Return the pointer to the crosshair to resume flight input."), amber);
     else if (input.suppressed)
         status(_mouseStatus, tr("Mouse control is on. Flight input is currently suspended."), amber);
     else
-        status(_mouseStatus, tr("Mouse control is active."), green);
+        status(_mouseStatus, relative ? tr("Relative Mouse is active. Click again or press Escape to release.")
+                                      : tr("Mouse control is active."), green);
 
     const auto values = [this](int index, const QString& name, MouseJoystickAxes axes, int decimals, bool available) {
         const auto number = [decimals, available](double axis) {
@@ -974,7 +1010,8 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
         };
         row(_mouseTelemetry, index, {name, number(axes.roll), number(axes.pitch)});
     };
-    values(0, tr("Raw displacement (logical px)"), input.displacement, 2, !playback);
+    values(0, relative ? tr("Accumulated raw mouse counts") : tr("Raw displacement (logical px)"),
+           input.displacement, 2, !playback);
     values(1, tr("Normalised input (−1 to +1)"), input.normalised, 4, !playback);
     values(2, tr("Processed flight input (−1 to +1)"), live ? input.processed : MouseJoystickAxes{}, 4, surfaces && !playback);
     values(3, tr("Commanded deflection (°)"), surfaces ? surfaces->commanded : MouseJoystickAxes{}, 3, surfaces && !playback);

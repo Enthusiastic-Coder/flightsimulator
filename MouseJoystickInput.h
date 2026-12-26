@@ -4,6 +4,7 @@
 #include <array>
 
 enum class MouseJoystickProfile { A320, A380, SR22, Harrier };
+enum class MouseFlightMode { RelativeMouse, VirtualJoystick };
 inline constexpr std::array mouseJoystickProfileNames{"A320", "A380", "SR22", "Harrier"};
 
 struct MouseJoystickAxes

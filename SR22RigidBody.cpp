@@ -215,6 +215,16 @@ bool SR22RigidBody::onAsyncKeyPress(IScreenMouseInfo* screen, float dt)
     return true;
 }
 
+void SR22RigidBody::clearMouseFlightCommands()
+{
+    _wheels[0].spring().setSteeringAngle(0.0f);
+    hydraulics().setDeflection(rollSurface(_leftWing), 0.0f, 0.0f);
+    hydraulics().setDeflection(rollSurface(_rightWing), 0.0f, 0.0f);
+    hydraulics().setDeflection(pitchSurface(_leftTail), 0.0f, 0.0f);
+    hydraulics().setDeflection(pitchSurface(_rightTail), 0.0f, 0.0f);
+    hydraulics().setDeflection(pitchSurface(_fin), 0.0f, 0.0f);
+}
+
 void SR22RigidBody::airFlapIncr(int increment)
 {
     if (getState() != STATE::PLAYBACK)

@@ -72,6 +72,10 @@ public:
     void setMouseJoystickSettings(MouseJoystickProfile profile, MouseJoystickSettings settings);
     MouseJoystickLayout mouseJoystickLayout(MouseJoystickProfile profile) const;
     void setMouseJoystickLayout(MouseJoystickProfile profile, MouseJoystickLayout layout);
+    MouseFlightMode mouseFlightMode(MouseJoystickProfile profile) const;
+    void setMouseFlightMode(MouseJoystickProfile profile, MouseFlightMode mode);
+    bool relativeMouseIndicatorVisible(MouseJoystickProfile profile) const;
+    void setRelativeMouseIndicatorVisible(MouseJoystickProfile profile, bool visible);
     bool mouseJoystickAwaitingCentre() const { return _mouseNeutralBody != nullptr; }
     const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
     void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
@@ -92,6 +96,8 @@ protected:
     void onUpdate() override;
     void onRender() override;
     void onKeyDown(QKeyEvent* e) override;
+    bool handleEscape() override;
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     void focusOutEvent(QFocusEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
@@ -112,7 +118,8 @@ protected:
     void endVideoCapture();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
-    void paintMouseJoystick(QPainter& painter, bool enabled, const RecordedMouseJoystick* replay = nullptr);
+    void paintMouseJoystick(QPainter& painter, QRectF bounds, bool enabled, MouseJoystickAxes axes,
+                            bool highlightCentre) const;
     PlaybackPanel playbackPanel() const;
     void paintPlaybackControls(QPainter& painter, JSONRigidBody& body) const;
     bool pressPlaybackPanel(QPointF point);
@@ -145,6 +152,12 @@ protected:
     QRectF mouseJoystickRect() const;
     void holdSidestickAtNeutral();
     void sampleMouseFlightInput();
+    bool relativeMouseSelected() const;
+    bool showRelativeMouseIndicator() const;
+    QRectF relativeMouseIndicatorRect(MouseJoystickProfile profile) const;
+    bool relativeMouseCanStartAt(QPointF point) const;
+    void engageRelativeMouse(JSONRigidBody& body);
+    void releaseRelativeMouse();
     void handleSimulatorAction(EnvironmentControls::Action action);
     void resetApproach(JSONRigidBody& body);
     void pollApproachResets();
@@ -339,6 +352,14 @@ private:
     std::array<MouseJoystickLayout, mouseJoystickProfileNames.size()> _mouseJoystickLayouts{
         MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A320),
         MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A380), {}, {}};
+    std::array<MouseFlightMode, mouseJoystickProfileNames.size()> _mouseFlightModes{};
+    std::array<bool, mouseJoystickProfileNames.size()> _relativeMouseIndicators{true, true, true, true};
+    JSONRigidBody* _relativeMouseBody = nullptr;
+    JSONRigidBody* _relativeMousePressed = nullptr;
+    MouseJoystickAxes _relativeMouseCounts;
+    QRect _relativeMouseClip, _previousCursorClip;
+    QCursor _previousRelativeCursor;
+    bool _consumeRelativeMouseRelease = false;
     MouseJoystickInput _mouseFlightInput;
     JSONRigidBody* _mouseToggleBody = nullptr;
     const JSONRigidBody* _mouseNeutralBody = nullptr;

@@ -39,6 +39,7 @@ public:
     void setPower(float percent) override;
     bool onMouseWheel(int delta) override;
     bool onAsyncKeyPress(IScreenMouseInfo* screen, float dt) override;
+    void clearMouseFlightCommands() override;
     void applyBrakes(bool enabled) override { _brakes = enabled; }
     void setRecorderHook(FlightRecorder& recorder) override;
 

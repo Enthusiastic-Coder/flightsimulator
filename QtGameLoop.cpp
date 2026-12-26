@@ -130,7 +130,8 @@ void QtGameLoop::keyPressEvent(QKeyEvent* event)
     _pressedKeys.insert(event->key());
     if (event->key() == Qt::Key_Escape)
     {
-        close();
+        if (!event->isAutoRepeat() && !handleEscape())
+            close();
         return;
     }
     if (_initialised)

@@ -90,6 +90,7 @@ public:
 
     bool onMouseWheel(int wheelDelta) override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
+    void clearMouseFlightCommands() override;
     void updateCameraView() override;
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
