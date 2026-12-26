@@ -746,8 +746,8 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
-        {tr("Mouse · Relative Mouse"), tr("Click an open part of the 3D view to capture the mouse at neutral. Move the mouse to change roll and pitch. Click again or press Escape to release.")},
-        {tr("Mouse · Virtual Joystick"), tr("Select Virtual Joystick in Mouse Controls, then click the cockpit rectangle to toggle it. Use Mouse Controls to adjust the layout and response.")},
+        {tr("Mouse · Relative Mouse"), tr("Click the joystick rectangle to capture at neutral. Move the marker back to the crosshair for zero input. Click again or press Escape to release.")},
+        {tr("Mouse · Virtual Joystick"), tr("Click the joystick rectangle, then move the pointer to the crosshair to take control. Click it again or press Escape to release.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
         {tr("Page Up / Page Down"), tr("Increase / decrease throttle on the Airbus and SR22.")},
@@ -780,7 +780,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Alt+R"), tr("Open the Recording Library. Also available as PLAYBACK.")},
         {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
         {keyText(diagnostics), tr("Open or focus diagnostics from the simulator. Press again in diagnostics to hide it.")},
-        {tr("Esc"), tr("Release Relative Mouse when captured. Otherwise, close the simulator window.")},
+        {tr("Esc"), tr("Release aircraft mouse control when active. Otherwise, close the simulator window.")},
     });
     bindings(tr("Environment and rendering"), {
         {keyText(landingLights), tr("Toggle the A320 landing lights. The LAND LIGHTS switch does the same.")},
@@ -906,7 +906,7 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     auto* height = layoutField(1, 2, tr("Height"), &MouseJoystickLayout::height, minSizePercent);
     auto* resetPosition = new QPushButton(tr("Reset Position and Size"));
     position->addWidget(resetPosition, 0, Qt::AlignLeft);
-    note(tr("Both modes share the saved layout. In Relative Mouse, the outline shows the flight commands. Capture still uses the 3D view."), position);
+    note(tr("Both modes use the saved rectangle. Show the Relative Mouse indicator to click and capture there."), position);
 
     const auto showProfile = [this, fields, mouseMode, recommended, showIndicator,
                               horizontal, vertical, width, height, resetPosition](int index) {
@@ -992,8 +992,9 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     else if (playback)
         status(_mouseStatus, tr("Replay active. Live mouse input is disabled."), muted);
     else if (!body->isUsingMouse())
-        status(_mouseStatus, relative ? tr("Relative Mouse is off. Click an open part of the 3D view to engage.")
-                                      : tr("Mouse control is off. Surface angles reflect the current controls."), muted);
+        status(_mouseStatus, relative && !_simulator.relativeMouseIndicatorVisible(*activeProfile)
+            ? tr("Enable the Relative Mouse indicator to click and engage.")
+            : tr("Mouse control is off. Click the joystick rectangle to engage."), muted);
     else if (_simulator.mouseJoystickAwaitingCentre())
         status(_mouseStatus, tr("Mouse control is on. Return the pointer to the crosshair to resume flight input."), amber);
     else if (input.suppressed)

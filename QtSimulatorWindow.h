@@ -153,9 +153,8 @@ protected:
     void holdSidestickAtNeutral();
     void sampleMouseFlightInput();
     bool relativeMouseSelected() const;
-    bool showRelativeMouseIndicator() const;
-    QRectF relativeMouseIndicatorRect(MouseJoystickProfile profile) const;
-    bool relativeMouseCanStartAt(QPointF point) const;
+    bool aircraftMouseCanToggleAt(QPointF point) const;
+    void setVirtualMouseControl(JSONRigidBody& body, bool enabled);
     std::optional<QRect> relativeMouseScreenClip() const;
     void updateRelativeMouseReference();
     void engageRelativeMouse(JSONRigidBody& body);
@@ -361,13 +360,10 @@ private:
     MouseJoystickAxes _relativeMouseCounts;
     QRect _relativeMouseClip, _previousCursorClip;
     QCursor _previousRelativeCursor;
-    bool _consumeRelativeMouseRelease = false;
+    bool _consumeMouseControlRelease = false;
     MouseJoystickInput _mouseFlightInput;
     JSONRigidBody* _mouseToggleBody = nullptr;
     const JSONRigidBody* _mouseNeutralBody = nullptr;
-    const JSONRigidBody* _mouseActivationBody = nullptr;
-    QPointF _mouseActivationOffset;
-    QPointF _pendingMousePosition;
     TrackerAirbusRigidBody* _gearLeverPressed = nullptr;
     JSONRigidBody* _pendingMouseToggle = nullptr;
 
