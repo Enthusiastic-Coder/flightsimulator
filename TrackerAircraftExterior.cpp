@@ -123,6 +123,22 @@ struct PartMotion
     Vector3F wheelRotation;
     float suspension = 0;
     bool hidden = false;
+
+    bool moving() const
+    {
+        return hingeAngle != 0 || child.angle != 0 || !(rotation == Vector3F::Null()) ||
+            !(wheelRotation == Vector3F::Null()) || suspension != 0;
+    }
+
+    bool sameTransform(const PartMotion& other) const
+    {
+        if (!moving() && !other.moving())
+            return true;
+        return hinge == other.hinge && rotation == other.rotation && hingeAxis == other.hingeAxis &&
+            hingeAngle == other.hingeAngle && slide == other.slide &&
+            child.center == other.child.center && child.axis == other.child.axis && child.angle == other.child.angle &&
+            wheelCenter == other.wheelCenter && wheelRotation == other.wheelRotation && suspension == other.suspension;
+    }
 };
 
 float smoothUnit(double value)
@@ -658,26 +674,33 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
     const int shadowMode = shadowMaps > 0 ? shader.uniformLocation("aircraftShadowMode") : -1;
     if (shadowMode >= 0)
         shader.setUniformValue(shadowMode, aircraftShadowMode());
-    for (auto& part : model->parts)
+    const auto drawRun = [&](std::size_t first, std::size_t end, const PartMotion& motion)
     {
-        const auto motion = motionFor(part, _state->type, pose);
-        if (motion.hidden)
-            continue;
-        const bool moving = motion.hingeAngle != 0 || motion.child.angle != 0 || !(motion.rotation == Vector3F::Null()) ||
-            !(motion.wheelRotation == Vector3F::Null()) || motion.suspension != 0;
-        if (moving)
-        {
-            model->draw(renderer, part, shadowMaps, [&](unsigned int cam) {
+        if (motion.hidden || first == end)
+            return;
+        if (motion.moving())
+            model->draw(renderer, first, end, shadowMaps, [&](unsigned int cam) {
                 applyMotion(OpenGLPipeline::Get(cam).GetModel(), motion, _state->asset.alignment);
             });
-        }
         else
-            model->draw(renderer, part, shadowMaps);
+            model->draw(renderer, first, end, shadowMaps);
+    };
+    std::size_t first = 0;
+    PartMotion current;
+    for (std::size_t i = 0; i < model->parts.size(); ++i)
+    {
+        const auto next = motionFor(model->parts[i], _state->type, pose);
+        if (i == 0 || next.hidden != current.hidden || !current.sameTransform(next))
+        {
+            drawRun(first, i, current);
+            first = i;
+            current = next;
+        }
     }
+    drawRun(first, model->parts.size(), current);
     if (shadowMode >= 0)
         shader.setUniformValue(shadowMode, 0);
-    renderer.unBindBuffers();
-    renderer.unBindTexture();
+    model->release(renderer);
     return true;
 }
 

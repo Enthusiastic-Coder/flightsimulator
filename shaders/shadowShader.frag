@@ -31,6 +31,10 @@ struct MATERIAL
 };
 
 uniform MATERIAL material;
+uniform int useObjMaterial;
+uniform mediump float objLightingFraction;
+varying mediump vec3 objDiffuse;
+varying mediump vec4 objSpecularShininess;
 
 uniform mediump vec2 dims;
 uniform int debug;
@@ -172,11 +176,22 @@ void main()
 
     if( debug == 0 )
     {
-        gl_FragColor = material.ambient * textureColor * vec4(environmentTint, 1.0);
-        gl_FragColor += sunStrength * shadowValue * material.diffuse * NdotL * textureColor;
-        gl_FragColor += terrainSpecular * (1.0 - detailWeight) * sunStrength * shadowValue * material.specular * pow( NdotHV, material.shininess )/ (length(L)*1.5);
+        mediump vec4 diffuse = material.diffuse;
+        mediump vec4 ambient = material.ambient;
+        mediump vec4 specular = material.specular;
+        mediump float shininess = material.shininess;
+        if (useObjMaterial != 0)
+        {
+            diffuse = vec4(objLightingFraction * objDiffuse, 1.0);
+            ambient = diffuse;
+            specular = vec4(objLightingFraction * objSpecularShininess.rgb, 1.0);
+            shininess = objSpecularShininess.a;
+        }
+        gl_FragColor = ambient * textureColor * vec4(environmentTint, 1.0);
+        gl_FragColor += sunStrength * shadowValue * diffuse * NdotL * textureColor;
+        gl_FragColor += terrainSpecular * (1.0 - detailWeight) * sunStrength * shadowValue * specular * pow( NdotHV, shininess )/ (length(L)*1.5);
         if (aircraftSpotlightCount > 0)
-            gl_FragColor.rgb += material.diffuse.rgb * textureColor.rgb * aircraftSpotlightMaterialScale *
+            gl_FragColor.rgb += diffuse.rgb * textureColor.rgb * aircraftSpotlightMaterialScale *
                 aircraftSpotlightIrradiance(outPosition, N, weatherVisibility);
         highp float distanceMetres = length(outPosition);
         mediump float nearFog = smoothstep(0.18, 0.8, weatherFog);

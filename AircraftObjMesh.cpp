@@ -129,7 +129,19 @@ bool Model::upload(Geometry& geometry, Textures& textures)
         uploadBuffer(normals, geometry.normals) && uploadBuffer(texCoords, geometry.uv);
     glBindTexture(GL_TEXTURE_2D, 0);
     if (ready)
+    {
+        // Keep the original triangle order. Each triangle carries its own
+        // material, so adjacent ranges can share a draw even across MTL groups.
+        std::vector<float> values;
+        values.reserve(geometry.vertices.size() / 3 * 7);
+        for (const auto& part : geometry.parts)
+            for (int i = 0; i < part.count; ++i)
+                values.insert(values.end(), {part.diffuse.x, part.diffuse.y, part.diffuse.z,
+                                              part.specular.x, part.specular.y, part.specular.z, part.shininess});
+        if (!uploadBuffer(materials, values))
+            materials.destroy(); // Keep the original per-material submission available.
         parts = std::move(geometry.parts);
+    }
     return ready;
 }
 
@@ -140,9 +152,33 @@ void Model::bind(Renderer& renderer)
     renderer.bindVertex(Renderer::TexCoord, 2, &texCoords);
     renderer.setUseIndex(false);
     renderer.setPrimitiveType(GL_TRIANGLES);
+
+    auto& shader = renderer.progId();
+    useTexture = shader.uniformLocation("useTex");
+    useTextureId = shader.uniformLocation("useTexID");
+    materialMode = shader.uniformLocation("useObjMaterial");
+    diffuseAttribute = shader.attributeLocation("objDiffuseIn");
+    specularAttribute = shader.attributeLocation("objSpecularShininessIn");
+    vertexMaterials = materialMode >= 0 && diffuseAttribute >= 0 &&
+        materials.isCreated() && materials.bind();
+    uniformMaterials = !vertexMaterials && shader.uniformLocation("material.diffuse") >= 0;
+    previousTextured = -1;
+    boundTexture = nullptr;
+    if (vertexMaterials)
+    {
+        shader.enableAttributeArray(diffuseAttribute);
+        shader.setAttributeBuffer(diffuseAttribute, GL_FLOAT, 0, 3, 7 * sizeof(float));
+        if (specularAttribute >= 0)
+        {
+            shader.enableAttributeArray(specularAttribute);
+            shader.setAttributeBuffer(specularAttribute, GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+        }
+        shader.setUniformValue(materialMode, 1);
+        shader.setUniformValue("objLightingFraction", renderer.fLightingFraction);
+    }
 }
 
-void Model::draw(Renderer& renderer, Part& part, unsigned int shadowMaps,
+void Model::draw(Renderer& renderer, std::size_t firstPart, std::size_t endPart, unsigned int shadowMaps,
                  const std::function<void(unsigned int)>& applyTransform)
 {
     auto& pipeline = OpenGLPipeline::Get(renderer.camID);
@@ -161,13 +197,38 @@ void Model::draw(Renderer& renderer, Part& part, unsigned int shadowMaps,
         }
     }
 
-    renderer.bindMaterial(part.diffuse, part.specular, part.shininess);
-    renderer.bindTexture(part.texture);
-    const int textured = part.texture ? 1 : 0;
-    shader.setUniformValue("useTex", textured);
-    shader.setUniformValue("useTexID", textured);
-    renderer.setVertexCountOffset(part.count, part.first);
-    renderer.Render();
+    for (std::size_t i = firstPart; i < endPart;)
+    {
+        auto& part = parts[i++];
+        int count = part.count;
+        while (i < endPart && parts[i].first == part.first + count && parts[i].texture == part.texture)
+        {
+            const auto& next = parts[i];
+            if (uniformMaterials && (!(next.diffuse == part.diffuse) ||
+                                     !(next.specular == part.specular) || next.shininess != part.shininess))
+                break;
+            count += next.count;
+            ++i;
+        }
+        if (uniformMaterials)
+            renderer.bindMaterial(part.diffuse, part.specular, part.shininess);
+        if (part.texture && part.texture != boundTexture)
+        {
+            renderer.bindTexture(part.texture);
+            boundTexture = part.texture;
+        }
+        const int textured = part.texture ? 1 : 0;
+        if (textured != previousTextured)
+        {
+            if (useTexture >= 0)
+                shader.setUniformValue(useTexture, textured);
+            if (useTextureId >= 0)
+                shader.setUniformValue(useTextureId, textured);
+            previousTextured = textured;
+        }
+        renderer.setVertexCountOffset(count, part.first);
+        renderer.Render();
+    }
 
     if (applyTransform)
     {
@@ -180,5 +241,19 @@ void Model::draw(Renderer& renderer, Part& part, unsigned int shadowMaps,
             shadow.ApplyLightBPMV(shader);
         }
     }
+}
+
+void Model::release(Renderer& renderer)
+{
+    auto& shader = renderer.progId();
+    if (vertexMaterials)
+    {
+        shader.disableAttributeArray(diffuseAttribute);
+        if (specularAttribute >= 0)
+            shader.disableAttributeArray(specularAttribute);
+        shader.setUniformValue(materialMode, 0);
+    }
+    renderer.unBindBuffers();
+    renderer.unBindTexture();
 }
 }

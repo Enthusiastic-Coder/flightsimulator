@@ -117,32 +117,40 @@ void HarrierJSONRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMap
         return;
 
     _exterior->bind(*renderer);
-    for (std::size_t i = 0; i < _exterior->parts.size(); ++i)
+    const auto nozzleFor = [this](const std::string& name) -> const AircraftEngineNozzleBleeder*
     {
-        auto& part = _exterior->parts[i];
-        const AircraftEngineNozzleBleeder* nozzle = nullptr;
-        if (part.name == "a_8Bnozzle_0_0_0") nozzle = &_leftEngineBackBleed;
-        else if (part.name == "a_8Bnozzle_1_0_0") nozzle = &_rightEngineBackBleed;
-        else if (part.name == "a_8Bnozzle_2_0_2_0") nozzle = &_rightEngineFrontBleed;
-        else if (part.name == "a_8Bnozzle_c_2_0") nozzle = &_leftEngineFrontBleed;
+        if (name == "a_8Bnozzle_0_0_0") return &_leftEngineBackBleed;
+        if (name == "a_8Bnozzle_1_0_0") return &_rightEngineBackBleed;
+        if (name == "a_8Bnozzle_2_0_2_0") return &_rightEngineFrontBleed;
+        if (name == "a_8Bnozzle_c_2_0") return &_leftEngineFrontBleed;
+        return nullptr;
+    };
+    for (std::size_t first = 0; first < _exterior->parts.size();)
+    {
+        const auto* nozzle = nozzleFor(_exterior->parts[first].name);
+        auto* pivot = _exteriorPivots[first];
+        std::size_t end = first + 1;
+        while (end < _exterior->parts.size() && _exteriorPivots[end] == pivot &&
+               nozzleFor(_exterior->parts[end].name) == nozzle)
+            ++end;
         if (nozzle)
         {
             const auto point = nozzle->getContactPoint();
             const float pitch = -nozzleDegrees(getState() == STATE::PLAYBACK);
-            _exterior->draw(*renderer, part, shadowMaps, [point, pitch](unsigned int cam) {
+            _exterior->draw(*renderer, first, end, shadowMaps, [point, pitch](unsigned int cam) {
                 auto& matrix = OpenGLPipeline::Get(cam).GetModel();
                 matrix.Translate(point);
                 matrix.Rotate(pitch, 0, 0);
                 matrix.Translate(-point);
             });
         }
-        else if (auto* pivot = _exteriorPivots[i])
-            _exterior->draw(*renderer, part, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
+        else if (pivot)
+            _exterior->draw(*renderer, first, end, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
         else
-            _exterior->draw(*renderer, part, shadowMaps);
+            _exterior->draw(*renderer, first, end, shadowMaps);
+        first = end;
     }
-    renderer->unBindBuffers();
-    renderer->unBindTexture();
+    _exterior->release(*renderer);
 }
 
 void HarrierJSONRigidBody::releaseExterior()

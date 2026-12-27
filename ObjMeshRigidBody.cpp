@@ -68,16 +68,19 @@ void ObjMeshRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMaps)
         return;
 
     _model->bind(*renderer);
-    for (std::size_t i = 0; i < _model->parts.size(); ++i)
+    for (std::size_t first = 0; first < _model->parts.size();)
     {
-        auto& part = _model->parts[i];
-        if (auto* pivot = _partPivots[i])
-            _model->draw(*renderer, part, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
+        auto* pivot = _partPivots[first];
+        std::size_t end = first + 1;
+        while (end < _model->parts.size() && _partPivots[end] == pivot)
+            ++end;
+        if (pivot)
+            _model->draw(*renderer, first, end, shadowMaps, [pivot](unsigned int cam) { pivot->applyTransform(cam); });
         else
-            _model->draw(*renderer, part, shadowMaps);
+            _model->draw(*renderer, first, end, shadowMaps);
+        first = end;
     }
     renderer->progId().setUniformValue("useTex", 0);
     renderer->progId().setUniformValue("useTexID", 0);
-    renderer->unBindBuffers();
-    renderer->unBindTexture();
+    _model->release(*renderer);
 }

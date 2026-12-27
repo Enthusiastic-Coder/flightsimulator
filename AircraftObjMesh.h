@@ -45,12 +45,22 @@ struct Model
 {
     bool upload(Geometry& geometry, Textures& textures);
     void bind(Renderer& renderer);
-    void draw(Renderer& renderer, Part& part, unsigned int shadowMaps,
+    void draw(Renderer& renderer, std::size_t firstPart, std::size_t endPart, unsigned int shadowMaps,
               const std::function<void(unsigned int)>& applyTransform = {});
+    void release(Renderer& renderer);
 
     std::vector<Part> parts;
 
 private:
-    QOpenGLBuffer positions, normals, texCoords;
+    QOpenGLBuffer positions, normals, texCoords, materials;
+    int materialMode = -1;
+    int diffuseAttribute = -1;
+    int specularAttribute = -1;
+    int useTexture = -1;
+    int useTextureId = -1;
+    int previousTextured = -1;
+    QOpenGLTexture* boundTexture = nullptr;
+    bool vertexMaterials = false;
+    bool uniformMaterials = false;
 };
 }
