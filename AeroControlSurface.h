@@ -18,7 +18,8 @@ public:
 
 	void add( AeroSectionSubElementForceGenerator* s );
     void includePanel(AeroSectionSubElementForceGenerator* panel);
-    void preservePanelNeutralNormals();
+    void preservePanelNeutralNormals(bool enabled = true);
+    void useBoundaryHingeRotation(bool enabled = true) { _boundaryHingeRotation = enabled; }
 	void setDeflection(float deflection);
     void useExternalFlapAerodynamics() { _externalFlapAerodynamics = true; }
 	float getDeflection() const;
@@ -46,6 +47,7 @@ private:
 	QuarternionF _qDeflectionRotAxis;
 	float _distance_per_deflection;
     bool _externalFlapAerodynamics = false;
+    bool _boundaryHingeRotation = false;
 };
 
 /////////////////////////////////////////////////////////////////////////

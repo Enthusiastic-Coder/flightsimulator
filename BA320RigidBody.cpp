@@ -1258,6 +1258,16 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
             for (auto* flap : {wing->element(0)->controlSurfaceN(1), wing->element(1)->controlSurfaceN(0)})
                 flap->useExternalFlapAerodynamics();
 
+        const auto configureIndependentHinge = [](AeroControlSurface* control) {
+            control->preservePanelNeutralNormals();
+            control->useBoundaryHingeRotation();
+        };
+        for (auto* wing : {&_left_wing, &_right_wing})
+            for (auto* control : {wing->element(0)->controlSurfaceN(0), wing->element(0)->controlSurfaceN(2),
+                                  wing->element(1)->controlSurfaceN(1)})
+                configureIndependentHinge(control);
+        configureIndependentHinge(_vertical_tail.element(0)->controlSurfaceN(0));
+
         float fResponseRate = 80.0f;
         hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );
 

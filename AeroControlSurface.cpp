@@ -40,9 +40,11 @@ void AeroControlSurface::includePanel(AeroSectionSubElementForceGenerator* panel
         panels.push_back(panel);
 }
 
-void AeroControlSurface::preservePanelNeutralNormals()
+void AeroControlSurface::preservePanelNeutralNormals(bool enabled)
 {
     _panelNeutralNormals.clear();
+    if (!enabled)
+        return;
     _panelNeutralNormals.reserve(_subElementForceGeneratorList.size());
     for (const auto* panel : _subElementForceGeneratorList)
         _panelNeutralNormals.push_back(panel->getNormal());
@@ -117,7 +119,10 @@ void AeroControlSurface::onDeflectionChange()
             sefg->setNormal(i < _panelNeutralNormals.size() ? _panelNeutralNormals[i] : sefg->parent()->getNormal());
 			Vector3F& normal = const_cast<Vector3F&>(sefg->getNormal());
 			sefg->rotateNormal(normal);
-			rotateNormal(normal);
+            // Independent hinges already contribute through their panel boundaries.
+            // A parent stabiliser still needs its separate incidence rotation.
+            if (!_boundaryHingeRotation)
+                rotateNormal(normal);
 		}		
 	}
 }
