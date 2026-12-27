@@ -298,7 +298,7 @@ def engine_idle_estimates(out, datasets):
             baseline=initial_sample(path/"Telemetry"/f"{case}_Undisturbed.csv")
             delta_yaw=number(baseline,"body_y_yaw_Nm")-number(failed,"body_y_yaw_Nm")
             derivative=rudder.get(case,math.nan)
-            engine=4 if file.stem.endswith("_P") else 1
+            engine=(2 if case.startswith("A320_") else 4) if file.stem.endswith("_P") else 1
             estimate=math.degrees(-delta_yaw/derivative) if math.isfinite(derivative) and abs(derivative)>1 else ""
             estimates.append((phase,case,engine,number(baseline,f"engine{engine}_thrust_N"),
                               number(failed,f"engine{engine}_thrust_N"),delta_yaw,derivative,estimate))
@@ -306,11 +306,12 @@ def engine_idle_estimates(out, datasets):
           "initial_delta_conventional_yaw_Nm","symmetric_reference_dN_per_rad","yaw_only_rudder_estimate_deg"),estimates)
 
 
-def determinism(out, pairs):
+def determinism(out, pairs, *, fixture_only=()):
     comparisons=[]
+    excluded={"SolverCost.csv","PerformanceComparison.csv",*fixture_only}
     for label, first, second in pairs:
-        left={p.relative_to(first):p for p in first.rglob("*.csv") if p.name not in {"SolverCost.csv","PerformanceComparison.csv"}}
-        right={p.relative_to(second):p for p in second.rglob("*.csv") if p.name not in {"SolverCost.csv","PerformanceComparison.csv"}}
+        left={p.relative_to(first):p for p in first.rglob("*.csv") if p.name not in excluded}
+        right={p.relative_to(second):p for p in second.rglob("*.csv") if p.name not in excluded}
         for key in sorted(left.keys() | right.keys()):
             if key not in left or key not in right:
                 comparisons.append((label,str(key),"Missing from one run",""))

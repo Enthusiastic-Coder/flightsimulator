@@ -56,7 +56,7 @@ PanelIds inspectA380Panels(const TestAirframe& aircraft, ValidationTable* report
 }
 
 void recordA380Sections(ValidationTable& table, const TestAirframe& aircraft, const PanelIds& ids,
-                       const QString& stage, const QString& condition, double bodyAoA)
+                       const QString& stage, const QString& condition, double bodyAoA, Aircraft model=Aircraft::A380)
 {
     for (const auto& p:aircraft.sections())
     {
@@ -69,7 +69,7 @@ void recordA380Sections(ValidationTable& table, const TestAirframe& aircraft, co
         const double uninduced=std::asin(std::clamp(n*noWake,-1.0,1.0))/radians;
         const bool wing=p.group==ForceGroup::LeftWing || p.group==ForceGroup::RightWing;
         numbers(row,{bodyAoA,p.aoa,std::asin(std::clamp(n.z,-1.0,1.0))/radians,p.aoa-uninduced,
-            wing ? A380CleanAerodynamics::zeroLiftAoADeg : 0,p.pressure,p.mach,
+            wing ? (model==Aircraft::A380 ? A380CleanAerodynamics::zeroLiftAoADeg : missing) : 0,p.pressure,p.mach,
             p.legacyPrandtlGlauert,std::abs(p.rawCl)>1e-9 ? p.cl/p.rawCl : missing,
             p.rawCl,p.cl,p.rawCd,p.cd,p.rawCm,p.cm,p.lift,p.profileDrag,p.inducedDrag,p.controlDrag});
         vectorFields(row,p.flow);

@@ -1,36 +1,50 @@
 namespace
 {
-constexpr double lateralSpan = A380CleanAerodynamics::span;
+double lateralSpan(Aircraft aircraft)
+{
+    return aircraft==Aircraft::A320 ? 34.10 : A380CleanAerodynamics::span;
+}
 
 Vector3D lateralWrench(const DiagnosticWrench& wrench)
 {
     return {wrench.force.x, -wrench.moment.z, -wrench.moment.y};
 }
 
-Vector3D lateralCoefficients(const Sample& sample)
+Vector3D lateralCoefficients(const Sample& sample,Aircraft aircraft)
 {
     auto value = lateralWrench(sample.loads.beforeIntegration);
-    value.y /= lateralSpan;
-    value.z /= lateralSpan;
-    return value / (sample.loads.dynamicPressure * a380.referenceArea);
+    value.y /= lateralSpan(aircraft);
+    value.z /= lateralSpan(aircraft);
+    return value / (sample.loads.dynamicPressure * profile(aircraft).referenceArea);
 }
 
-std::vector<ValidationCase> lateralReferences()
+std::vector<ValidationCase> lateralReferences(Aircraft aircraft)
 {
-    auto cases = validationCases(Aircraft::A380);
+    auto cases = validationCases(aircraft);
     std::vector<ValidationCase> references;
     for (const auto& test : cases)
         if (test.suite == "Baseline" || test.suite == "Roll reference")
             references.push_back(test);
+    if (aircraft==Aircraft::A320)
+    {
+        auto configured=references[3];
+        configured.id="A320_REF_CONF2";
+        configured.input.configuration=3;
+        references.push_back(configured);
+        configured.id="A320_REF_FULL";
+        configured.input.configuration=5;
+        references.push_back(configured);
+        return references;
+    }
     references[4].input.speed=AirProperties::TAS(200,3000*foot,0)*knot/AirProperties::SpeedOfSound(3000*foot,0);
     references.push_back(highLiftApproach(400000, 150, 3, "A380_REF_CONF2"));
     return references;
 }
 
-std::unique_ptr<TestAirframe> lateralAircraft(const QString& geometry)
+std::unique_ptr<TestAirframe> lateralAircraft(const QString& geometry,Aircraft aircraft=Aircraft::A380)
 {
     if (geometry.isEmpty())
-        return create(Aircraft::A380);
+        return create(aircraft);
     if (!QFileInfo(geometry).isFile())
         throw std::runtime_error("Missing diagnostic A380 geometry file.");
     return std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>(
@@ -141,10 +155,10 @@ std::optional<LateralEquilibrium> lateralTrim(Evaluation& eval, const Validation
         const Controls controls{x[1],longitudinal.elevatorDeg};
         return lateralSample(eval,condition,pointFor(condition,{x[0],x[1],x[2]},controls),controls,{x[3],0,0},x[4],x[5]);
     };
-    auto residual = [](const Sample& s) {
+    auto residual = [span=lateralSpan(test.input.aircraft)](const Sample& s) {
         const auto v=lateralWrench(s.loads.beforeIntegration);
-        return LateralState{s.point.alongN,s.point.normalN,s.point.pitchNm/lateralSpan,
-            v.x,v.y/lateralSpan,v.z/lateralSpan};
+        return LateralState{s.point.alongN,s.point.normalN,s.point.pitchNm/span,
+            v.x,v.y/span,v.z/span};
     };
     auto norm=[](const LateralState& x) {
         double value=0;
@@ -216,7 +230,7 @@ std::optional<LateralEquilibrium> lateralTrim(Evaluation& eval, const Validation
     return LateralEquilibrium{*result,state};
 }
 
-void lateralDynamics(const QDir& out,const QString& geometry)
+void lateralDynamics(const QDir& out,const QString& geometry,Aircraft aircraft=Aircraft::A380)
 {
     ValidationTable summary(out,"DynamicTestSummary","reference,run_id,test,status,detail,duration_s,bank_max_deg,"
         "heading_max_deg,beta_max_deg,roll_rate_peak_rad_s,target_left_deg,actual_left_deg,actual_right_deg,"
@@ -224,11 +238,13 @@ void lateralDynamics(const QDir& out,const QString& geometry)
     const auto path=out.filePath("Telemetry");
     if (!QDir().mkdir(path)) throw std::runtime_error("Cannot create lateral telemetry directory.");
     const QDir telemetry(path);
-    auto plane=lateralAircraft(geometry);
-    Evaluation eval(Aircraft::A380,*plane);
-    for (auto test : lateralReferences())
+    auto plane=lateralAircraft(geometry,aircraft);
+    Evaluation eval(aircraft,*plane);
+    for (auto test : lateralReferences(aircraft))
     {
-        if (test.input.test==A320TrimCase::Approach)
+        const auto reference=test;
+        const bool approach=test.input.test==A320TrimCase::Approach;
+        if (approach)
             test.input.altitudeFt=5000;
         auto condition=conditionFor(test.input);
         if (!condition) continue;
@@ -237,9 +253,23 @@ void lateralDynamics(const QDir& out,const QString& geometry)
                      ValidationMotion validation=ValidationMotion::Undisturbed,double roll=0.,
                      const ValidatedTrim* trimmed=nullptr,const A320TrimCondition* adjusted=nullptr) {
             const auto id=test.id+"_"+name;
+            double raw=roll;
+            if (aircraft==Aircraft::A320 && validation==ValidationMotion::RollCommand)
+            {
+                const auto settings=MouseJoystickSettings::defaultsFor(MouseJoystickProfile::A320);
+                double lo=0,hi=1;
+                for (int i=0;i<52;++i)
+                {
+                    const double mid=(lo+hi)*.5;
+                    if (settings.map({mid,0}).roll<std::abs(roll)) lo=mid;
+                    else hi=mid;
+                }
+                raw=std::copysign(std::abs(roll)==1 ? 1 : hi,roll);
+                roll=settings.map({raw,0}).roll;
+            }
             const auto result=validateMotion(telemetry,test,id,adjusted ? *adjusted : *condition,
-                trimmed ? *trimmed : trim,validation,roll,roll,true,
-                CleanStage::Final,A380CleanAerodynamics::productionEffects,true,0,&motion,lateralAircraft(geometry));
+                trimmed ? *trimmed : trim,validation,raw,roll,true,
+                CleanStage::Final,A380CleanAerodynamics::productionEffects,true,0,&motion,lateralAircraft(geometry,aircraft));
             QStringList row{test.id,id,kind,result.status,result.detail};
             numbers(row,{result.seconds,result.maxBank,result.maxYaw,result.maxBeta,result.peakRoll,result.targetLeft,
                 result.actualLeft,result.actualRight,result.targetTime,result.initialRollAcceleration,
@@ -260,6 +290,25 @@ void lateralDynamics(const QDir& out,const QString& geometry)
                 motion.heldRudder=full->state[5];
                 run("Undisturbed full trim","UndisturbedFullTrim",motion,ValidationMotion::Undisturbed,0,&initial,&adjusted);
             }
+        if (aircraft==Aircraft::A320 && approach)
+        {
+            auto shortCondition=*conditionFor(reference.input);
+            auto shortTrim=measureTrim(eval,reference,shortCondition);
+            LateralMotion shortMotion;
+            shortMotion.duration=60;
+            run("Undisturbed","UndisturbedAt1000ft",shortMotion,ValidationMotion::Undisturbed,0,&shortTrim,&shortCondition);
+            if (shortTrim.sample)
+                if (const auto full=lateralTrim(eval,reference,shortCondition,shortTrim.sample->point,nullptr))
+                {
+                    shortTrim.sample=full->sample;
+                    shortCondition.flightPathDeg=full->sample.point.pitchDeg-full->sample.point.aoaDeg;
+                    shortMotion.beta=full->state[3];
+                    shortMotion.heldAileron=full->state[4];
+                    shortMotion.heldRudder=full->state[5];
+                    run("Undisturbed full trim","UndisturbedFullTrimAt1000ft",shortMotion,
+                        ValidationMotion::Undisturbed,0,&shortTrim,&shortCondition);
+                }
+        }
         for (double command : {-.25,.25,-.5,.5,-1.,1.})
             run("Roll authority",QStringLiteral("Roll_%1").arg(command),{},ValidationMotion::RollCommand,command);
         for (const double sign : {-1.,1.})
@@ -280,24 +329,28 @@ void lateralDynamics(const QDir& out,const QString& geometry)
             run("Control pulse","RudderPulse"+suffix,motion);
             motion.aileronPulse=2*sign;
             run("Control pulse","CombinedPulse"+suffix,motion);
-            motion={}; motion.reducedEngine=sign>0 ? 3 : 0;
+            motion={}; motion.reducedEngine=sign>0 ? (aircraft==Aircraft::A320 ? 1 : 3) : 0;
             run("Engine asymmetry","OuterAtIdle"+suffix,motion);
         }
     }
     summary.finish();
 }
 
-void runLateralProbes(const QDir& out, const QString& geometry)
+void runLateralProbes(const QDir& out, const QString& geometry,Aircraft aircraft=Aircraft::A380,bool neutralOnly=false)
 {
-    auto plane = lateralAircraft(geometry);
+    auto plane = lateralAircraft(geometry,aircraft);
     if (!plane || !plane->ready())
-        throw std::runtime_error("A380 lateral geometry unavailable.");
-    Evaluation eval(Aircraft::A380, *plane);
+        throw std::runtime_error("Lateral calibration geometry unavailable.");
+    if (neutralOnly)
+        FlightCalibrationAccess::useA320LegacyRootHinges(static_cast<BAAirbus320JSONRigidBody&>(plane->body()));
+    Evaluation eval(aircraft, *plane);
     ValidationTable geometryTable(out,"WingGeometryAudit","surface,strip_id,panel_id,body_x_m,chord_m,area_m2,projected_area_m2,"
         "incidence_deg,twist_from_segment_normal_deg,half_chord_sweep_deg,control_area_fraction,normal_x,normal_y,normal_z,chord_x,chord_y,chord_z");
     const auto ids = inspectA380Panels(*plane, &geometryTable);
     ValidationTable vertexTable(out,"WingPanelVertices","surface,strip_id,panel_id,vertex,x_m,y_m,z_m");
-    for (const auto& [panel,id] : ids)
+    std::vector<std::pair<const AeroSectionSubElementForceGenerator*,QStringList>> ordered(ids.begin(),ids.end());
+    std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b) { return a.second[2]<b.second[2]; });
+    for (const auto& [panel,id] : ordered)
         for (int i = 0; i < 4; ++i)
         {
             auto row = id;
@@ -329,7 +382,7 @@ void runLateralProbes(const QDir& out, const QString& geometry)
         "body_Izz_kgm2,body_Ixy_kgm2,body_Ixz_kgm2,body_Iyz_kgm2,side_N,roll_Nm,yaw_Nm");
     ValidationTable returnToNeutral(out,"AileronNeutralReturn","case_id,aileron_excursion_deg,delta_Fx_N,delta_Fy_N,delta_Fz_N,"
         "delta_Mx_Nm,delta_My_Nm,delta_Mz_Nm,max_panel_normal_change");
-    auto refs = lateralReferences();
+    auto refs = lateralReferences(aircraft);
     for (auto test : refs)
     {
         const auto condition = conditionFor(test.input);
@@ -343,7 +396,8 @@ void runLateralProbes(const QDir& out, const QString& geometry)
             continue;
         }
         const auto point = trim.sample->point;
-        const auto controls = solutionControls(Aircraft::A380, point);
+        const auto controls = solutionControls(aircraft, point);
+        if (aircraft==Aircraft::A380)
         {
             auto fixture=lateralAircraft(geometry);
             Evaluation check(Aircraft::A380,*fixture);
@@ -397,7 +451,7 @@ void runLateralProbes(const QDir& out, const QString& geometry)
                 cost.row(row);
             }
         }
-        const auto neutral = lateralCoefficients(*trim.sample);
+        const auto neutral = lateralCoefficients(*trim.sample,aircraft);
         lateralTrim(eval,test,c,point,&lateralTrimTable);
         const auto cg=trim.sample->loads.cg;
         const auto inertia=plane->body().physicalInertia();
@@ -430,7 +484,7 @@ void runLateralProbes(const QDir& out, const QString& geometry)
             const auto sample = lateralSample(eval, configuration, pose, controls, flow, aileron, rudder);
             if (details && sample)
             {
-                recordA380Sections(panelLoads,*plane,ids,"force-only",label,aoa);
+                recordA380Sections(panelLoads,*plane,ids,"force-only",label,aoa,aircraft);
                 auto rowFor = [&](QString group, const DiagnosticComponent& component) {
                     QStringList row{label,group};
                     numbers(row,{configuration.massKg,configuration.altitudeM,configuration.iasKnots,
@@ -497,7 +551,7 @@ void runLateralProbes(const QDir& out, const QString& geometry)
                     numbers(row,{x,point.aoaDeg,flow.x,flow.y,flow.z,aileron,rudder});
                     if (sample)
                     {
-                        vectorFields(row,lateralCoefficients(*sample));
+                        vectorFields(row,lateralCoefficients(*sample,aircraft));
                         vectorFields(row,lateralWrench(sample->loads.beforeIntegration));
                         row << decimal(sample->loads.integrationAdjustment.moment.Magnitude());
                     }
@@ -510,8 +564,8 @@ void runLateralProbes(const QDir& out, const QString& geometry)
                 const auto low=pair(-step), high=pair(step);
                 if (!low || !high)
                     continue;
-                const double scale=step*radians*(rate ? lateralSpan/(2*c.tasMps) : 1);
-                const auto lo=lateralCoefficients(*low), hi=lateralCoefficients(*high);
+                const double scale=step*radians*(rate ? lateralSpan(aircraft)/(2*c.tasMps) : 1);
+                const auto lo=lateralCoefficients(*low,aircraft), hi=lateralCoefficients(*high,aircraft);
                 QStringList row{test.id,variable,decimal(step)};
                 vectorFields(row,(hi-lo)/(2*scale));
                 vectorFields(row,(lateralWrench(high->loads.beforeIntegration)-lateralWrench(low->loads.beforeIntegration))/(2*step*radians));

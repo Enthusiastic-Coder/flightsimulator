@@ -8,6 +8,22 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && (std::strcmp(argv[1],"--a320-longitudinal-disturbances")==0 ||
+                    std::strcmp(argv[1],"--a320-longitudinal-legacy-hinges")==0))
+    {
+        const bool legacy=std::strcmp(argv[1],"--a320-longitudinal-legacy-hinges")==0;
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runA320LongitudinalDisturbances(app.arguments().at(2),legacy);
+    }
+    if (argc==3 && (std::strcmp(argv[1],"--a320-lateral-calibration")==0 ||
+                    std::strcmp(argv[1],"--a320-lateral-probes")==0 ||
+                    std::strcmp(argv[1],"--a320-lateral-neutral-only")==0))
+    {
+        const bool probesOnly=std::strcmp(argv[1],"--a320-lateral-calibration")!=0;
+        const bool neutralOnly=std::strcmp(argv[1],"--a320-lateral-neutral-only")==0;
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runA320LateralBatch(app.arguments().at(2),probesOnly,neutralOnly);
+    }
     if (argc >= 3 && std::strcmp(argv[1], "--a380-lateral-calibration") == 0)
     {
         QCoreApplication app(argc, argv);

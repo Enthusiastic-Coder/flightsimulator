@@ -3,6 +3,7 @@
 #include "AirProperties.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
+#include "HarrierRigidBody.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "A320HighLiftReference.h"
 #include "LongitudinalTrim.h"
@@ -196,6 +197,33 @@ struct FlightCalibrationAccess
         b._left_engine.initialiseFlightSpools(b);
         b._right_engine.initialiseFlightSpools(b);
         return true;
+    }
+    static void settleEngineAtIdle(BAAirbus320JSONRigidBody& b,int index)
+    {
+        auto& engine=index==0 ? b._left_engine : b._right_engine;
+        engine._thrust_percent=0;
+        engine.initialiseFlightSpools(b);
+    }
+    static std::array<AeroControlSurface*,4> spoilers(BAAirbus320JSONRigidBody& b)
+    {
+        return {b._left_wing.element(0)->controlSurfaceN(2), b._left_wing.element(1)->controlSurfaceN(1),
+            b._right_wing.element(0)->controlSurfaceN(2), b._right_wing.element(1)->controlSurfaceN(1)};
+    }
+    static void useA320LegacyRootHinges(BAAirbus320JSONRigidBody& b,bool keepNeutralNormals=true)
+    {
+        const auto controls=surfaces(b);
+        for (auto* control : {controls.aileronL,controls.aileronR,controls.rudder})
+        {
+            control->useBoundaryHingeRotation(false);
+            if (!keepNeutralNormals)
+                control->preservePanelNeutralNormals(false);
+        }
+        for (auto* spoiler : spoilers(b))
+        {
+            spoiler->useBoundaryHingeRotation(false);
+            if (!keepNeutralNormals)
+                spoiler->preservePanelNeutralNormals(false);
+        }
     }
     static void setElevatorCommand(BAAirbus320JSONRigidBody& b, double value)
     {
@@ -1670,6 +1698,7 @@ struct LateralMotion
     double bank = 0, beta = 0, rollRate = 0, yawRate = 0;
     double aileronPulse = 0, rudderPulse = 0;
     int reducedEngine = -1;
+    int duration = 180;
     double heldAileron = 0, heldRudder = 0;
 };
 
@@ -1724,9 +1753,14 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     }
     if (lateral && lateral->reducedEngine>=0)
     {
-        auto& engine=static_cast<BAAirbus380JSONRigidBody&>(body)._engine[lateral->reducedEngine];
-        engine._thrust_percent=0;
-        engine.initialiseFlightSpools(body);
+        if (test.input.aircraft==Aircraft::A320)
+            FlightCalibrationAccess::settleEngineAtIdle(static_cast<BAAirbus320JSONRigidBody&>(body),lateral->reducedEngine);
+        else
+        {
+            auto& engine=static_cast<BAAirbus380JSONRigidBody&>(body)._engine[lateral->reducedEngine];
+            engine._thrust_percent=0;
+            engine.initialiseFlightSpools(body);
+        }
     }
     const bool rollTest=motion==ValidationMotion::RollCommand;
     const bool gearTransition=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract ||
@@ -1751,7 +1785,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 25;
     const double elevatorLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 35;
     result.targetLeft=aileronLimit*processed;
-    const int duration=rollTest ? 4 : lateral ? 180 : gearTransition ? 20 :
+    const int duration=rollTest ? 4 : lateral ? lateral->duration : gearTransition ? 20 :
         motion==ValidationMotion::Idle ? 60 : test.input.test==A320TrimCase::Cruise ? 180 : 60;
     QString telemetryHeader=QString::fromLatin1(
         "case_id,parent_case_id,time_s,mass_kg,configuration,altitude_m,IAS_proxy_kt,TAS_kt,Mach,pitch_deg,bank_deg,heading_deg,AoA_deg,beta_deg,gamma_deg,vertical_mps,"
@@ -1776,6 +1810,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
             "R_tail_AoA_deg,R_tail_wake_x_mps,R_tail_wake_y_mps,R_tail_wake_z_mps");
     if (lateral)
         telemetryHeader+=",rudder_target_deg,rudder_actual_deg";
+    if (lateral && test.input.aircraft==Aircraft::A320)
+        telemetryHeader+=",left_outer_spoiler_deg,left_inner_spoiler_deg,right_outer_spoiler_deg,right_inner_spoiler_deg";
     ValidationTable telemetry(folder,id,telemetryHeader.toLatin1().constData());
     Evaluation eval(test.input.aircraft,*aircraft);
     std::vector<A320DynamicSample> samples;
@@ -1794,7 +1830,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         }
         if (motion==ValidationMotion::Idle && step==1) body.setPower(0);
         if (flapLeverDelta && step==2*validationHz)
-            static_cast<BAAirbus380JSONRigidBody&>(body).airFlapIncr(flapLeverDelta);
+            body.airFlapIncr(flapLeverDelta);
         if ((gearTransition && step==2*validationHz) || (motion==ValidationMotion::GearReverse && step==11*validationHz/2))
         {
             const auto toggle=[&] {
@@ -1852,7 +1888,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         const double energy=gravity*s.altitude+.5*s.tas*s.tas;
         if (!std::isfinite(energy0)) energy0=energy;
         result.energyChange=energy-energy0;
-        const int telemetryStride=lateral ? (step<=3*validationHz ? 1 : 12) : 3;
+        const int telemetryStride=lateral && test.input.aircraft==Aircraft::A380 ? (step<=3*validationHz ? 1 : 12) : 3;
         if (!rollTest && step%telemetryStride!=0) continue;
         const auto sample=eval.assemble(equilibrium);
         const auto along=pathAlong(s), normal=pathNormal(s);
@@ -1901,6 +1937,9 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         }
         if (lateral)
             numbers(row,{controls.rudder,surfaces.rudder->getDeflection()});
+        if (lateral && test.input.aircraft==Aircraft::A320)
+            for (const auto* spoiler : FlightCalibrationAccess::spoilers(static_cast<BAAirbus320JSONRigidBody&>(body)))
+                row<<decimal(spoiler->getDeflection());
         telemetry.row(row);
         if (!rollTest) samples.push_back({result.seconds,s});
     }
@@ -2887,3 +2926,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "A380HighLiftCalibration.inl"
 #include "A380GearCalibration.inl"
 #include "A380LateralCalibration.inl"
+#include "A320LateralCalibration.inl"
