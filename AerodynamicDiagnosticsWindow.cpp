@@ -587,15 +587,16 @@ void AerodynamicDiagnosticsWindow::buildOverview()
                            {tr("Quantity"), tr("Value")}, 10, 130, 190);
     left->addStretch();
     right->addStretch();
-    auto* envelope = section(root, tr("A320 PFD speed envelope"));
+    auto* envelope = section(root, tr("Airbus PFD speed envelope"));
+    _envelopePanel = envelope->parentWidget();
     _alphaAdvisory = new QCheckBox(tr("Show alpha advisory bands"));
-    _alphaAdvisory->setChecked(_simulator.a320AlphaAdvisory());
     connect(_alphaAdvisory, &QCheckBox::toggled, this, [this](bool enabled) {
-        _simulator.setA320AlphaAdvisory(enabled);
+        if (const auto aircraft = _simulator.flightEnvelopeAircraft())
+            _simulator.setAlphaAdvisory(*aircraft, enabled);
     });
     envelope->addWidget(_alphaAdvisory);
     note(tr("Simulator estimates. Normal Law and automatic flight protection are unavailable."), envelope);
-    _a320EnvelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 12, 140, 215);
+    _envelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 15, 140, 215);
     root->addStretch();
 }
 
@@ -1361,39 +1362,52 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
 
 void AerodynamicDiagnosticsWindow::refreshOverview()
 {
+    const auto aircraft = _simulator.flightEnvelopeAircraft();
+    _envelopePanel->setVisible(aircraft.has_value());
+    if (aircraft)
     {
         const QSignalBlocker blocker(_alphaAdvisory);
-        _alphaAdvisory->setChecked(_simulator.a320AlphaAdvisory());
+        _alphaAdvisory->setChecked(_simulator.alphaAdvisory(*aircraft));
+        const auto& envelope = _simulator.flightEnvelope();
+        const auto value = [&](std::optional<double> reading, int decimals = 1) {
+            return envelope && reading ? number(*reading, decimals) : unavailable;
+        };
+        const auto reading = envelope.value_or(FlightEnvelope::Reading{});
+        const auto& tape = reading.tape;
+        using Manoeuvre = SpeedTapeEnvelope::Manoeuvre;
+        const QString manoeuvre = tape.manoeuvre == Manoeuvre::GreenDot ? tr("Green Dot (kt)")
+            : tape.manoeuvre == Manoeuvre::Slat ? tr("S speed (kt)")
+            : tape.manoeuvre == Manoeuvre::Flap ? tr("F speed (kt)") : tr("Manoeuvring speed (kt)");
+        row(_envelopeTable, 0, {tr("PFD calibrated airspeed (kt)"), value(reading.casKnots)});
+        row(_envelopeTable, 1, {tr("Mach"), value(reading.mach, 3)});
+        row(_envelopeTable, 2, {manoeuvre, value(tape.manoeuvreKnots)});
+        row(_envelopeTable, 3, {tr("VFE NEXT (kt)"), value(tape.nextFlapKnots)});
+        row(_envelopeTable, 4, {tr("VMAX (kt)"), value(reading.vmaxKnots)});
+        row(_envelopeTable, 5, {tr("Estimated 1 g stall speed (kt)"), value(reading.stallKnots)});
+        row(_envelopeTable, 6, {tr("Estimated VLS (kt)"), value(reading.vlsKnots)});
+        row(_envelopeTable, 7, {tr("Actual body AoA (°)"), value(reading.aoaDeg)});
+        row(_envelopeTable, 8, {tr("Reference zero-lift AoA (°)"), value(reading.zeroLiftDeg)});
+        row(_envelopeTable, 9, {tr("Advisory Alpha Prot / Max AoA (°)"),
+            envelope ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg)) : unavailable});
+        row(_envelopeTable, 10, {tr("Estimated Alpha Prot speed (kt)"), value(reading.estimatedProtKnots)});
+        row(_envelopeTable, 11, {tr("Estimated Alpha Max speed (kt)"), value(reading.estimatedMaxKnots)});
+        const QStringList configurations{tr("0"), tr("1"), tr("1+F"), tr("2"), tr("3"), tr("FULL")};
+        row(_envelopeTable, 12, {tr("Flap lever / configuration"),
+            envelope ? tr("%1 / %2").arg(reading.lever).arg(configurations.value(reading.configuration)) : unavailable});
+        row(_envelopeTable, 13, {tr("Actual flap / slat (°)"),
+            envelope ? tr("%1 / %2").arg(value(reading.flapDeg), value(reading.slatDeg)) : unavailable});
+        row(_envelopeTable, 14, {tr("Current flap limit (kt)"), value(reading.currentFlapLimitKnots)});
     }
-    const auto& envelope = _simulator.a320FlightEnvelope();
-    const auto value = [&](std::optional<double> reading, int decimals = 1) {
-        return envelope && reading ? number(*reading, decimals) : unavailable;
-    };
-    const auto reading = envelope.value_or(A320FlightEnvelope::Reading{});
-    const auto& tape = reading.tape;
-    using Manoeuvre = SpeedTapeEnvelope::Manoeuvre;
-    const QString manoeuvre = tape.manoeuvre == Manoeuvre::GreenDot ? tr("Green Dot (kt)")
-        : tape.manoeuvre == Manoeuvre::Slat ? tr("S speed (kt)")
-        : tape.manoeuvre == Manoeuvre::Flap ? tr("F speed (kt)") : tr("Manoeuvring speed (kt)");
-    row(_a320EnvelopeTable, 0, {tr("PFD calibrated airspeed (kt)"), value(reading.casKnots)});
-    row(_a320EnvelopeTable, 1, {tr("Mach"), value(reading.mach, 3)});
-    row(_a320EnvelopeTable, 2, {manoeuvre, value(tape.manoeuvreKnots)});
-    row(_a320EnvelopeTable, 3, {tr("VFE NEXT (kt)"), value(tape.nextFlapKnots)});
-    row(_a320EnvelopeTable, 4, {tr("VMAX (kt)"), value(tape.maximumKnots)});
-    row(_a320EnvelopeTable, 5, {tr("Estimated 1 g stall speed (kt)"), value(reading.stallKnots)});
-    row(_a320EnvelopeTable, 6, {tr("Estimated VLS (kt)"), value(reading.vlsKnots)});
-    row(_a320EnvelopeTable, 7, {tr("Actual body AoA (°)"), value(reading.aoaDeg)});
-    row(_a320EnvelopeTable, 8, {tr("Reference zero-lift AoA (°)"), value(reading.zeroLiftDeg)});
-    row(_a320EnvelopeTable, 9, {tr("Advisory Alpha Prot / Max AoA (°)"),
-        envelope ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg)) : unavailable});
-    row(_a320EnvelopeTable, 10, {tr("Estimated Alpha Prot speed (kt)"), value(reading.estimatedProtKnots)});
-    row(_a320EnvelopeTable, 11, {tr("Estimated Alpha Max speed (kt)"), value(reading.estimatedMaxKnots)});
 
     const bool liveSample = _sample && _sampleBody == _aircraft({});
     _overviewData->setVisible(liveSample);
     if (!liveSample)
     {
-        status(_overviewStatus, tr("Waiting for a completed step from a focused, live A320."), muted);
+        if (aircraft == FlightEnvelope::Aircraft::A380)
+            status(_overviewStatus, _simulator.flightEnvelope() ? tr("A380 PFD speed envelope")
+                                                                : tr("A380 speed-envelope data unavailable"), muted);
+        else
+            status(_overviewStatus, tr("Waiting for a completed step from a focused, live A320."), muted);
         return;
     }
     const auto& s = *_sample;

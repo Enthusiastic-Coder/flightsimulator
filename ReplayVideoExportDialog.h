@@ -45,7 +45,7 @@ public:
     };
 
     ReplayVideoExportDialog(QString prefix, double duration, WorldSystem::CameraMode camera,
-                            bool hasLeftSeatCockpit, Capture capture);
+                            bool hasLeftSeatCockpit, bool supportsInstrumentOverlays, Capture capture);
     ~ReplayVideoExportDialog() override;
     void abortForShutdown();
     void reject() override;

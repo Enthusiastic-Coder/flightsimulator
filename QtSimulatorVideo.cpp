@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "AudiA8RigidBody.h"
-#include "BA320RigidBody.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "TrackerAirbusRigidBody.h"
 #include "OpenGLPipeline.h"
@@ -158,6 +157,7 @@ void QtSimulatorWindow::showVideoExport()
     _videoDialog = std::make_unique<ReplayVideoExportDialog>(aircraft + QLatin1Char('_') + airport,
         body->getFlightRecorder().totalTime(), static_cast<WorldSystem::CameraMode>(_WorldSystem.curViewIdx()),
         WorldSystem::isCockpitCamera(WorldSystem::CameraMode::Passenger, *body),
+        dynamic_cast<const TrackerAirbusRigidBody*>(body) != nullptr,
         ReplayVideoExportDialog::Capture{
             [this](const auto& options) { return beginVideoCapture(options); },
             [this](double seconds, QString& error) { return captureVideoFrame(seconds, error); },
@@ -240,7 +240,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
             if (!capture->multisample->isValid() || capture->multisample->format().samples() < 2)
                 capture->multisample.reset();
         }
-        if (capture->panelHeight > 0 && _airbusDisplays.ready() && dynamic_cast<const BAAirbus320JSONRigidBody*>(body))
+        if (capture->panelHeight > 0 && _airbusDisplays.ready() && dynamic_cast<const TrackerAirbusRigidBody*>(body))
         {
             auto displays = std::make_unique<AirbusCockpitDisplays>();
             displays->restore(_airbusDisplays.save());
@@ -254,7 +254,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->camera = _camera;
     capture->renderCamera = _renderCameraView;
     capture->pfd = _pfdParameters;
-    capture->a320Envelope = _a320Envelope;
+    capture->flightEnvelope = _flightEnvelope;
     capture->nd = _ndParameters;
     capture->pfdBody = _pfdBody;
     capture->flightDirector = _flightDirector;
@@ -420,7 +420,7 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
                                                  outputSize.width(), capture.panelHeight), *audi);
             if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(capture.body))
                 paintLandingGearPanel(painter, *airbus);
-            if (dynamic_cast<const BAAirbus320JSONRigidBody*>(capture.body))
+            if (dynamic_cast<const TrackerAirbusRigidBody*>(capture.body))
                 paintInstrumentOverlays(painter, outputSize, 1.0, false, capture.options.instrumentOverlays);
         }
     }
@@ -465,7 +465,7 @@ void QtSimulatorWindow::endVideoCapture()
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
     _renderCameraView = capture->renderCamera;
     _pfdParameters = capture->pfd;
-    _a320Envelope = capture->a320Envelope;
+    _flightEnvelope = capture->flightEnvelope;
     _ndParameters = capture->nd;
     _pfdBody = capture->pfdBody;
     _flightDirector = capture->flightDirector;

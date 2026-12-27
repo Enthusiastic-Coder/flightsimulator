@@ -38,6 +38,7 @@
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <variant>
@@ -1102,7 +1103,7 @@ void QtSimulatorWindow::refreshActiveCamera(bool snap)
 {
     releaseRelativeMouse();
     _airbusDisplays.invalidate();
-    _a320Envelope.reset();
+    _flightEnvelope.reset();
     _performance.resetFrameHistory();
     releaseInstrumentOverlays();
     _mouseToggleBody = nullptr;
@@ -1946,7 +1947,7 @@ void QtSimulatorWindow::updateInstruments(float dt)
 {
     JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
     _ndParameters = {};
-    std::optional<A320FlightEnvelope::Reading> envelope;
+    std::optional<FlightEnvelope::Reading> envelope;
     if( pRigidBody )
     {
         const Vector3D& euler = pRigidBody->getEuler();
@@ -1971,45 +1972,64 @@ void QtSimulatorWindow::updateInstruments(float dt)
         Vector3D vWind = _WorldSystem.getWeather()->getWindFromPosition(Vector3D());
         const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
         parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
-        if (auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(pRigidBody))
+        if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(pRigidBody))
         {
-            // Use the same body-frame airflow convention as the aerodynamic diagnostics.
-            const auto air = a320->toLocalFrame(vel) - a320->toLocalGroundFrame(vWind);
-            const double altitude = a320->Height();
+            // Match the aerodynamic diagnostics' body-frame airflow convention.
+            const auto air = airbus->toLocalFrame(vel) - airbus->toLocalGroundFrame(vWind);
+            const double altitude = airbus->Height();
             const double soundSpeed = AirProperties::SpeedOfSound(altitude, 0);
             const double mach = air.Magnitude() / soundSpeed;
             const double pressure = AirProperties::Pressure(altitude);
             if (const auto cas = FlightEnvelope::calibratedKnots(mach, pressure))
             {
                 parameters.airspeedKnots = *cas;
-                const auto gear = a320->landingGearState();
-                bool airborne = true;
-                if (gear.downLocked() && hasLocalSurface && data.Height() < 12.0)
-                {
-                    // Use sampled wheel geometry so the same check works in replay.
-                    for (auto* wheel : {&a320->_left_wheel, &a320->_right_wheel})
-                    {
+                const auto gear = airbus->landingGearState();
+                const auto airborne = [&](std::initializer_list<AeroWheelSpringForceGenerator*> wheels) {
+                    if (!gear.downLocked() || !hasLocalSurface || data.Height() >= 12.0)
+                        return true;
+                    // Sample wheel geometry rather than solver contact forces for replay.
+                    return std::none_of(wheels.begin(), wheels.end(), [&](auto* wheel) {
                         HeightData ground;
-                        const auto wheelPosition = a320->toNonLocalTranslateFrame(
+                        const auto wheelPosition = airbus->toNonLocalTranslateFrame(
                             wheel->spring().separatorPosition(wheel->getContactPoint()));
-                        if (_WorldSystem.getHeightFromPosition(wheelPosition, ground) && ground.Height() <= 0.1)
-                        {
-                            airborne = false;
-                            break;
-                        }
-                    }
-                }
-                const auto highLift = a320->highLiftState();
-                // Legacy replay reconstruction rounds through the slats-only state
-                // without a recorded lever. Both variants belong to lever 1.
-                const int lever = !highLift.available && highLift.configuration == 1 ? 1 : highLift.lever;
-                const bool live = a320->getState() != JSONRigidBody::STATE::PLAYBACK;
-                const auto* previous = live && _pfdBody == a320 && _a320Envelope ? &*_a320Envelope : nullptr;
+                        return _WorldSystem.getHeightFromPosition(wheelPosition, ground) && ground.Height() <= 0.1;
+                    });
+                };
+                const bool live = airbus->getState() != JSONRigidBody::STATE::PLAYBACK;
+                const auto* previous = live && _pfdBody == airbus && _flightEnvelope ? &*_flightEnvelope : nullptr;
                 const double aoa = -air.z > 0.0 ? RadiansToDegrees(std::atan2(-air.y, -air.z))
                                                 : std::numeric_limits<double>::quiet_NaN();
-                envelope = A320FlightEnvelope::calculate({a320->getMass(), mach, pressure, AirProperties::Density(altitude),
-                    soundSpeed, aoa, lever, highLift.configuration, highLift.flap, highLift.slat,
-                    !gear.upLocked(), airborne, _a320AlphaAdvisory}, previous, dt);
+                FlightEnvelope::State state{airbus->getMass(), mach, pressure, AirProperties::Density(altitude),
+                    soundSpeed, aoa, 0, 0, 0, 0, !gear.upLocked(), true, false};
+                if (auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(airbus))
+                {
+                    const auto highLift = a320->highLiftState();
+                    // Legacy replay reconstruction can have slats only without a recorded lever.
+                    state.lever = !highLift.available && highLift.configuration == 1 ? 1 : highLift.lever;
+                    state.configuration = highLift.configuration;
+                    state.flapDeg = highLift.flap;
+                    state.slatDeg = highLift.slat;
+                    state.airborne = airborne({&a320->_left_wheel, &a320->_right_wheel});
+                    state.alphaAdvisory = alphaAdvisory(FlightEnvelope::Aircraft::A320);
+                    envelope = A320FlightEnvelope::calculate(state, previous, dt);
+                }
+                else if (auto* a380 = dynamic_cast<BAAirbus380JSONRigidBody*>(airbus))
+                {
+                    // The engine availability flag and high-lift channels were added
+                    // together in A380 v6. Older BINs do not supply surface positions.
+                    if (live || a380->engineState(0, true).recorded)
+                    {
+                        const auto& highLift = a380->highLiftState();
+                        state.lever = highLift.lever;
+                        state.configuration = highLift.configuration;
+                        state.flapDeg = highLift.flap;
+                        state.slatDeg = highLift.slat;
+                        state.airborne = airborne({&a380->_left_front_wheel, &a380->_right_front_wheel,
+                                                  &a380->_left_back_wheel, &a380->_right_back_wheel});
+                        state.alphaAdvisory = alphaAdvisory(FlightEnvelope::Aircraft::A380);
+                        envelope = A380FlightEnvelope::calculate(state, previous, dt);
+                    }
+                }
                 if (envelope)
                     parameters.speedEnvelope = envelope->tape;
             }
@@ -2075,7 +2095,7 @@ void QtSimulatorWindow::updateInstruments(float dt)
     {
         _pfdBody = nullptr;
     }
-    _a320Envelope = envelope;
+    _flightEnvelope = envelope;
 }
 
 void QtSimulatorWindow::RenderReflection()
@@ -2729,7 +2749,7 @@ void QtSimulatorWindow::onRender()
         FramePerformance::Scope timing(performance, FramePerformance::Cockpit);
         renderCockpitPanel(cx, cy, panelHeight);
     }
-    if (_performance.capturing() && _cockpitView && dynamic_cast<const BAAirbus320JSONRigidBody*>(focus))
+    if (_performance.capturing() && _cockpitView && dynamic_cast<const TrackerAirbusRigidBody*>(focus))
         for (int i = 0; i < 3; ++i)
         {
             const auto stats = instrumentStatistics(static_cast<AirbusCockpitDisplays::Display>(i));
@@ -3097,7 +3117,7 @@ void QtSimulatorWindow::paintDriverPanel(QPainter& painter, const QRectF& bounds
 bool QtSimulatorWindow::instrumentOverlaysAvailable() const
 {
     return !_videoCapture && _airbusDisplays.ready() && _WorldSystem.isCockpitCamera() &&
-        dynamic_cast<const BAAirbus320JSONRigidBody*>(_WorldSystem.focusedRigidBody());
+        dynamic_cast<const TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
 }
 
 QRectF QtSimulatorWindow::instrumentOverlayArea(QSizeF viewport, bool interactive) const
@@ -3333,7 +3353,7 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             _pfdBody == focus, _airport};
 
     auto& displays = cockpitDisplays();
-    const bool useCachedDisplays = displays.ready() && dynamic_cast<const BAAirbus320JSONRigidBody*>(focus);
+    const bool useCachedDisplays = displays.ready() && dynamic_cast<const TrackerAirbusRigidBody*>(focus);
     if (useCachedDisplays)
     {
         // Resize only after a drag finishes. Growing to a bucket keeps later window resizes cheap.
@@ -3872,6 +3892,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("InstrumentOverlays"), instruments},
         {QStringLiteral("A320InstrumentRates"), _airbusDisplays.save()},
         {QStringLiteral("A320AlphaAdvisory"), _a320AlphaAdvisory},
+        {QStringLiteral("A380AlphaAdvisory"), _a380AlphaAdvisory},
         {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
@@ -3918,6 +3939,7 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         _instrumentOverlays[i].restore(instruments.value(airbusInstrumentKeys[i]).toObject());
     _airbusDisplays.restore(state.value(QStringLiteral("A320InstrumentRates")).toObject());
     _a320AlphaAdvisory = state.value(QStringLiteral("A320AlphaAdvisory")).toBool(false);
+    _a380AlphaAdvisory = state.value(QStringLiteral("A380AlphaAdvisory")).toBool(false);
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
     const double distance = state.value(QStringLiteral("ApproachResetDistanceNm")).toDouble(WorldSystem::defaultApproachDistanceNm);
@@ -4029,11 +4051,27 @@ void QtSimulatorWindow::setInstrumentRefreshRate(AirbusCockpitDisplays::Display 
     update();
 }
 
-void QtSimulatorWindow::setA320AlphaAdvisory(bool enabled)
+std::optional<FlightEnvelope::Aircraft> QtSimulatorWindow::flightEnvelopeAircraft() const
+{
+    const auto* body = _WorldSystem.focusedRigidBody();
+    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(body))
+        return FlightEnvelope::Aircraft::A320;
+    if (dynamic_cast<const BAAirbus380JSONRigidBody*>(body))
+        return FlightEnvelope::Aircraft::A380;
+    return std::nullopt;
+}
+
+bool QtSimulatorWindow::alphaAdvisory(FlightEnvelope::Aircraft aircraft) const
+{
+    return aircraft == FlightEnvelope::Aircraft::A380 ? _a380AlphaAdvisory : _a320AlphaAdvisory;
+}
+
+void QtSimulatorWindow::setAlphaAdvisory(FlightEnvelope::Aircraft aircraft, bool enabled)
 {
     if (_videoCapture || benchmarkRunning())
         return;
-    _a320AlphaAdvisory = enabled;
+    (aircraft == FlightEnvelope::Aircraft::A380 ? _a380AlphaAdvisory : _a320AlphaAdvisory) = enabled;
+    updateInstruments(0);
     update();
 }
 

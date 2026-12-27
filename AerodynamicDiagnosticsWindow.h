@@ -117,7 +117,8 @@ private:
     QWidget *_overviewData = nullptr, *_forceData = nullptr;
     QLabel *_overviewStatus = nullptr, *_forceStatus = nullptr, *_engineStatus = nullptr;
     QTableWidget *_flight = nullptr, *_atmosphere = nullptr, *_configuration = nullptr;
-    QTableWidget* _a320EnvelopeTable = nullptr;
+    QWidget* _envelopePanel = nullptr;
+    QTableWidget* _envelopeTable = nullptr;
     QCheckBox* _alphaAdvisory = nullptr;
     QTableWidget *_components = nullptr, *_balance = nullptr, *_tail = nullptr, *_engineTable = nullptr;
     QWidget *_pitchBars = nullptr, *_forceBars = nullptr, *_momentBars = nullptr, *_forceDiagram = nullptr;

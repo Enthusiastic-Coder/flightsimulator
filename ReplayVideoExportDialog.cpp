@@ -58,7 +58,7 @@ QString unusedFile(const QDir& directory, const QString& stem)
 }
 
 ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration, WorldSystem::CameraMode camera,
-                                                 bool hasLeftSeatCockpit, Capture capture)
+                                                 bool hasLeftSeatCockpit, bool supportsInstrumentOverlays, Capture capture)
     : _capture(std::move(capture)), _prefix(std::move(prefix)),
       _stamp(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")))
 {
@@ -164,7 +164,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     _cockpit->setChecked(settings.value(QStringLiteral("cockpit"), true).toBool());
     _info->setChecked(settings.value(QStringLiteral("info"), false).toBool());
     form->addRow(tr("Overlays"), row({_cockpit, _info}));
-    if (hasLeftSeatCockpit)
+    if (supportsInstrumentOverlays)
     {
         const QString labels[] = {tr("Enlarged PFD"), tr("Enlarged ND"), tr("Enlarged EWD")};
         for (int i = 0; i < 3; ++i)
@@ -172,7 +172,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
             _instrumentOverlays[i] = new QCheckBox(labels[i]);
             _instrumentOverlays[i]->setChecked(settings.value(overlayKeys[i], false).toBool());
         }
-        form->addRow(tr("A320 displays"), row({_instrumentOverlays[0], _instrumentOverlays[1], _instrumentOverlays[2]}));
+        form->addRow(tr("Airbus displays"), row({_instrumentOverlays[0], _instrumentOverlays[1], _instrumentOverlays[2]}));
     }
     auto* audio = new QLabel(tr("Silent video · replay audio is unavailable"));
     form->addRow(tr("Audio"), audio);
