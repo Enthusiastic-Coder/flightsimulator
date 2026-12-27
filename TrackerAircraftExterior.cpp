@@ -482,6 +482,26 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     {
         if (large)
         {
+            if (begins("stabilizer_") || begins("elevator_"))
+            {
+                // The OBJ has no trim pivot. Use a common spanwise axis through
+                // the middle of the inboard tailplane section at Z = 26.50 m.
+                motion.hinge = {0, 7.45f, 26.50f};
+                motion.hingeAxis = {1, 0, 0};
+                motion.hingeAngle = -(right ? pose.stabiliserRight : pose.stabiliserLeft);
+                if (begins("elevator_"))
+                {
+                    // Mid-thickness points on each LOD 0 elevator's leading edge.
+                    // Both axes point towards +X, matching the aerodynamic convention.
+                    const Vector3F root = right ? Vector3F(1.582f, 7.617f, 28.592f)
+                                                : Vector3F(-1.538f, 7.614f, 28.698f);
+                    const Vector3F tip = right ? Vector3F(13.783f, 8.974f, 34.238f)
+                                               : Vector3F(-13.741f, 8.972f, 34.150f);
+                    motion.child = {root, (tip - root).Unit() * side,
+                                    -(right ? pose.elevatorRight : pose.elevatorLeft)};
+                }
+                return motion;
+            }
             if (begins(a380AileronHinge.prefix))
             {
                 // rotateAboutAxis negates its argument. Both aerodynamic
@@ -509,9 +529,7 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
                 }
         }
         motion.hinge = Vector3F(center.x, center.y, part.low.z);
-        if (begins("elevator"))
-            motion.rotation.x = right ? pose.elevatorRight : pose.elevatorLeft;
-        else if (begins("rudder") || begins("Rudder"))
+        if (begins("rudder") || begins("Rudder"))
         {
             motion.hinge.x = 0;
             motion.rotation.y = pose.rudder;

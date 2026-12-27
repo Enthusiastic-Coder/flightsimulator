@@ -809,6 +809,8 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
     pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.stabiliserLeft = _left_tail_wing.controlSurface0()->getDeflection();
+    pose.stabiliserRight = _right_tail_wing.controlSurface0()->getDeflection();
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
     pose.flapLeft = pose.flapRight = static_cast<float>(_highLift.flap);
     pose.slatLeft = pose.slatRight = static_cast<float>(_highLift.slat);
