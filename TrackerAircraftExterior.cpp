@@ -156,6 +156,11 @@ struct A380Hinge
 
 // Right-side hinge lines from the clean OBJ edges, in unaligned mesh metres.
 // Use the same lines for all six LODs: the simplified meshes trim some ends.
+// The aileron hinge uses the midpoints between the upper and lower leading
+// edge vertices at the inboard and outboard ends of the LOD 0 part.
+const A380Hinge a380AileronHinge{
+    "aileron_", {26.554f, 6.567f, 4.928f}, {35.913f, 7.795f, 9.301f}
+};
 const A380Hinge a380FlapHinges[] = {
     {"flap_in_",  { 4.39f, 3.58f, -4.09f}, {11.75f, 4.51f, -1.80f}},
     {"flap_out_", {11.83f, 4.69f, -1.85f}, {26.30f, 6.62f,  4.11f}},
@@ -477,6 +482,14 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     {
         if (large)
         {
+            if (begins(a380AileronHinge.prefix))
+            {
+                // rotateAboutAxis negates its argument. Both aerodynamic
+                // hinge directions point towards +X, so only the input sign flips.
+                const float deflection = right ? pose.aileronRight : pose.aileronLeft;
+                setA380Hinge(motion, a380AileronHinge, right, -deflection);
+                return motion;
+            }
             for (const auto& hinge : a380FlapHinges)
                 if (begins(hinge.prefix))
                 {
@@ -496,9 +509,7 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
                 }
         }
         motion.hinge = Vector3F(center.x, center.y, part.low.z);
-        if (begins("aileron"))
-            motion.rotation.x = right ? pose.aileronRight : pose.aileronLeft;
-        else if (begins("elevator"))
+        if (begins("elevator"))
             motion.rotation.x = right ? pose.elevatorRight : pose.elevatorLeft;
         else if (begins("rudder") || begins("Rudder"))
         {
