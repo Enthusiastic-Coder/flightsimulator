@@ -13,6 +13,7 @@
 #include "AircraftHighLift.h"
 #include "A380CleanAerodynamics.h"
 #include "TrackerAirbusRigidBody.h"
+#include <array>
 
 class BAAirbus380CustomForceGenerator : public GSForceGenerator
 {
@@ -21,6 +22,7 @@ public:
 
 	BAAirbus380CustomForceGenerator();
 	void onApplyForce(Particle *p, double dt) override;
+    double parasiteCd = A380CleanAerodynamics::residualParasiteCd;
 };
 
 /////////////////////////////////////////////////////////
@@ -31,9 +33,13 @@ public:
     using AeroForceGenerator::AeroForceGenerator;
     void onApplyForce(Particle* particle, double dt) override;
     const Vector3D& additionalWake() const { return _additionalWake; }
+    const Vector3D& cleanWake() const { return _cleanWake; }
+    void enableCleanWake(bool enabled) { _cleanWakeEnabled = enabled; }
 
 private:
     Vector3D _additionalWake;
+    Vector3D _cleanWake;
+    bool _cleanWakeEnabled = true;
 };
 
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
@@ -109,6 +115,9 @@ private:
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void configureHighLiftAerodynamics();
     void configureCleanAerodynamics(A380CleanAerodynamics::Stage stage);
+    void configureAirframeEffects(A380CleanAerodynamics::AirframeEffects effects);
+    A380CleanAerodynamics::AirframeEffects _airframeEffects;
+    std::array<double,2> _tailWakeEffectiveness{};
     AoaClData _tabulatedWingPolar;
     AoaClData _tabulatedFinPolar;
     bool _tabulatedWingLoaded = false;

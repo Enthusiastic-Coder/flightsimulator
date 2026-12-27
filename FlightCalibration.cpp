@@ -300,6 +300,7 @@ struct FlightCalibrationAccess
     }
     static ForceGroup group(const BAAirbus380JSONRigidBody& b, const GSForceGenerator& g)
     {
+        if (&g == &b._custom_fg) return ForceGroup::Parasite; // Isolated airframes never receive custom debug forces.
         if (&g == &b._vertical_tail) return ForceGroup::Fin;
         if (&g == &b._gravityFG) return ForceGroup::Gravity;
         if (const int engine = engineIndex(b, g); engine >= 0)
@@ -596,8 +597,9 @@ public:
         const auto& right = load(s, ForceGroup::RightWing);
         const auto& gear = load(s, ForceGroup::GearDrag);
         const auto wingForce = left.wrench.force + right.wrench.force;
-        Vector3D aero = gear.wrench.force;
-        double aeroMoment = gear.wrench.moment.x;
+        const auto& parasite=load(s,ForceGroup::Parasite).wrench;
+        Vector3D aero = gear.wrench.force + parasite.force;
+        double aeroMoment = gear.wrench.moment.x + parasite.moment.x;
         for (const auto group : {ForceGroup::LeftWing, ForceGroup::RightWing, ForceGroup::LeftTail,
                                  ForceGroup::RightTail, ForceGroup::Fin})
         {

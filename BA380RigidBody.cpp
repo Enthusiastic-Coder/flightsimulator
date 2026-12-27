@@ -22,6 +22,7 @@ void A380HighLiftWing::onApplyForce(Particle* particle, double dt)
 {
     AeroForceGenerator::onApplyForce(particle, dt);
     _additionalWake.Reset();
+    _cleanWake.Reset();
     if (!hasPanelPolarCorrection())
         return;
     double area = 0;
@@ -36,12 +37,21 @@ void A380HighLiftWing::onApplyForce(Particle* particle, double dt)
                 if (std::isfinite(wake.x) && std::isfinite(wake.y) && std::isfinite(wake.z))
                 {
                     _additionalWake += wake * static_cast<double>(panel->getArea());
+                    if (_cleanWakeEnabled)
+                    {
+                        const auto clean = panel->getDownWash()-wake;
+                        if (std::isfinite(clean.x) && std::isfinite(clean.y) && std::isfinite(clean.z))
+                            _cleanWake += clean * static_cast<double>(panel->getArea());
+                    }
                     area += panel->getArea();
                 }
             }
         }
     if (area > 0)
+    {
         _additionalWake /= area;
+        _cleanWake /= area;
+    }
 }
 
 BAAirbus380CustomForceGenerator::BAAirbus380CustomForceGenerator() {}
@@ -50,6 +60,21 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
 {	
 	float goodForce = 1000000.0f;
 	JSONRigidBody& body = *reinterpret_cast<JSONRigidBody*>(p);
+
+    // The aggregate omitted drag acts through the CG. No centre-of-drag
+    // data support an additional pitching or lateral moment.
+    if (parasiteCd > 0.0)
+    {
+        const auto flow = body.getTotalBodyVelocity(body.cg()) -
+            body.toLocalGroundFrame(getWeather()->getWindFromPosition(body.cg()));
+        const double speed = flow.Magnitude();
+        const double density = AirProperties::Density(body.Height());
+        if (std::isfinite(speed) && speed > 0.0 && std::isfinite(density) && density > 0.0)
+        {
+            body.setBodyFrame();
+            body.applyForce({}, (-0.5 * density * speed * A380CleanAerodynamics::referenceArea * parasiteCd) * flow);
+        }
+    }
 
     if (getWorld()->focusedRigidBody() != p)
         return;
@@ -906,14 +931,46 @@ void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
     };
     _left_wing.setPanelPolarCorrection(correct);
     _right_wing.setPanelPolarCorrection(correct);
-    // The A380 previously had no tail wake. Feed only the change due to the
-    // devices so clean-flight tail forces and trim retain their baseline.
-    _left_tail_wing.setInducedAirflow([this] {
-        return _left_wing.isActive(this) ? _left_wing.additionalWake() : Vector3D();
-    });
-    _right_tail_wing.setInducedAirflow([this] {
-        return _right_wing.isActive(this) ? _right_wing.additionalWake() : Vector3D();
-    });
+    const auto quarterChord = [](const AeroForceGenerator& surface) {
+        Vector3D sum;
+        double area = 0;
+        for (std::size_t index=0; index<surface.size(); ++index)
+        {
+            const auto& section = *surface.element(index);
+            const auto trailing = (section[0]+section[1]).toDouble()*0.5;
+            const auto leading = (section[2]+section[3]).toDouble()*0.5;
+            const double weight = section.getArea();
+            sum += (0.75*leading+0.25*trailing)*weight;
+            area += weight;
+        }
+        return area>0 ? sum/area : Vector3D{};
+    };
+    const auto setTailWake = [&](std::size_t index, A380HighLiftWing& wing, AeroForceGenerator& tail) {
+        const auto offset = quarterChord(tail)-quarterChord(wing);
+        const double halfSpan = A380CleanAerodynamics::span/2;
+        const double aft = std::max(0.0, offset.z);
+        // Finite downstream development of a trailing vortex pair and a
+        // bounded height attenuation. This is an engineering approximation
+        // to the existing panel wake, which uses a far-wake induced angle.
+        const double development = 0.5*(1.0+aft/std::hypot(aft,halfSpan));
+        const double relativeHeight = offset.y/halfSpan;
+        _tailWakeEffectiveness[index] = development/(1.0+relativeHeight*relativeHeight);
+        tail.setInducedAirflow([this,index,&wing] {
+            if (!wing.isActive(this)) return Vector3D{};
+            const auto clean = _airframeEffects.cleanTailWake ? _tailWakeEffectiveness[index]*wing.cleanWake() : Vector3D{};
+            return clean+wing.additionalWake();
+        });
+    };
+    setTailWake(0,_left_wing,_left_tail_wing);
+    setTailWake(1,_right_wing,_right_tail_wing);
+}
+
+void BAAirbus380JSONRigidBody::configureAirframeEffects(A380CleanAerodynamics::AirframeEffects effects)
+{
+    _airframeEffects = effects;
+    _custom_fg.parasiteCd = effects.parasiteCd;
+    _left_wing.enableCleanWake(effects.cleanTailWake);
+    _right_wing.enableCleanWake(effects.cleanTailWake);
 }
 
 void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics::Stage stage)

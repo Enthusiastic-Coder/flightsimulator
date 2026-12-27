@@ -16,6 +16,16 @@ inline constexpr double sourcePeak = 1.65;
 inline constexpr double zeroLiftAoADeg = -.280 / sourceSlope;
 inline constexpr double peakLimit = sourcePeak / (1 + sourcePeak / (SweptWingAerodynamics::pi * aspectRatio * efficiency));
 inline constexpr double maximumMach = .88;
+// Aggregate omitted drag on the 845 m² reference. Smallest mean absolute
+// error among the tested increments against OpenAP across five conditions.
+inline constexpr double residualParasiteCd = 0.00665;
+
+struct AirframeEffects
+{
+    bool cleanTailWake = true;
+    double parasiteCd = residualParasiteCd;
+};
+inline constexpr AirframeEffects stage1Effects{false,0.0};
 inline constexpr SweptWingAerodynamics::LiftModel liftModel{
     aspectRatio, halfChordSweepDeg, sourceSlope / SweptWingAerodynamics::radians,
     sourceSlope, sourcePeak, peakLimit, maximumMach};

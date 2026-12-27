@@ -11,12 +11,12 @@
 enum class ForceGroup : std::size_t
 {
     LeftWing, RightWing, LeftTail, RightTail, Fin, LeftEngine, RightEngine,
-    GearDrag, Ground, Other, Gravity, Count
+    GearDrag, Ground, Other, Gravity, Parasite, Count
 };
 
 inline constexpr std::array<const char*, static_cast<std::size_t>(ForceGroup::Count)> forceGroupNames{
     "Left wing", "Right wing", "Left tail", "Right tail", "Fin", "Left engine", "Right engine",
-    "Gear drag", "Ground / suspension", "Other", "Gravity"
+    "Gear drag", "Ground / suspension", "Other", "Gravity", "Residual parasite drag"
 };
 
 struct DiagnosticWrench
