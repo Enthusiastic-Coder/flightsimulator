@@ -354,6 +354,8 @@ A320HighLiftState BAAirbus320JSONRigidBody::highLiftState() const
 AircraftExteriorPose BAAirbus320JSONRigidBody::exteriorPose()
 {
     auto pose = _landingGear.pose(getState() == STATE::PLAYBACK);
+    pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.stabiliserLeft = _left_tail_wing.controlSurface0()->getDeflection();

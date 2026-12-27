@@ -416,6 +416,19 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     if (large && begins("WHEEL_"))
         return a380GearMotion(name, pose);
 
+    if (type == AircraftType::A320 && (name == "A320AileronLeft" || name == "A320AileronRight"))
+    {
+        // Forward edge of the LOD 0 aileron skins, in unaligned OBJ metres.
+        // LOD 5 simplifies the outline but uses the same hinge.
+        motion.hinge = {side * 13.55470f, 3.83084f, 2.71408f};
+        const Vector3F tip{side * 16.21028f, 4.02393f, 3.80474f};
+        // Both aerodynamic hinge axes point towards +X. rotateAboutAxis
+        // negates its input, so pass the opposite of the actuator angle.
+        motion.hingeAxis = (tip - motion.hinge).Unit() * side;
+        motion.hingeAngle = -(right ? pose.aileronRight : pose.aileronLeft);
+        return motion;
+    }
+
     if (type == AircraftType::A320 && (begins("LeftStabilizer") || begins("RightStabilizer")))
     {
         const bool rightTail = begins("RightStabilizer");
