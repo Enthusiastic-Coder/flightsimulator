@@ -32,14 +32,17 @@ class A380HighLiftWing final : public AeroForceGenerator
 public:
     using AeroForceGenerator::AeroForceGenerator;
     void onApplyForce(Particle* particle, double dt) override;
+    void setRecorderHook(FlightRecorder& recorder) override;
     const Vector3D& additionalWake() const { return _additionalWake; }
     const Vector3D& cleanWake() const { return _cleanWake; }
     void enableCleanWake(bool enabled) { _cleanWakeEnabled = enabled; }
+    void useLegacyRightWingRecorder() { _legacyRightWingRecorder = true; }
 
 private:
     Vector3D _additionalWake;
     Vector3D _cleanWake;
     bool _cleanWakeEnabled = true;
+    bool _legacyRightWingRecorder = false;
 };
 
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>

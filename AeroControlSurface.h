@@ -18,6 +18,7 @@ public:
 
 	void add( AeroSectionSubElementForceGenerator* s );
     void includePanel(AeroSectionSubElementForceGenerator* panel);
+    void preservePanelNeutralNormals();
 	void setDeflection(float deflection);
     void useExternalFlapAerodynamics() { _externalFlapAerodynamics = true; }
 	float getDeflection() const;
@@ -38,6 +39,7 @@ private:
 private:
 	AeroControlSurface *_parent;
 	std::vector<AeroSectionSubElementForceGenerator*> _subElementForceGeneratorList;
+    std::vector<Vector3F> _panelNeutralNormals;
 	float _deflection;
     Vector3F _vRotAxis;
     Vector3F _vDistDeflection;

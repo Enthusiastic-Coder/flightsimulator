@@ -755,6 +755,39 @@ LandingGearState BAAirbus380JSONRigidBody::landingGearState()
     return _landingGear.state(getState() == STATE::PLAYBACK);
 }
 
+void A380HighLiftWing::setRecorderHook(FlightRecorder& recorder)
+{
+    if (!_legacyRightWingRecorder)
+    {
+        AeroForceGenerator::setRecorderHook(recorder);
+        return;
+    }
+
+    // Existing BINs have five right outer-wing debug strips, with 1/2/1/2/1 leaves.
+    // Bind those slots to comparable spans of the new integration grid. The
+    // extra force/wake debug panels are solver-only. All later channels retain
+    // their original offsets, including flight controls and v6 engine state.
+    auto* outer = element(0);
+    constexpr std::array<std::size_t,5> legacySlots{0,3,4,7,9};
+    constexpr std::array<std::size_t,5> legacyLeaves{1,2,1,2,1};
+    if (outer->size() != 10)
+        throw std::logic_error("A380 outer-wing recording layout requires ten right strips.");
+    for (std::size_t i=0;i<legacySlots.size();++i)
+        if (outer->element(legacySlots[i])->size()!=legacyLeaves[i])
+            throw std::logic_error("A380 outer-wing recording layout changed.");
+
+    if (auto* control=controlSurface0())
+        control->setRecorderHook(recorder);
+    GSForceGenerator::setRecorderHook(recorder);
+    for (std::size_t i=0;i<outer->controlSurfaceCount();++i)
+        outer->controlSurfaceN(static_cast<int>(i))->setRecorderHook(recorder);
+    outer->GSForceGenerator::setRecorderHook(recorder);
+    for (const auto slot : legacySlots)
+        outer->element(slot)->setRecorderHook(recorder);
+    for (std::size_t i=1;i<size();++i)
+        element(i)->setRecorderHook(recorder);
+}
+
 void BAAirbus380JSONRigidBody::setRecorderHook(FlightRecorder& recorder)
 {
     JSONRigidBody::setRecorderHook(recorder);
@@ -1152,6 +1185,11 @@ void BAAirbus380JSONRigidBody::addForceGenerators()
 	JSONRigidBodyBuilder body(this);
 
 	body.build(path + "BAAirbusA380.body");
+    _right_wing.useLegacyRightWingRecorder();
+    // A clipped aileron panel can have a different neutral normal from
+    // its parent strip. Deflection must be reversible about its own normal.
+    _left_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
+    _right_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
     if (wingPolarLoaded)
         configureHighLiftAerodynamics();
     configureCleanAerodynamics(A380CleanAerodynamics::Stage::Final);

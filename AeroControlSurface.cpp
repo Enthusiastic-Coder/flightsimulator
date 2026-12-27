@@ -40,6 +40,14 @@ void AeroControlSurface::includePanel(AeroSectionSubElementForceGenerator* panel
         panels.push_back(panel);
 }
 
+void AeroControlSurface::preservePanelNeutralNormals()
+{
+    _panelNeutralNormals.clear();
+    _panelNeutralNormals.reserve(_subElementForceGeneratorList.size());
+    for (const auto* panel : _subElementForceGeneratorList)
+        _panelNeutralNormals.push_back(panel->getNormal());
+}
+
 void AeroControlSurface::setDeflection(float deflection)
 {
 	_deflection = deflection;
@@ -106,7 +114,7 @@ void AeroControlSurface::onDeflectionChange()
 		}
 		else
 		{
-			sefg->setNormal(sefg->parent()->getNormal());
+            sefg->setNormal(i < _panelNeutralNormals.size() ? _panelNeutralNormals[i] : sefg->parent()->getNormal());
 			Vector3F& normal = const_cast<Vector3F&>(sefg->getNormal());
 			sefg->rotateNormal(normal);
 			rotateNormal(normal);
