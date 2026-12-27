@@ -130,7 +130,7 @@ private:
     AoaClData _tabulatedFinPolar;
     bool _tabulatedWingLoaded = false;
     bool _tabulatedFinLoaded = false;
-    bool mainGearOnGround();
+    bool mainGearOnGround() override;
     double highLiftAirspeed();
 	void addForceGenerators(const std::string& calibrationGeometry);
 

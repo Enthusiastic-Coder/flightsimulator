@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TrackerAircraftExterior.h"
+#include "AirbusSpoilerAerodynamics.h"
 #include "AircraftObjMesh.h"
 #include "OpenGLRenderer.h"
 #include "OpenGLPipeline.h"
@@ -170,10 +171,16 @@ const A380Hinge a380SlatHinges[] = {
     {"LEflap_mid_", {15.97f, 5.84f,  -8.49f}, {24.56f, 6.85f,  -2.44f}},
     {"LEflap_out_", {27.10f, 7.15f,  -0.60f}, {36.13f, 8.18f,   5.61f}},
 };
+// Inboard and outboard mid-thickness points along the forward mesh edges.
+const A380Hinge a380SpoilerHinges[] = {
+    {"", {7.2860f,4.7173f,-3.7993f}, {11.7036f,5.2096f,-2.8248f}},
+    {"", {11.8432f,5.2413f,-2.7634f}, {17.0860f,5.8850f,-.5554f}},
+    {"", {17.1751f,5.8793f,-.4863f}, {21.0335f,6.3691f,1.1511f}},
+    {"", {21.1146f,6.3775f,1.1581f}, {24.9732f,6.8738f,2.8021f}},
+};
 
-void setA380Hinge(PartMotion& motion, const A380Hinge& hinge, bool right, float angle)
+void setA380Hinge(PartMotion& motion, const A380Hinge& hinge, bool right, float angle,float meshCentreX=.0275f)
 {
-    constexpr float meshCentreX = 0.0275f;
     motion.hinge = hinge.root;
     auto axis = hinge.tip - hinge.root;
     if (!right)
@@ -482,6 +489,20 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     {
         if (large)
         {
+            if (begins("spoiler_"))
+            {
+                for (std::size_t group=0;group<AirbusSpoilers::a380Groups.size();++group)
+                {
+                    const int meshNumber=right ? 5+static_cast<int>(group) : 4-static_cast<int>(group);
+                    if (name.size()>9 && name[8]==char('0'+meshNumber) && name[9]=='_')
+                    {
+                        setA380Hinge(motion,a380SpoilerHinges[group],right,
+                            pose.spoiler[(right ? AirbusSpoilers::a380Groups.size() : 0)+group],AirbusSpoilers::a380MeshCentreX);
+                        break;
+                    }
+                }
+                return motion;
+            }
             if (begins("stabilizer_") || begins("elevator_"))
             {
                 // The OBJ has no trim pivot. Use a common spanwise axis through

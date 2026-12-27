@@ -2,6 +2,7 @@
 
 #include <jibbs/boundary/BoundaryHelperT.h>
 #include "GSForceGenerator.h"
+#include "AirbusSpoilerAerodynamics.h"
 
 class AeroSectionElementForceGenerator;
 class AeroControlSurfaceBoundary;
@@ -29,10 +30,21 @@ public:
 	const Vector3D& getDownWash() const;
     const Vector3D& additionalDownwash() const { return _additionalDownwash; }
     double controlArea() const;
+    struct SpoilerBinding
+    {
+        const AeroControlSurface* surface;
+        const AirbusSpoilers::Parameters* model;
+        std::size_t group;
+        double spanFraction,chordFraction,chordStation;
+    };
+    void addSpoilerBinding(SpoilerBinding binding) { _spoilers.push_back(binding); }
+    const std::vector<SpoilerBinding>& spoilerBindings() const { return _spoilers; }
+    AirbusSpoilers::Increment spoilerIncrement(const SpoilerBinding& binding,double baseCl) const;
 
 private:
 	AeroSectionElementForceGenerator* _parent;
     std::vector<AeroControlSurfaceBoundary*> _controlSurfaceBoundaries;
+    std::vector<SpoilerBinding> _spoilers;
 	Vector3D _downWash;
     Vector3D _additionalDownwash;
 	float _clAdjustRatio;

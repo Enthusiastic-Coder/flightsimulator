@@ -107,7 +107,6 @@ public:
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
 
-    void airSpoilerToggle(bool bLeft) override;
     void airFlapIncr(int incr) override;
     float airGetAileron() const override;
     float airGetPitch() const override;
@@ -137,7 +136,7 @@ private:
     void configureAerodynamics(bool exactSymmetricPolar);
     void updatePitchControls(double dt);
     double highLiftAirspeed();
-    bool mainGearOnGround();
+    bool mainGearOnGround() override;
     float _elevatorCommand = 0.0f;
     int _trimInput = 0;
     bool _trimReset = false;

@@ -2,8 +2,11 @@
 
 #include "JSONRigidBody.h"
 #include "TrackerAircraftExterior.h"
+#include "AeroControlSurface.h"
+#include "AirbusSpoilerAerodynamics.h"
 
 struct LandingGearState;
+class AeroForceGenerator;
 
 class TrackerAirbusRigidBody : public JSONRigidBody
 {
@@ -12,11 +15,23 @@ public:
     virtual AircraftExteriorPose exteriorPose() = 0;
     virtual bool toggleLandingGear() = 0;
     virtual LandingGearState landingGearState() = 0;
+    void airSpoilerToggle(bool left) override;
+    void toggleSpoilers(AirbusSpoilers::Mode mode);
+    std::size_t spoilerCount() const { return _spoilerCount; }
+    double spoilerAngle(std::size_t group) const;
+    double spoilerTarget(std::size_t group);
+    void setSpoilerRequest(std::size_t group,double fraction);
+    const AirbusSpoilers::Parameters& spoilerModel() const { return _spoilerModel; }
 
 protected:
     TrackerAirbusRigidBody(std::string name, TrackerAircraftExterior::Type type);
+    void initialiseSpoilers(AeroForceGenerator& left,AeroForceGenerator& right,
+                            const std::array<AeroControlSurface*,4>& existing={});
+    void resetSpoilers();
+    virtual bool mainGearOnGround() = 0;
 
 private:
+    friend struct FlightCalibrationAccess;
     void initialiseGeometry() override;
     void releaseGraphics() override { _exterior.release(); }
     Matrix3x3F physicalInertia() const override;
@@ -25,4 +40,8 @@ private:
 
     TrackerAircraftExterior::Type _type;
     TrackerAircraftExterior _exterior;
+    AirbusSpoilers::Parameters _spoilerModel;
+    std::size_t _spoilerCount=0;
+    std::array<AeroControlSurface*,AirbusSpoilers::maximumGroups> _spoilerControls{};
+    std::array<std::unique_ptr<AeroControlSurface>,AirbusSpoilers::maximumGroups> _ownedSpoilerControls{};
 };

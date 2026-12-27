@@ -1730,11 +1730,13 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 
     if(pBody)
     {
-        if( key == Qt::Key_F3)
-            pBody->airSpoilerToggle(true);
-
-        if( key == Qt::Key_F4)
-            pBody->airSpoilerToggle(false);
+        if ((key==Qt::Key_F3 || key==Qt::Key_F4) && !e->isAutoRepeat())
+        {
+            if (!bShiftPressed)
+                pBody->airSpoilerToggle(key==Qt::Key_F3);
+            else if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(pBody))
+                airbus->toggleSpoilers(key==Qt::Key_F3 ? AirbusSpoilers::Mode::Speedbrake : AirbusSpoilers::Mode::GroundDump);
+        }
 
         if( key == Qt::Key_F1)
             pBody->airFlapIncr( -1 );

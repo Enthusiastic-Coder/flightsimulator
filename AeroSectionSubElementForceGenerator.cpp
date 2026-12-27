@@ -71,6 +71,11 @@ void AeroSectionSubElementForceGenerator::addControlSurfaceReference(AeroControl
     _controlSurfaceBoundaries.push_back( pControlSurfaceBoundary );
 }
 
+AirbusSpoilers::Increment AeroSectionSubElementForceGenerator::spoilerIncrement(const SpoilerBinding& b,double baseCl) const
+{
+    return AirbusSpoilers::evaluate(*b.model,-b.surface->getDeflection(),baseCl,b.spanFraction,b.chordFraction,b.chordStation);
+}
+
 void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt ) 
 {
 	GSRigidBody *pBody = static_cast<GSRigidBody *>(p);
@@ -145,6 +150,18 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
     const double dynamicPressure = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2;
     const double fDynamicPressureArea = dynamicPressure * dArea;
+    const double unspoiledCl=cl;
+    AirbusSpoilers::Increment spoiler;
+    for (const auto& binding : _spoilers)
+    {
+        const auto increment=spoilerIncrement(binding,unspoiledCl);
+        spoiler.liftLoss+=increment.liftLoss;
+        spoiler.profileCd+=increment.profileCd;
+    }
+    if (spoiler.liftLoss>0)
+        cl=std::max(0.0,cl-spoiler.liftLoss);
+    if (spoiler.profileCd>0)
+        cd+=spoiler.profileCd;
 
 	double fForce = fDynamicPressureArea * cl ;
 
@@ -176,7 +193,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
             capture->sections.push_back({this,capture->group(),velocityTotalLocal,wake,aerodynamicForce,intrinsic,
                 (getContactPoint() - pBody->cg()) ^ aerodynamicForce, fAoa, fVelSpdSoundRatio, dynamicPressure,
                 spdOfSoundFactor > 0 ? 1 / spdOfSoundFactor : 0,sectionSource.cl,sectionSource.cd,sectionSource.cm,
-                cl,cd,cm,aerodynamicForce * liftNormal.Unit(),profileDrag,inducedDrag,controlDrag});
+                cl,cd,cm,aerodynamicForce * liftNormal.Unit(),profileDrag,inducedDrag,controlDrag,
+                unspoiledCl,fDynamicPressureArea*unspoiledCl*unspoiledCl/(M_PI*dAspectRatio*dEfficiency),
+                fDynamicPressureArea*spoiler.profileCd});
     }
 
 	if( parent()->parent()->parent()->isWashing() )
@@ -189,9 +208,12 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
         _downWash = wakeForLift(cl);
         if (hasPanelPolar)
         {
+            // Preserve the existing high-lift wake split. The spoiler loss
+            // enters the base wake once, through final sectional lift.
+            const auto wakeWithoutSpoiler=spoiler.liftLoss>0 ? wakeForLift(unspoiledCl) : _downWash;
             _additionalDownwash = {};
             if (std::isfinite(wakeReferenceCl))
-                _additionalDownwash = _downWash - wakeForLift(wakeReferenceCl);
+                _additionalDownwash = wakeWithoutSpoiler - wakeForLift(wakeReferenceCl);
             else if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
             {
                 const double cleanFactor = M_PI * dAspectRatio * dEfficiency * (cleanSource.cl > 0 ? 1 : -1);
@@ -203,9 +225,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
                                              cleanLift, cleanDrag, cleanMoment,wakeReferenceCl);
                 }
                 else
-                    cleanLift = cl;
-                if (cl != cleanLift)
-                    _additionalDownwash = _downWash - wakeForLift(cleanLift);
+                    cleanLift = unspoiledCl;
+                if (unspoiledCl != cleanLift)
+                    _additionalDownwash = wakeWithoutSpoiler - wakeForLift(cleanLift);
             }
         }
 	}

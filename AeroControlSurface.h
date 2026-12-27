@@ -21,7 +21,7 @@ public:
     void preservePanelNeutralNormals(bool enabled = true);
     void useBoundaryHingeRotation(bool enabled = true) { _boundaryHingeRotation = enabled; }
 	void setDeflection(float deflection);
-    void useExternalFlapAerodynamics() { _externalFlapAerodynamics = true; }
+    void useExternalAerodynamics(bool enabled = true) { _externalAerodynamics = enabled; }
 	float getDeflection() const;
     const Vector3F& getShiftTranslation();
     const Vector3F& getRotAxis() const;
@@ -46,7 +46,7 @@ private:
     Vector3F _vDistDeflection;
 	QuarternionF _qDeflectionRotAxis;
 	float _distance_per_deflection;
-    bool _externalFlapAerodynamics = false;
+    bool _externalAerodynamics = false;
     bool _boundaryHingeRotation = false;
 };
 

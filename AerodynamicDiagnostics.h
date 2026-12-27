@@ -70,6 +70,7 @@ struct SectionAerodynamicSample
     double aoa, mach, pressure, legacyPrandtlGlauert;
     double rawCl, rawCd, rawCm, cl, cd, cm;
     double lift, profileDrag, inducedDrag, controlDrag;
+    double unspoiledCl,unspoiledInducedDrag,spoilerPressureDrag;
 };
 
 class AerodynamicCapture

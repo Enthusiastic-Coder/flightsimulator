@@ -873,6 +873,9 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
     pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
     pose.flapLeft = pose.flapRight = static_cast<float>(_highLift.flap);
     pose.slatLeft = pose.slatRight = static_cast<float>(_highLift.slat);
+    if (getState()!=STATE::PLAYBACK)
+        for (std::size_t i=0;i<spoilerCount();++i)
+            pose.spoiler[i]=static_cast<float>(spoilerAngle(i));
     return pose;
 }
 
@@ -897,6 +900,7 @@ void BAAirbus380JSONRigidBody::advanceHighLiftActuators(double dt)
 void BAAirbus380JSONRigidBody::reset()
 {
     JSONRigidBody::reset();
+    resetSpoilers();
     _landingGear.reset();
     _highLift = {};
 }
@@ -1196,6 +1200,7 @@ void BAAirbus380JSONRigidBody::addForceGenerators(const std::string& calibration
     if (wingPolarLoaded)
         configureHighLiftAerodynamics();
     configureCleanAerodynamics(A380CleanAerodynamics::Stage::Final);
+    initialiseSpoilers(_left_wing,_right_wing);
 
 	float fResponseRate = 80.0f;
 	hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

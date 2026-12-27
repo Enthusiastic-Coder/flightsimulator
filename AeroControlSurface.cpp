@@ -85,7 +85,7 @@ double AeroControlSurface::incrementalDrag(double dynamicPressure, double area) 
 {
     // External high-lift models supply their own drag. Legacy translating
     // flaps already adjust sectional Cd through the flap ratio.
-    if (_externalFlapAerodynamics || usesTranslatingFlapPolar())
+    if (_externalAerodynamics || usesTranslatingFlapPolar())
         return 0;
     // The actuator angle is relative to its hinge parent, so stabiliser
     // trim and other rigid rotations do not enter the drag calculation.
@@ -102,7 +102,7 @@ void AeroControlSurface::onDeflectionChange()
 	if(bIsFlap)
 		_vDistDeflection = _distance_per_deflection * _deflection * Vector3F(0,0,-1);
 
-    if (_externalFlapAerodynamics)
+    if (_externalAerodynamics)
         return;
 
 	for( size_t i=0; i < _subElementForceGeneratorList.size(); ++i )
@@ -130,7 +130,7 @@ void AeroControlSurface::onDeflectionChange()
 QuarternionF AeroControlSurface::onDeflectionChange(float front, float back)
 {
     //return MathSupport<float>::MakeQ(-_deflection * getRotAxis());
-    const float angle = _externalFlapAerodynamics ? 0.0f : _deflection;
+    const float angle = _externalAerodynamics ? 0.0f : _deflection;
     float deflection = DegreesToRadians(-angle);
     float dBack = back + _distance_per_deflection * angle;
     float phi = atan2f( dBack * sin(deflection), front + dBack * cos(deflection) );

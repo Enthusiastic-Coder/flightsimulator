@@ -540,6 +540,7 @@ void BAAirbus320JSONRigidBody::reset()
     _diagnosticRequested = false;
     _diagnosticReady = false;
     JSONRigidBody::reset();
+    resetSpoilers();
     _landingGear.reset();
     _highLift = {};
     updateHighLift(0.0);
@@ -978,42 +979,6 @@ void BAAirbus320JSONRigidBody::updateCameraView()
     }
 }
 
-void BAAirbus320JSONRigidBody::airSpoilerToggle(bool bLeft)
-{
-    if( bLeft)
-    {
-        AeroControlSurface *pML = _left_wing.element(0)->controlSurfaceN(2);
-        AeroControlSurface *pInnerML = _left_wing.element(1)->controlSurfaceN(1);
-
-        if( hydraulics().getDeflection( pML ) == 0 )
-        {
-            hydraulics().setDeflection( pML, -50.0f );
-            hydraulics().setDeflection( pInnerML, -50.0f );
-        }
-        else
-        {
-            hydraulics().setDeflection( pML, 0.0f );
-            hydraulics().setDeflection( pInnerML, 0.0f );
-        }
-    }
-    else
-    {
-        AeroControlSurface *pMR = _right_wing.element(0)->controlSurfaceN(2);
-        AeroControlSurface *pInnerML = _right_wing.element(1)->controlSurfaceN(1);
-
-        if( hydraulics().getDeflection( pMR ) == 0 )
-        {
-            hydraulics().setDeflection( pMR, -50.0f );
-            hydraulics().setDeflection( pInnerML, -50.0f );
-        }
-        else
-        {
-            hydraulics().setDeflection( pMR, 0.0f );
-            hydraulics().setDeflection( pInnerML, 0.0f );
-        }
-    }
-}
-
 void BAAirbus320JSONRigidBody::airFlapIncr(int incr)
 {
     if (getState() == STATE::PLAYBACK)
@@ -1256,7 +1221,7 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
         // flap ratio, normal rotation and hinge-drag increment bypassed.
         for (auto* wing : {&_left_wing, &_right_wing})
             for (auto* flap : {wing->element(0)->controlSurfaceN(1), wing->element(1)->controlSurfaceN(0)})
-                flap->useExternalFlapAerodynamics();
+                flap->useExternalAerodynamics();
 
         const auto configureIndependentHinge = [](AeroControlSurface* control) {
             control->preservePanelNeutralNormals();
@@ -1268,16 +1233,15 @@ void BAAirbus320JSONRigidBody::addForceGenerators()
                 configureIndependentHinge(control);
         configureIndependentHinge(_vertical_tail.element(0)->controlSurfaceN(0));
 
+        const std::array spoilerControls{_left_wing.element(1)->controlSurfaceN(1),_left_wing.element(0)->controlSurfaceN(2),
+            _right_wing.element(1)->controlSurfaceN(1),_right_wing.element(0)->controlSurfaceN(2)};
+        initialiseSpoilers(_left_wing,_right_wing,spoilerControls);
         float fResponseRate = 80.0f;
         hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );
 
         hydraulics().setResponseRate( _left_wing.element(0)->controlSurfaceN(0), fResponseRate);
-        hydraulics().setResponseRate( _left_wing.element(0)->controlSurfaceN(2), 40 );
-        hydraulics().setResponseRate( _left_wing.element(1)->controlSurfaceN(1), 80 );
 
         hydraulics().setResponseRate( _right_wing.element(0)->controlSurfaceN(0), fResponseRate );
-        hydraulics().setResponseRate( _right_wing.element(0)->controlSurfaceN(2), 40 );
-        hydraulics().setResponseRate( _right_wing.element(1)->controlSurfaceN(1), 80 );
 
     }
     catch( const std::string& str )
