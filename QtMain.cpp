@@ -8,6 +8,13 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && (std::strcmp(argv[1],"--airbus-spoiler-calibration")==0 ||
+                    std::strcmp(argv[1],"--airbus-spoiler-legacy")==0))
+    {
+        const bool legacy=std::strcmp(argv[1],"--airbus-spoiler-legacy")==0;
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runAirbusSpoilerBatch(app.arguments().at(2),legacy);
+    }
     if (argc==3 && (std::strcmp(argv[1],"--a320-longitudinal-disturbances")==0 ||
                     std::strcmp(argv[1],"--a320-longitudinal-legacy-hinges")==0))
     {

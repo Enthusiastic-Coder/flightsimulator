@@ -18,6 +18,7 @@
 #include <QTextStream>
 #include <QFileInfo>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -146,6 +147,23 @@ void readMotion(const JSONRigidBody& body, AerodynamicSnapshot& s)
 
 struct FlightCalibrationAccess
 {
+    static void setSpoilerTest(TrackerAirbusRigidBody& body,std::size_t group,double fraction,bool immediate)
+    {
+        body.setSpoilerRequest(group,fraction);
+        if (immediate)
+            body._spoilerControls[group]->setDeflection(static_cast<float>(-body.spoilerTarget(group)));
+    }
+    static void setLegacySpoilerTest(TrackerAirbusRigidBody& body,bool legacy)
+    {
+        body._spoilerModel.enabled=!legacy;
+        if (body._type==TrackerAircraftExterior::Type::A320)
+            for (std::size_t i=0;i<body._spoilerCount;++i)
+                body._spoilerControls[i]->useExternalAerodynamics(!legacy);
+    }
+    static void setSpoilerParameters(TrackerAirbusRigidBody& body,AirbusSpoilers::Parameters parameters)
+    {
+        body._spoilerModel=parameters;
+    }
     static Surfaces surfaces(BAAirbus320JSONRigidBody& b)
     {
         return {b._left_tail_wing.element(0)->controlSurfaceN(0), b._right_tail_wing.element(0)->controlSurfaceN(0),
@@ -2927,3 +2945,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "A380GearCalibration.inl"
 #include "A380LateralCalibration.inl"
 #include "A320LateralCalibration.inl"
+#include "AirbusSpoilerCalibration.inl"
