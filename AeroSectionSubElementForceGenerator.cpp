@@ -166,10 +166,17 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     const auto intrinsic = fDynamicPressureArea * getChord() * cm * momentAxis;
     pBody->setTorque(pBody->getTorque() + intrinsic);
     if (auto* capture = pBody->aerodynamicCapture())
+    {
         capture->addPanel(*pBody, getContactPoint(), intrinsic, wake, dArea, fAoa,
                           aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit,
                           dArea * std::abs(normal.y), fDynamicPressureArea, dragUnit,
                           profileDrag, inducedDrag, controlDrag);
+        if (capture->collectSections)
+            capture->sections.push_back({this,capture->group(),velocityTotalLocal,wake,aerodynamicForce,intrinsic,
+                (getContactPoint() - pBody->cg()) ^ aerodynamicForce, fAoa, fVelSpdSoundRatio, dynamicPressure,
+                spdOfSoundFactor > 0 ? 1 / spdOfSoundFactor : 0,sectionSource.cl,sectionSource.cd,sectionSource.cm,
+                cl,cd,cm,aerodynamicForce * liftNormal.Unit(),profileDrag,inducedDrag,controlDrag});
+    }
 
 	if( parent()->parent()->parent()->isWashing() )
 	{
@@ -199,6 +206,14 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
             }
         }
 	}
+}
+
+double AeroSectionSubElementForceGenerator::controlArea() const
+{
+    double area = 0;
+    for (const auto* boundary : _controlSurfaceBoundaries)
+        area += boundary->getArea();
+    return area;
 }
 
 void AeroSectionSubElementForceGenerator::drawForceGenerator(GSRigidBody* b, Renderer* r)

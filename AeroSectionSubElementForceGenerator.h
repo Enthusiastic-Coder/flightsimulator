@@ -28,6 +28,7 @@ public:
 	void setClAdjustRatio(float ratio);
 	const Vector3D& getDownWash() const;
     const Vector3D& additionalDownwash() const { return _additionalDownwash; }
+    double controlArea() const;
 
 private:
 	AeroSectionElementForceGenerator* _parent;

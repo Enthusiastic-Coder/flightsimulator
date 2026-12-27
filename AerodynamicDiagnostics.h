@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <vector>
 #include <jibbs/vector/vector3.h>
 
 enum class ForceGroup : std::size_t
@@ -59,11 +60,22 @@ struct AerodynamicSnapshot
 };
 
 class GSRigidBody;
+class AeroSectionSubElementForceGenerator;
+
+struct SectionAerodynamicSample
+{
+    const AeroSectionSubElementForceGenerator* panel;
+    ForceGroup group;
+    Vector3D flow, wake, force, intrinsic, armMoment;
+    double aoa, mach, pressure, legacyPrandtlGlauert;
+    double rawCl, rawCd, rawCm, cl, cd, cm;
+    double lift, profileDrag, inducedDrag, controlDrag;
+};
 
 class AerodynamicCapture
 {
 public:
-    void begin() { snapshot = {}; }
+    void begin() { snapshot = {}; sections.clear(); }
     void select(ForceGroup group, int engine = -1) { _group = group; _engine = engine; _gear = {}; }
     static DiagnosticWrench worldWrench(const GSRigidBody& body);
     void finishGenerator(DiagnosticWrench delta, const Vector3D& point);
@@ -75,6 +87,9 @@ public:
     void resolveComponents(const GSRigidBody& body);
     void finishStep(const GSRigidBody& body);
     AerodynamicSnapshot snapshot;
+    bool collectSections = false;
+    std::vector<SectionAerodynamicSample> sections;
+    ForceGroup group() const { return _group; }
 
 private:
     ForceGroup _group = ForceGroup::Other;

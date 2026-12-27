@@ -8,6 +8,11 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && std::strcmp(argv[1], "--a380-clean-calibration") == 0)
+    {
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runA380CleanBatch(app.arguments().at(2));
+    }
     if (argc == 3 && (std::strcmp(argv[1], "--a320-gear-calibration") == 0 ||
                       std::strcmp(argv[1], "--a320-gear-sensitivity") == 0))
     {

@@ -3,6 +3,7 @@
 #include "AirProperties.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
+#include "AeroSectionElementForceGenerator.h"
 #include "A320HighLiftReference.h"
 #include "LongitudinalTrim.h"
 #include "MouseJoystickInput.h"
@@ -284,6 +285,11 @@ struct FlightCalibrationAccess
     }
     static bool ready(SR22RigidBody&) { return true; } // Constructor validates all loaded surfaces.
 
+    static void configureA380Wing(JSONRigidBody& body, A380CleanAerodynamics::Stage stage)
+    {
+        static_cast<BAAirbus380JSONRigidBody&>(body).configureCleanAerodynamics(stage);
+    }
+
     static std::array<const AeroForceGenerator*, 4> wings(const BAAirbus380JSONRigidBody& b)
     {
         return {&b._left_wing, &b._right_wing, &b._left_tail_wing, &b._right_tail_wing};
@@ -394,6 +400,8 @@ public:
     virtual const AerodynamicSnapshot& snapshot() const = 0;
     virtual std::vector<Engine> engines() const = 0;
     virtual void record(double dt) = 0;
+    virtual void captureSections(bool enabled) = 0;
+    virtual const std::vector<SectionAerodynamicSample>& sections() const = 0;
 };
 
 template<class Body>
@@ -437,6 +445,8 @@ public:
     const AerodynamicSnapshot& snapshot() const override { return _capture.snapshot; }
     std::vector<Engine> engines() const override { return FlightCalibrationAccess::engines(*this, snapshot()); }
     void record(double dt) override { this->recordCalibrationPose(dt); }
+    void captureSections(bool enabled) override { _capture.collectSections = enabled; }
+    const std::vector<SectionAerodynamicSample>& sections() const override { return _capture.sections; }
 
 private:
     AerodynamicCapture* takeAerodynamicCapture() override { return &_capture; }
@@ -476,7 +486,7 @@ private:
     bool _ready = false;
 };
 
-std::unique_ptr<TestAirframe> create(Aircraft type)
+std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage stage = A380CleanAerodynamics::Stage::Final)
 {
     if (type == Aircraft::A320)
         return std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim");
@@ -486,7 +496,10 @@ std::unique_ptr<TestAirframe> create(Aircraft type)
                               "Models/BAA380/NACA 0009 (symmetrical).afl"})
         if (!std::ifstream(name))
             return {};
-    return std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>("BAA380:A380_Trim");
+    auto aircraft = std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>("BAA380:A380_Trim");
+    if (aircraft->ready() && stage != A380CleanAerodynamics::Stage::Final)
+        FlightCalibrationAccess::configureA380Wing(aircraft->body(), stage);
+    return aircraft;
 }
 
 void configureCondition(A320TrimCondition& c, Aircraft type, int index)
@@ -1352,7 +1365,7 @@ ValidatedTrim measureTrim(Evaluation& eval, const ValidationCase& test, const A3
     const auto lo=eval.sample(c,lower,controls), hi=eval.sample(c,upper,controls);
     if (lo && hi)
         out.slope=(hi->cl-lo->cl)/.2;
-    if (test.input.test==A320TrimCase::Approach)
+    if (test.input.test==A320TrimCase::Approach || test.suite=="Low-speed clean")
     {
         for (double alpha=0;alpha<=24;alpha+=.5)
         {
@@ -1394,6 +1407,7 @@ ValidatedTrim measureTrim(Evaluation& eval, const ValidationCase& test, const A3
         out.usable=!out.peakAngle || p.aoaDeg<*out.peakAngle-1;
         if (selected->saturated) out.note="Solution is at or near a search bound.";
         if (!out.usable) out.note+=" Within one degree of the sampled lift peak; dynamic initialisation excluded.";
+        if (!out.usable && test.suite=="Low-speed clean") out.status="Physically infeasible";
     }
     else if (out.idleBalanced && out.idleBalanced->point.alongN>25)
     {
@@ -1555,7 +1569,7 @@ struct MotionResult
 
 MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
                             const ValidatedTrim& trim,ValidationMotion motion,double rawRoll=0,double processed=0,
-                            bool gearDiagnostics=false)
+                            bool gearDiagnostics=false, A380CleanAerodynamics::Stage a380Stage=A380CleanAerodynamics::Stage::Final)
 {
     MotionResult result;
     if (!trim.usable || !trim.sample || trim.status!="Converged")
@@ -1564,7 +1578,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         result.detail="A usable equilibrium did not converge.";
         return result;
     }
-    auto aircraft=create(test.input.aircraft);
+    auto aircraft=create(test.input.aircraft,a380Stage);
     if (!aircraft || !aircraft->ready())
     {
         result.status="Unsupported";
@@ -1916,7 +1930,28 @@ void writeVisualFixture(Aircraft a,const QDir& dir,ValidationTable& manifest,con
     }
 }
 
-void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,ValidationTable& summary)
+std::vector<ValidationCase> a380CleanCases()
+{
+    auto cases=validationCases(Aircraft::A380);
+    int index=0;
+    for (double mass:{350000.,400000.,450000.,500000.})
+        for (double altitude:{30000.,35000.,38000.})
+            for (double mach:{.78,.82,.85})
+                cases.push_back({QStringLiteral("A380_CLEAN_%1").arg(++index,2,10,QLatin1Char('0')),
+                    "Clean cruise matrix",{Aircraft::A380,A320TrimCase::Cruise,mass,altitude,mach,0,0,false}});
+    index=0;
+    for (double mass:{350000.,400000.,450000.})
+        for (double speed:{180.,200.,220.,240.})
+        {
+            const double mach=AirProperties::TAS(speed,3000*foot,0)*knot/AirProperties::SpeedOfSound(3000*foot,0);
+            cases.push_back({QStringLiteral("A380_LOW_%1").arg(++index,2,10,QLatin1Char('0')),
+                "Low-speed clean",{Aircraft::A380,A320TrimCase::Cruise,mass,3000,mach,0,0,false}});
+        }
+    return cases;
+}
+
+void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,ValidationTable& summary,
+                      std::optional<A380CleanAerodynamics::Stage> cleanStage = {})
 {
     const auto trimHeader=QString::fromLatin1(caseHeader)+
         ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,"
@@ -1941,8 +1976,17 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     ValidationTable rollFile(dir,"RollAuthority",
         "case_id,parent_case_id,status,detail,raw_mouse_fraction,processed_roll_fraction,left_target_deg,right_target_deg,final_left_actual_deg,final_right_actual_deg,seconds,seconds_to_target,first_step_roll_acceleration_rad_s2,peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm");
     ValidationTable parameters(dir,"ModelParameters","case_id,left_wing_planform_m2,right_wing_planform_m2,left_tail_planform_m2,right_tail_planform_m2,left_wing_strips,right_wing_strips,left_tail_strips,right_tail_strips,Ixx_kg_m2,Iyy_kg_m2,Izz_kg_m2,CGx_m,CGy_m,CGz_m");
-    const auto cases=validationCases(a);
-    if (a!=Aircraft::SR22)
+    std::unique_ptr<ValidationTable> cruiseMatrix, lowSpeed, propulsionMargin;
+    if (cleanStage)
+    {
+        cruiseMatrix=std::make_unique<ValidationTable>(dir,"CleanCruiseMatrix",trimHeader.toLatin1().constData());
+        lowSpeed=std::make_unique<ValidationTable>(dir,"LowSpeedCleanMatrix",(trimHeader+",IAS_proxy_kt").toLatin1().constData());
+        propulsionMargin=std::make_unique<ValidationTable>(dir,"TrimThrustMargin",
+            "case_id,status,actual_thrust_N,available_thrust_N,required_along_N,maximum_along_N,margin_along_N");
+    }
+    const auto wingStage=cleanStage.value_or(A380CleanAerodynamics::Stage::Final);
+    const auto cases=cleanStage ? a380CleanCases() : validationCases(a);
+    if (a!=Aircraft::SR22 && !cleanStage)
         writeVisualFixture(a,dir,manifest,cases[2]);
     std::vector<std::pair<ValidationCase,ValidatedTrim>> assessed;
 
@@ -1952,7 +1996,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         try
         {
             const auto c=conditionFor(test.input);
-            auto airframe=create(a);
+            auto airframe=create(a,wingStage);
             if (!c||!airframe||!airframe->ready())
             {
                 trim.status="Unsupported";
@@ -1962,6 +2006,17 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             {
                 Evaluation eval(a,*airframe);
                 trim=measureTrim(eval,test,*c);
+                if (cleanStage && trim.sample)
+                {
+                    const auto maximum=samePose(eval,test.input,*c,trim.sample->point,100);
+                    const auto along=pathAlong(trim.sample->loads);
+                    const double required=propulsion(trim.sample->loads)*along-trim.sample->point.alongN;
+                    const double maxAlong=maximum ? propulsion(maximum->loads)*along : missing;
+                    QStringList row{test.id,trim.status};
+                    numbers(row,{trim.sample->point.thrustN,maximum ? maximum->point.thrustN : missing,
+                        required,maxAlong,maxAlong-required});
+                    propulsionMargin->row(row);
+                }
                 if (trim.sample)
                 {
                     writeLoads(force,moment,engines,test.id,trim.usable ? "Equilibrium" : "Candidate",*trim.sample);
@@ -1969,7 +2024,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
                     if (trim.maximum) writeLoads(force,moment,engines,test.id,"Settled maximum",*trim.maximum);
                     if (trim.idleBalanced) writeLoads(force,moment,engines,test.id,"Idle normal-pitch equilibrium",*trim.idleBalanced);
                 }
-                if (test.suite=="Baseline" && trim.sample)
+                if ((test.suite=="Baseline" || (cleanStage && test.suite=="Low-speed clean" && trim.usable)) && trim.sample)
                 {
                     QStringList meta{test.id};
                     const auto wings=airframe->geometry();
@@ -2016,6 +2071,15 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         summary.row(trimFields(test,trim));
         if (test.suite=="Baseline") baseline.row(trimFields(test,trim));
         if (test.suite=="Approach matrix") matrix.row(trimFields(test,trim));
+        if (cleanStage && test.suite=="Clean cruise matrix") cruiseMatrix->row(trimFields(test,trim));
+        if (cleanStage && test.suite=="Low-speed clean")
+        {
+            auto row=trimFields(test,trim);
+            while (row.size()<trimHeader.count(',')+1) row<<QString();
+            const auto c=conditionFor(test.input);
+            row<<decimal(c ? c->iasKnots : missing);
+            lowSpeed->row(row);
+        }
         if (test.input.test==A320TrimCase::Approach) writeApproach(approach,test,trim);
         assessed.emplace_back(test,std::move(trim));
     }
@@ -2060,7 +2124,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     }
     std::fprintf(stdout,"%s trim complete. Running polars and dynamics.\n",profile(a).name);
     std::fflush(stdout);
-    for (int ref:{0,2})
+    if (!cleanStage) for (int ref:{0,2})
     {
         auto input=cases[ref];
         input.id+=QStringLiteral("_POLAR");
@@ -2075,7 +2139,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             MotionResult r;
             try
             {
-                if (c) r=validateMotion(dir,test,id,*c,trim,mode,raw,processed);
+                if (c) r=validateMotion(dir,test,id,*c,trim,mode,raw,processed,false,wingStage);
                 else { r.status="Unsupported"; r.detail="Scenario outside the model input range."; }
             }
             catch (const std::exception& e)
@@ -2106,8 +2170,11 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         };
         if (test.suite=="Baseline")
             for (std::size_t i=0;i<responseLabels.size();++i)
+            {
+                if (cleanStage && test.input.test==A320TrimCase::Approach && i>1) break;
                 motion(QString::fromLatin1(responseLabels[i]),static_cast<ValidationMotion>(i));
-        if (idleSelection(test))
+            }
+        if (!cleanStage && idleSelection(test))
             motion("ThrottleToIdle",ValidationMotion::Idle);
         if (test.id.endsWith("_BASE_A")||test.id.endsWith("_BASE_C")||test.id.endsWith("_ROLL_LOW"))
         {
@@ -2116,6 +2183,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             for (int direction:{-1,1})
                 for (int percentage:{10,25,50,75,100})
                 {
+                    if (cleanStage && (percentage==10 || percentage==75)) continue;
                     const double target=percentage/100.;
                     double lo=0,hi=1;
                     for (int i=0;i<52;++i)
@@ -2132,6 +2200,8 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     }
     for (auto* f:{&baseline,&matrix,&approach,&force,&moment,&engines,&derivativesFile,&sweep,&dynamicsFile,&rollFile,&parameters})
         f->finish();
+    if (cleanStage)
+        for (auto* f:{cruiseMatrix.get(),lowSpeed.get(),propulsionMargin.get()}) f->finish();
     std::fprintf(stdout,"%s validation complete.\n",profile(a).name);
     std::fflush(stdout);
 }
@@ -2491,6 +2561,74 @@ int FlightCalibration::runA320GearDragBatch(const QString& directory, bool sensi
     catch (const std::exception& e)
     {
         std::fprintf(stderr,"A320 gear drag calibration failed: %s\n",e.what());
+        return 2;
+    }
+}
+
+#include "A380CleanCalibration.inl"
+
+int FlightCalibration::runA380CleanBatch(const QString& directory)
+{
+    try
+    {
+        const QFileInfo target(directory);
+        if (target.exists() || !QDir().mkpath(directory))
+            throw std::runtime_error("A new calibration output directory is required.");
+        QDir out(directory);
+        ValidationTable diagnostics(out,"DiagnosticManifest",(QString::fromLatin1(caseHeader)+",status,detail").toLatin1().constData());
+        writeA380CleanDiagnostics(out,diagnostics);
+        diagnostics.finish();
+        const auto header=QString::fromLatin1(caseHeader)+",status,detail";
+        const auto summaryHeader=QString::fromLatin1(caseHeader)+
+            ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,parallel_residual_N,normal_residual_N,pitch_residual_Nm,side_N,roll_Nm,yaw_Nm,TAS_kt,Mach,density_kg_m3,pressure_Pa,temperature_lapse_K,temperature_turbofan_K,profile_N,induced_N,control_N,gear_N,limiter_Nm,actual_flap_deg,actual_slat_deg,local_sampled_peak_CL,local_sampled_peak_AoA_deg,margin_to_sampled_peak_deg";
+        for (const auto stage:{CleanStage::Original,CleanStage::Final})
+        {
+            const QString sub=stage==CleanStage::Original ? "Original" : "Revised";
+            if (!out.mkdir(sub)) throw std::runtime_error("Could not create calibration stage directory.");
+            QDir dir(out.filePath(sub));
+            ValidationTable manifest(dir,"TestManifest",header.toLatin1().constData());
+            ValidationTable summary(dir,"Summary",summaryHeader.toLatin1().constData());
+            validateAircraft(Aircraft::A380,dir,manifest,summary,stage);
+            manifest.finish();
+            summary.finish();
+        }
+        ValidationTable other(out,"OtherAircraftRuns",summaryHeader.toLatin1().constData());
+        ValidationTable otherManifest(out,"OtherAircraftManifest",header.toLatin1().constData());
+        for (const auto model:{Aircraft::A320,Aircraft::SR22})
+        {
+            const auto cases=validationCases(model);
+            for (int index=0;index<4;++index)
+            {
+                if (model==Aircraft::SR22 && (index==1||index==3)) continue;
+                const auto& test=cases[index];
+                ValidatedTrim trim;
+                try
+                {
+                    auto airframe=create(model);
+                    const auto c=conditionFor(test.input);
+                    if (airframe && airframe->ready() && c)
+                    {
+                        Evaluation eval(model,*airframe);
+                        trim=measureTrim(eval,test,*c);
+                    }
+                    else { trim.status="Unsupported"; trim.note="Reference airframe or atmosphere unavailable."; }
+                }
+                catch (const std::exception& error)
+                {
+                    trim.status="Numerically failed";
+                    trim.note=QString::fromUtf8(error.what());
+                }
+                other.row(trimFields(test,trim));
+                otherManifest.row(caseFields(test)+QStringList{trim.status,trim.note});
+            }
+        }
+        other.finish();
+        otherManifest.finish();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr,"A380 clean calibration: %s\n",error.what());
         return 2;
     }
 }
