@@ -26,7 +26,10 @@ bool AirbusCockpitDisplays::initialise()
 {
     for (int i = 0; i < Count; ++i)
     {
-        if (!allocate(_entries[i], displaySizes[i]))
+        // The PFD is painted on opaque black. Premultiplied RGBA gives
+        // QPainter a faster composition path with the same upload byte order.
+        const auto format = i == Pfd ? QImage::Format_RGBA8888_Premultiplied : QImage::Format_RGBA8888;
+        if (!allocate(_entries[i], displaySizes[i], format))
         {
             release();
             return false;
@@ -37,9 +40,9 @@ bool AirbusCockpitDisplays::initialise()
     return true;
 }
 
-bool AirbusCockpitDisplays::allocate(Entry& entry, QSize size)
+bool AirbusCockpitDisplays::allocate(Entry& entry, QSize size, QImage::Format imageFormat)
 {
-    QImage image(size, QImage::Format_RGBA8888);
+    QImage image(size, imageFormat);
     auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
     if (image.isNull() || !TextureLoader::allocateRenderTexture(*texture, size.width(), size.height(), QOpenGLTexture::RGBA8_UNorm))
         return false;
@@ -59,7 +62,7 @@ void AirbusCockpitDisplays::ensureSide(Display display, qreal pixels)
     const int side = pixels <= 1024 ? 1024 : pixels <= 1536 ? 1536 : 2048;
     if (side <= entry.image.width() || side == entry.failedSide)
         return;
-    if (!allocate(entry, QSize(side, side)))
+    if (!allocate(entry, QSize(side, side), entry.image.format()))
         entry.failedSide = side;
 }
 
@@ -120,7 +123,9 @@ std::array<double, AirbusCockpitDisplays::Count> AirbusCockpitDisplays::refresh(
         ++entry.statistics.misses;
         QElapsedTimer elapsed;
         elapsed.start();
-        entry.image.fill(display == Throttle ? QColor(20, 24, 27) : QColor(Qt::black));
+        // PfdRenderer already clears its entire viewport to opaque black.
+        if (display != Pfd)
+            entry.image.fill(display == Throttle ? QColor(20, 24, 27) : QColor(Qt::black));
         {
             QPainter painter(&entry.image);
             painter.translate(0, entry.image.height());

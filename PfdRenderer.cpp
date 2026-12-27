@@ -31,6 +31,34 @@ double pitchLadderOffset(double degrees, double radius)
         return pixelsPerDegree * (20.0 + (degrees - 20.0) * 0.8);
     return pixelsPerDegree * degrees;
 }
+
+// The attitude window already clips these bands to a circle. When their
+// corners are outside it, filling once and stroking only visible edges avoids
+// rasterising a closed, antialiased outline that will mostly be discarded.
+void drawAttitudeBand(QPainter& painter, const QRectF& band, double clipCentreY, double clipRadius)
+{
+    const double radius = clipRadius + 2.0 * painter.pen().widthF();
+    const auto nearClip = [radius, clipCentreY](QPointF corner) {
+        const double y = corner.y() - clipCentreY;
+        return corner.x() * corner.x() + y * y <= radius * radius;
+    };
+    if (nearClip(band.topLeft()) || nearClip(band.topRight()) ||
+        nearClip(band.bottomLeft()) || nearClip(band.bottomRight()))
+    {
+        painter.drawRect(band);
+        return;
+    }
+
+    painter.fillRect(band, painter.brush());
+    if (std::abs(band.top() - clipCentreY) <= radius)
+        painter.drawLine(QLineF(band.topLeft(), band.topRight()));
+    if (std::abs(band.bottom() - clipCentreY) <= radius)
+        painter.drawLine(QLineF(band.bottomLeft(), band.bottomRight()));
+    if (std::abs(band.left()) <= radius)
+        painter.drawLine(QLineF(band.topLeft(), band.bottomLeft()));
+    if (std::abs(band.right()) <= radius)
+        painter.drawLine(QLineF(band.topRight(), band.bottomRight()));
+}
 }
 
 void FlightDirectorIndication::update(const IlsGuidance& guidance, double bankDegrees, double elapsedSeconds)
@@ -205,10 +233,12 @@ void PfdRenderer::drawAttitudeIndicator(QPainter &painter, const PfdParameters &
 
     const double fieldHeight = horiz_radius + std::abs(pitchOffset);
     painter.setBrush(QBrush(QColor(66, 177, 242))); // Sky blue color
-    painter.drawRect(QRectF(-horiz_radius, -fieldHeight, horiz_radius * 2, fieldHeight));
+    drawAttitudeBand(painter, QRectF(-horiz_radius, -fieldHeight, horiz_radius * 2, fieldHeight),
+                     -pitchOffset, horiz_radius);
 
     painter.setBrush(QBrush(QColor(110, 62, 56))); // Brown color
-    painter.drawRect(QRectF(-horiz_radius, 0, horiz_radius * 2, fieldHeight));
+    drawAttitudeBand(painter, QRectF(-horiz_radius, 0, horiz_radius * 2, fieldHeight),
+                     -pitchOffset, horiz_radius);
 
     painter.setPen(QPen(Qt::white, 3));
     painter.drawLine(-horiz_radius, 0, horiz_radius, 0);
@@ -253,12 +283,12 @@ void PfdRenderer::drawAttitudeIndicator(QPainter &painter, const PfdParameters &
     yPixel = std::max(pitchOffset,yPixel);
     int yHeight = parameters.altitudeFeet > 100 ? 50 : 150-parameters.altitudeFeet;
 
-    painter.drawRect(-200, yPixel, 400, yHeight);
+    drawAttitudeBand(painter, QRectF(-200, static_cast<int>(yPixel), 400, yHeight), 0, horiz_radius);
 
     painter.setPen(QPen(Qt::yellow, 2));
 
     painter.setBrush(QBrush(QColor(66, 177, 242))); // Sky blue color
-    painter.drawRect(-200, -200, 400, 100);
+    drawAttitudeBand(painter, QRectF(-200, -200, 400, 100), 0, horiz_radius);
 
     drawInnerBankAngleMarkers(painter, QRect(-horiz_radius, -horiz_radius, horiz_radius*2, horiz_radius*2),
                               parameters.slipSkidG);
@@ -309,14 +339,8 @@ void PfdRenderer::drawFixedWings(QPainter &painter)
 
     const int h = 4;
 
-    QPolygon polygon;
-    polygon << QPoint( -62,  -h)
-            << QPoint( -111, -h)
-            << QPoint( -111 ,  +h)
-            << QPoint( -71,  +h)
-            << QPoint( -71,  +20)
-            << QPoint( -62,  +20)
-            << QPoint( -62,  -h);
+    static const QPolygon polygon{{-62, -h}, {-111, -h}, {-111, h}, {-71, h},
+                                  {-71, 20}, {-62, 20}, {-62, -h}};
 
     painter.drawPolygon(polygon);
 
@@ -334,10 +358,13 @@ void PfdRenderer::drawFlightDirector(QPainter &painter, const PfdParameters &par
 
     painter.save();
     painter.translate(horizCenterX, horizCenterY);
-    QPainterPath attitudeField;
-    attitudeField.addEllipse(QPointF(0, 0), horiz_radius - 18, horiz_radius - 18);
-    // Leave the fixed aircraft reference clear as the bars pass through centre.
-    attitudeField.addRect(QRectF(-10, -10, 20, 20));
+    static const QPainterPath attitudeField = [] {
+        QPainterPath path;
+        path.addEllipse(QPointF(0, 0), horiz_radius - 18, horiz_radius - 18);
+        // Leave the fixed aircraft reference clear as the bars pass through centre.
+        path.addRect(QRectF(-10, -10, 20, 20));
+        return path;
+    }();
     painter.setClipPath(attitudeField, Qt::IntersectClip);
 
     const auto drawBar = [&](const QLineF& line) {
@@ -397,19 +424,22 @@ void PfdRenderer::drawIls(QPainter &painter, const IlsGuidance &guidance)
     if (guidance.glideSlopeDots)
         drawDiamond(glideSlope - QPointF(0, ilsPixelDeviation(*guidance.glideSlopeDots)), false);
 
-    painter.setFont(cockpitDisplayFont(17));
+    static const QFont runwayFont = cockpitDisplayFont(17);
+    painter.setFont(runwayFont);
     painter.setPen(ilsMagenta);
     painter.drawText(QRectF(10, 414, 100, 25), Qt::AlignLeft | Qt::AlignVCenter,
                      (isGibraltarIls(guidance.runway) ? QStringLiteral("S-ILS %1") : QStringLiteral("ILS %1")).arg(QLatin1String(runwayLabels[runwayIndex])));
     if (guidance.thresholdDistanceTenthsNm)
     {
-        painter.setFont(cockpitDisplayFont(14));
+        static const QFont distanceFont = cockpitDisplayFont(14);
+        painter.setFont(distanceFont);
         painter.drawText(QRectF(10, 438, 100, 19), Qt::AlignLeft | Qt::AlignVCenter,
                          QStringLiteral("%1 NM").arg(*guidance.thresholdDistanceTenthsNm / 10.0, 0, 'f', 1));
     }
     if (!guidance.localizerDots && !guidance.glideSlopeDots)
     {
-        painter.setFont(cockpitDisplayFont(12));
+        static const QFont noSignalFont = cockpitDisplayFont(12);
+        painter.setFont(noSignalFont);
         painter.setPen(Qt::white);
         painter.drawText(QRectF(10, 456, 100, 18), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("NO SIGNAL"));
     }
@@ -591,15 +621,8 @@ void PfdRenderer::drawScrollingAltimeter(QPainter &painter, const PfdParameters 
 
     painter.translate(370,horizCenterY);
 
-    QPolygon poly;
-    poly << QPoint(5,-15);
-    poly << QPoint(55,-15);
-    poly << QPoint(55,-20);
-    poly << QPoint(85,-20);
-    poly << QPoint(85, 20);
-    poly << QPoint(55, 20);
-    poly << QPoint(55, 15);
-    poly << QPoint(5, 15);
+    static const QPolygon poly{{5, -15}, {55, -15}, {55, -20}, {85, -20},
+                               {85, 20}, {55, 20}, {55, 15}, {5, 15}};
 
     painter.setBrush(Qt::black);
     painter.setPen(Qt::yellow);
@@ -608,12 +631,12 @@ void PfdRenderer::drawScrollingAltimeter(QPainter &painter, const PfdParameters 
     painter.setPen(Qt::black);
     painter.drawLine(5, -15, 5, 15);
 
-    {
-        QPainterPath path;
-        path.addPolygon(poly);
-
-        painter.setClipPath(path, Qt::IntersectClip);
-    }
+    static const QPainterPath path = [] {
+        QPainterPath clip;
+        clip.addPolygon(poly);
+        return clip;
+    }();
+    painter.setClipPath(path, Qt::IntersectClip);
 
     painter.setPen(Qt::green);
 
@@ -625,9 +648,9 @@ void PfdRenderer::drawScrollingAltimeter(QPainter &painter, const PfdParameters 
         static const QFont f("Verdana", 18);
         painter.setFont(f);
 
-        const int height = painter.fontMetrics().height();
-
-        const int width = painter.fontMetrics().horizontalAdvance(QChar('0'));
+        const auto metrics = painter.fontMetrics();
+        const int height = metrics.height();
+        const int width = metrics.horizontalAdvance(QChar('0'));
 
         QString strAlt = QString("%1").arg(int(parameters.altitudeFeet)/100, 3, 10, QChar(' '));
 
@@ -700,17 +723,15 @@ void PfdRenderer::drawVSI(QPainter &painter, const PfdParameters &parameters)
 
     painter.translate(475,260);
 
-    QPolygon poly;
-    poly << QPoint(0, 160);
-    poly << QPoint(0, -160);
-    poly << QPoint(15, -160);
-    poly << QPoint(30,-110);
-    poly << QPoint(30,110);
-    poly << QPoint(15, 160);
+    static const QPolygon poly{{0, 160}, {0, -160}, {15, -160},
+                               {30, -110}, {30, 110}, {15, 160}};
+    static const QPainterPath path = [] {
+        QPainterPath clip;
+        clip.addPolygon(poly);
+        return clip;
+    }();
 
     painter.save();
-    QPainterPath path;
-    path.addPolygon(poly);
     painter.setClipPath(path, Qt::IntersectClip);
 
     painter.setBrush(darkGrayColor);

@@ -43,7 +43,7 @@ private:
         Statistics statistics;
         int failedSide = 0;
     };
-    static bool allocate(Entry& entry, QSize size);
+    static bool allocate(Entry& entry, QSize size, QImage::Format imageFormat);
     std::array<Entry, Count> _entries;
     PfdParameters _pfd;
     NdParameters _nd;
