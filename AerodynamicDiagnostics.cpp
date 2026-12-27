@@ -34,9 +34,11 @@ void AerodynamicCapture::finishGenerator(DiagnosticWrench delta, const Vector3D&
         addPosition(c, point, delta.force.Magnitude());
 }
 
-void AerodynamicCapture::addGearDrag(DiagnosticWrench delta, const Vector3D& point)
+void AerodynamicCapture::addGearDrag(DiagnosticWrench delta, const Vector3D& point, int station)
 {
     addWrench(_gear, delta);
+    if (station >= 0 && station < static_cast<int>(snapshot.gearLegWrenches.size()))
+        addWrench(snapshot.gearLegWrenches[station], delta);
     auto& c = snapshot.components[static_cast<std::size_t>(ForceGroup::GearDrag)];
     addWrench(c.wrench, delta);
     c.drag += delta.force.Magnitude();
@@ -71,6 +73,8 @@ void AerodynamicCapture::resolveComponents(const GSRigidBody& body)
     _componentSum = {};
     for (auto& engine : snapshot.calibrationEngineWrenches)
         engine = {body.toLocalFrame(engine.force), body.toLocalFrame(engine.moment)};
+    for (auto& gear : snapshot.gearLegWrenches)
+        gear = {body.toLocalFrame(gear.force), body.toLocalFrame(gear.moment)};
     for (auto& c : snapshot.components)
     {
         c.wrench.force = body.toLocalFrame(c.wrench.force);

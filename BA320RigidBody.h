@@ -121,6 +121,9 @@ public:
  
 private:
     friend class A320TrimAircraft;
+    friend struct FlightCalibrationAccess;
+    static double landingGearDragCoefficient();
+    void configureLandingGearDrag(double deltaCd);
     AerodynamicCapture* takeAerodynamicCapture() override;
     ForceGroup aerodynamicGroup(const GSForceGenerator& generator) const override;
     void readAerodynamicState(AerodynamicCapture& capture, double dt) override;

@@ -60,7 +60,10 @@ public:
         _extension = std::clamp(_extension + (_down ? seconds : -seconds) / travelSeconds, 0.0, 1.0);
         _recordedState = state(false);
         for (auto* wheel : _wheels)
+        {
+            wheel->setGearDeployment(_extension);
             wheel->setGearContactEnabled(_down && _extension >= 1.0);
+        }
     }
 
     void reset()

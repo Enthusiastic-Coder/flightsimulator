@@ -41,6 +41,7 @@ struct AerodynamicSnapshot
 {
     std::array<DiagnosticComponent, forceGroupNames.size()> components{};
     std::array<DiagnosticWrench, 4> calibrationEngineWrenches{};
+    std::array<DiagnosticWrench, 3> gearLegWrenches{}; // A320 nose, left main, right main.
     double calibrationAileron = 0, calibrationRudder = 0;
     DiagnosticWrench total, residual, integrationAdjustment;
     double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;
@@ -70,7 +71,7 @@ public:
                   const Vector3D& wake, double area, double aoa, double lift, double drag,
                   double projectedArea, double dynamicPressureArea, const Vector3D& dragDirection,
                   double profileDrag, double inducedDrag, double controlDrag);
-    void addGearDrag(DiagnosticWrench delta, const Vector3D& point);
+    void addGearDrag(DiagnosticWrench delta, const Vector3D& point, int station);
     void resolveComponents(const GSRigidBody& body);
     void finishStep(const GSRigidBody& body);
     AerodynamicSnapshot snapshot;

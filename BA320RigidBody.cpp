@@ -29,6 +29,8 @@ constexpr float stabiliserRate = 1.0f; // degrees per second
 constexpr float elevatorRate = 80.0f;
 constexpr float elevatorLimit = 35.0f;
 constexpr float mouseAileronLimit = 25.0f;
+// OpenAP A320 gear-down drag increment, referenced to the aircraft wing area.
+constexpr double landingGearDeltaCd = 0.017;
 }
 
 float A320HighLiftState::targetFlap() const { return flapAngles[configuration]; }
@@ -169,6 +171,7 @@ BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name) :
 
     _right_wheel.spring().calculateSpringConstant();
     _right_wheel.spring().setWheelRadius( 0.6363f );
+    configureLandingGearDrag(landingGearDragCoefficient());
 
     //////////////////////////////////////////////
     _left_engine_under_pod.spring().setChannelMass(getMass()/2);
@@ -306,6 +309,29 @@ bool BAAirbus320JSONRigidBody::onMouseWheel(int wheelDelta)
 bool BAAirbus320JSONRigidBody::toggleLandingGear()
 {
     return getState() != STATE::PLAYBACK && _landingGear.toggle(*this);
+}
+
+double BAAirbus320JSONRigidBody::landingGearDragCoefficient()
+{
+    return landingGearDeltaCd;
+}
+
+void BAAirbus320JSONRigidBody::configureLandingGearDrag(double deltaCd)
+{
+    const std::array wheels{&_front_wheel, &_left_wheel, &_right_wheel};
+    std::array<double, 3> frontalWeights{};
+    double totalWeight = 0.0;
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+    {
+        // Similar gear assemblies with twin wheels. Radius squared is a
+        // relative frontal-area proxy for allocating the aircraft-level drag.
+        const double radius = wheels[i]->spring().getWheelRadius();
+        frontalWeights[i] = radius * radius;
+        totalWeight += frontalWeights[i];
+    }
+    const double dragArea = A320HighLiftReference::referenceAreaM2 * deltaCd;
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+        wheels[i]->setExtendedDragArea(dragArea * frontalWeights[i] / totalWeight, static_cast<int>(i));
 }
 
 LandingGearState BAAirbus320JSONRigidBody::landingGearState()
