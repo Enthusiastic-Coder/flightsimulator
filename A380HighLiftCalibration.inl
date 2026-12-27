@@ -7,7 +7,7 @@ const QString highLiftPolarHeader="case_id,configuration_index,configuration,IAS
     "left_tail_lift_N,right_tail_lift_N,left_tail_AoA_deg,right_tail_AoA_deg,left_tail_wake_y_mps,right_tail_wake_y_mps,torque_adjustment_Nm";
 
 void highLiftPolarRow(ValidationTable& table, Evaluation& eval, const A320TrimCondition& c, QString id, double alpha,
-                      bool devices=false)
+                      bool devices=false, bool gearLoads=false)
 {
     const auto s=eval.sample(c,pointFor(c,{alpha,0,0},{}),{},{},true);
     QStringList row{id,QString::number(c.configuration),QString::fromLatin1(a380.configurations[c.configuration].label),
@@ -35,6 +35,11 @@ void highLiftPolarRow(ValidationTable& table, Evaluation& eval, const A320TrimCo
             const auto terms=highLiftLoads(eval.airframe,state);
             numbers(row,{s->point.liftN-terms.flapLift-terms.slatLift,terms.flapLift,terms.slatLift,
                 s->profileDrag-terms.flapDrag-terms.slatDrag,terms.flapDrag,terms.slatDrag,terms.flapMoment,terms.slatMoment});
+        }
+        if (gearLoads)
+        {
+            const auto& gear=load(state,ForceGroup::GearDrag).wrench;
+            numbers(row,{s->gearDrag,gear.moment.x,gear.moment.z,gear.moment.y});
         }
     }
     table.row(row);

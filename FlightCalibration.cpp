@@ -293,6 +293,14 @@ struct FlightCalibrationAccess
     {
         static_cast<BAAirbus380JSONRigidBody&>(body).configureAirframeEffects(effects);
     }
+    static auto a380Gear(JSONRigidBody& body)
+    {
+        return static_cast<BAAirbus380JSONRigidBody&>(body).gearAssemblies();
+    }
+    static void advanceA380Gear(JSONRigidBody& body, double dt)
+    {
+        static_cast<BAAirbus380JSONRigidBody&>(body)._landingGear.update(dt);
+    }
     static A380HighLiftAerodynamics::Increments a380Devices(JSONRigidBody& body, const SectionAerodynamicSample& panel,
                                                              double cleanCl)
     {
@@ -1397,7 +1405,7 @@ HighLiftLoads highLiftLoads(TestAirframe& aircraft, const AerodynamicSnapshot& s
 }
 
 enum class ValidationMotion { Undisturbed, Elevator, Faster, Slower, NoseUp, NoseDown, Bank, Beta, Idle, RollCommand,
-                              GearExtend, GearRetract };
+                              GearExtend, GearRetract, GearReverse };
 struct ValidationCase { QString id, suite; Input input; };
 struct ValidatedTrim
 {
@@ -1690,7 +1698,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     }
     aircraft->applyControls(base,true);
     const bool rollTest=motion==ValidationMotion::RollCommand;
-    const bool gearTransition=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract;
+    const bool gearTransition=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract ||
+        motion==ValidationMotion::GearReverse;
     if (motion==ValidationMotion::Faster || motion==ValidationMotion::Slower)
         body.setVelocity(body.velocity()*(motion==ValidationMotion::Faster ? 1.05 : .95));
     if (motion==ValidationMotion::NoseUp || motion==ValidationMotion::NoseDown || motion==ValidationMotion::Bank)
@@ -1729,6 +1738,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
             telemetryHeader+=QStringLiteral(",%1_%2").arg(QString::fromLatin1(group),QString::fromLatin1(axis));
     if (gearDiagnostics)
         telemetryHeader+=QStringLiteral(",gear_command_down,gear_drag_N,nose_gear_drag_N,left_main_gear_drag_N,right_main_gear_drag_N");
+    if (gearDiagnostics && test.input.aircraft==Aircraft::A380)
+        telemetryHeader+=QStringLiteral(",left_body_gear_drag_N,right_body_gear_drag_N,gear_pitch_Nm,gear_yaw_Nm,gear_roll_Nm");
     if (a380Stage2)
         telemetryHeader+=QStringLiteral(",residual_parasite_N,L_tail_AoA_deg,L_tail_wake_x_mps,L_tail_wake_y_mps,L_tail_wake_z_mps,"
             "R_tail_AoA_deg,R_tail_wake_x_mps,R_tail_wake_y_mps,R_tail_wake_z_mps");
@@ -1746,10 +1757,14 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         if (motion==ValidationMotion::Idle && step==1) body.setPower(0);
         if (flapLeverDelta && step==2*validationHz)
             static_cast<BAAirbus380JSONRigidBody&>(body).airFlapIncr(flapLeverDelta);
-        if (gearTransition && step==2*validationHz)
+        if ((gearTransition && step==2*validationHz) || (motion==ValidationMotion::GearReverse && step==11*validationHz/2))
         {
-            auto* airbus=dynamic_cast<BAAirbus320JSONRigidBody*>(&body);
-            if (!airbus || !airbus->toggleLandingGear())
+            const auto toggle=[&] {
+                if (auto* a380Body=dynamic_cast<BAAirbus380JSONRigidBody*>(&body)) return a380Body->toggleLandingGear();
+                if (auto* a320Body=dynamic_cast<BAAirbus320JSONRigidBody*>(&body)) return a320Body->toggleLandingGear();
+                return false;
+            };
+            if (!toggle())
             {
                 result.status="Terminated";
                 result.detail="The normal landing-gear command was rejected.";
@@ -1830,8 +1845,10 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         if (gearDiagnostics)
         {
             numbers(row,{double(s.gearCommandedDown),sample.gearDrag});
-            for (const auto& leg:s.gearLegWrenches)
-                row<<decimal(-(leg.force*along));
+            const bool a380Gear=test.input.aircraft==Aircraft::A380;
+            for (std::size_t i=0;i<(a380Gear?5u:3u);++i)
+                row<<decimal(-(s.gearLegWrenches[i].force*along));
+            if (a380Gear) vectorFields(row,load(s,ForceGroup::GearDrag).wrench.moment);
         }
         if (a380Stage2)
         {
@@ -2102,6 +2119,10 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     std::unique_ptr<ValidationTable> cruiseMatrix, lowSpeed, propulsionMargin;
     std::unique_ptr<ValidationTable> tailWake;
     std::unique_ptr<ValidationTable> deviceDrag;
+    std::unique_ptr<ValidationTable> gearLoads;
+    if (a380HighLift && effects.gearCd>=0)
+        gearLoads=std::make_unique<ValidationTable>(dir,"GearForceMomentBreakdown",
+            "case_id,assembly,status,drag_along_N,Fx_N,Fy_N,Fz_N,pitch_Nm,yaw_Nm,roll_Nm,arm_x_m,arm_y_m,arm_z_m");
     if (a380HighLift && effects.devices!=A380HighLiftAerodynamics::Calibration::Stage2)
         deviceDrag=std::make_unique<ValidationTable>(dir,"HighLiftDragBreakdown",
             "case_id,status,clean_profile_N,flap_profile_N,slat_profile_N,induced_N,control_N,parasite_N,gear_N,total_drag_N,"
@@ -2139,6 +2160,21 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             {
                 Evaluation eval(a,*airframe);
                 trim=measureTrim(eval,test,*c);
+                if (gearLoads && trim.sample)
+                {
+                    const auto& s=trim.sample->loads;
+                    const auto wheels=FlightCalibrationAccess::a380Gear(airframe->body());
+                    for (std::size_t i=0;i<wheels.size();++i)
+                    {
+                        const auto& leg=s.gearLegWrenches[i];
+                        QStringList row{test.id,QString::fromLatin1(A380GearAerodynamics::assemblies[i].name),trim.status};
+                        row<<decimal(-(leg.force*pathAlong(s)));
+                        vectorFields(row,leg.force);
+                        vectorFields(row,leg.moment);
+                        vectorFields(row,wheels[i]->getContactPoint()-s.cg);
+                        gearLoads->row(row);
+                    }
+                }
                 if (deviceDrag && trim.sample)
                 {
                     const auto& sample=*trim.sample;
@@ -2375,6 +2411,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         for (auto* f:{cruiseMatrix.get(),lowSpeed.get(),propulsionMargin.get()}) f->finish();
     if (tailWake) tailWake->finish();
     if (deviceDrag) deviceDrag->finish();
+    if (gearLoads) gearLoads->finish();
     std::fprintf(stdout,"%s validation complete.\n",profile(a).name);
     std::fflush(stdout);
 }
@@ -2463,7 +2500,7 @@ void gearSensitivity(const QDir& dir, ValidationTable& manifest)
                     const auto& gear=load(s.loads,ForceGroup::GearDrag).wrench;
                     const double required=propulsion(s.loads)*along-p.alongN;
                     numbers(row,{s.gearDrag});
-                    for (const auto& leg:s.loads.gearLegWrenches) row<<decimal(-(leg.force*along));
+                    for (std::size_t leg=0;leg<3;++leg) row<<decimal(-(s.loads.gearLegWrenches[leg].force*along));
                     numbers(row,{p.dragN,required,p.throttlePercent});
                     row<<decimal(s.engines[0].n1)<<decimal(s.engines[1].n1)<<decimal(s.engines[0].n2)<<decimal(s.engines[1].n2);
                     numbers(row,{p.pitchDeg,p.aoaDeg,p.trimDeg,p.elevatorDeg,gear.moment.x,gear.moment.z,gear.moment.y});
@@ -2576,7 +2613,7 @@ bool gearFixedStates(const QDir& dir, ValidationTable& manifest)
                 // Write predicted q S delta-CD at the active source coefficient.
                 row<<decimal(prediction);
                 numbers(row,{drag,coefficient});
-                for (const auto& leg:state.gearLegWrenches) row<<decimal(-(leg.force*along));
+                for (std::size_t leg=0;leg<3;++leg) row<<decimal(-(state.gearLegWrenches[leg].force*along));
                 vectorFields(row,gear.force);
                 vectorFields(row,gear.moment);
                 numbers(row,{forceError,momentError,armError,opposition,centrelineMoment.y,centrelineMoment.z});
@@ -2807,3 +2844,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 }
 #include "A380Stage2Calibration.inl"
 #include "A380HighLiftCalibration.inl"
+#include "A380GearCalibration.inl"

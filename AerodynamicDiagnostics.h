@@ -42,7 +42,7 @@ struct AerodynamicSnapshot
 {
     std::array<DiagnosticComponent, forceGroupNames.size()> components{};
     std::array<DiagnosticWrench, 4> calibrationEngineWrenches{};
-    std::array<DiagnosticWrench, 3> gearLegWrenches{}; // A320 nose, left main, right main.
+    std::array<DiagnosticWrench, 5> gearLegWrenches{}; // Nose, left/right wing, left/right body. A320 uses the first three.
     double calibrationAileron = 0, calibrationRudder = 0;
     DiagnosticWrench total, residual, integrationAdjustment, beforeIntegration;
     double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;

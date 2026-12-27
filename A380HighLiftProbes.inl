@@ -209,9 +209,10 @@ void highLiftContinuity(const QDir& folder, ValidationTable& manifest)
     table.finish();
 }
 
-void highLiftDynamics(const QDir& folder, ValidationTable& manifest, Devices devices)
+void highLiftDynamics(const QDir& folder, ValidationTable& manifest, Devices devices, double gearCd=-1.0, bool gearTelemetry=false)
 {
-    const auto effects=deviceEffects(devices);
+    auto effects=deviceEffects(devices);
+    effects.gearCd=gearCd;
     ValidationTable dynamics(folder,"HighLiftDynamicTestSummary",
         "case_id,parent_case_id,disturbance,status,seconds,detail,final_IAS_kt,final_TAS_kt,final_gamma_deg,final_vertical_mps,"
         "peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm,energy_change_J_kg,oscillation_and_deviation_summary");
@@ -229,7 +230,7 @@ void highLiftDynamics(const QDir& folder, ValidationTable& manifest, Devices dev
                       const QString& suffix,ValidationMotion motion,double raw=0,double processed=0,int leverDelta=0) {
         const auto id=test.id+"_"+suffix;
         MotionResult r;
-        try { r=validateMotion(folder,test,id,c,trim,motion,raw,processed,false,CleanStage::Final,effects,true,leverDelta); }
+        try { r=validateMotion(folder,test,id,c,trim,motion,raw,processed,gearTelemetry,CleanStage::Final,effects,true,leverDelta); }
         catch (const std::exception& e) { r.status="Numerically failed"; r.detail=QString::fromUtf8(e.what()); }
         auto fields=caseFields(test);
         fields[0]=id;
