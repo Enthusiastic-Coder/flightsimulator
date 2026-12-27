@@ -151,6 +151,8 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
     if (benchmarkRunning())
         return;
+    if (_relativeMouseBody && e->button() == Qt::MiddleButton)
+        return;
     if (e->button() == Qt::LeftButton && std::exchange(_consumeMouseControlRelease, false))
         return;
     if (e->button() == Qt::LeftButton && _relativeMousePressed)
@@ -583,6 +585,12 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
     if (benchmarkRunning())
         return;
+    if (_relativeMouseBody && e->button() == Qt::MiddleButton)
+    {
+        centreRelativeMouse();
+        update();
+        return;
+    }
     if (_relativeMouseBody && e->button() == Qt::LeftButton)
     {
         _consumeMouseControlRelease = true;
@@ -2735,9 +2743,13 @@ void QtSimulatorWindow::onRender()
         if (relativeMouseIndicatorVisible(*profile) && (!playback || recorded.available))
         {
             const bool enabled = playback ? recorded.enabled : focus == _relativeMouseBody;
-            const auto command = playback ? mouseJoystickSettings(*profile).map({recorded.x, -recorded.y})
-                                          : _mouseFlightInput.processed;
-            paintMouseJoystick(painter, mouseJoystickRect(), enabled, command, true);
+            const auto settings = mouseJoystickSettings(*profile);
+            const auto raw = playback ? MouseJoystickAxes{recorded.x, -recorded.y} : _mouseFlightInput.normalised;
+            const auto command = playback ? settings.map(raw) : _mouseFlightInput.processed;
+            const bool centred = enabled && std::abs(raw.roll) <= settings.deadzone &&
+                std::abs(raw.pitch) <= settings.deadzone;
+            paintMouseJoystick(painter, mouseJoystickRect(), enabled, command, centred,
+                               relativeMouseSettings(*profile).showRawDisplacement ? std::optional{raw} : std::nullopt);
         }
         return;
     }
@@ -2907,15 +2919,18 @@ void QtSimulatorWindow::RenderTransparentRectangle(int x, int y, int cx, int cy,
 }
 
 void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, QRectF bounds, bool enabled,
-                                            MouseJoystickAxes axes, bool highlightCentre) const
+                                            MouseJoystickAxes axes, bool highlightCentre,
+                                            std::optional<MouseJoystickAxes> raw) const
 {
     if (bounds.isEmpty())
         return;
     const QPointF centre = bounds.center();
-    QPointF marker = centre;
-    if (enabled)
-        marker += QPointF(std::clamp(axes.roll, -1.0, 1.0) * bounds.width() / 2,
-                          -std::clamp(axes.pitch, -1.0, 1.0) * bounds.height() / 2);
+    const auto markerAt = [&](MouseJoystickAxes input) {
+        const double inset = raw ? 7.0 : 0.0;
+        return centre + QPointF(std::clamp(input.roll, -1.0, 1.0) * std::max(0.0, bounds.width() / 2 - inset),
+                                -std::clamp(input.pitch, -1.0, 1.0) * std::max(0.0, bounds.height() / 2 - inset));
+    };
+    const QPointF marker = enabled ? markerAt(axes) : centre;
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
@@ -2942,9 +2957,25 @@ void QtSimulatorWindow::paintMouseJoystick(QPainter& painter, QRectF bounds, boo
         }
     }
 
-    painter.setPen(QPen(QColor(224, 241, 250, highlightCentre ? 145 : 70), 1.0));
-    painter.drawEllipse(centre, 5, 5);
-    if (marker != centre)
+    painter.setPen(QPen(QColor(224, 241, 250, highlightCentre ? 180 : 70), 1.0));
+    if (raw && highlightCentre)
+        painter.setBrush(QColor(105, 218, 235, 45));
+    const double centreRadius = raw ? 9.0 : 5.0;
+    painter.drawEllipse(centre, centreRadius, centreRadius);
+    if (raw && enabled)
+    {
+        const QColor amber(255, 188, 75, 240);
+        const QColor cyan(105, 225, 247, 255);
+        const QPointF rawMarker = markerAt(*raw);
+        painter.setPen(QPen(amber, 1.6));
+        painter.drawLine(centre, rawMarker);
+        painter.setBrush(QColor(255, 188, 75, 64));
+        painter.drawEllipse(rawMarker, 5.5, 5.5);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(cyan);
+        painter.drawEllipse(marker, 2.8, 2.8);
+    }
+    else if (marker != centre)
     {
         const QColor cyan(105, 218, 235, 142);
         painter.setPen(QPen(cyan, 1.0));
@@ -3754,6 +3785,7 @@ void QtSimulatorWindow::saveSettings()
     {
         const auto& mouse = _mouseJoystickProfiles[i];
         const auto& layout = _mouseJoystickLayouts[i];
+        const auto& relative = _relativeMouseSettings[i];
         mouseProfiles.insert(QString::fromLatin1(mouseJoystickProfileNames[i]), QJsonObject{
             {QStringLiteral("Deadzone"), mouse.deadzone},
             {QStringLiteral("RollSensitivity"), mouse.rollSensitivity},
@@ -3764,6 +3796,13 @@ void QtSimulatorWindow::saveSettings()
             {QStringLiteral("Mode"), _mouseFlightModes[i] == MouseFlightMode::VirtualJoystick
                 ? QStringLiteral("virtual") : QStringLiteral("relative")},
             {QStringLiteral("RelativeIndicator"), _relativeMouseIndicators[i]},
+            {QStringLiteral("RelativeFeedback"), QJsonObject{
+                {QStringLiteral("ShowRawDisplacement"), relative.showRawDisplacement},
+                {QStringLiteral("RollSpring"), relative.rollSpring},
+                {QStringLiteral("PitchSpring"), relative.pitchSpring},
+                {QStringLiteral("InactivityDelay"), relative.inactivityDelay},
+                {QStringLiteral("RollTimeConstant"), relative.rollTimeConstant},
+                {QStringLiteral("PitchTimeConstant"), relative.pitchTimeConstant}}},
             {QStringLiteral("Layout"), QJsonObject{
                 {QStringLiteral("X"), layout.x}, {QStringLiteral("Y"), layout.y},
                 {QStringLiteral("Width"), layout.width}, {QStringLiteral("Height"), layout.height}}}});
@@ -3856,6 +3895,15 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         _mouseFlightModes[i] = mouse.value(QStringLiteral("Mode")).toString() == QStringLiteral("virtual")
             ? MouseFlightMode::VirtualJoystick : MouseFlightMode::RelativeMouse;
         _relativeMouseIndicators[i] = mouse.value(QStringLiteral("RelativeIndicator")).toBool(true);
+        const auto relative = mouse.value(QStringLiteral("RelativeFeedback")).toObject();
+        const RelativeMouseSettings relativeDefaults;
+        _relativeMouseSettings[i] = RelativeMouseSettings{
+            relative.value(QStringLiteral("ShowRawDisplacement")).toBool(relativeDefaults.showRawDisplacement),
+            relative.value(QStringLiteral("RollSpring")).toBool(relativeDefaults.rollSpring),
+            relative.value(QStringLiteral("PitchSpring")).toBool(relativeDefaults.pitchSpring),
+            relative.value(QStringLiteral("InactivityDelay")).toDouble(relativeDefaults.inactivityDelay),
+            relative.value(QStringLiteral("RollTimeConstant")).toDouble(relativeDefaults.rollTimeConstant),
+            relative.value(QStringLiteral("PitchTimeConstant")).toDouble(relativeDefaults.pitchTimeConstant)}.bounded();
         const auto legacyExpo = legacyMouse.value(QStringLiteral("Exponential"));
         const auto setting = [&mouse, &legacyMouse](const QString& key, double fallback) {
             return mouse.value(key).toDouble(legacyMouse.value(key).toDouble(fallback));
@@ -3998,6 +4046,24 @@ bool QtSimulatorWindow::relativeMouseIndicatorVisible(MouseJoystickProfile profi
     return _relativeMouseIndicators[static_cast<std::size_t>(profile)];
 }
 
+RelativeMouseSettings QtSimulatorWindow::relativeMouseSettings(MouseJoystickProfile profile) const
+{
+    return _relativeMouseSettings[static_cast<std::size_t>(profile)];
+}
+
+void QtSimulatorWindow::setRelativeMouseSettings(MouseJoystickProfile profile, RelativeMouseSettings settings)
+{
+    if (benchmarkRunning())
+        return;
+    _relativeMouseSettings[static_cast<std::size_t>(profile)] = settings.bounded();
+    if (_relativeMouseBody && activeMouseJoystickProfile() == profile)
+    {
+        _relativeMouseIdleClock.start();
+        _relativeMouseSpringAge = 0.0;
+    }
+    update();
+}
+
 void QtSimulatorWindow::setRelativeMouseIndicatorVisible(MouseJoystickProfile profile, bool visible)
 {
     if (benchmarkRunning())
@@ -4093,12 +4159,10 @@ void QtSimulatorWindow::engageRelativeMouse(JSONRigidBody& body)
                                previousClip.right - previousClip.left, previousClip.bottom - previousClip.top);
     _previousRelativeCursor = cursor();
     setCursor(Qt::BlankCursor);
-    _relativeMouseCounts = {};
-    _mouseFlightInput = {};
     _mouseNeutralBody = nullptr;
-    body.clearMouseFlightCommands();
     body.setUsingMouse(true);
     _relativeMouseBody = &body;
+    centreRelativeMouse();
     // This warp can post a Qt move event. Flight input comes from relative WM_INPUT only.
     if (!SetCursorPos(target.left, target.top))
     {
@@ -4116,6 +4180,8 @@ void QtSimulatorWindow::releaseRelativeMouse()
 
     _relativeMouseCounts = {};
     _mouseFlightInput = {};
+    _relativeMouseIdleClock.invalidate();
+    _relativeMouseSpringAge = 0.0;
     if (body->getState() != JSONRigidBody::STATE::PLAYBACK)
         body->clearMouseFlightCommands();
     body->setUsingMouse(false);
@@ -4162,6 +4228,28 @@ bool QtSimulatorWindow::handleEscape()
     return true;
 }
 
+void QtSimulatorWindow::centreRelativeMouse()
+{
+    _relativeMouseCounts = {};
+    _mouseFlightInput = {};
+    _relativeMouseIdleClock.start();
+    _relativeMouseSpringAge = 0.0;
+    _relativeMouseBody->clearMouseFlightCommands();
+}
+
+void QtSimulatorWindow::advanceRelativeMouseSpring()
+{
+    const auto profile = activeMouseJoystickProfile();
+    if (!profile || !_relativeMouseIdleClock.isValid())
+        return;
+    const auto settings = relativeMouseSettings(*profile);
+    if (!settings.rollSpring && !settings.pitchSpring)
+        return;
+    const double idleSeconds = _relativeMouseIdleClock.nsecsElapsed() / 1.0e9;
+    settings.decay(_relativeMouseCounts, _relativeMouseSpringAge, idleSeconds);
+    _relativeMouseSpringAge = idleSeconds;
+}
+
 bool QtSimulatorWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
 {
     if (_relativeMouseBody && eventType == QByteArrayLiteral("windows_generic_MSG"))
@@ -4175,8 +4263,14 @@ bool QtSimulatorWindow::nativeEvent(const QByteArray& eventType, void* message, 
                                                &input, &size, sizeof(RAWINPUTHEADER));
             if (bytes != UINT(-1) && bytes >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE) &&
                 input.header.dwType == RIM_TYPEMOUSE &&
-                !(input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+                !(input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) &&
+                (input.data.mouse.lLastX || input.data.mouse.lLastY))
             {
+                // Account for any idle time before this event, then apply the
+                // new movement directly. Button-only packets do not restart idle time.
+                advanceRelativeMouseSpring();
+                _relativeMouseIdleClock.start();
+                _relativeMouseSpringAge = 0.0;
                 _relativeMouseCounts.roll = std::clamp(_relativeMouseCounts.roll + input.data.mouse.lLastX,
                                                        -relativeMouseFullTravel, relativeMouseFullTravel);
                 _relativeMouseCounts.pitch = std::clamp(_relativeMouseCounts.pitch - input.data.mouse.lLastY,
@@ -4206,6 +4300,7 @@ void QtSimulatorWindow::sampleMouseFlightInput()
     {
         if (_relativeMouseBody && isRunning() && isActive() && _relativeMouseBody == _WorldSystem.focusedRigidBody())
         {
+            advanceRelativeMouseSpring();
             _mouseFlightInput.displacement = _relativeMouseCounts;
             _mouseFlightInput.normalised = {_relativeMouseCounts.roll / relativeMouseFullTravel,
                                            _relativeMouseCounts.pitch / relativeMouseFullTravel};

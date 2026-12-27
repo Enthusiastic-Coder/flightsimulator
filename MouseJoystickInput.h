@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 enum class MouseJoystickProfile { A320, A380, SR22, Harrier };
 enum class MouseFlightMode { RelativeMouse, VirtualJoystick };
@@ -11,6 +12,41 @@ struct MouseJoystickAxes
 {
     double roll = 0.0;
     double pitch = 0.0;
+};
+
+struct RelativeMouseSettings
+{
+    static constexpr double minTimeConstant = 0.10;
+    static constexpr double maxSeconds = 5.0;
+    bool showRawDisplacement = true;
+    bool rollSpring = false;
+    bool pitchSpring = false;
+    double inactivityDelay = 0.25;
+    double rollTimeConstant = 1.0;
+    double pitchTimeConstant = 1.0;
+
+    RelativeMouseSettings bounded() const
+    {
+        return {showRawDisplacement, rollSpring, pitchSpring,
+                std::clamp(inactivityDelay, 0.0, maxSeconds),
+                std::clamp(rollTimeConstant, minTimeConstant, maxSeconds),
+                std::clamp(pitchTimeConstant, minTimeConstant, maxSeconds)};
+    }
+
+    void decay(MouseJoystickAxes& counts, double previousIdle, double currentIdle) const
+    {
+        const double dt = std::max(0.0, currentIdle - std::max(previousIdle, inactivityDelay));
+        if (dt == 0.0)
+            return;
+        const auto spring = [dt](double value, double timeConstant) {
+            const double next = value * std::exp(-dt / timeConstant);
+            return std::abs(next) < 0.01 ? 0.0 : next; // Settle at exact neutral below a hundredth of a raw count.
+        };
+        if (rollSpring)
+            counts.roll = spring(counts.roll, rollTimeConstant);
+        if (pitchSpring)
+            counts.pitch = spring(counts.pitch, pitchTimeConstant);
+    }
 };
 
 struct MouseJoystickSettings
@@ -97,7 +133,8 @@ struct MouseJoystickLayout
 
 struct MouseJoystickInput
 {
-    // Displacement is in logical pixels. Positive roll is right, positive pitch is up.
+    // Displacement is in logical pixels for Virtual Joystick and raw counts for Relative Mouse.
+    // Positive roll is right, positive pitch is up.
     MouseJoystickAxes displacement;
     MouseJoystickAxes normalised;
     MouseJoystickAxes processed;

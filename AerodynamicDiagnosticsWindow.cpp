@@ -748,7 +748,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
-        {tr("Mouse · Relative Mouse"), tr("Click the joystick rectangle to capture at neutral. Move the marker back to the crosshair for zero input. Click again or press Escape to release.")},
+        {tr("Mouse · Relative Mouse"), tr("Click the joystick rectangle to capture at neutral. Middle-click to centre pitch and roll while keeping control engaged. Left-click again or press Escape to release.")},
         {tr("Mouse · Virtual Joystick"), tr("Click the joystick rectangle, then move the pointer to the crosshair to take control. Click it again or press Escape to release.")},
     });
     bindings(tr("Throttle, high lift and landing"), {
@@ -910,7 +910,60 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
     position->addWidget(resetPosition, 0, Qt::AlignLeft);
     note(tr("Both modes use the saved rectangle. Show the Relative Mouse indicator to click and capture there."), position);
 
+    auto* feedback = section(root, tr("Relative Mouse feedback and centring"));
+    auto* centring = new QWidget;
+    feedback->addWidget(centring);
+    auto* centringFields = new QGridLayout(centring);
+    centringFields->setContentsMargins(0, 0, 0, 0);
+    const auto flagField = [this, centringFields](int row, const QString& name, bool RelativeMouseSettings::* member) {
+        auto* field = new QCheckBox(name);
+        centringFields->addWidget(field, row, 0);
+        connect(field, &QCheckBox::toggled, this, [this, member](bool enabled) {
+            const auto profile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
+            auto settings = _simulator.relativeMouseSettings(profile);
+            settings.*member = enabled;
+            _simulator.setRelativeMouseSettings(profile, settings);
+        });
+        return field;
+    };
+    const auto secondsField = [this, centringFields](int row, int column, const QString& name, double minimum,
+                                                    double RelativeMouseSettings::* member) {
+        auto* label = new QLabel(name);
+        auto* field = new QDoubleSpinBox;
+        field->setRange(minimum, RelativeMouseSettings::maxSeconds);
+        field->setSingleStep(0.05);
+        field->setSuffix(tr(" s"));
+        field->setKeyboardTracking(false);
+        label->setBuddy(field);
+        centringFields->addWidget(label, row, column);
+        centringFields->addWidget(field, row, column + 1, Qt::AlignLeft);
+        connect(field, &QDoubleSpinBox::valueChanged, this, [this, member](double value) {
+            const auto profile = static_cast<MouseJoystickProfile>(_mouseProfile->currentIndex());
+            auto settings = _simulator.relativeMouseSettings(profile);
+            settings.*member = value;
+            _simulator.setRelativeMouseSettings(profile, settings);
+        });
+        return field;
+    };
+    auto* showRaw = flagField(0, tr("Show amber raw displacement marker"), &RelativeMouseSettings::showRawDisplacement);
+    auto* rollSpring = flagField(1, tr("Enable roll spring"), &RelativeMouseSettings::rollSpring);
+    auto* pitchSpring = flagField(2, tr("Enable pitch spring"), &RelativeMouseSettings::pitchSpring);
+    auto* rollTime = secondsField(1, 1, tr("Roll time constant"), RelativeMouseSettings::minTimeConstant,
+                                  &RelativeMouseSettings::rollTimeConstant);
+    auto* pitchTime = secondsField(2, 1, tr("Pitch time constant"), RelativeMouseSettings::minTimeConstant,
+                                   &RelativeMouseSettings::pitchTimeConstant);
+    auto* delay = secondsField(3, 0, tr("Inactivity delay"), 0.0, &RelativeMouseSettings::inactivityDelay);
+    const auto enableSpringFields = [rollSpring, pitchSpring, rollTime, pitchTime, delay] {
+        rollTime->setEnabled(rollSpring->isChecked());
+        pitchTime->setEnabled(pitchSpring->isChecked());
+        delay->setEnabled(rollSpring->isChecked() || pitchSpring->isChecked());
+    };
+    connect(rollSpring, &QCheckBox::toggled, this, enableSpringFields);
+    connect(pitchSpring, &QCheckBox::toggled, this, enableSpringFields);
+    note(tr("Amber shows raw mouse travel. Cyan shows the resulting command. Middle-click centres both axes while control stays engaged. Springs are off by default."), feedback);
+
     const auto showProfile = [this, fields, mouseMode, recommended, showIndicator,
+                              centring, showRaw, rollSpring, pitchSpring, rollTime, pitchTime, delay, enableSpringFields,
                               horizontal, vertical, width, height, resetPosition](int index) {
         const auto profile = static_cast<MouseJoystickProfile>(index);
         const auto settings = _simulator.mouseJoystickSettings(profile);
@@ -922,6 +975,24 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
         mouseMode->setCurrentIndex(mouseMode->findData(static_cast<int>(mode)));
         showIndicator->setChecked(indicator);
         showIndicator->setEnabled(relative);
+        centring->setEnabled(relative);
+        showRaw->setEnabled(indicator);
+        const auto relativeSettings = _simulator.relativeMouseSettings(profile);
+        for (const auto& [field, checked] : {std::pair{showRaw, relativeSettings.showRawDisplacement},
+                                            std::pair{rollSpring, relativeSettings.rollSpring},
+                                            std::pair{pitchSpring, relativeSettings.pitchSpring}})
+        {
+            const QSignalBlocker blocker(field);
+            field->setChecked(checked);
+        }
+        for (const auto& [field, value] : {std::pair{rollTime, relativeSettings.rollTimeConstant},
+                                          std::pair{pitchTime, relativeSettings.pitchTimeConstant},
+                                          std::pair{delay, relativeSettings.inactivityDelay}})
+        {
+            const QSignalBlocker blocker(field);
+            field->setValue(value);
+        }
+        enableSpringFields();
         for (const auto& field : fields)
         {
             const QSignalBlocker blocker(field.box);
@@ -1002,7 +1073,7 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
     else if (input.suppressed)
         status(_mouseStatus, tr("Mouse control is on. Flight input is currently suspended."), amber);
     else
-        status(_mouseStatus, relative ? tr("Relative Mouse is active. Click again or press Escape to release.")
+        status(_mouseStatus, relative ? tr("Relative Mouse is active. Middle-click to centre. Left-click or press Escape to release.")
                                       : tr("Mouse control is active."), green);
 
     const auto values = [this](int index, const QString& name, MouseJoystickAxes axes, int decimals, bool available) {

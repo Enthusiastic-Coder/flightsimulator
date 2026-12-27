@@ -77,6 +77,8 @@ public:
     void setMouseFlightMode(MouseJoystickProfile profile, MouseFlightMode mode);
     bool relativeMouseIndicatorVisible(MouseJoystickProfile profile) const;
     void setRelativeMouseIndicatorVisible(MouseJoystickProfile profile, bool visible);
+    RelativeMouseSettings relativeMouseSettings(MouseJoystickProfile profile) const;
+    void setRelativeMouseSettings(MouseJoystickProfile profile, RelativeMouseSettings settings);
     bool mouseJoystickAwaitingCentre() const { return _mouseNeutralBody != nullptr; }
     const FramePerformance::Sample& performanceSample() const { return _performance.sample(); }
     void setGpuPerformanceEnabled(bool enabled) { _performance.setGpuEnabled(enabled); }
@@ -128,7 +130,7 @@ protected:
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
     void paintMouseJoystick(QPainter& painter, QRectF bounds, bool enabled, MouseJoystickAxes axes,
-                            bool highlightCentre) const;
+                            bool highlightCentre, std::optional<MouseJoystickAxes> raw = std::nullopt) const;
     PlaybackPanel playbackPanel() const;
     void paintPlaybackControls(QPainter& painter, JSONRigidBody& body) const;
     bool pressPlaybackPanel(QPointF point);
@@ -168,6 +170,8 @@ protected:
     void updateRelativeMouseReference();
     void engageRelativeMouse(JSONRigidBody& body);
     void releaseRelativeMouse();
+    void centreRelativeMouse();
+    void advanceRelativeMouseSpring();
     void handleSimulatorAction(EnvironmentControls::Action action);
     void resetApproach(JSONRigidBody& body);
     void pollApproachResets();
@@ -378,9 +382,12 @@ private:
         MouseJoystickLayout::defaultsFor(MouseJoystickProfile::A380), {}, {}};
     std::array<MouseFlightMode, mouseJoystickProfileNames.size()> _mouseFlightModes{};
     std::array<bool, mouseJoystickProfileNames.size()> _relativeMouseIndicators{true, true, true, true};
+    std::array<RelativeMouseSettings, mouseJoystickProfileNames.size()> _relativeMouseSettings{};
     JSONRigidBody* _relativeMouseBody = nullptr;
     JSONRigidBody* _relativeMousePressed = nullptr;
     MouseJoystickAxes _relativeMouseCounts;
+    QElapsedTimer _relativeMouseIdleClock;
+    double _relativeMouseSpringAge = 0.0;
     QRect _relativeMouseClip, _previousCursorClip;
     QCursor _previousRelativeCursor;
     bool _consumeMouseControlRelease = false;
