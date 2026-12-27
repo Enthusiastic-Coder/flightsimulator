@@ -210,6 +210,7 @@ BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
 	_right_back_wheel.spring().setRestitution(0.1f);
 	_right_back_wheel.spring().setWheelRadius(0.62);
 	_right_back_wheel.spring().calculateSpringConstant();
+    configureGearDrag(_airframeEffects.gearCd);
 
 
 	//////////////////////////////////////////////
@@ -998,6 +999,23 @@ void BAAirbus380JSONRigidBody::configureAirframeEffects(A380CleanAerodynamics::A
     _custom_fg.parasiteCd = effects.parasiteCd;
     _left_wing.enableCleanWake(effects.cleanTailWake);
     _right_wing.enableCleanWake(effects.cleanTailWake);
+    configureGearDrag(effects.gearCd);
+}
+
+std::array<AeroWheelSpringForceGenerator*,5> BAAirbus380JSONRigidBody::gearAssemblies()
+{
+    return {&_front_wheel,&_left_front_wheel,&_right_front_wheel,&_left_back_wheel,&_right_back_wheel};
+}
+
+void BAAirbus380JSONRigidBody::configureGearDrag(double coefficient)
+{
+    const auto wheels=gearAssemblies();
+    for (std::size_t i=0;i<wheels.size();++i)
+    {
+        const double fraction=A380GearAerodynamics::assemblies[i].effectiveArea()/A380GearAerodynamics::estimatedArea;
+        const double area=coefficient<0 ? -1.0 : A380CleanAerodynamics::referenceArea*coefficient*fraction;
+        wheels[i]->setExtendedDragArea(area,static_cast<int>(i),A380GearAerodynamics::legStarts,A380GearAerodynamics::legEnds);
+    }
 }
 
 void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics::Stage stage)

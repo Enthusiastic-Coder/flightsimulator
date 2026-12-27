@@ -2,6 +2,7 @@
 
 #include "SweptWingAerodynamics.h"
 #include "A380HighLiftAerodynamics.h"
+#include "A380GearAerodynamics.h"
 
 namespace A380CleanAerodynamics
 {
@@ -26,9 +27,11 @@ struct AirframeEffects
     bool cleanTailWake = true;
     double parasiteCd = residualParasiteCd;
     A380HighLiftAerodynamics::Calibration devices = A380HighLiftAerodynamics::Calibration::Stage2;
+    double gearCd = -1.0; // Reproduce the generic fully-down model in historical diagnostics.
 };
 inline constexpr AirframeEffects stage1Effects{false,0.0};
-inline constexpr AirframeEffects productionEffects{true,residualParasiteCd,A380HighLiftAerodynamics::Calibration::Wake};
+inline constexpr AirframeEffects productionEffects{true,residualParasiteCd,A380HighLiftAerodynamics::Calibration::Wake,
+                                                  A380GearAerodynamics::coefficient};
 inline constexpr SweptWingAerodynamics::LiftModel liftModel{
     aspectRatio, halfChordSweepDeg, sourceSlope / SweptWingAerodynamics::radians,
     sourceSlope, sourcePeak, peakLimit, maximumMach};

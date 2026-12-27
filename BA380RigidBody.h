@@ -116,6 +116,8 @@ private:
     void configureHighLiftAerodynamics();
     void configureCleanAerodynamics(A380CleanAerodynamics::Stage stage);
     void configureAirframeEffects(A380CleanAerodynamics::AirframeEffects effects);
+    std::array<AeroWheelSpringForceGenerator*,5> gearAssemblies();
+    void configureGearDrag(double coefficient);
     A380HighLiftAerodynamics::Increments calibratedDeviceIncrements(double aoa, double mach,
         const AeroSectionSubElementForceGenerator& panel, double cleanCl);
     void advanceHighLiftActuators(double dt);
