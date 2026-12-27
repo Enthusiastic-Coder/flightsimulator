@@ -29,11 +29,6 @@ constexpr float stabiliserRate = 1.0f; // degrees per second
 constexpr float elevatorRate = 80.0f;
 constexpr float elevatorLimit = 35.0f;
 constexpr float mouseAileronLimit = 25.0f;
-
-float mouseAileronScale(double gpsAltitude)
-{
-    return gpsAltitude < 2.0 ? 0.125f : 1.0f;
-}
 }
 
 float A320HighLiftState::targetFlap() const { return flapAngles[configuration]; }
@@ -872,9 +867,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     if( isUsingMouse() )
     {
         const auto& input = scrn->mouseFlightInput();
-        const float roll = static_cast<float>(input.processed.roll * mouseAileronLimit);
+        const float aileron = static_cast<float>(input.processed.roll * mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * elevatorLimit);
-        const float aileron = roll * mouseAileronScale(Height());
         hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
         hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
         elevatorCommand = pitch;
@@ -933,7 +927,7 @@ std::optional<FlightControlDeflections> BAAirbus320JSONRigidBody::flightControlD
     return FlightControlDeflections{{roll, pitch},
         {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection()},
         hydraulics().getDeflection(rightAileron), rightAileron->getDeflection(),
-        mouseAileronLimit, mouseAileronLimit * mouseAileronScale(Height())};
+        mouseAileronLimit, mouseAileronLimit};
 }
 
 void BAAirbus320JSONRigidBody::updateCameraView()
