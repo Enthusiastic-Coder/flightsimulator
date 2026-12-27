@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IlsGuidance.h"
+#include "FlightEnvelopeSpeeds.h"
 
 class QPainter;
 class QRect;
@@ -31,6 +32,7 @@ struct PfdParameters
     double slipSkidG = 0.0;
     IlsGuidance ils;
     FlightDirectorIndication flightDirector;
+    std::optional<SpeedTapeEnvelope> speedEnvelope;
 
     bool operator==(const PfdParameters &other) const noexcept;
 };

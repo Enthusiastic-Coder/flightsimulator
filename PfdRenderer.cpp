@@ -93,7 +93,8 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && accelerationKnotsPerSecond == other.accelerationKnotsPerSecond
         && slipSkidG == other.slipSkidG
         && ils == other.ils
-        && flightDirector == other.flightDirector;
+        && flightDirector == other.flightDirector
+        && speedEnvelope == other.speedEnvelope;
 }
 
 void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
@@ -479,6 +480,86 @@ void PfdRenderer::drawAirspeedTape(QPainter &painter, const PfdParameters &param
     painter.drawLine(0,horiz_radius, width+15, horiz_radius);
     painter.drawLine(width,-horiz_radius, width, horiz_radius);
 
+    const double tapeCentre = std::max(30.0, parameters.airspeedKnots);
+    const auto speedY = [&](double speed) { return (tapeCentre - speed) * pixelsPerKnot; };
+    if (parameters.speedEnvelope)
+    {
+        const auto& envelope = *parameters.speedEnvelope;
+        constexpr QColor green(100, 245, 100), amber(255, 187, 62), red(255, 48, 48);
+        static const QFont markerFont = cockpitDisplayFont(17);
+        static const QFont advisoryFont = cockpitDisplayFont(12);
+        painter.save();
+        if (envelope.alphaAdvisory)
+        {
+            painter.setFont(advisoryFont);
+            painter.setPen(amber);
+            painter.drawText(QPointF(0, -horiz_radius - 5), QStringLiteral("ALPHA ADV"));
+        }
+        painter.setClipRect(0, -horiz_radius, width + 15, height, Qt::IntersectClip);
+        const auto stripe = [&](double first, double last, QColor colour, bool striped) {
+            const double top = std::max(first, -double(horiz_radius));
+            const double bottom = std::min(last, double(horiz_radius));
+            if (top >= bottom)
+                return;
+            painter.fillRect(QRectF(width + 1, top, 8, bottom - top), colour);
+            if (striped)
+            {
+                constexpr double period = 12.0;
+                for (double y = first + std::floor((top - first) / period) * period; y < bottom; y += period)
+                {
+                    const double blackTop = std::max(y + period / 2, top);
+                    const double blackBottom = std::min(y + period, bottom);
+                    if (blackTop < blackBottom)
+                        painter.fillRect(QRectF(width + 1, blackTop, 8, blackBottom - blackTop), Qt::black);
+                }
+            }
+        };
+        if (envelope.maximumKnots)
+        {
+            const double end = speedY(*envelope.maximumKnots);
+            const double first = end + 6.0 - std::ceil(std::max(0.0, end + horiz_radius + 6.0) / 12.0) * 12.0;
+            stripe(first, end, red, true);
+        }
+        if (envelope.lowestKnots)
+        {
+            const double y = speedY(*envelope.lowestKnots);
+            const double top = std::max(y, -double(horiz_radius));
+            const double bottom = envelope.alphaProtKnots
+                ? std::min(double(horiz_radius), speedY(*envelope.alphaProtKnots)) : horiz_radius;
+            if (top < bottom)
+                painter.fillRect(QRectF(width + 3, top, 3, bottom - top), amber);
+            else if (y >= -horiz_radius && y <= horiz_radius)
+                painter.fillRect(QRectF(width - 3, y, 4, 2), amber);
+        }
+        if (envelope.alphaProtKnots && envelope.alphaMaxKnots)
+        {
+            const double prot = speedY(*envelope.alphaProtKnots);
+            const double max = speedY(*envelope.alphaMaxKnots);
+            stripe(prot, max, amber, true);
+            stripe(max, horiz_radius, red, false);
+        }
+        if (envelope.nextFlapKnots)
+        {
+            const double y = speedY(*envelope.nextFlapKnots);
+            painter.setPen(QPen(amber, 1.7));
+            painter.drawLine(QPointF(width + 2, y - 2), QPointF(width + 13, y - 2));
+            painter.drawLine(QPointF(width + 2, y + 2), QPointF(width + 13, y + 2));
+        }
+        if (envelope.manoeuvreKnots)
+        {
+            const double y = speedY(*envelope.manoeuvreKnots);
+            painter.setPen(QPen(green, 1.7));
+            if (envelope.manoeuvre == SpeedTapeEnvelope::Manoeuvre::GreenDot)
+                painter.drawEllipse(QPointF(width + 7, y), 4, 4);
+            else
+            {
+                painter.setFont(markerFont);
+                painter.drawText(QPointF(width + 3, y + 5), envelope.manoeuvre == SpeedTapeEnvelope::Manoeuvre::Slat
+                    ? QStringLiteral("S") : QStringLiteral("F"));
+            }
+        }
+        painter.restore();
+    }
 
     {
         QPen yellowPen(Qt::yellow);
@@ -519,18 +600,18 @@ void PfdRenderer::drawAirspeedTape(QPainter &painter, const PfdParameters &param
 
     for(int y=height; y >=-height; y -= 10*pixelsPerKnot)
     {
-        const int yLevel = y + diffY * pixelsPerKnot;
+        const double yLevel = parameters.speedEnvelope ? speedY(spd) : y + diffY * pixelsPerKnot;
         if (spd >= 35 && std::abs(yLevel) <= horiz_radius + labelMargin)
         {
             if(spd%20==0)
             {
                 QString  spdStr = QString("%1").arg(spd,3,10, QChar('0'));
-                painter.drawText(0, yLevel + 5, spdStr);
-                painter.drawLine(width - 10, yLevel, width, yLevel);
+                painter.drawText(QPointF(0, yLevel + 5), spdStr);
+                painter.drawLine(QPointF(width - 10, yLevel), QPointF(width, yLevel));
             }
             else
             {
-                painter.drawLine(width - 5, yLevel, width, yLevel);
+                painter.drawLine(QPointF(width - 5, yLevel), QPointF(width, yLevel));
             }
         }
 

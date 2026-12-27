@@ -254,6 +254,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->camera = _camera;
     capture->renderCamera = _renderCameraView;
     capture->pfd = _pfdParameters;
+    capture->a320Envelope = _a320Envelope;
     capture->nd = _ndParameters;
     capture->pfdBody = _pfdBody;
     capture->flightDirector = _flightDirector;
@@ -464,6 +465,7 @@ void QtSimulatorWindow::endVideoCapture()
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
     _renderCameraView = capture->renderCamera;
     _pfdParameters = capture->pfd;
+    _a320Envelope = capture->a320Envelope;
     _ndParameters = capture->nd;
     _pfdBody = capture->pfdBody;
     _flightDirector = capture->flightDirector;

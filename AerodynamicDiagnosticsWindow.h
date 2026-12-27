@@ -21,6 +21,7 @@ class QPushButton;
 class QProgressBar;
 class QTabWidget;
 class QTableWidget;
+class QCheckBox;
 class QtSimulatorWindow;
 namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
@@ -116,6 +117,8 @@ private:
     QWidget *_overviewData = nullptr, *_forceData = nullptr;
     QLabel *_overviewStatus = nullptr, *_forceStatus = nullptr, *_engineStatus = nullptr;
     QTableWidget *_flight = nullptr, *_atmosphere = nullptr, *_configuration = nullptr;
+    QTableWidget* _a320EnvelopeTable = nullptr;
+    QCheckBox* _alphaAdvisory = nullptr;
     QTableWidget *_components = nullptr, *_balance = nullptr, *_tail = nullptr, *_engineTable = nullptr;
     QWidget *_pitchBars = nullptr, *_forceBars = nullptr, *_momentBars = nullptr, *_forceDiagram = nullptr;
     QLabel *_limiter = nullptr, *_recordingMode = nullptr, *_recordingFolder = nullptr;

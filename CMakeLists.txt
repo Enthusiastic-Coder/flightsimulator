@@ -48,6 +48,7 @@ set(FLIGHTSIM_SOURCES
 	AircraftCarrierRigidBody.cpp
 	AircraftEngineForceGenerator.cpp
 	A320EngineModel.cpp
+	A320FlightEnvelope.cpp
 	A320CalibrationPanel.cpp
 	A320TrimSolver.cpp
 	A320DynamicValidation.cpp

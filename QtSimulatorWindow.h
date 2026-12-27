@@ -94,6 +94,9 @@ public:
     int instrumentRefreshRate(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.refreshRate(display); }
     AirbusCockpitDisplays::Statistics instrumentStatistics(AirbusCockpitDisplays::Display display) const { return _airbusDisplays.statistics(display); }
     void setInstrumentRefreshRate(AirbusCockpitDisplays::Display display, int hz);
+    const std::optional<A320FlightEnvelope::Reading>& a320FlightEnvelope() const { return _a320Envelope; }
+    bool a320AlphaAdvisory() const { return _a320AlphaAdvisory; }
+    void setA320AlphaAdvisory(bool enabled);
     void resetInstrumentLayout();
     QString applyFlightCalibration(const FlightCalibration::Result& result, bool useIls);
     void cancelPendingApproachResets();
@@ -227,6 +230,7 @@ private:
         Camera camera;
         CameraView renderCamera;
         PfdParameters pfd;
+        std::optional<A320FlightEnvelope::Reading> a320Envelope;
         NdParameters nd;
         FlightDirectorIndication flightDirector;
         const JSONRigidBody *pfdBody = nullptr, *directorBody = nullptr;
@@ -282,6 +286,8 @@ private:
     std::size_t _nextFrameInterval = 0;
 
     PfdParameters _pfdParameters;
+    std::optional<A320FlightEnvelope::Reading> _a320Envelope;
+    bool _a320AlphaAdvisory = false;
     IlsRunway _ilsRunway = IlsRunway::Off;
     std::array<IlsRunway, 2> _airportIls{};
     FlightDirectorIndication _flightDirector;

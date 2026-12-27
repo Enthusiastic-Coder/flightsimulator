@@ -587,6 +587,15 @@ void AerodynamicDiagnosticsWindow::buildOverview()
                            {tr("Quantity"), tr("Value")}, 10, 130, 190);
     left->addStretch();
     right->addStretch();
+    auto* envelope = section(root, tr("A320 PFD speed envelope"));
+    _alphaAdvisory = new QCheckBox(tr("Show alpha advisory bands"));
+    _alphaAdvisory->setChecked(_simulator.a320AlphaAdvisory());
+    connect(_alphaAdvisory, &QCheckBox::toggled, this, [this](bool enabled) {
+        _simulator.setA320AlphaAdvisory(enabled);
+    });
+    envelope->addWidget(_alphaAdvisory);
+    note(tr("Simulator estimates. Normal Law and automatic flight protection are unavailable."), envelope);
+    _a320EnvelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 12, 140, 215);
     root->addStretch();
 }
 
@@ -1352,6 +1361,34 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
 
 void AerodynamicDiagnosticsWindow::refreshOverview()
 {
+    {
+        const QSignalBlocker blocker(_alphaAdvisory);
+        _alphaAdvisory->setChecked(_simulator.a320AlphaAdvisory());
+    }
+    const auto& envelope = _simulator.a320FlightEnvelope();
+    const auto value = [&](std::optional<double> reading, int decimals = 1) {
+        return envelope && reading ? number(*reading, decimals) : unavailable;
+    };
+    const auto reading = envelope.value_or(A320FlightEnvelope::Reading{});
+    const auto& tape = reading.tape;
+    using Manoeuvre = SpeedTapeEnvelope::Manoeuvre;
+    const QString manoeuvre = tape.manoeuvre == Manoeuvre::GreenDot ? tr("Green Dot (kt)")
+        : tape.manoeuvre == Manoeuvre::Slat ? tr("S speed (kt)")
+        : tape.manoeuvre == Manoeuvre::Flap ? tr("F speed (kt)") : tr("Manoeuvring speed (kt)");
+    row(_a320EnvelopeTable, 0, {tr("PFD calibrated airspeed (kt)"), value(reading.casKnots)});
+    row(_a320EnvelopeTable, 1, {tr("Mach"), value(reading.mach, 3)});
+    row(_a320EnvelopeTable, 2, {manoeuvre, value(tape.manoeuvreKnots)});
+    row(_a320EnvelopeTable, 3, {tr("VFE NEXT (kt)"), value(tape.nextFlapKnots)});
+    row(_a320EnvelopeTable, 4, {tr("VMAX (kt)"), value(tape.maximumKnots)});
+    row(_a320EnvelopeTable, 5, {tr("Estimated 1 g stall speed (kt)"), value(reading.stallKnots)});
+    row(_a320EnvelopeTable, 6, {tr("Estimated VLS (kt)"), value(reading.vlsKnots)});
+    row(_a320EnvelopeTable, 7, {tr("Actual body AoA (°)"), value(reading.aoaDeg)});
+    row(_a320EnvelopeTable, 8, {tr("Reference zero-lift AoA (°)"), value(reading.zeroLiftDeg)});
+    row(_a320EnvelopeTable, 9, {tr("Advisory Alpha Prot / Max AoA (°)"),
+        envelope ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg)) : unavailable});
+    row(_a320EnvelopeTable, 10, {tr("Estimated Alpha Prot speed (kt)"), value(reading.estimatedProtKnots)});
+    row(_a320EnvelopeTable, 11, {tr("Estimated Alpha Max speed (kt)"), value(reading.estimatedMaxKnots)});
+
     const bool liveSample = _sample && _sampleBody == _aircraft({});
     _overviewData->setVisible(liveSample);
     if (!liveSample)
@@ -1362,7 +1399,7 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
     const auto& s = *_sample;
     status(_overviewStatus, tr("Live A320 sample   ·   Simulation %1 s").arg(number(s.simulationSeconds)), green);
     const auto optionalAngle = [](std::optional<double> angle) { return angle ? number(*angle, 1) : unavailable; };
-    row(_flight, 0, {tr("IAS (kt)"), number(s.ias * knotsPerMps, 1)});
+    row(_flight, 0, {tr("Solver EAS proxy (kt)"), number(s.ias * knotsPerMps, 1)});
     row(_flight, 1, {tr("TAS (kt)"), number(s.tas * knotsPerMps, 1)});
     row(_flight, 2, {tr("Groundspeed (kt)"), number(s.groundSpeed * knotsPerMps, 1)});
     row(_flight, 3, {tr("Mach"), number(s.mach, 3)});

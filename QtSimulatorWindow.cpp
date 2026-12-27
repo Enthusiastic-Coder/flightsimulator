@@ -1102,6 +1102,7 @@ void QtSimulatorWindow::refreshActiveCamera(bool snap)
 {
     releaseRelativeMouse();
     _airbusDisplays.invalidate();
+    _a320Envelope.reset();
     _performance.resetFrameHistory();
     releaseInstrumentOverlays();
     _mouseToggleBody = nullptr;
@@ -1945,6 +1946,7 @@ void QtSimulatorWindow::updateInstruments(float dt)
 {
     JSONRigidBody *pRigidBody = _WorldSystem.focusedRigidBody();
     _ndParameters = {};
+    std::optional<A320FlightEnvelope::Reading> envelope;
     if( pRigidBody )
     {
         const Vector3D& euler = pRigidBody->getEuler();
@@ -1961,12 +1963,57 @@ void QtSimulatorWindow::updateInstruments(float dt)
         HeightData data;
         parameters.altitudeFeet = pRigidBody->Height() * 3.2808 - 2;
 
-        if (parameters.altitudeFeet < 762.0 && _WorldSystem.getHeightFromPosition(pRigidBody->getGPSLocation(), data))
+        const bool hasLocalSurface = parameters.altitudeFeet < 762.0 &&
+            _WorldSystem.getHeightFromPosition(pRigidBody->getGPSLocation(), data);
+        if (hasLocalSurface)
             parameters.altitudeFeet = data.Height() * 3.2808 - 2;
 
         Vector3D vWind = _WorldSystem.getWeather()->getWindFromPosition(Vector3D());
         const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
         parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
+        if (auto* a320 = dynamic_cast<BAAirbus320JSONRigidBody*>(pRigidBody))
+        {
+            // Use the same body-frame airflow convention as the aerodynamic diagnostics.
+            const auto air = a320->toLocalFrame(vel) - a320->toLocalGroundFrame(vWind);
+            const double altitude = a320->Height();
+            const double soundSpeed = AirProperties::SpeedOfSound(altitude, 0);
+            const double mach = air.Magnitude() / soundSpeed;
+            const double pressure = AirProperties::Pressure(altitude);
+            if (const auto cas = FlightEnvelope::calibratedKnots(mach, pressure))
+            {
+                parameters.airspeedKnots = *cas;
+                const auto gear = a320->landingGearState();
+                bool airborne = true;
+                if (gear.downLocked() && hasLocalSurface && data.Height() < 12.0)
+                {
+                    // Use sampled wheel geometry so the same check works in replay.
+                    for (auto* wheel : {&a320->_left_wheel, &a320->_right_wheel})
+                    {
+                        HeightData ground;
+                        const auto wheelPosition = a320->toNonLocalTranslateFrame(
+                            wheel->spring().separatorPosition(wheel->getContactPoint()));
+                        if (_WorldSystem.getHeightFromPosition(wheelPosition, ground) && ground.Height() <= 0.1)
+                        {
+                            airborne = false;
+                            break;
+                        }
+                    }
+                }
+                const auto highLift = a320->highLiftState();
+                // Legacy replay reconstruction rounds through the slats-only state
+                // without a recorded lever. Both variants belong to lever 1.
+                const int lever = !highLift.available && highLift.configuration == 1 ? 1 : highLift.lever;
+                const bool live = a320->getState() != JSONRigidBody::STATE::PLAYBACK;
+                const auto* previous = live && _pfdBody == a320 && _a320Envelope ? &*_a320Envelope : nullptr;
+                const double aoa = -air.z > 0.0 ? RadiansToDegrees(std::atan2(-air.y, -air.z))
+                                                : std::numeric_limits<double>::quiet_NaN();
+                envelope = A320FlightEnvelope::calculate({a320->getMass(), mach, pressure, AirProperties::Density(altitude),
+                    soundSpeed, aoa, lever, highLift.configuration, highLift.flap, highLift.slat,
+                    !gear.upLocked(), airborne, _a320AlphaAdvisory}, previous, dt);
+                if (envelope)
+                    parameters.speedEnvelope = envelope->tape;
+            }
+        }
         parameters.verticalSpeedFeetPerMinute = vel * pos.Unit() * 3.2808 * 60.0;
         if (pRigidBody->getMass() > 0.0 && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
         {
@@ -2021,12 +2068,14 @@ void QtSimulatorWindow::updateInstruments(float dt)
         else
         {
             _pfdBody = nullptr;
+            envelope.reset();
         }
     }
     else
     {
         _pfdBody = nullptr;
     }
+    _a320Envelope = envelope;
 }
 
 void QtSimulatorWindow::RenderReflection()
@@ -3822,6 +3871,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("MouseJoystickProfiles"), mouseProfiles},
         {QStringLiteral("InstrumentOverlays"), instruments},
         {QStringLiteral("A320InstrumentRates"), _airbusDisplays.save()},
+        {QStringLiteral("A320AlphaAdvisory"), _a320AlphaAdvisory},
         {QStringLiteral("DiagnosticsDirectory"), _aerodynamicWindow ? _aerodynamicWindow->csvDirectory() : _diagnosticsDirectory},
         {QStringLiteral("global_fg_debug"), global_fg_debug},
         {QStringLiteral("global_info"), global_info},
@@ -3867,6 +3917,7 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
     for (int i = 0; i < 3; ++i)
         _instrumentOverlays[i].restore(instruments.value(airbusInstrumentKeys[i]).toObject());
     _airbusDisplays.restore(state.value(QStringLiteral("A320InstrumentRates")).toObject());
+    _a320AlphaAdvisory = state.value(QStringLiteral("A320AlphaAdvisory")).toBool(false);
     _bUserPolygonLineView = state.value(QStringLiteral("UserPolyLineView")).toBool(_bUserPolygonLineView);
     setRunning(state.value(QStringLiteral("IsRunning")).toBool(isRunning()));
     const double distance = state.value(QStringLiteral("ApproachResetDistanceNm")).toDouble(WorldSystem::defaultApproachDistanceNm);
@@ -3975,6 +4026,14 @@ void QtSimulatorWindow::setInstrumentRefreshRate(AirbusCockpitDisplays::Display 
     if (_videoCapture || benchmarkRunning())
         return;
     _airbusDisplays.setRefreshRate(display, hz);
+    update();
+}
+
+void QtSimulatorWindow::setA320AlphaAdvisory(bool enabled)
+{
+    if (_videoCapture || benchmarkRunning())
+        return;
+    _a320AlphaAdvisory = enabled;
     update();
 }
 
