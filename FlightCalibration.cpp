@@ -1665,10 +1665,19 @@ struct MotionResult
     double maxLimiter=0, targetLeft=0, actualLeft=0, actualRight=0;
 };
 
+struct LateralMotion
+{
+    double bank = 0, beta = 0, rollRate = 0, yawRate = 0;
+    double aileronPulse = 0, rudderPulse = 0;
+    int reducedEngine = -1;
+    double heldAileron = 0, heldRudder = 0;
+};
+
 MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
                             const ValidatedTrim& trim,ValidationMotion motion,double rawRoll=0,double processed=0,
                             bool gearDiagnostics=false, A380CleanAerodynamics::Stage a380Stage=A380CleanAerodynamics::Stage::Final,
-                            A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false, int flapLeverDelta=0)
+                            A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false, int flapLeverDelta=0,
+                            const LateralMotion* lateral=nullptr, std::unique_ptr<TestAirframe> aircraft={})
 {
     MotionResult result;
     if (!trim.usable || !trim.sample || trim.status!="Converged")
@@ -1677,7 +1686,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         result.detail="A usable equilibrium did not converge.";
         return result;
     }
-    auto aircraft=create(test.input.aircraft,a380Stage,effects);
+    if (!aircraft)
+        aircraft=create(test.input.aircraft,a380Stage,effects);
     if (!aircraft || !aircraft->ready())
     {
         result.status="Unsupported";
@@ -1686,10 +1696,18 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     }
     auto& body=aircraft->body();
     const auto& equilibrium=trim.sample->point;
-    const auto base=solutionControls(test.input.aircraft,equilibrium);
+    auto base=solutionControls(test.input.aircraft,equilibrium);
+    if (lateral)
+    {
+        base.aileron=lateral->heldAileron;
+        base.rudder=lateral->heldRudder;
+    }
     const GPSLocation origin(testOrigin,static_cast<float>(c.altitudeM));
     body.reset();
-    setPose(body,c,equilibrium,origin,0,{},{});
+    const Perturbation initial = lateral
+        ? Perturbation{lateral->beta,{0,-lateral->yawRate*radians,-lateral->rollRate*radians}}
+        : Perturbation{};
+    setPose(body,c,equilibrium,origin,0,{},initial);
     if (!aircraft->configure(c,equilibrium.throttlePercent))
     {
         result.status="Numerically failed";
@@ -1697,6 +1715,19 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         return result;
     }
     aircraft->applyControls(base,true);
+    if (lateral && lateral->bank != 0)
+    {
+        const auto velocity=body.velocityBody();
+        const auto orientation=origin.makeQOrientation()*MathSupport<double>::MakeQ(equilibrium.pitchDeg,0,lateral->bank);
+        body.setOrientation(orientation);
+        body.setVelocity(QVRotate(orientation,velocity));
+    }
+    if (lateral && lateral->reducedEngine>=0)
+    {
+        auto& engine=static_cast<BAAirbus380JSONRigidBody&>(body)._engine[lateral->reducedEngine];
+        engine._thrust_percent=0;
+        engine.initialiseFlightSpools(body);
+    }
     const bool rollTest=motion==ValidationMotion::RollCommand;
     const bool gearTransition=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract ||
         motion==ValidationMotion::GearReverse;
@@ -1720,7 +1751,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 25;
     const double elevatorLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 35;
     result.targetLeft=aileronLimit*processed;
-    const int duration=rollTest ? 4 : gearTransition ? 20 :
+    const int duration=rollTest ? 4 : lateral ? 180 : gearTransition ? 20 :
         motion==ValidationMotion::Idle ? 60 : test.input.test==A320TrimCase::Cruise ? 180 : 60;
     QString telemetryHeader=QString::fromLatin1(
         "case_id,parent_case_id,time_s,mass_kg,configuration,altitude_m,IAS_proxy_kt,TAS_kt,Mach,pitch_deg,bank_deg,heading_deg,AoA_deg,beta_deg,gamma_deg,vertical_mps,"
@@ -1743,6 +1774,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     if (a380Stage2)
         telemetryHeader+=QStringLiteral(",residual_parasite_N,L_tail_AoA_deg,L_tail_wake_x_mps,L_tail_wake_y_mps,L_tail_wake_z_mps,"
             "R_tail_AoA_deg,R_tail_wake_x_mps,R_tail_wake_y_mps,R_tail_wake_z_mps");
+    if (lateral)
+        telemetryHeader+=",rudder_target_deg,rudder_actual_deg";
     ValidationTable telemetry(folder,id,telemetryHeader.toLatin1().constData());
     Evaluation eval(test.input.aircraft,*aircraft);
     std::vector<A320DynamicSample> samples;
@@ -1754,6 +1787,11 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         if (motion==ValidationMotion::Elevator && step<validationHz/2)
             controls.elevator=std::clamp(controls.elevator+2,-elevatorLimit,elevatorLimit);
         if (rollTest && step>0) controls.aileron=result.targetLeft;
+        if (lateral && step>=validationHz && step<2*validationHz)
+        {
+            controls.aileron+=lateral->aileronPulse;
+            controls.rudder+=lateral->rudderPulse;
+        }
         if (motion==ValidationMotion::Idle && step==1) body.setPower(0);
         if (flapLeverDelta && step==2*validationHz)
             static_cast<BAAirbus380JSONRigidBody&>(body).airFlapIncr(flapLeverDelta);
@@ -1814,7 +1852,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         const double energy=gravity*s.altitude+.5*s.tas*s.tas;
         if (!std::isfinite(energy0)) energy0=energy;
         result.energyChange=energy-energy0;
-        if (!rollTest && step%3!=0) continue;
+        const int telemetryStride=lateral ? (step<=3*validationHz ? 1 : 12) : 3;
+        if (!rollTest && step%telemetryStride!=0) continue;
         const auto sample=eval.assemble(equilibrium);
         const auto along=pathAlong(s), normal=pathNormal(s);
         QStringList row{id,test.id,decimal(result.seconds),decimal(s.mass),QString::number(s.flapConfiguration)};
@@ -1860,6 +1899,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
                 vectorFields(row,tail.area>0 ? tail.wakeSum/tail.area : Vector3D{});
             }
         }
+        if (lateral)
+            numbers(row,{controls.rudder,surfaces.rudder->getDeflection()});
         telemetry.row(row);
         if (!rollTest) samples.push_back({result.seconds,s});
     }
@@ -2845,3 +2886,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "A380Stage2Calibration.inl"
 #include "A380HighLiftCalibration.inl"
 #include "A380GearCalibration.inl"
+#include "A380LateralCalibration.inl"

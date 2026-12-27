@@ -83,4 +83,5 @@ int runA380CleanBatch(const QString& directory);
 int runA380Stage2Batch(const QString& directory, bool sensitivityOnly);
 int runA380HighLiftBatch(const QString& directory, bool baselineOnly);
 int runA380GearBatch(const QString& directory, bool sensitivityOnly);
+int runA380LateralBatch(const QString& directory, const QStringList& geometryFiles);
 }

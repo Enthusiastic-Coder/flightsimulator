@@ -48,7 +48,7 @@ private:
 class BAAirbus380JSONRigidBody : public TrackerAirbusRigidBody, public WheelConstrainedSpring<0,BAAirbus380JSONRigidBody>
 {
 public:
-	explicit BAAirbus380JSONRigidBody(std::string name);
+	explicit BAAirbus380JSONRigidBody(std::string name, const std::string& calibrationGeometry = {});
     bool toggleLandingGear() override;
     LandingGearState landingGearState() override;
     void setRecorderHook(FlightRecorder& recorder) override;
@@ -132,7 +132,7 @@ private:
     bool _tabulatedFinLoaded = false;
     bool mainGearOnGround();
     double highLiftAirspeed();
-	void addForceGenerators();
+	void addForceGenerators(const std::string& calibrationGeometry);
 
 };
 

@@ -121,7 +121,7 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
 }
 
 
-BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
+BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name, const std::string& calibrationGeometry) :
 	TrackerAirbusRigidBody(name, TrackerAircraftExterior::Type::A380),
 //    _windTunnel(_left_wing,_right_wing),
 	_vertical_tail(&_rudderAoaData),
@@ -336,7 +336,7 @@ BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name) :
 	_front_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
 #pragma endregion
 
-	addForceGenerators();
+	addForceGenerators(calibrationGeometry);
 }
 
 bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
@@ -1115,7 +1115,7 @@ void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics:
     }
 }
 
-void BAAirbus380JSONRigidBody::addForceGenerators()
+void BAAirbus380JSONRigidBody::addForceGenerators(const std::string& calibrationGeometry)
 {
     std::string path = getPath();
 
@@ -1184,12 +1184,15 @@ void BAAirbus380JSONRigidBody::addForceGenerators()
 
 	JSONRigidBodyBuilder body(this);
 
-	body.build(path + "BAAirbusA380.body");
-    _right_wing.useLegacyRightWingRecorder();
-    // A clipped aileron panel can have a different neutral normal from
-    // its parent strip. Deflection must be reversible about its own normal.
-    _left_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
-    _right_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
+	body.build(calibrationGeometry.empty() ? path + "BAAirbusA380.body" : calibrationGeometry);
+    if (calibrationGeometry.empty())
+    {
+        _right_wing.useLegacyRightWingRecorder();
+        // A clipped aileron panel can have a different neutral normal from
+        // its parent strip. Deflection must be reversible about its own normal.
+        _left_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
+        _right_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
+    }
     if (wingPolarLoaded)
         configureHighLiftAerodynamics();
     configureCleanAerodynamics(A380CleanAerodynamics::Stage::Final);
