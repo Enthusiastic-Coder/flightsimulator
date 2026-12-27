@@ -2948,3 +2948,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "A380LateralCalibration.inl"
 #include "A320LateralCalibration.inl"
 #include "AirbusSpoilerCalibration.inl"
+#include "AirbusSpoilerScheduling.inl"

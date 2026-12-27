@@ -86,5 +86,6 @@ int runA380GearBatch(const QString& directory, bool sensitivityOnly);
 int runA320LateralBatch(const QString& directory, bool probesOnly, bool neutralOnly);
 int runA320LongitudinalDisturbances(const QString& directory, bool legacyHinges);
 int runAirbusSpoilerBatch(const QString& directory, bool legacy);
+int runAirbusSpoilerScheduling(const QString& directory);
 int runA380LateralBatch(const QString& directory, const QStringList& geometryFiles);
 }
