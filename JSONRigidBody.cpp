@@ -85,7 +85,10 @@ void JSONRigidBody::setState(STATE state)
 {
     if (state == STATE::PLAYBACK && !_flightRecorder.hasRecording())
         state = STATE::NORMAL;
+    const bool playbackChanged = (state == STATE::PLAYBACK) != (_state == STATE::PLAYBACK);
 	_state = state;
+    if (playbackChanged)
+        playbackStateChanged();
     _playbackPaused = false;
     _playbackScrubbing = false;
 	

@@ -37,6 +37,7 @@
 #include <QShortcut>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QStringList>
@@ -317,7 +318,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -471,6 +472,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildControls();
     buildMouseControls();
     buildPerformance();
+    buildSpoilers();
     auto* calibration = new QTabWidget(_tabs);
     const auto recordings = [this] { return _directory; };
     calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
@@ -767,9 +769,11 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Left drag · throttle"), tr("Move the cockpit throttle quadrant or the exterior throttle slider.")},
         {tr("0–9 · Harrier"), tr("Select nozzle angle from 0° through 90° in 10° steps. The held 3/4 keys also have an elevator or trim binding.")},
         {tr("F1 / F2"), tr("Retract / extend flaps by one detent where supported.")},
-        {tr("F3 / F4"), tr("Toggle Airbus left / right spoilers.")},
-        {tr("Shift+F3"), tr("Toggle symmetric Airbus speedbrakes.")},
-        {tr("Shift+F4"), tr("Toggle Airbus ground lift dump with main gear contact.")},
+        {tr("F3 / F4"), tr("Toggle Airbus left / right diagnostic spoilers.")},
+        {tr("Shift+G"), tr("Arm or disarm Airbus automatic ground spoilers.")},
+        {tr("Ctrl+F3"), tr("Toggle the scheduled Airbus speedbrake request.")},
+        {tr("Shift+F3"), tr("Toggle the Airbus fixed half-travel symmetric diagnostic command.")},
+        {tr("Shift+F4"), tr("Toggle Airbus diagnostic ground lift dump with both main gear sides on the ground and thrust at idle.")},
         {keyText(landingGear), tr("Command Airbus gear up or down. The cockpit gear lever issues the same command.")},
         {tr("B / Shift+B"), tr("Progressive / full braking on Airbus, Harrier and Audi. On the SR22, B applies the brakes.")},
         {tr("Left click · BRAKES"), tr("Toggle the toolbar brake command for the focused vehicle.")},
@@ -1348,6 +1352,89 @@ void AerodynamicDiagnosticsWindow::refreshPerformance()
     }
 }
 
+void AerodynamicDiagnosticsWindow::buildSpoilers()
+{
+    auto* root=page(_tabs,tr("Spoilers"));
+    _spoilerStatus=new QLabel;
+    _spoilerStatus->setWordWrap(true);
+    root->addWidget(_spoilerStatus);
+    _spoilerPanel=new QWidget;
+    auto* layout=new QVBoxLayout(_spoilerPanel);
+    layout->setContentsMargins(0,0,0,0);
+    root->addWidget(_spoilerPanel);
+    auto* requests=section(layout,tr("Spoiler commands"));
+    _spoilerRoll=new QCheckBox(tr("Roll Spoiler Assistance"));
+    _spoilerGround=new QCheckBox(tr("Automatic Ground Spoilers"));
+    _spoilerArmed=new QCheckBox(tr("Ground spoilers armed"));
+    _speedbrake=new QSlider(Qt::Horizontal);
+    _speedbrake->setRange(0,100);
+    _speedbrakeValue=new QLabel;
+    for (auto* field : {_spoilerRoll,_spoilerGround,_spoilerArmed})
+        requests->addWidget(field);
+    requests->addWidget(_speedbrakeValue);
+    requests->addWidget(_speedbrake);
+    const auto setting=[this](QCheckBox* box,bool AirbusSpoilers::Controller::*member) {
+        connect(box,&QCheckBox::toggled,this,[this,member](bool enabled) {
+            if (auto* body=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+                body && body->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                body->spoilerController().*member=enabled;
+        });
+    };
+    setting(_spoilerRoll,&AirbusSpoilers::Controller::rollEnabled);
+    setting(_spoilerGround,&AirbusSpoilers::Controller::groundEnabled);
+    setting(_spoilerArmed,&AirbusSpoilers::Controller::armed);
+    connect(_speedbrake,&QSlider::valueChanged,this,[this](int value) {
+        if (auto* body=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            body && body->getState()!=JSONRigidBody::STATE::PLAYBACK)
+            body->spoilerController().speedbrake=value*.01;
+        _speedbrakeValue->setText(tr("Speedbrake command %1%").arg(value));
+    });
+    _spoilerAngles=table(section(layout,tr("Actuator positions")),
+                         {tr("Group"),tr("Target (°)"),tr("Actual (°)")},AirbusSpoilers::maximumGroups);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshSpoilers()
+{
+    auto* body=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+    _spoilerPanel->setVisible(body!=nullptr);
+    if (!body)
+    {
+        _spoilerStatus->setText(tr("Select an A320 or A380 to view spoiler controls."));
+        return;
+    }
+    const auto& state=body->spoilerController();
+    const bool playback=body->getState()==JSONRigidBody::STATE::PLAYBACK;
+    const bool a380=dynamic_cast<BAAirbus380JSONRigidBody*>(body)!=nullptr;
+    _spoilerPanel->setEnabled(!playback);
+    const QSignalBlocker rollBlock(_spoilerRoll), groundBlock(_spoilerGround), armBlock(_spoilerArmed), brakeBlock(_speedbrake);
+    _spoilerRoll->setChecked(state.rollEnabled);
+    _spoilerGround->setChecked(state.groundEnabled);
+    _spoilerArmed->setChecked(state.armed);
+    _speedbrake->setValue(qRound(state.speedbrake*100));
+    _speedbrakeValue->setText(tr("Speedbrake command %1%").arg(_speedbrake->value()));
+    const QStringList ground={tr("Disabled"),tr("Disarmed"),tr("Awaiting both main gear sides"),tr("Thrust above idle"),
+                              tr("Awaiting a qualifying landing or rejected takeoff"),tr("Deployed"),tr("Bounce · retracting")};
+    const QStringList speed={tr("Available"),tr("Main gear on ground"),tr("Thrust interlock"),tr("Flap interlock"),
+                             tr("Outside scheduled speed range"),tr("Limited by flap setting or speed")};
+    _spoilerStatus->setText(playback
+        ? tr("Replay · %1").arg(a380 ? tr("No spoiler angles in the recording") : tr("Recorded actuator positions"))
+        : tr("Ground dump %1 · %2\nMain gear L %3 / R %4 · Speedbrakes %5%6")
+            .arg(state.groundEligible ? tr("eligible") : tr("inhibited"),ground.at(int(state.groundStatus)),
+                 state.contact.left ? tr("ground") : tr("air"),state.contact.right ? tr("ground") : tr("air"),
+                 speed.at(int(state.speedbrakeStatus)),state.diagnosticActive() ? tr("\nManual spoiler diagnostic active") : QString{}));
+    const auto count=body->spoilerCount();
+    _spoilerAngles->setFixedHeight(48+26*static_cast<int>(count));
+    for (unsigned i=0;i<AirbusSpoilers::maximumGroups;++i)
+    {
+        _spoilerAngles->setRowHidden(i,i>=count);
+        if (i<count)
+            row(_spoilerAngles,i,{tr("%1 %2").arg(i<count/2 ? tr("Left") : tr("Right")).arg(i%(count/2)+1),
+                playback ? QStringLiteral("—") : QString::number(body->spoilerTarget(i),'f',1),
+                playback && a380 ? QStringLiteral("—") : QString::number(body->spoilerAngle(i),'f',1)});
+    }
+}
+
 void AerodynamicDiagnosticsWindow::refreshActiveTab()
 {
     switch (_tabs->currentIndex())
@@ -1359,6 +1446,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Controls: break;
     case MouseControls: refreshMouseControls(); break;
     case Performance: refreshPerformance(); break;
+    case Spoilers: refreshSpoilers(); break;
     }
 }
 

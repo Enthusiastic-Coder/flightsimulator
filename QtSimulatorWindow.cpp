@@ -1673,7 +1673,14 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if (e->isAutoRepeat())
             return;
-        commandLandingGear();
+        if (e->modifiers().testFlag(Qt::ShiftModifier))
+        {
+            if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+                airbus && airbus->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                airbus->spoilerController().armed=!airbus->spoilerController().armed;
+        }
+        else
+            commandLandingGear();
         update();
         return;
     }
@@ -1732,7 +1739,16 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
     {
         if ((key==Qt::Key_F3 || key==Qt::Key_F4) && !e->isAutoRepeat())
         {
-            if (!bShiftPressed)
+            if (key==Qt::Key_F3 && e->modifiers()==Qt::ControlModifier)
+            {
+                if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(pBody);
+                    airbus && airbus->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                {
+                    auto& controller=airbus->spoilerController();
+                    controller.speedbrake=controller.speedbrake>0 ? 0 : 1;
+                }
+            }
+            else if (!bShiftPressed)
                 pBody->airSpoilerToggle(key==Qt::Key_F3);
             else if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(pBody))
                 airbus->toggleSpoilers(key==Qt::Key_F3 ? AirbusSpoilers::Mode::Speedbrake : AirbusSpoilers::Mode::GroundDump);

@@ -3,6 +3,8 @@
 #include "AeroForceGenerator.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "AeroSectionSubElementForceGenerator.h"
+#include "AirProperties.h"
+#include "WorldSystem.h"
 
 namespace
 {
@@ -36,7 +38,8 @@ const MassProperties& massProperties(TrackerAircraftExterior::Type type)
 
 TrackerAirbusRigidBody::TrackerAirbusRigidBody(std::string name, TrackerAircraftExterior::Type type)
     : JSONRigidBody(std::move(name)), _type(type), _exterior(type),
-      _spoilerModel(type==TrackerAircraftExterior::Type::A380 ? AirbusSpoilers::a380Parameters : AirbusSpoilers::a320Parameters)
+      _spoilerModel(type==TrackerAircraftExterior::Type::A380 ? AirbusSpoilers::a380Parameters : AirbusSpoilers::a320Parameters),
+      _spoilerController(type==TrackerAircraftExterior::Type::A380 ? AirbusSpoilers::a380Schedule : AirbusSpoilers::a320Schedule)
 {
 }
 
@@ -117,20 +120,41 @@ void TrackerAirbusRigidBody::toggleSpoilers(AirbusSpoilers::Mode mode)
     using AirbusSpoilers::Mode;
     if (getState()==STATE::PLAYBACK || !_spoilerCount)
         return;
-    const std::size_t first=mode==Mode::Right ? _spoilerCount/2 : 0;
-    const std::size_t end=mode==Mode::Left ? _spoilerCount/2 : _spoilerCount;
-    const double target=mode==Mode::Speedbrake ? .5 : 1;
-    bool already=true;
-    for (std::size_t i=first;i<end;++i)
-        already=already && spoilerTarget(i)==target*_spoilerModel.limitDeg;
-    if (!already && mode==Mode::GroundDump && !mainGearOnGround())
+    if (mode==Mode::Left || mode==Mode::Right)
+        _spoilerController.toggleDiagnosticSide(mode==Mode::Left);
+    else if (mode==Mode::Speedbrake)
+        _spoilerController.toggleDiagnosticSpeedbrake();
+    else if (spoilerMainContact().both())
+        _spoilerController.toggleDiagnosticDump();
+}
+
+void TrackerAirbusRigidBody::updateSpoilerScheduling(double dt,IWeather* weather,bool conf3,bool full)
+{
+    if (!_spoilerSchedulingActive || !_spoilerCount || dt<=0 || getState()==STATE::PLAYBACK)
         return;
-    for (std::size_t i=first;i<end;++i)
-        setSpoilerRequest(i,already ? 0 : target);
+    double throttle=0;
+    for (int i=0;i<(_type==TrackerAircraftExterior::Type::A380 ? 4 : 2);++i)
+    {
+        const double lever=getPower(i)*.01;
+        throttle=std::isfinite(lever) ? std::max(throttle,lever) : 1.;
+    }
+    float roll=0,pitch=0;
+    readRollPitchCommands(roll,pitch);
+    _spoilerController.setRollDemand(roll/_spoilerRollInputRange);
+    const auto ground=QVRotate(~getQGps(),velocity());
+    const auto air=velocityBody()-(weather ? toLocalGroundFrame(weather->getWindFromPosition(cg())) : Vector3D{});
+    const double tas=air.Magnitude(), altitude=Height();
+    const double ias=AirProperties::Airspeed(tas/.514444,altitude,0);
+    const double mach=tas/AirProperties::SpeedOfSound(altitude,0);
+    const auto& positions=_spoilerController.update(
+        {spoilerMainContact(),std::hypot(ground.x,ground.z)/.514444,ias,mach,throttle,conf3,full},dt);
+    for (std::size_t i=0;i<_spoilerCount;++i)
+        setSpoilerRequest(i,positions[i]);
 }
 
 void TrackerAirbusRigidBody::resetSpoilers()
 {
+    _spoilerController.reset();
     for (std::size_t i=0;i<_spoilerCount;++i)
     {
         hydraulics().setDeflection(_spoilerControls[i],0,0);

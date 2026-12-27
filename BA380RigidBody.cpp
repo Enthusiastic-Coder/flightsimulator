@@ -370,6 +370,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         float fThrust(0.0f);
 
         fAileron = joy->joyGetZ();
+        setSpoilerRollInputRange(15);
         fPitch = joy->joyGetR();
         fYaw = joy->joyGetX();
         fThrust = std::fabs(joy->joyGetY()) > 0.2f ? joy->joyGetY() : 0.0f;
@@ -668,6 +669,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     {
         const auto& input = scrn->mouseFlightInput();
         const float aileron = static_cast<float>(input.processed.roll * mouseAileronLimit);
+        setSpoilerRollInputRange(mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * 35.0f);
         hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
         hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
@@ -820,6 +822,13 @@ TurbofanDynamics::State BAAirbus380JSONRigidBody::engineState(int index, bool pl
     return _engine[index].turbofanState(playback);
 }
 
+AirbusSpoilers::MainContact BAAirbus380JSONRigidBody::spoilerMainContact()
+{
+    if (!_landingGear.state(false).downLocked())
+        return {};
+    return {_left_front_wheel.spring().isGroundContact(),_right_front_wheel.spring().isGroundContact()};
+}
+
 bool BAAirbus380JSONRigidBody::mainGearOnGround()
 {
     return _landingGear.state(false).downLocked() &&
@@ -887,6 +896,8 @@ void BAAirbus380JSONRigidBody::update(double dt)
     for (auto& engine : _engine)
         engine.setFlightIdle(flightIdle);
     advanceHighLiftActuators(dt);
+    updateSpoilerScheduling(dt,_custom_fg.getWeather(),_highLift.configuration==4 || _highLift.flap>17,
+                            _highLift.configuration==5 || _highLift.flap>26);
 }
 
 void BAAirbus380JSONRigidBody::advanceHighLiftActuators(double dt)

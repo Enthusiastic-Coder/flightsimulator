@@ -85,6 +85,7 @@ public:
 
 	void setState(STATE state);
 	STATE getState() const;
+    virtual void playbackStateChanged() {}
 
 	void setShowState(bool bShow);
 	bool getShowState() const;

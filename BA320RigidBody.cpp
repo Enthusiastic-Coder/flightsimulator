@@ -494,6 +494,8 @@ void BAAirbus320JSONRigidBody::update(double dt)
     _diagnosticSimulationSeconds += dt;
     updateHighLift(dt);
     updatePitchControls(dt);
+    updateSpoilerScheduling(dt,_custom_fg.getWeather(),_highLift.configuration==4 || _highLift.flap>15,
+                            _highLift.configuration==5 || _highLift.flap>20);
 }
 
 void BAAirbus320JSONRigidBody::clearManualPitchInput()
@@ -550,6 +552,13 @@ void BAAirbus320JSONRigidBody::reset()
         tail->controlSurface0()->setDeflection(0.0f);
         tail->element(0)->controlSurfaceN(0)->setDeflection(0.0f);
     }
+}
+
+AirbusSpoilers::MainContact BAAirbus320JSONRigidBody::spoilerMainContact()
+{
+    if (!_landingGear.state(false).downLocked())
+        return {};
+    return {_left_wheel.spring().isGroundContact(),_right_wheel.spring().isGroundContact()};
 }
 
 bool BAAirbus320JSONRigidBody::mainGearOnGround()
@@ -777,6 +786,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         float fThrust(0.0f);
 
         fAileron = joy->joyGetX();
+        setSpoilerRollInputRange(15);
         fPitch = joy->joyGetY();
 
 #ifdef ANDROID
@@ -897,6 +907,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     {
         const auto& input = scrn->mouseFlightInput();
         const float aileron = static_cast<float>(input.processed.roll * mouseAileronLimit);
+        setSpoilerRollInputRange(mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * elevatorLimit);
         hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
         hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);

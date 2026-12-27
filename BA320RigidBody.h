@@ -137,6 +137,7 @@ private:
     void updatePitchControls(double dt);
     double highLiftAirspeed();
     bool mainGearOnGround() override;
+    AirbusSpoilers::MainContact spoilerMainContact() override;
     float _elevatorCommand = 0.0f;
     int _trimInput = 0;
     bool _trimReset = false;

@@ -507,6 +507,8 @@ public:
         // Use the ordinary geometry and recorder setup without creating an OpenGL exterior.
         static_cast<JSONRigidBody&>(*this).initialiseGeometry();
         this->onInitialise(&_environment);
+        if constexpr (std::is_base_of_v<TrackerAirbusRigidBody,Body>)
+            this->setSpoilerSchedulingActive(false);
         _ready = true;
     }
 

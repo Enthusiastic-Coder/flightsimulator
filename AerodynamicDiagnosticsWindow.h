@@ -22,6 +22,7 @@ class QProgressBar;
 class QTabWidget;
 class QTableWidget;
 class QCheckBox;
+class QSlider;
 class QtSimulatorWindow;
 namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
@@ -64,6 +65,7 @@ private:
     void buildControls();
     void buildMouseControls();
     void buildPerformance();
+    void buildSpoilers();
     void refreshActiveTab();
     void refreshOverview();
     void refreshForces();
@@ -71,6 +73,7 @@ private:
     void refreshRecordings();
     void refreshMouseControls();
     void refreshPerformance();
+    void refreshSpoilers();
     void chooseDirectory();
     void saveCsvAs();
     void openReplay();
@@ -120,6 +123,11 @@ private:
     QWidget* _envelopePanel = nullptr;
     QTableWidget* _envelopeTable = nullptr;
     QCheckBox* _alphaAdvisory = nullptr;
+    QWidget* _spoilerPanel = nullptr;
+    QCheckBox *_spoilerRoll = nullptr, *_spoilerGround = nullptr, *_spoilerArmed = nullptr;
+    QSlider* _speedbrake = nullptr;
+    QLabel *_spoilerStatus = nullptr, *_speedbrakeValue = nullptr;
+    QTableWidget* _spoilerAngles = nullptr;
     QTableWidget *_components = nullptr, *_balance = nullptr, *_tail = nullptr, *_engineTable = nullptr;
     QWidget *_pitchBars = nullptr, *_forceBars = nullptr, *_momentBars = nullptr, *_forceDiagram = nullptr;
     QLabel *_limiter = nullptr, *_recordingMode = nullptr, *_recordingFolder = nullptr;
