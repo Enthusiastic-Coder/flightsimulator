@@ -1,8 +1,11 @@
 #include "stdafx.h"
 #include "FlightCalibration.h"
 #include "AirProperties.h"
+#include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
+#include "A320HighLiftReference.h"
 #include "LongitudinalTrim.h"
+#include "MouseJoystickInput.h"
 #include "ReplayLibrary.h"
 #include "SR22RigidBody.h"
 #include "WorldSystem.h"
@@ -11,12 +14,17 @@
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
+#include <QFileInfo>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <utility>
+#include <type_traits>
+#include <stdexcept>
+#include <initializer_list>
 
 using namespace FlightCalibration;
 
@@ -28,6 +36,9 @@ constexpr double radians = 0.017453292519943295;
 // The simulator retains its authored 32-degree FULL detent.
 constexpr double sr22Light = 1250, sr22Heavy = 1600; // Representative loaded scenarios.
 const GPSLocation testOrigin(51.464951, -0.434115);
+const Profile a320{"A320", A320HighLiftReference::referenceAreaM2, 42800, 42800, 62500, true, true,
+    {{"CLEAN",0,0,0},{"CONF 1",0,18,1},{"CONF 1+F",10,18,1},{"CONF 2",15,22,2},
+     {"CONF 3",20,22,3},{"FULL",35,27,4}}};
 const Profile a380{"A380", 845, 276800, 276800, 500000, true, true,
     {{"CLEAN",0,0,0},{"CONF 1",0,20,1},{"CONF 1+F",8,20,1},{"CONF 2",17,20,2},
      {"CONF 3",26,23,3},{"FULL",33,23,4}}};
@@ -133,6 +144,99 @@ void readMotion(const JSONRigidBody& body, AerodynamicSnapshot& s)
 
 struct FlightCalibrationAccess
 {
+    static Surfaces surfaces(BAAirbus320JSONRigidBody& b)
+    {
+        return {b._left_tail_wing.element(0)->controlSurfaceN(0), b._right_tail_wing.element(0)->controlSurfaceN(0),
+            b._left_wing.element(0)->controlSurfaceN(0), b._right_wing.element(0)->controlSurfaceN(0),
+            b._vertical_tail.element(0)->controlSurfaceN(0), b._left_tail_wing.controlSurface0(), b._right_tail_wing.controlSurface0()};
+    }
+    static bool ready(BAAirbus320JSONRigidBody& b)
+    {
+        return b._left_wing.size() > 1 && b._right_wing.size() > 1 && b._left_tail_wing.size() &&
+            b._right_tail_wing.size() && b._vertical_tail.size() && b._left_tail_wing.controlSurface0() &&
+            b._right_tail_wing.controlSurface0() && b._left_wing.element(0)->controlSurfaceCount() >= 2 &&
+            b._right_wing.element(0)->controlSurfaceCount() >= 2 && b._left_wing.element(1)->controlSurfaceCount() &&
+            b._right_wing.element(1)->controlSurfaceCount() && b._left_tail_wing.element(0)->controlSurfaceCount() &&
+            b._right_tail_wing.element(0)->controlSurfaceCount() && b._vertical_tail.element(0)->controlSurfaceCount();
+    }
+    static std::array<const AeroForceGenerator*,4> wings(const BAAirbus320JSONRigidBody& b)
+    {
+        return {&b._left_wing,&b._right_wing,&b._left_tail_wing,&b._right_tail_wing};
+    }
+    static Matrix3x3F inertia(const BAAirbus320JSONRigidBody& b)
+    {
+        return static_cast<const JSONRigidBody&>(b).physicalInertia();
+    }
+    static int engineIndex(const BAAirbus320JSONRigidBody& b, const GSForceGenerator& g)
+    {
+        return &g == &b._left_engine ? 0 : &g == &b._right_engine ? 1 : -1;
+    }
+    static ForceGroup group(const BAAirbus320JSONRigidBody& b, const GSForceGenerator& g)
+    {
+        if (&g == &b._vertical_tail) return ForceGroup::Fin;
+        if (&g == &b._gravityFG) return ForceGroup::Gravity;
+        if (&g == &b._left_engine) return ForceGroup::LeftEngine;
+        if (&g == &b._right_engine) return ForceGroup::RightEngine;
+        if (dynamic_cast<const SpringForceGenerator*>(&g)) return ForceGroup::Ground;
+        return ForceGroup::Other;
+    }
+    static bool initialise(BAAirbus320JSONRigidBody& b, const A320TrimCondition& c, double throttle)
+    {
+        b._landingGear.reset();
+        if (!c.gearDown && !b._landingGear.toggle(b))
+            return false;
+        b._landingGear.update(AircraftLandingGear::travelSeconds);
+        b._highLift = {a320.configurations[c.configuration].lever,c.configuration,
+            static_cast<float>(c.flapDeg),static_cast<float>(c.slatDeg),1};
+        b.updateHighLift(0);
+        b._left_engine.reset();
+        b._right_engine.reset();
+        b.setPower(static_cast<float>(throttle));
+        b._left_engine.initialiseFlightSpools(b);
+        b._right_engine.initialiseFlightSpools(b);
+        return true;
+    }
+    static void setElevatorCommand(BAAirbus320JSONRigidBody& b, double value)
+    {
+        b._elevatorCommand = static_cast<float>(value);
+    }
+    static void setGearDragForSensitivity(BAAirbus320JSONRigidBody& b, double deltaCd)
+    {
+        b.configureLandingGearDrag(deltaCd);
+    }
+    static double activeGearDragCoefficient()
+    {
+        return BAAirbus320JSONRigidBody::landingGearDragCoefficient();
+    }
+    static void advanceGearActuator(BAAirbus320JSONRigidBody& b, double dt)
+    {
+        b._landingGear.update(dt);
+    }
+    static std::array<Vector3D, 3> gearForcePoints(BAAirbus320JSONRigidBody& b)
+    {
+        return {b._front_wheel.getContactPoint(), b._left_wheel.getContactPoint(), b._right_wheel.getContactPoint()};
+    }
+    static void read(const BAAirbus320JSONRigidBody& b, AerodynamicSnapshot& s)
+    {
+        s.flapLever = b._highLift.lever;
+        s.flapConfiguration = b._highLift.configuration;
+        s.flap = b._highLift.flap;
+        s.slat = b._highLift.slat;
+        const auto gear = b._landingGear.state(false);
+        s.gearExtension = gear.extension;
+        s.gearCommandedDown = gear.commandedDown;
+    }
+    static std::vector<Engine> engines(const BAAirbus320JSONRigidBody& b, const AerodynamicSnapshot& s)
+    {
+        std::vector<Engine> result;
+        for (int i=0;i<2;++i)
+        {
+            const auto e=b.engineState(i==0);
+            result.push_back({e.throttlePercent,e.thrustNewtons,s.calibrationEngineWrenches[i].moment.x,
+                              e.commandedN1,e.n1,e.n2,{},{},{},e.availableThrustNewtons});
+        }
+        return result;
+    }
     static bool canPlace(BAAirbus380JSONRigidBody& b, const GPSLocation& position, const A320TrimPoint& point,
                          double heading, WorldSystem& world)
     {
@@ -260,7 +364,7 @@ struct FlightCalibrationAccess
         {
             const auto e = b.engineState(i, false);
             data.push_back({e.throttlePercent, e.thrustNewtons, s.calibrationEngineWrenches[i].moment.x,
-                            e.commandedN1, e.n1, e.n2, e.n3, {}, {}});
+                            e.commandedN1, e.n1, e.n2, e.n3, {}, {}, e.availableThrustNewtons});
         }
         return data;
     }
@@ -285,6 +389,7 @@ public:
     virtual std::array<const AeroForceGenerator*, 4> geometry() const = 0;
     virtual Vector3D inertia() const = 0;
     virtual bool configure(const A320TrimCondition& condition, double throttle) = 0;
+    virtual void applyControls(const Controls& controls, bool immediate) = 0;
     virtual void step(double dt) = 0;
     virtual const AerodynamicSnapshot& snapshot() const = 0;
     virtual std::vector<Engine> engines() const = 0;
@@ -318,6 +423,12 @@ public:
     bool configure(const A320TrimCondition& c, double throttle) override
     {
         return FlightCalibrationAccess::initialise(*this, c, throttle);
+    }
+    void applyControls(const Controls& controls, bool immediate) override
+    {
+        if constexpr (std::is_same_v<Body,BAAirbus320JSONRigidBody>)
+            FlightCalibrationAccess::setElevatorCommand(*this, controls.elevator);
+        command(*this,surfaces(),controls,immediate);
     }
     void step(double dt) override
     {
@@ -367,6 +478,8 @@ private:
 
 std::unique_ptr<TestAirframe> create(Aircraft type)
 {
+    if (type == Aircraft::A320)
+        return std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim");
     if (type == Aircraft::SR22)
         return std::make_unique<IsolatedAircraft<SR22RigidBody>>(Airport::EGLL);
     for (const auto* name : {"Models/BAA380/BAAirbusA380.body", "Models/BAA380/A380.afl",
@@ -406,7 +519,7 @@ std::optional<A320TrimCondition> conditionFor(const Input& input)
                      input.approachFlightPathDeg < -8))
         return {};
     c.flightPathDeg = approach ? input.approachFlightPathDeg : 0;
-    c.gearDown = approach || !model.independentTrim;
+    c.gearDown = !model.independentTrim || input.gearDown.value_or(approach);
     configureCondition(c, input.aircraft, approach ? input.configuration : 0);
     return c;
 }
@@ -439,7 +552,7 @@ public:
         setPose(body, c, point, position, 0, {}, perturbation);
         if (!airframe.configure(c, point.throttlePercent))
             return {};
-        command(body, airframe.surfaces(), controls, true);
+        airframe.applyControls(controls, true);
         airframe.step(0);
         const auto& loads = airframe.snapshot();
         const double limiter = loads.integrationAdjustment.moment.Magnitude();
@@ -493,6 +606,7 @@ public:
         point.wingPitchNm = {left.wrench.moment.x, right.wrench.moment.x};
         point.tailPitchNm = {load(s, ForceGroup::LeftTail).wrench.moment.x, load(s, ForceGroup::RightTail).wrench.moment.x};
         point.enginePitchNm = {load(s, ForceGroup::LeftEngine).wrench.moment.x, load(s, ForceGroup::RightEngine).wrench.moment.x};
+        point.thrustN = 0;
         for (const auto& e : result.engines)
             point.thrustN += e.thrust;
         result.point = point;
@@ -513,21 +627,32 @@ public:
     double maxLimiter = 0;
 };
 
-A320TrimAttempt solve(Evaluation& eval, const A320TrimCondition& c)
+A320TrimAttempt solve(Evaluation& eval, const A320TrimCondition& c, double heldElevator = 0,
+                      std::optional<double> heldThrottle = {})
 {
     const bool stabiliser = eval.model.independentTrim;
     const double limit = stabiliser ? 10 : 20;
     const TrimSearchBounds bounds{{-8,-limit,0}, {23,limit,100}, {.05,.05,.2}};
     const std::vector<TrimCoordinates> starts{{2,0,40},{6,2,25},{0,-3,65},{10,-6,75},{-4,6,20},{15,0,90}};
     return solveLongitudinalTrim([&](const TrimCoordinates& x) -> std::optional<A320TrimPoint> {
-        const Controls controls{stabiliser ? x[1] : 0, stabiliser ? 0 : x[1]};
-        if (const auto sample = eval.sample(c, pointFor(c, x, controls), controls))
+        const Controls controls{stabiliser ? x[1] : 0, stabiliser ? heldElevator : x[1]};
+        auto coordinates=x;
+        if (heldThrottle)
+            coordinates[2]=*heldThrottle;
+        if (auto sample = eval.sample(c, pointFor(c, coordinates, controls), controls))
+        {
+            // In the fixed-throttle diagnostic, solve only normal load and pitch.
+            // Use the unused coordinate as an independent equation, then resample
+            // the result for the actual parallel residual.
+            if (heldThrottle)
+                sample->point.alongN = (x[2]-50)*c.massKg;
             return sample->point;
+        }
         return {};
     }, c.massKg, bounds, starts);
 }
 
-void derivatives(Evaluation& eval, Result& r)
+void derivatives(Evaluation& eval, Result& r, double scale = 1.0)
 {
     const auto& point = r.sample->point;
     const auto controls = solutionControls(r.input.aircraft, point);
@@ -542,18 +667,20 @@ void derivatives(Evaluation& eval, Result& r)
     const auto roll = [](const Sample& s) { return s.loads.total.moment.z; };
     const auto yaw = [](const Sample& s) { return s.loads.total.moment.y; };
     auto low = point, high = point;
-    low.aoaDeg -= .1; low.pitchDeg -= .1;
-    high.aoaDeg += .1; high.pitchDeg += .1;
+    const double alphaStep=.1*scale;
+    low.aoaDeg -= alphaStep; low.pitchDeg -= alphaStep;
+    high.aoaDeg += alphaStep; high.pitchDeg += alphaStep;
     const auto aoaLow = eval.sample(r.condition, low, controls);
     const auto aoaHigh = eval.sample(r.condition, high, controls);
-    addPair("Pitch moment vs AoA","N m/deg","AoA",-.1,.1,aoaLow,aoaHigh,pitch);
-    addPair("Lift vs AoA","N/deg","AoA",-.1,.1,aoaLow,aoaHigh,[](const Sample& s){return s.point.liftN;});
+    addPair("Pitch moment vs AoA","N m/deg","AoA",-alphaStep,alphaStep,aoaLow,aoaHigh,pitch);
+    addPair("Lift vs AoA","N/deg","AoA",-alphaStep,alphaStep,aoaLow,aoaHigh,[](const Sample& s){return s.point.liftN;});
     auto rate = [&](const char* label, int axis, auto read) {
         Perturbation a, b;
-        if (axis == 0) { a.rates.x = -.01; b.rates.x = .01; }
-        if (axis == 1) { a.rates.y = -.01; b.rates.y = .01; }
-        if (axis == 2) { a.rates.z = -.01; b.rates.z = .01; }
-        addPair(label,"N m/(rad/s)","Body rate",-.01,.01,eval.sample(r.condition,point,controls,a),
+        const double step=.01*scale;
+        if (axis == 0) { a.rates.x = -step; b.rates.x = step; }
+        if (axis == 1) { a.rates.y = -step; b.rates.y = step; }
+        if (axis == 2) { a.rates.z = -step; b.rates.z = step; }
+        addPair(label,"N m/(rad/s)","Body rate",-step,step,eval.sample(r.condition,point,controls,a),
                 eval.sample(r.condition,point,controls,b),read);
     };
     rate("Pitch moment vs pitch rate",0,pitch);
@@ -562,8 +689,8 @@ void derivatives(Evaluation& eval, Result& r)
     auto control = [&](const char* label, const char* variable, double Controls::* field, double step, double limit, auto read) {
         auto a = controls, b = controls;
         const double base = controls.*field;
-        a.*field = std::max(-limit, base - step);
-        b.*field = std::min(limit, base + step);
+        a.*field = std::max(-limit, base - step*scale);
+        b.*field = std::min(limit, base + step*scale);
         addPair(label,"N m/deg",variable,a.*field-base,b.*field-base,
                 eval.sample(r.condition,point,a),eval.sample(r.condition,point,b),read);
     };
@@ -572,23 +699,26 @@ void derivatives(Evaluation& eval, Result& r)
         control("Pitch moment vs trim","Stabiliser",&Controls::trim,.1,10,pitch);
     control("Roll moment vs aileron","Left aileron",&Controls::aileron,.2,20,roll);
     control("Yaw moment vs rudder","Rudder",&Controls::rudder,.2,25,yaw);
-    const auto betaLow = eval.sample(r.condition,point,controls,{-.25,{}});
-    const auto betaHigh = eval.sample(r.condition,point,controls,{.25,{}});
-    addPair("Side force vs sideslip","N/deg","Sideslip",-.25,.25,betaLow,betaHigh,
+    const double betaStep=.25*scale;
+    const auto betaLow = eval.sample(r.condition,point,controls,{-betaStep,{}});
+    const auto betaHigh = eval.sample(r.condition,point,controls,{betaStep,{}});
+    addPair("Side force vs sideslip","N/deg","Sideslip",-betaStep,betaStep,betaLow,betaHigh,
             [](const Sample& s){return s.loads.total.force.x;});
-    addPair("Roll moment vs sideslip","N m/deg","Sideslip",-.25,.25,betaLow,betaHigh,roll);
-    addPair("Yaw moment vs sideslip","N m/deg","Sideslip",-.25,.25,betaLow,betaHigh,yaw);
+    addPair("Roll moment vs sideslip","N m/deg","Sideslip",-betaStep,betaStep,betaLow,betaHigh,roll);
+    addPair("Yaw moment vs sideslip","N m/deg","Sideslip",-betaStep,betaStep,betaLow,betaHigh,yaw);
     low = high = point;
-    low.throttlePercent = std::max(0.,point.throttlePercent-.2);
-    high.throttlePercent = std::min(100.,point.throttlePercent+.2);
+    low.throttlePercent = std::max(0.,point.throttlePercent-.2*scale);
+    high.throttlePercent = std::min(100.,point.throttlePercent+.2*scale);
     const auto thrustLow = eval.sample(r.condition,low,controls), thrustHigh = eval.sample(r.condition,high,controls);
     addPair("Pitch moment vs thrust","N m/N","Combined thrust",
             thrustLow ? thrustLow->point.thrustN-point.thrustN : 0,
             thrustHigh ? thrustHigh->point.thrustN-point.thrustN : 0,thrustLow,thrustHigh,pitch);
     auto slower = r.condition, faster = r.condition;
-    slower.tasMps -= 1; faster.tasMps += 1;
-    addPair("Drag vs true airspeed","N/(m/s)","TAS",-1,1,eval.sample(slower,point,controls),
-            eval.sample(faster,point,controls),[](const Sample& s){return s.point.dragN;});
+    slower.tasMps -= scale; faster.tasMps += scale;
+    const auto slow=eval.sample(slower,point,controls), fast=eval.sample(faster,point,controls);
+    addPair("Drag vs true airspeed","N/(m/s)","TAS",-scale,scale,slow,fast,[](const Sample& s){return s.point.dragN;});
+    addPair("Lift vs true airspeed","N/(m/s)","TAS",-scale,scale,slow,fast,[](const Sample& s){return s.point.liftN;});
+    addPair("Pitch moment vs true airspeed","N m/(m/s)","TAS",-scale,scale,slow,fast,pitch);
 }
 
 void sweeps(Evaluation& eval, Result& r)
@@ -644,7 +774,11 @@ bool flush(QTextStream& stream, QFile& file)
 }
 } // namespace
 
-const Profile& FlightCalibration::profile(Aircraft type) { return type == Aircraft::A380 ? a380 : sr22; }
+const Profile& FlightCalibration::profile(Aircraft type)
+{
+    if (type == Aircraft::A320) return a320;
+    return type == Aircraft::A380 ? a380 : sr22;
+}
 
 std::vector<Input> FlightCalibration::presets(Aircraft type, A320TrimCase test)
 {
@@ -1103,4 +1237,1260 @@ QString FlightCalibration::exportCsv(const Result& r, const QString& directory, 
         return {};
     }
     return file.fileName();
+}
+namespace
+{
+class ValidationTable
+{
+public:
+    ValidationTable(const QDir& dir, const QString& name, const char* header)
+        : _file(dir.filePath(name + QStringLiteral(".csv"))), _stream(&_file)
+    {
+        if (!_file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text))
+            throw std::runtime_error((_file.fileName() + " " + _file.errorString()).toStdString());
+        _stream << header << '\n';
+    }
+    void row(const QStringList& fields)
+    {
+        for (qsizetype i=0;i<fields.size();++i)
+        {
+            if (i) _stream << ',';
+            auto field=fields[i];
+            field.replace('"',QStringLiteral("\"\""));
+            _stream << '"' << field << '"';
+        }
+        _stream << '\n';
+    }
+    void finish()
+    {
+        if (!flush(_stream,_file))
+            throw std::runtime_error((_file.fileName() + " " + _file.errorString()).toStdString());
+        _file.close();
+    }
+private:
+    QFile _file;
+    QTextStream _stream;
+};
+
+QString decimal(double value) { return std::isfinite(value) ? QString::number(value,'g',17) : QString(); }
+QString decimal(std::optional<double> value) { return value ? decimal(*value) : QString(); }
+void numbers(QStringList& row, std::initializer_list<double> values)
+{
+    for (double value : values) row << decimal(value);
+}
+void vectorFields(QStringList& row, const Vector3D& value) { numbers(row,{value.x,value.y,value.z}); }
+Vector3D pathAlong(const AerodynamicSnapshot& s)
+{
+    const double a=s.aoa*radians,b=s.sideslip*radians;
+    return {std::sin(b),-std::sin(a)*std::cos(b),-std::cos(a)*std::cos(b)};
+}
+Vector3D pathNormal(const AerodynamicSnapshot& s)
+{
+    return {0,std::cos(s.aoa*radians),-std::sin(s.aoa*radians)};
+}
+Vector3D propulsion(const AerodynamicSnapshot& s)
+{
+    return load(s,ForceGroup::LeftEngine).wrench.force + load(s,ForceGroup::RightEngine).wrench.force;
+}
+
+enum class ValidationMotion { Undisturbed, Elevator, Faster, Slower, NoseUp, NoseDown, Bank, Beta, Idle, RollCommand,
+                              GearExtend, GearRetract };
+struct ValidationCase { QString id, suite; Input input; };
+struct ValidatedTrim
+{
+    A320TrimAttempt neutral;
+    A320TrimAttempt sustained;
+    std::optional<Sample> sample, idle, maximum, idleBalanced;
+    QString status, mode, note;
+    bool usable = false;
+    double slope = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> peakCl, peakAngle;
+};
+
+std::optional<Sample> samePose(Evaluation& eval, const Input& input, const A320TrimCondition& c,
+                               A320TrimPoint point, double throttle)
+{
+    point.throttlePercent=throttle;
+    return eval.sample(c,point,solutionControls(input.aircraft,point));
+}
+
+ValidatedTrim measureTrim(Evaluation& eval, const ValidationCase& test, const A320TrimCondition& c)
+{
+    ValidatedTrim out;
+    out.neutral=solve(eval,c);
+    const auto* selected=&out.neutral;
+    out.mode=eval.model.independentTrim ? "Neutral elevator" : "Sustained elevator only";
+    if (eval.model.independentTrim && test.suite=="Baseline" && !out.neutral.converged)
+        for (double elevator : {2.,-2.,5.,-5.,10.,-10.,20.,-20.,35.,-35.})
+        {
+            out.sustained=solve(eval,c,elevator);
+            if (out.sustained.converged)
+            {
+                out.mode="Sustained elevator fallback";
+                selected=&out.sustained;
+                break;
+            }
+        }
+    if (!selected->point)
+    {
+        out.status="Numerically failed";
+        out.note="No finite trim candidate accepted by the force and torque guards.";
+        return out;
+    }
+    const auto& p=*selected->point;
+    out.sample=samePose(eval,test.input,c,p,p.throttlePercent);
+    if (!out.sample)
+    {
+        out.status="Numerically failed";
+        out.note="Final candidate could not be resampled.";
+        return out;
+    }
+    const auto controls=solutionControls(test.input.aircraft,p);
+    auto lower=p,upper=p;
+    lower.aoaDeg-=.1; lower.pitchDeg-=.1;
+    upper.aoaDeg+=.1; upper.pitchDeg+=.1;
+    const auto lo=eval.sample(c,lower,controls), hi=eval.sample(c,upper,controls);
+    if (lo && hi)
+        out.slope=(hi->cl-lo->cl)/.2;
+    if (test.input.test==A320TrimCase::Approach)
+    {
+        for (double alpha=0;alpha<=24;alpha+=.5)
+        {
+            auto point=p;
+            point.aoaDeg=alpha;
+            point.pitchDeg=alpha+c.flightPathDeg;
+            if (const auto s=eval.sample(c,point,controls); s && (!out.peakCl || s->cl>*out.peakCl))
+            {
+                out.peakCl=s->cl;
+                out.peakAngle=alpha;
+            }
+        }
+        out.idle=samePose(eval,test.input,c,p,0);
+        out.maximum=samePose(eval,test.input,c,p,100);
+        if (!selected->converged && p.throttlePercent<.01)
+        {
+            const auto idle=solve(eval,c,p.elevatorDeg,0.0);
+            if (idle.converged)
+            {
+                out.idleBalanced=samePose(eval,test.input,c,*idle.point,0);
+                if (out.idleBalanced)
+                    out.maximum=samePose(eval,test.input,c,*idle.point,100);
+            }
+        }
+    }
+    if (std::isfinite(out.slope) && out.slope<=0)
+    {
+        out.status="Physically infeasible";
+        out.note="Non-positive local lift slope at the candidate.";
+    }
+    else if (!std::isfinite(out.slope))
+    {
+        out.status="Numerically failed";
+        out.note="Local lift slope could not be evaluated.";
+    }
+    else if (selected->converged)
+    {
+        out.status="Converged";
+        out.usable=!out.peakAngle || p.aoaDeg<*out.peakAngle-1;
+        if (selected->saturated) out.note="Solution is at or near a search bound.";
+        if (!out.usable) out.note+=" Within one degree of the sampled lift peak; dynamic initialisation excluded.";
+    }
+    else if (out.idleBalanced && out.idleBalanced->point.alongN>25)
+    {
+        out.status="Throttle limited";
+        out.note="Settled idle exceeds required propulsion at a matched normal and pitch balance.";
+    }
+    else if ((p.throttlePercent<.01 && p.alongN>25) || (p.throttlePercent>99.99 && p.alongN< -25))
+    {
+        out.status="Throttle limited";
+        out.note="Best candidate has a thrust bound and a parallel residual; normal and pitch may still be unbalanced.";
+    }
+    else if (std::abs(p.trimDeg) >= (eval.model.independentTrim ? 9.99 : 19.99) ||
+             std::abs(p.elevatorDeg)>=34.99)
+    {
+        out.status="Actuator limited";
+        out.note="Best candidate reached a longitudinal control search limit.";
+    }
+    else
+    {
+        out.status="Non-converged";
+        out.note="Best candidate did not meet all three trim tolerances.";
+    }
+    return out;
+}
+
+QStringList caseFields(const ValidationCase& c)
+{
+    const auto& input=c.input;
+    const auto& model=profile(input.aircraft);
+    return {c.id,c.suite,QString::fromLatin1(model.name),decimal(input.massKg),decimal(input.altitudeFt),
+        decimal(input.speed),input.test==A320TrimCase::Approach ? QStringLiteral("IAS proxy kt") :
+            model.machCruise ? QStringLiteral("Mach") : QStringLiteral("TAS kt"),
+        QString::fromLatin1(model.configurations[input.configuration].label),
+        decimal(!model.independentTrim || input.gearDown.value_or(input.test==A320TrimCase::Approach)),
+        decimal(input.test==A320TrimCase::Approach ? input.approachFlightPathDeg : 0)};
+}
+
+constexpr auto caseHeader="case_id,suite,aircraft,mass_kg,altitude_ft,speed,speed_units,configuration,gear_down,gamma_deg";
+QStringList trimFields(const ValidationCase& test,const ValidatedTrim& trim)
+{
+    auto row=caseFields(test);
+    row << trim.status << trim.mode << trim.note;
+    numbers(row,{double(trim.neutral.iterations),double(trim.neutral.starts),trim.slope});
+    if (trim.sample)
+    {
+        const auto& s=*trim.sample;
+        const auto& p=s.point;
+        numbers(row,{p.aoaDeg,p.pitchDeg,p.trimDeg,p.elevatorDeg,p.throttlePercent,p.thrustN,p.liftN,p.dragN,s.cl,s.cd,s.cm,
+            p.alongN,p.normalN,p.pitchNm,s.loads.total.force.x,s.loads.total.moment.z,s.loads.total.moment.y,
+            s.loads.tas/knot,s.loads.mach,s.loads.density,AirProperties::Pressure(s.loads.altitude),
+            AirProperties::Temperature(s.loads.altitude),AirProperties::Temperature(std::min(s.loads.altitude,11000.0)),
+            s.profileDrag,s.inducedDrag,s.controlDrag,s.gearDrag,s.loads.integrationAdjustment.moment.Magnitude()});
+        row << decimal(s.loads.flap) << decimal(s.loads.slat);
+        row << decimal(trim.peakCl) << decimal(trim.peakAngle)
+            << decimal(trim.peakAngle ? std::optional<double>(*trim.peakAngle-p.aoaDeg) : std::nullopt);
+    }
+    return row;
+}
+
+void writeApproach(ValidationTable& table,const ValidationCase& test,const ValidatedTrim& result)
+{
+    auto row=caseFields(test);
+    row << result.status;
+    if (result.sample)
+    {
+        const auto& sample=result.idleBalanced ? *result.idleBalanced : *result.sample;
+        const auto& p=sample.point;
+        const auto& s=sample.loads;
+        const auto along=pathAlong(s);
+        const double thrustAlong=propulsion(s)*along;
+        const double gravityAlong=load(s,ForceGroup::Gravity).wrench.force*along;
+        const double demand=thrustAlong-p.alongN;
+        const auto* idle=result.idleBalanced ? &*result.idleBalanced : result.idle ? &*result.idle : nullptr;
+        const auto idleAlong=idle ? std::optional<double>(propulsion(idle->loads)*along) : std::nullopt;
+        const auto maxAlong=result.maximum ? std::optional<double>(propulsion(result.maximum->loads)*along) : std::nullopt;
+        row << (result.idleBalanced ? "Balanced at idle (normal/pitch only)" : result.usable ? "Equilibrium" : "Best candidate");
+        const auto classification=result.usable && idleAlong && std::abs(demand-*idleAlong)<=25 ? "A At idle" :
+            result.usable ? "B Above idle" :
+            result.idleBalanced && p.alongN>25 ? "C Below available idle" :
+            (result.status=="Physically infeasible" || (result.status=="Converged" && !result.usable))
+                ? "E Outside attached-flow assumptions" : "D No valid equilibrium";
+        row << classification;
+        numbers(row,{demand,thrustAlong,gravityAlong,p.dragN,p.alongN,p.normalN,p.pitchNm,p.liftN,
+            p.dragN>0 ? p.liftN/p.dragN : std::numeric_limits<double>::quiet_NaN(),p.pitchDeg,p.aoaDeg,p.trimDeg,p.elevatorDeg});
+        row << decimal(idleAlong) << decimal(maxAlong) << decimal(idleAlong ? std::optional<double>(demand-*idleAlong) : std::nullopt)
+            << decimal(idleAlong && std::abs(*idleAlong)>1e-6 ? std::optional<double>(demand / *idleAlong) : std::nullopt)
+            << decimal(maxAlong ? std::optional<double>(*maxAlong-demand) : std::nullopt);
+        numbers(row,{p.throttlePercent,p.thrustN});
+        row << decimal(idle ? std::optional<double>(idle->point.thrustN) : std::nullopt)
+            << decimal(result.maximum ? std::optional<double>(result.maximum->point.thrustN) : std::nullopt);
+    }
+    table.row(row);
+}
+
+void writeLoads(ValidationTable& force,ValidationTable& moment,ValidationTable& engines,
+                const QString& id,const char* state,const Sample& sample,bool gearLegs=false)
+{
+    const auto& s=sample.loads;
+    const auto along=pathAlong(s), normal=pathNormal(s);
+    auto putWrench=[&](const QString& group,const DiagnosticWrench& wrench,const DiagnosticComponent* c)
+    {
+        QStringList row{id,QString::fromLatin1(state),group};
+        vectorFields(row,wrench.force);
+        numbers(row,{wrench.force*along,wrench.force*normal});
+        if (c)
+        {
+            numbers(row,{-(c->profileDragForce*along),-(c->inducedDragForce*along),-(c->controlDragForce*along),
+                c->area,static_cast<double>(c->panels)});
+            if (c->area>0) vectorFields(row,c->wakeSum/c->area);
+        }
+        force.row(row);
+        row={id,QString::fromLatin1(state),group};
+        vectorFields(row,wrench.moment);
+        if (c)
+        {
+            vectorFields(row,c->intrinsicMoment);
+            vectorFields(row,wrench.moment-c->intrinsicMoment);
+        }
+        moment.row(row);
+    };
+    for (std::size_t i=0;i<s.components.size();++i)
+        putWrench(QString::fromLatin1(forceGroupNames[i]),s.components[i].wrench,&s.components[i]);
+    if (gearLegs)
+    {
+        constexpr std::array labels{"Nose gear drag","Left main gear drag","Right main gear drag"};
+        for (std::size_t i=0;i<labels.size();++i)
+            putWrench(QString::fromLatin1(labels[i]),s.gearLegWrenches[i],nullptr);
+    }
+    putWrench(QStringLiteral("Total"),s.total,nullptr);
+    putWrench(QStringLiteral("Reconciliation residual"),s.residual,nullptr);
+    putWrench(QStringLiteral("Integration adjustment"),s.integrationAdjustment,nullptr);
+    for (std::size_t i=0;i<sample.engines.size();++i)
+    {
+        const auto& e=sample.engines[i];
+        QStringList row{id,QString::fromLatin1(state),QString::number(i+1)};
+        numbers(row,{e.throttle,e.thrust,e.pitch,s.calibrationEngineWrenches[i].force*along});
+        row << decimal(e.commandedN1) << decimal(e.n1) << decimal(e.n2) << decimal(e.n3)
+            << decimal(e.rpm) << decimal(e.horsepower) << decimal(e.availableThrust);
+        engines.row(row);
+    }
+}
+}
+namespace
+{
+constexpr int validationHz=60;
+constexpr double validationDt=1./validationHz;
+constexpr double missing=std::numeric_limits<double>::quiet_NaN();
+const std::array<const char*,8> responseLabels{"Undisturbed","ElevatorPulse","TASFaster5pct","TASSlower5pct",
+    "PitchUp1deg","PitchDown1deg","Bank5deg","Sideslip2deg"};
+
+struct MotionResult
+{
+    QString status="Completed", detail, dynamicsSummary;
+    double seconds=0, targetTime=missing, initialRollAcceleration=missing;
+    double peakRoll=0, maxBank=0, maxYaw=0, maxBeta=0, energyChange=missing;
+    double finalIas=missing, finalTas=missing, finalGamma=missing, finalVertical=missing;
+    double maxLimiter=0, targetLeft=0, actualLeft=0, actualRight=0;
+};
+
+MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
+                            const ValidatedTrim& trim,ValidationMotion motion,double rawRoll=0,double processed=0,
+                            bool gearDiagnostics=false)
+{
+    MotionResult result;
+    if (!trim.usable || !trim.sample || trim.status!="Converged")
+    {
+        result.status="Skipped";
+        result.detail="A usable equilibrium did not converge.";
+        return result;
+    }
+    auto aircraft=create(test.input.aircraft);
+    if (!aircraft || !aircraft->ready())
+    {
+        result.status="Unsupported";
+        result.detail="Isolated aircraft geometry is unavailable.";
+        return result;
+    }
+    auto& body=aircraft->body();
+    const auto& equilibrium=trim.sample->point;
+    const auto base=solutionControls(test.input.aircraft,equilibrium);
+    const GPSLocation origin(testOrigin,static_cast<float>(c.altitudeM));
+    body.reset();
+    setPose(body,c,equilibrium,origin,0,{},{});
+    if (!aircraft->configure(c,equilibrium.throttlePercent))
+    {
+        result.status="Numerically failed";
+        result.detail="Could not initialise physical gear, flaps or engine.";
+        return result;
+    }
+    aircraft->applyControls(base,true);
+    const bool rollTest=motion==ValidationMotion::RollCommand;
+    const bool gearTransition=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract;
+    if (motion==ValidationMotion::Faster || motion==ValidationMotion::Slower)
+        body.setVelocity(body.velocity()*(motion==ValidationMotion::Faster ? 1.05 : .95));
+    if (motion==ValidationMotion::NoseUp || motion==ValidationMotion::NoseDown || motion==ValidationMotion::Bank)
+    {
+        const double pitch=motion==ValidationMotion::NoseUp ? 1 : motion==ValidationMotion::NoseDown ? -1 : 0;
+        body.setOrientation(origin.makeQOrientation()*MathSupport<double>::MakeQ(equilibrium.pitchDeg+pitch,0,
+            motion==ValidationMotion::Bank ? 5 : 0));
+    }
+    if (motion==ValidationMotion::Beta)
+    {
+        constexpr double beta=2*radians;
+        const Vector3D forward(0,std::sin(c.flightPathDeg*radians),-std::cos(c.flightPathDeg*radians));
+        body.setVelocity(QVRotate(origin.makeQOrientation(),
+            c.tasMps*(std::cos(beta)*forward+Vector3D(std::sin(beta),0,0))));
+    }
+    body.GSRigidBody::update(0);
+    const auto surfaces=aircraft->surfaces();
+    const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 25;
+    const double elevatorLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 35;
+    result.targetLeft=aileronLimit*processed;
+    const int duration=rollTest ? 4 : gearTransition ? 20 :
+        motion==ValidationMotion::Idle ? 60 : test.input.test==A320TrimCase::Cruise ? 180 : 60;
+    QString telemetryHeader=QString::fromLatin1(
+        "case_id,parent_case_id,time_s,mass_kg,configuration,altitude_m,IAS_proxy_kt,TAS_kt,Mach,pitch_deg,bank_deg,heading_deg,AoA_deg,beta_deg,gamma_deg,vertical_mps,"
+        "pitch_rate_rad_s,yaw_rate_rad_s,roll_rate_rad_s,raw_roll,processed_roll,aileron_left_target_deg,aileron_right_target_deg,aileron_left_deg,aileron_right_deg,"
+        "elevator_target_deg,elevator_left_deg,elevator_right_deg,trim_left_deg,trim_right_deg,slat_deg,flap_deg,gear_fraction,"
+        "left_wing_lift_N,right_wing_lift_N,left_tail_lift_N,right_tail_lift_N,drag_N,propulsion_along_N,gravity_along_N,parallel_residual_N,normal_residual_N,"
+        "body_x_pitch_Nm,body_y_yaw_Nm,body_z_roll_Nm,limiter_Nm,parallel_acceleration_mps2,specific_energy_J_kg,"
+        "engine1_throttle_pct,engine1_thrust_N,engine1_N1_pct,engine1_N2_pct,engine1_N3_pct,engine1_RPM,engine1_shaft_hp,"
+        "engine2_throttle_pct,engine2_thrust_N,engine2_N1_pct,engine2_N2_pct,engine2_N3_pct,engine2_RPM,engine2_shaft_hp,"
+        "engine3_throttle_pct,engine3_thrust_N,engine3_N1_pct,engine3_N2_pct,engine3_N3_pct,engine3_RPM,engine3_shaft_hp,"
+        "engine4_throttle_pct,engine4_thrust_N,engine4_N1_pct,engine4_N2_pct,engine4_N3_pct,engine4_RPM,engine4_shaft_hp,"
+        "left_wing_lift_change_N,right_wing_lift_change_N");
+    for (const auto* group:forceGroupNames)
+        for (const auto* axis:{"Fx_N","Fy_N","Fz_N","Mx_Nm","My_Nm","Mz_Nm"})
+            telemetryHeader+=QStringLiteral(",%1_%2").arg(QString::fromLatin1(group),QString::fromLatin1(axis));
+    if (gearDiagnostics)
+        telemetryHeader+=QStringLiteral(",gear_command_down,gear_drag_N,nose_gear_drag_N,left_main_gear_drag_N,right_main_gear_drag_N");
+    ValidationTable telemetry(folder,id,telemetryHeader.toLatin1().constData());
+    Evaluation eval(test.input.aircraft,*aircraft);
+    std::vector<A320DynamicSample> samples;
+    const double initialRate=body.angularVelocity().z;
+    double energy0=missing;
+    for (int step=0;step<=duration*validationHz;++step)
+    {
+        auto controls=base;
+        if (motion==ValidationMotion::Elevator && step<validationHz/2)
+            controls.elevator=std::clamp(controls.elevator+2,-elevatorLimit,elevatorLimit);
+        if (rollTest && step>0) controls.aileron=result.targetLeft;
+        if (motion==ValidationMotion::Idle && step==1) body.setPower(0);
+        if (gearTransition && step==2*validationHz)
+        {
+            auto* airbus=dynamic_cast<BAAirbus320JSONRigidBody*>(&body);
+            if (!airbus || !airbus->toggleLandingGear())
+            {
+                result.status="Terminated";
+                result.detail="The normal landing-gear command was rejected.";
+                break;
+            }
+        }
+        aircraft->applyControls(controls,false);
+        aircraft->step(step ? validationDt : 0);
+        const auto& s=aircraft->snapshot();
+        const double alt=body.Height(), speed=body.velocity().Magnitude();
+        if (!finite(s.total.force)||!finite(s.total.moment)||!finite(body.getEuler())||!finite(body.angularVelocity())||
+            !std::isfinite(alt)||!std::isfinite(speed))
+        {
+            result.status="Numerically failed";
+            result.detail="Non-finite kinematics or loads.";
+            break;
+        }
+        if (alt<=30 || load(s,ForceGroup::Ground).wrench.force.Magnitude()>1)
+        {
+            result.status="Terminated";
+            result.detail="Reached the 30 m empty-world ground buffer or encountered contact.";
+            break;
+        }
+        if (speed>=AirProperties::SpeedOfSound(alt,0) || alt>20000 || speed<10 ||
+            (rollTest && std::abs(s.attitudeDeg.y)>=65))
+        {
+            result.status="Terminated";
+            result.detail="Exceeded speed, altitude or roll-test bank envelope.";
+            break;
+        }
+        result.seconds=step*validationDt;
+        result.actualLeft=surfaces.aileronL->getDeflection();
+        result.actualRight=surfaces.aileronR->getDeflection();
+        if (step==1) result.initialRollAcceleration=(body.angularVelocity().z-initialRate)/validationDt;
+        if (rollTest && step>0 && !std::isfinite(result.targetTime) &&
+            std::abs(result.actualLeft-result.targetLeft)<.01 && std::abs(result.actualRight+result.targetLeft)<.01)
+            result.targetTime=result.seconds;
+        result.peakRoll=std::max(result.peakRoll,std::abs(s.rates.z));
+        result.maxBank=std::max(result.maxBank,std::abs(s.attitudeDeg.y));
+        result.maxYaw=std::max(result.maxYaw,std::abs(std::remainder(s.attitudeDeg.z,360.0)));
+        result.maxBeta=std::max(result.maxBeta,std::abs(s.sideslip));
+        result.maxLimiter=std::max(result.maxLimiter,s.integrationAdjustment.moment.Magnitude());
+        result.finalIas=s.ias/knot;
+        result.finalTas=s.tas/knot;
+        result.finalGamma=s.flightPathDeg;
+        result.finalVertical=s.verticalSpeedMps;
+        const double energy=gravity*s.altitude+.5*s.tas*s.tas;
+        if (!std::isfinite(energy0)) energy0=energy;
+        result.energyChange=energy-energy0;
+        if (!rollTest && step%3!=0) continue;
+        const auto sample=eval.assemble(equilibrium);
+        const auto along=pathAlong(s), normal=pathNormal(s);
+        QStringList row{id,test.id,decimal(result.seconds),decimal(s.mass),QString::number(s.flapConfiguration)};
+        numbers(row,{s.altitude,s.ias/knot,s.tas/knot,s.mach,s.attitudeDeg.x,s.attitudeDeg.y,s.attitudeDeg.z,s.aoa,s.sideslip,
+            s.flightPathDeg,s.verticalSpeedMps,s.rates.x,s.rates.y,s.rates.z,rawRoll,processed,controls.aileron,-controls.aileron,
+            result.actualLeft,result.actualRight,controls.elevator,s.elevatorLeft,s.elevatorRight,s.trimLeft,s.trimRight});
+        row << decimal(s.slat) << decimal(s.flap);
+        numbers(row,{s.gearExtension,load(s,ForceGroup::LeftWing).wrench.force*normal,load(s,ForceGroup::RightWing).wrench.force*normal,
+            load(s,ForceGroup::LeftTail).wrench.force*normal,load(s,ForceGroup::RightTail).wrench.force*normal,
+            sample.point.dragN,propulsion(s)*along,load(s,ForceGroup::Gravity).wrench.force*along,s.total.force*along,s.total.force*normal,
+            s.total.moment.x,s.total.moment.y,s.total.moment.z,s.integrationAdjustment.moment.Magnitude(),(s.total.force*along)/s.mass,energy});
+        for (std::size_t i=0;i<4;++i)
+            if (i<sample.engines.size())
+            {
+                const auto& e=sample.engines[i];
+                numbers(row,{e.throttle,e.thrust});
+                row << decimal(e.n1) << decimal(e.n2) << decimal(e.n3) << decimal(e.rpm) << decimal(e.horsepower);
+            }
+            else for (int field=0;field<7;++field) row << QString();
+        const auto& initial=trim.sample->loads;
+        numbers(row,{load(s,ForceGroup::LeftWing).wrench.force*normal-load(initial,ForceGroup::LeftWing).wrench.force*pathNormal(initial),
+                     load(s,ForceGroup::RightWing).wrench.force*normal-load(initial,ForceGroup::RightWing).wrench.force*pathNormal(initial)});
+        for (const auto& component:s.components)
+        {
+            vectorFields(row,component.wrench.force);
+            vectorFields(row,component.wrench.moment);
+        }
+        if (gearDiagnostics)
+        {
+            numbers(row,{double(s.gearCommandedDown),sample.gearDrag});
+            for (const auto& leg:s.gearLegWrenches)
+                row<<decimal(-(leg.force*along));
+        }
+        telemetry.row(row);
+        if (!rollTest) samples.push_back({result.seconds,s});
+    }
+    telemetry.finish();
+    if (!samples.empty()) result.dynamicsSummary=summariseCalibrationDynamics(c,equilibrium,samples,result.seconds);
+    return result;
+}
+
+std::vector<ValidationCase> validationCases(Aircraft a)
+{
+    const QString prefix=QString::fromLatin1(profile(a).name);
+    std::vector<ValidationCase> cases;
+    auto push=[&](QString suffix,QString suite,A320TrimCase test,double mass,double alt,double speed,int config,bool gear,double gamma)
+    {
+        cases.push_back({prefix+QLatin1Char('_')+suffix,suite,{a,test,mass,alt,speed,config,gamma,gear}});
+    };
+    auto cruise=[&](const char* suffix,double mass,double alt,double speed)
+    {
+        push(QString::fromLatin1(suffix),"Baseline",A320TrimCase::Cruise,mass,alt,speed,0,a==Aircraft::SR22,0);
+    };
+    auto approach=[&](QString suffix,QString suite,double mass,double speed,int config,bool gear)
+    {
+        push(suffix,suite,A320TrimCase::Approach,mass,1000,speed,config,gear,-3);
+    };
+    if (a==Aircraft::A320)
+    {
+        cruise("BASE_A",42800,38000,.78); cruise("BASE_B",62500,38000,.78);
+        approach("BASE_C","Baseline",42800,120,4,true); approach("BASE_D","Baseline",62500,135,4,true);
+    }
+    else if (a==Aircraft::A380)
+    {
+        cruise("BASE_A",400000,35000,.85); cruise("BASE_B",500000,38000,.85);
+        approach("BASE_C","Baseline",400000,150,4,true); approach("BASE_D","Baseline",400000,150,5,true);
+    }
+    else
+    {
+        cruise("BASE_A",1400,3000,160); cruise("BASE_B",1600,8000,160);
+        approach("BASE_C","Baseline",1600,85,2,true); approach("BASE_D","Baseline",1250,75,2,true);
+    }
+    const std::vector<double> masses=a==Aircraft::A320 ? std::vector<double>{42800,55000,62500} :
+        a==Aircraft::A380 ? std::vector<double>{350000,400000} : std::vector<double>{1250,1400,1600};
+    const std::vector<double> speeds=a==Aircraft::A320 ? std::vector<double>{120,130,135,145,160} :
+        a==Aircraft::A380 ? std::vector<double>{135,150,165} : std::vector<double>{75,85,95};
+    int index=0;
+    for (double m:masses)
+        for (double v:speeds)
+            for (int c=0;c<3;++c)
+                for (bool gear:{false,true})
+                {
+                    if (a==Aircraft::SR22 && !gear) continue;
+                    approach(QStringLiteral("AP_%1").arg(++index,3,10,QLatin1Char('0')),"Approach matrix",m,v,
+                             a==Aircraft::SR22 ? c : c+3,gear);
+                }
+    // Separate level, clean reference for the roll-authority tests.
+    const double speed=a==Aircraft::A320 ? 180 : a==Aircraft::A380 ? 210 : 95;
+    const double mass=a==Aircraft::A320 ? 55000 : a==Aircraft::A380 ? 400000 : 1400;
+    const double speedInput=a==Aircraft::SR22 ? speed : AirProperties::TAS(speed,3000*foot,0)*knot/AirProperties::SpeedOfSound(3000*foot,0);
+    push("ROLL_LOW","Roll reference",A320TrimCase::Cruise,mass,3000,speedInput,0,a==Aircraft::SR22,0);
+    return cases;
+}
+}
+namespace
+{
+void writeSweep(const ValidationCase& seed, ValidationTable& sweep, ValidationTable& manifest)
+{
+    const auto condition=conditionFor(seed.input);
+    for (std::size_t index=0;index<profile(seed.input.aircraft).configurations.size();++index)
+    {
+        ValidationCase test=seed;
+        test.id+=QStringLiteral("_C%1").arg(index);
+        test.suite="Polar sweep";
+        test.input.configuration=static_cast<int>(index);
+        int accepted=0;
+        try
+        {
+            auto airframe=create(test.input.aircraft);
+            if (!condition || !airframe || !airframe->ready())
+            {
+                manifest.row(caseFields(test)+QStringList{"Unsupported","Aircraft or test condition unavailable."});
+                continue;
+            }
+            Evaluation eval(test.input.aircraft,*airframe);
+            auto c=*condition;
+            const auto& model=profile(test.input.aircraft);
+            configureCondition(c,test.input.aircraft,static_cast<int>(index));
+            c.flightPathDeg=0;
+            const double span=test.input.aircraft==Aircraft::A320 ? 34.10 : test.input.aircraft==Aircraft::A380 ? 79.75 : 11.68;
+            std::vector<std::optional<Sample>> values;
+            std::size_t peak=0;
+            for (int i=0;i<=64;++i)
+            {
+                const double alpha=-8+.5*i;
+                const auto sample=eval.sample(c,pointFor(c,{alpha,0,0},{}),{});
+                if (sample)
+                {
+                    ++accepted;
+                    if (!values.size() || !values[peak] || sample->cl>values[peak]->cl) peak=values.size();
+                }
+                values.push_back(sample);
+            }
+            for (std::size_t i=0;i<values.size();++i)
+            {
+                QStringList row{test.id+QStringLiteral("_%1").arg(i,2,10,QLatin1Char('0')),test.id,
+                    QString::fromLatin1(model.name),QString::fromLatin1(model.configurations[index].label)};
+                numbers(row,{c.massKg,c.altitudeM,c.iasKnots,c.tasMps/knot,c.mach,double(c.gearDown),-8+.5*i,c.flapDeg,c.slatDeg});
+                if (const auto& s=values[i])
+                {
+                    row << (i>peak ? "Post sampled peak" : i==peak ? "Sampled peak" : "Evaluated");
+                    const double qS=s->loads.dynamicPressure*model.referenceArea;
+                    const auto a=pathAlong(s->loads), n=pathNormal(s->loads);
+                    const auto& l=load(s->loads,ForceGroup::LeftWing);
+                    const auto& r=load(s->loads,ForceGroup::RightWing);
+                    Vector3D aeroMoment;
+                    for (const auto group : {ForceGroup::LeftWing,ForceGroup::RightWing,ForceGroup::LeftTail,
+                                             ForceGroup::RightTail,ForceGroup::Fin,ForceGroup::GearDrag})
+                        aeroMoment+=load(s->loads,group).wrench.moment;
+                    numbers(row,{s->cl,s->cd,s->cm,aeroMoment.z/(qS*span),aeroMoment.y/(qS*span),
+                        s->cd>0?s->cl/s->cd:missing,s->aeroPitchNm,s->profileDrag,s->inducedDrag,s->controlDrag,s->gearDrag,
+                        l.wrench.force*n,r.wrench.force*n,-l.wrench.force*a,-r.wrench.force*a,l.wrench.moment.z,r.wrench.moment.z});
+                }
+                else row<<"Numerically failed";
+                sweep.row(row);
+            }
+            manifest.row(caseFields(test)+QStringList{accepted==65 ? "Completed" : accepted ? "Partial" : "Numerically failed",
+                QStringLiteral("%1/65 samples. Flaps and slats fixed at supplied angles. Torque-limiter rejections: %2 (max %3 N m).")
+                    .arg(accepted).arg(eval.limiterEvents).arg(eval.maxLimiter,0,'f',1)});
+        }
+        catch (const std::exception& e)
+        {
+            manifest.row(caseFields(test)+QStringList{"Numerically failed",QString::fromUtf8(e.what())});
+        }
+    }
+}
+
+bool idleSelection(const ValidationCase& test)
+{
+    const auto& i=test.input;
+    if (test.suite!="Approach matrix" || !i.gearDown.value_or(false)) return false;
+    if (i.aircraft==Aircraft::A320)
+    {
+        const double speed=i.massKg==42800 ? 120 : i.massKg==55000 ? 130 : 135;
+        return i.speed==speed && (i.configuration==3||i.configuration==4||(i.configuration==5&&i.massKg==62500));
+    }
+    if (i.aircraft==Aircraft::A380)
+        return i.speed==150 && (i.configuration==4||(i.configuration==5&&i.massKg==400000));
+    return i.configuration==2 && ((i.massKg==1250&&i.speed==75)||(i.massKg==1600&&i.speed==85));
+}
+
+void writeVisualFixture(Aircraft a,const QDir& dir,ValidationTable& manifest,const ValidationCase& reference)
+{
+    auto fields=caseFields(reference);
+    fields[0]+="_VISUAL_FIXTURE";
+    fields[1]="Visual replay fixture";
+    try
+    {
+        auto aircraft=create(a);
+        const auto source=conditionFor(reference.input);
+        if (!source || !aircraft || !aircraft->ready())
+        {
+            manifest.row(fields+QStringList{"Unsupported","Aircraft or scenario unavailable."});
+            return;
+        }
+        auto condition=*source;
+        condition.gearDown=true;
+        auto& body=aircraft->body();
+        const GPSLocation position(36.1498,-5.3506,95);
+        A320TrimPoint point;
+        setPose(body,condition,point,position,90,{},{});
+        body.setVelocity({});
+        body.GSRigidBody::update(0);
+        if (!aircraft->configure(condition,0))
+        {
+            manifest.row(fields+QStringList{"Unsupported","Could not configure the visual fixture."});
+            return;
+        }
+        body.getFlightRecorder().reset();
+        const std::array<Controls,6> stages{{{},{0,0,20},{0,0,-20},{0,15,0},{8,0,0},{8,-15,0}}};
+        for (const auto& controls:stages)
+        {
+            aircraft->applyControls(controls,true);
+            for (int frame=0;frame<80;++frame) aircraft->record(.05);
+        }
+        const auto file=dir.filePath(QString::fromLatin1(profile(a).name)+QStringLiteral("_LXGB_VisualControlFixture.bin"));
+        if (!ReplayLibrary::save(body,file,QStringLiteral("LXGB")))
+            throw std::runtime_error("Could not publish the visual fixture BIN.");
+        manifest.row(fields+QStringList{"Completed","Synthetic held actuator poses for renderer inspection only. Six four-second stages."});
+    }
+    catch (const std::exception& e)
+    {
+        manifest.row(fields+QStringList{"Numerically failed",QString::fromUtf8(e.what())});
+    }
+}
+
+void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,ValidationTable& summary)
+{
+    const auto trimHeader=QString::fromLatin1(caseHeader)+
+        ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,"
+        "parallel_residual_N,normal_residual_N,pitch_residual_Nm,side_N,roll_Nm,yaw_Nm,TAS_kt,Mach,density_kg_m3,pressure_Pa,temperature_lapse_K,temperature_turbofan_K,profile_N,induced_N,control_N,gear_N,limiter_Nm,actual_flap_deg,actual_slat_deg,local_sampled_peak_CL,local_sampled_peak_AoA_deg,margin_to_sampled_peak_deg";
+    ValidationTable baseline(dir,"BaselineTrim",trimHeader.toLatin1().constData());
+    ValidationTable matrix(dir,"ApproachMatrix",trimHeader.toLatin1().constData());
+    ValidationTable approach(dir,"ApproachIdleThrust",(QString::fromLatin1(caseHeader)+
+        ",status,sample_basis,classification,required_propulsive_along_N,actual_propulsive_along_N,gravity_along_N,aero_drag_N,parallel_residual_N,normal_residual_N,pitch_residual_Nm,"
+        "lift_N,L_D,pitch_deg,AoA_deg,trim_deg,elevator_deg,idle_along_N,max_along_N,required_minus_idle_N,required_to_idle_ratio,max_margin_N,throttle_pct,thrust_N,idle_thrust_N,max_thrust_N").toLatin1().constData());
+    ValidationTable force(dir,"ForceBreakdown",
+        "case_id,state,component,body_Fx_N,body_Fy_N,body_Fz_N,parallel_N,normal_N,profile_drag_along_N,induced_drag_along_N,control_drag_along_N,area_m2,panels,avg_wake_x_mps,avg_wake_y_mps,avg_wake_z_mps");
+    ValidationTable moment(dir,"MomentBreakdown",
+        "case_id,state,component,pitch_Mx_Nm,yaw_My_Nm,roll_Mz_Nm,intrinsic_Mx_Nm,intrinsic_My_Nm,intrinsic_Mz_Nm,force_arm_Mx_Nm,force_arm_My_Nm,force_arm_Mz_Nm");
+    ValidationTable engines(dir,"Engines",
+        "case_id,state,engine,throttle_pct,thrust_N,pitch_Nm,parallel_N,commanded_N1_pct,N1_pct,N2_pct,N3_pct,RPM,estimated_shaft_hp,available_thrust_N");
+    ValidationTable derivativesFile(dir,"StabilityDerivatives",
+        "case_id,quantity,units,input,perturbation_scale,minus_offset,plus_offset,value,status");
+    ValidationTable sweep(dir,"AerodynamicSweeps",
+        "case_id,parent_case_id,aircraft,config,mass_kg,altitude_m,IAS_proxy_kt,TAS_kt,Mach,gear_down,AoA_deg,flap_deg,slat_deg,status,CL,CD,Cm,Cl_roll,Cn_yaw,L_D,pitch_Nm,profile_N,induced_N,control_N,gear_N,left_wing_lift_N,right_wing_lift_N,left_wing_drag_N,right_wing_drag_N,left_wing_roll_Nm,right_wing_roll_Nm");
+    ValidationTable dynamicsFile(dir,"DynamicTestSummary",
+        "case_id,parent_case_id,disturbance,status,seconds,detail,final_IAS_kt,final_TAS_kt,final_gamma_deg,final_vertical_mps,peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm,energy_change_J_kg,oscillation_and_deviation_summary");
+    ValidationTable rollFile(dir,"RollAuthority",
+        "case_id,parent_case_id,status,detail,raw_mouse_fraction,processed_roll_fraction,left_target_deg,right_target_deg,final_left_actual_deg,final_right_actual_deg,seconds,seconds_to_target,first_step_roll_acceleration_rad_s2,peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm");
+    ValidationTable parameters(dir,"ModelParameters","case_id,left_wing_planform_m2,right_wing_planform_m2,left_tail_planform_m2,right_tail_planform_m2,left_wing_strips,right_wing_strips,left_tail_strips,right_tail_strips,Ixx_kg_m2,Iyy_kg_m2,Izz_kg_m2,CGx_m,CGy_m,CGz_m");
+    const auto cases=validationCases(a);
+    if (a!=Aircraft::SR22)
+        writeVisualFixture(a,dir,manifest,cases[2]);
+    std::vector<std::pair<ValidationCase,ValidatedTrim>> assessed;
+
+    for (const auto& test:cases)
+    {
+        ValidatedTrim trim;
+        try
+        {
+            const auto c=conditionFor(test.input);
+            auto airframe=create(a);
+            if (!c||!airframe||!airframe->ready())
+            {
+                trim.status="Unsupported";
+                trim.note="Scenario or aircraft model unavailable.";
+            }
+            else
+            {
+                Evaluation eval(a,*airframe);
+                trim=measureTrim(eval,test,*c);
+                if (trim.sample)
+                {
+                    writeLoads(force,moment,engines,test.id,trim.usable ? "Equilibrium" : "Candidate",*trim.sample);
+                    if (trim.idle) writeLoads(force,moment,engines,test.id,"Settled idle",*trim.idle);
+                    if (trim.maximum) writeLoads(force,moment,engines,test.id,"Settled maximum",*trim.maximum);
+                    if (trim.idleBalanced) writeLoads(force,moment,engines,test.id,"Idle normal-pitch equilibrium",*trim.idleBalanced);
+                }
+                if (test.suite=="Baseline" && trim.sample)
+                {
+                    QStringList meta{test.id};
+                    const auto wings=airframe->geometry();
+                    std::array<Planform,4> geometry;
+                    for (std::size_t i=0;i<geometry.size();++i) geometry[i]=planform(*wings[i]);
+                    for (const auto& item:geometry) meta<<decimal(item.area);
+                    for (const auto& item:geometry) meta<<QString::number(item.strips);
+                    vectorFields(meta,airframe->inertia());
+                    vectorFields(meta,trim.sample->loads.cg);
+                    parameters.row(meta);
+                    for (double scale : {1.,2.})
+                    {
+                        Result r{test.input};
+                        r.condition=*c; r.sample=trim.sample;
+                        derivatives(eval,r,scale);
+                        for (const auto& d:r.derivatives)
+                            derivativesFile.row({test.id,QString::fromLatin1(d.label),QString::fromLatin1(d.units),
+                                QString::fromLatin1(d.input),decimal(scale),decimal(d.minusOffset),decimal(d.plusOffset),
+                                decimal(d.value),d.value ? (trim.usable ? "Equilibrium" : "Candidate") : "Unsupported"});
+                    }
+                    if (!eval.model.independentTrim)
+                        derivativesFile.row({test.id,"Pitch moment vs trim","N m/deg","Stabiliser",{},{},{},{},"Unsupported"});
+                    auto derivativeCase=caseFields(test);
+                    derivativeCase[0]=test.id+"_DERIVATIVES";
+                    derivativeCase[1]="Stability derivatives";
+                    manifest.row(derivativeCase+QStringList{"Completed",trim.usable ? "Equilibrium; 1x and 2x perturbations." : "Candidate only; 1x and 2x perturbations."});
+                }
+                else if (test.suite=="Baseline")
+                {
+                    auto derivativeCase=caseFields(test);
+                    derivativeCase[0]=test.id+"_DERIVATIVES";
+                    derivativeCase[1]="Stability derivatives";
+                    manifest.row(derivativeCase+QStringList{"Skipped","No finite reference sample."});
+                }
+            }
+        }
+        catch (const std::exception& e)
+        {
+            trim.status="Numerically failed";
+            trim.note=QString::fromUtf8(e.what());
+            trim.usable=false;
+        }
+        manifest.row(caseFields(test)+QStringList{trim.status,trim.note});
+        summary.row(trimFields(test,trim));
+        if (test.suite=="Baseline") baseline.row(trimFields(test,trim));
+        if (test.suite=="Approach matrix") matrix.row(trimFields(test,trim));
+        if (test.input.test==A320TrimCase::Approach) writeApproach(approach,test,trim);
+        assessed.emplace_back(test,std::move(trim));
+    }
+    if (a==Aircraft::A320)
+    {
+        ValidationTable crossCheck(dir,"ExistingA320SolverCrossCheck",
+            "case_id,reference_case_id,status,existing_pitch_deg,existing_AoA_deg,existing_trim_deg,existing_throttle_pct,existing_thrust_N,batch_minus_existing_pitch_deg,batch_minus_existing_throttle_pct,batch_minus_existing_thrust_N,error");
+        for (std::size_t i=0;i<4;++i)
+        {
+            const auto& [test,batch]=assessed[i];
+            const QString id=test.id+"_EXISTING_SOLVER";
+            auto fields=caseFields(test);
+            fields[0]=id;
+            fields[1]="Existing A320 solver cross-check";
+            try
+            {
+                A320TrimSolver solver;
+                const auto& input=test.input;
+                const auto result=input.test==A320TrimCase::Approach ?
+                    solver.solveApproachAt(input.massKg,input.speed,input.altitudeFt*foot,input.approachFlightPathDeg) :
+                    solver.solve(input.test,input.massKg);
+                const auto& attempt=result.neutral.converged ? result.neutral : result.sustained;
+                QStringList row{id,test.id,attempt.converged ? "Converged" : "Non-converged"};
+                if (attempt.point && batch.sample)
+                {
+                    const auto& p=*attempt.point;
+                    const auto& q=batch.sample->point;
+                    numbers(row,{p.pitchDeg,p.aoaDeg,p.trimDeg,p.throttlePercent,p.thrustN,
+                        q.pitchDeg-p.pitchDeg,q.throttlePercent-p.throttlePercent,q.thrustN-p.thrustN});
+                    row<<QString::fromStdString(result.error);
+                }
+                crossCheck.row(row);
+                manifest.row(fields+QStringList{row[2],QString::fromStdString(result.error)});
+            }
+            catch (const std::exception& e)
+            {
+                crossCheck.row({id,test.id,"Numerically failed"});
+                manifest.row(fields+QStringList{"Numerically failed",QString::fromUtf8(e.what())});
+            }
+        }
+        crossCheck.finish();
+    }
+    std::fprintf(stdout,"%s trim complete. Running polars and dynamics.\n",profile(a).name);
+    std::fflush(stdout);
+    for (int ref:{0,2})
+    {
+        auto input=cases[ref];
+        input.id+=QStringLiteral("_POLAR");
+        writeSweep(input,sweep,manifest);
+    }
+    for (const auto& [test,trim]:assessed)
+    {
+        const auto c=conditionFor(test.input);
+        auto motion=[&](QString suffix,ValidationMotion mode,double raw=0,double processed=0)
+        {
+            const auto id=test.id+"_"+suffix;
+            MotionResult r;
+            try
+            {
+                if (c) r=validateMotion(dir,test,id,*c,trim,mode,raw,processed);
+                else { r.status="Unsupported"; r.detail="Scenario outside the model input range."; }
+            }
+            catch (const std::exception& e)
+            {
+                r.status="Numerically failed"; r.detail=QString::fromUtf8(e.what());
+            }
+            auto fields=caseFields(test);
+            fields[0]=id; fields[1]=mode==ValidationMotion::RollCommand ? "Roll authority" :
+                mode==ValidationMotion::Idle ? "Idle dynamics" : "Baseline dynamics";
+            manifest.row(fields+QStringList{r.status,r.detail});
+            if (mode==ValidationMotion::RollCommand)
+            {
+                QStringList row{id,test.id,r.status,r.detail};
+                numbers(row,{raw,processed,r.targetLeft,-r.targetLeft,r.actualLeft,r.actualRight,r.seconds,r.targetTime,
+                    r.initialRollAcceleration,r.peakRoll,r.maxBank,r.maxYaw,r.maxBeta,r.maxLimiter});
+                // Empty motion fields on a test that never established a reference state.
+                if (r.status=="Skipped"||r.status=="Unsupported")
+                    while (row.size()>6) row.removeLast();
+                rollFile.row(row);
+            }
+            else
+            {
+                QStringList row{id,test.id,suffix,r.status,decimal(r.seconds),r.detail};
+                numbers(row,{r.finalIas,r.finalTas,r.finalGamma,r.finalVertical,r.peakRoll,r.maxBank,r.maxYaw,r.maxBeta,r.maxLimiter,r.energyChange});
+                row<<r.dynamicsSummary;
+                dynamicsFile.row(row);
+            }
+        };
+        if (test.suite=="Baseline")
+            for (std::size_t i=0;i<responseLabels.size();++i)
+                motion(QString::fromLatin1(responseLabels[i]),static_cast<ValidationMotion>(i));
+        if (idleSelection(test))
+            motion("ThrottleToIdle",ValidationMotion::Idle);
+        if (test.id.endsWith("_BASE_A")||test.id.endsWith("_BASE_C")||test.id.endsWith("_ROLL_LOW"))
+        {
+            const auto settings=MouseJoystickSettings::defaultsFor(a==Aircraft::A320 ? MouseJoystickProfile::A320 :
+                a==Aircraft::A380 ? MouseJoystickProfile::A380 : MouseJoystickProfile::SR22);
+            for (int direction:{-1,1})
+                for (int percentage:{10,25,50,75,100})
+                {
+                    const double target=percentage/100.;
+                    double lo=0,hi=1;
+                    for (int i=0;i<52;++i)
+                    {
+                        const double midpoint=(lo+hi)/2;
+                        if (settings.map({midpoint,0}).roll<target) lo=midpoint;
+                        else hi=midpoint;
+                    }
+                    const double raw=direction*(target==1 ? 1 : hi);
+                    motion(QStringLiteral("Roll_%1%2").arg(direction<0 ? "L" : "R").arg(percentage),
+                        ValidationMotion::RollCommand,raw,settings.map({raw,0}).roll);
+                }
+        }
+    }
+    for (auto* f:{&baseline,&matrix,&approach,&force,&moment,&engines,&derivativesFile,&sweep,&dynamicsFile,&rollFile,&parameters})
+        f->finish();
+    std::fprintf(stdout,"%s validation complete.\n",profile(a).name);
+    std::fflush(stdout);
+}
+}
+
+int FlightCalibration::runValidationBatch(const QString& directory)
+{
+    try
+    {
+        if (QFileInfo::exists(directory) || !QDir().mkpath(directory))
+            throw std::runtime_error("Could not create a unique calibration results directory.");
+        if (!QFileInfo::exists(QStringLiteral("Models/BAA320/BAAirbusA320.body")))
+            throw std::runtime_error("Start the calibration executable from the simulator asset directory.");
+        const QDir out(directory);
+        ValidationTable manifest(out,"TestManifest",
+            (QString::fromLatin1(caseHeader)+",status,detail").toLatin1().constData());
+        ValidationTable summary(out,"Summary",
+            (QString::fromLatin1(caseHeader)+",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,parallel_residual_N,normal_residual_N,pitch_residual_Nm,side_N,roll_Nm,yaw_Nm,TAS_kt,Mach,density_kg_m3,pressure_Pa,temperature_lapse_K,temperature_turbofan_K,profile_N,induced_N,control_N,gear_N,limiter_Nm,actual_flap_deg,actual_slat_deg,local_sampled_peak_CL,local_sampled_peak_AoA_deg,margin_to_sampled_peak_deg").toLatin1().constData());
+        for (const auto aircraft:{Aircraft::A320,Aircraft::A380,Aircraft::SR22})
+        {
+            const auto folder=QString::fromLatin1(profile(aircraft).name);
+            if (!out.mkdir(folder)) throw std::runtime_error("Could not create aircraft result directory.");
+            try { validateAircraft(aircraft,QDir(out.filePath(folder)),manifest,summary); }
+            catch (const std::exception& e)
+            {
+                std::fprintf(stderr,"%s output failure: %s\n",profile(aircraft).name,e.what());
+                for (const auto& test:validationCases(aircraft))
+                {
+                    auto row=caseFields(test);
+                    row[0]+="_OUTPUT_FAILURE";
+                    manifest.row(row+QStringList{"Partial",QString::fromUtf8(e.what())});
+                }
+            }
+        }
+        summary.finish();
+        manifest.finish();
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf(stderr,"Calibration batch failed: %s\n",e.what());
+        return 2;
+    }
+}
+namespace
+{
+constexpr auto gearTrimColumns=
+    ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,"
+    "parallel_residual_N,normal_residual_N,pitch_residual_Nm,side_N,roll_Nm,yaw_Nm,TAS_kt,Mach,density_kg_m3,pressure_Pa,temperature_lapse_K,temperature_turbofan_K,profile_N,induced_N,control_N,gear_N,limiter_Nm,actual_flap_deg,actual_slat_deg,local_sampled_peak_CL,local_sampled_peak_AoA_deg,margin_to_sampled_peak_deg";
+
+void gearSensitivity(const QDir& dir, ValidationTable& manifest)
+{
+    ValidationTable table(dir,"GearDragSensitivity",
+        "case_id,reference_case_id,mass_kg,IAS_proxy_kt,altitude_ft,configuration,delta_CD_commanded,status,gear_drag_N,nose_drag_N,left_main_drag_N,right_main_drag_N,"
+        "total_drag_N,required_along_N,throttle_pct,left_N1_pct,right_N1_pct,left_N2_pct,right_N2_pct,pitch_deg,AoA_deg,trim_deg,elevator_deg,"
+        "gear_pitch_Nm,gear_roll_Nm,gear_yaw_Nm,idle_along_N,margin_above_idle_N,parallel_residual_N,normal_residual_N,pitch_residual_Nm");
+    const auto cases=validationCases(Aircraft::A320);
+    constexpr std::array candidates{0.30/A320HighLiftReference::referenceAreaM2,0.010,0.014,0.017,0.020};
+    for (int ref:{2,3})
+        for (std::size_t i=0;i<candidates.size();++i)
+        {
+            auto test=cases[ref];
+            test.id+=QStringLiteral("_GEAR_CD_%1").arg(i);
+            test.suite="Gear sensitivity";
+            const auto c=conditionFor(test.input);
+            QStringList row{test.id,cases[ref].id,decimal(test.input.massKg),decimal(test.input.speed),
+                decimal(test.input.altitudeFt),QStringLiteral("CONF 3"),decimal(candidates[i])};
+            QString status,detail;
+            try
+            {
+                auto aircraft=create(test.input.aircraft);
+                if (!c || !aircraft || !aircraft->ready())
+                    throw std::runtime_error("A320 geometry or approach inputs unavailable.");
+                auto& body=static_cast<BAAirbus320JSONRigidBody&>(aircraft->body());
+                FlightCalibrationAccess::setGearDragForSensitivity(body,candidates[i]);
+                Evaluation eval(test.input.aircraft,*aircraft);
+                const auto result=measureTrim(eval,test,*c);
+                status=result.status;
+                detail=result.note;
+                row<<status;
+                if (result.sample)
+                {
+                    const auto& s=*result.sample;
+                    const auto& p=s.point;
+                    const auto along=pathAlong(s.loads);
+                    const auto& gear=load(s.loads,ForceGroup::GearDrag).wrench;
+                    const double required=propulsion(s.loads)*along-p.alongN;
+                    numbers(row,{s.gearDrag});
+                    for (const auto& leg:s.loads.gearLegWrenches) row<<decimal(-(leg.force*along));
+                    numbers(row,{p.dragN,required,p.throttlePercent});
+                    row<<decimal(s.engines[0].n1)<<decimal(s.engines[1].n1)<<decimal(s.engines[0].n2)<<decimal(s.engines[1].n2);
+                    numbers(row,{p.pitchDeg,p.aoaDeg,p.trimDeg,p.elevatorDeg,gear.moment.x,gear.moment.z,gear.moment.y});
+                    if (result.idle)
+                    {
+                        const double idle=propulsion(result.idle->loads)*along;
+                        numbers(row,{idle,required-idle,p.alongN,p.normalN,p.pitchNm});
+                    }
+                }
+            }
+            catch (const std::exception& e)
+            {
+                status="Numerically failed";
+                detail=QString::fromUtf8(e.what());
+                if (row.size()==7) row<<status;
+            }
+            table.row(row);
+            manifest.row(caseFields(test)+QStringList{status,detail});
+        }
+    table.finish();
+}
+
+bool gearFixedStates(const QDir& dir, ValidationTable& manifest)
+{
+    ValidationTable table(dir,"GearDragFixedStateTests",
+        "case_id,group_id,direction,IAS_proxy_kt,TAS_kt,altitude_m,density_kg_m3,q_Pa,extension,exposure,expected_projected_drag_N,"
+        "measured_gear_drag_N,effective_delta_CD,nose_N,left_main_N,right_main_N,Fx_N,Fy_N,Fz_N,pitch_Nm,yaw_Nm,roll_Nm,"
+        "incremental_force_error_N,incremental_moment_error_Nm,per_leg_moment_arm_error_Nm,opposition_error_N,"
+        "symmetry_plane_yaw_Nm,symmetry_plane_roll_Nm,status");
+    bool passed=true;
+    constexpr int increments=28;
+    for (double speed:{0.,100.,120.,135.,160.,180.,200.})
+    {
+        DiagnosticWrench retracted;
+        std::array<double,increments+1> extending{};
+        for (bool retract:{false,true})
+        {
+            const auto direction=retract?QStringLiteral("Retract"):QStringLiteral("Extend");
+            const ValidationCase test{QStringLiteral("A320_FIXED_%1_%2").arg(speed).arg(direction),
+                "Gear fixed state",{Aircraft::A320,A320TrimCase::Approach,55000,1000,speed,4,-3.,retract}};
+            auto aircraft=create(Aircraft::A320);
+            if (!aircraft || !aircraft->ready())
+            {
+                manifest.row(caseFields(test)+QStringList{"Unsupported","A320 force geometry unavailable."});
+                passed=false;
+                continue;
+            }
+            auto& body=static_cast<BAAirbus320JSONRigidBody&>(aircraft->body());
+            const GPSLocation origin(testOrigin,1000*foot);
+            A320TrimCondition c;
+            c.massKg=test.input.massKg;
+            c.altitudeM=1000*foot;
+            c.iasKnots=speed;
+            c.tasMps=AirProperties::TAS(speed,c.altitudeM,0)*knot;
+            c.flightPathDeg=-3;
+            c.gearDown=retract;
+            configureCondition(c,Aircraft::A320,4);
+            A320TrimPoint point;
+            point.aoaDeg=5;
+            point.pitchDeg=2;
+            setPose(body,c,point,origin,0,{},{});
+            if (!aircraft->configure(c,0) || !body.toggleLandingGear())
+            {
+                manifest.row(caseFields(test)+QStringList{"Numerically failed","Unable to initialise the normal gear actuator."});
+                passed=false;
+                continue;
+            }
+            aircraft->applyControls({},true);
+            bool success=true;
+            const auto forcePoints=FlightCalibrationAccess::gearForcePoints(body);
+            std::array<double,increments+1> measured{};
+            for (int step=0;step<=increments;++step)
+            {
+                aircraft->step(0);
+                const auto& state=aircraft->snapshot();
+                const auto& gear=load(state,ForceGroup::GearDrag).wrench;
+                if (!retract && step==0) retracted=state.total;
+                const Vector3D along=pathAlong(state);
+                const double drag=-(gear.force*along);
+                const double q=state.dynamicPressure;
+                const double extension=state.gearExtension;
+                const double exposure=extension*extension*(3-2*extension);
+                Vector3D moment, legForce;
+                for (std::size_t i=0;i<forcePoints.size();++i)
+                {
+                    legForce+=state.gearLegWrenches[i].force;
+                    moment+=(forcePoints[i]-state.cg)^state.gearLegWrenches[i].force;
+                }
+                const double armError=(gear.moment-moment).Magnitude();
+                const double opposition=(gear.force+along*drag).Magnitude();
+                const auto incremental=state.total-retracted;
+                const auto forceError=(incremental.force-gear.force).Magnitude();
+                const auto momentError=(incremental.moment-gear.moment).Magnitude();
+                const auto centrelineMoment=gear.moment+(state.cg^gear.force);
+                const double coefficient=q>0 ? drag/(q*A320HighLiftReference::referenceAreaM2) : missing;
+                const double expectedFraction=double(retract ? increments-step : step)/increments;
+                const double prediction=q*A320HighLiftReference::referenceAreaM2*
+                    FlightCalibrationAccess::activeGearDragCoefficient()*exposure;
+                measured[step]=drag;
+                const bool valid=std::abs(extension-expectedFraction)<1e-12 && std::abs(drag-prediction)<1e-6 && armError<1e-6 &&
+                    opposition<1e-6 && (gear.force-legForce).Magnitude()<1e-6 && forceError<1e-5 && momentError<1e-4 &&
+                    (step==0 || (retract ? drag<=measured[step-1]+1e-8 : drag>=measured[step-1]-1e-8)) &&
+                    std::abs(centrelineMoment.y)<1e-6 && std::abs(centrelineMoment.z)<1e-6 &&
+                    (drag<=1e-8 ? gear.force.Magnitude()<1e-8 : gear.moment.x<0) &&
+                    (!retract || std::abs(drag-extending[increments-step])<1e-6);
+                success=success && valid;
+                const auto id=test.id+QStringLiteral("_%1").arg(step,2,10,QLatin1Char('0'));
+                QStringList row{id,test.id,direction};
+                numbers(row,{speed,state.tas/knot,state.altitude,state.density,q,extension,exposure});
+                // Write predicted q S delta-CD at the active source coefficient.
+                row<<decimal(prediction);
+                numbers(row,{drag,coefficient});
+                for (const auto& leg:state.gearLegWrenches) row<<decimal(-(leg.force*along));
+                vectorFields(row,gear.force);
+                vectorFields(row,gear.moment);
+                numbers(row,{forceError,momentError,armError,opposition,centrelineMoment.y,centrelineMoment.z});
+                row<<(valid ? "Passed" : "Failed");
+                table.row(row);
+                FlightCalibrationAccess::advanceGearActuator(body,AircraftLandingGear::travelSeconds/increments);
+            }
+            if (!retract) extending=measured;
+            manifest.row(caseFields(test)+QStringList{success ? "Passed" : "Failed",
+                "29 samples at identical pose and speed. Checks include normal actuator reversal and individual moment arms."});
+            passed=passed && success;
+        }
+    }
+    table.finish();
+    return passed;
+}
+}
+int FlightCalibration::runA320GearDragBatch(const QString& directory, bool sensitivityOnly)
+{
+    try
+    {
+        if (QFileInfo::exists(directory) || !QDir().mkpath(directory))
+            throw std::runtime_error("Could not create a unique gear calibration results directory.");
+        if (!QFileInfo::exists(QStringLiteral("Models/BAA320/BAAirbusA320.body")))
+            throw std::runtime_error("Start the calibration executable from the simulator asset directory.");
+        const QDir dir(directory);
+        ValidationTable manifest(dir,"TestManifest",(QString::fromLatin1(caseHeader)+",status,detail").toLatin1().constData());
+        gearSensitivity(dir,manifest);
+        if (sensitivityOnly)
+        {
+            manifest.finish();
+            return 0;
+        }
+        const bool fixedPassed=gearFixedStates(dir,manifest);
+        const auto trimHeader=(QString::fromLatin1(caseHeader)+QString::fromLatin1(gearTrimColumns)).toLatin1();
+        ValidationTable summary(dir,"Summary",trimHeader.constData());
+        ValidationTable baseline(dir,"BaselineTrim",trimHeader.constData());
+        ValidationTable matrix(dir,"ApproachMatrix",trimHeader.constData());
+        ValidationTable other(dir,"OtherAircraftRuns",trimHeader.constData());
+        ValidationTable approach(dir,"ApproachIdleThrust",(QString::fromLatin1(caseHeader)+
+            ",status,sample_basis,classification,required_propulsive_along_N,actual_propulsive_along_N,gravity_along_N,aero_drag_N,parallel_residual_N,normal_residual_N,pitch_residual_Nm,"
+            "lift_N,L_D,pitch_deg,AoA_deg,trim_deg,elevator_deg,idle_along_N,max_along_N,required_minus_idle_N,required_to_idle_ratio,max_margin_N,throttle_pct,thrust_N,idle_thrust_N,max_thrust_N").toLatin1().constData());
+        ValidationTable force(dir,"ForceBreakdown",
+            "case_id,state,component,body_Fx_N,body_Fy_N,body_Fz_N,parallel_N,normal_N,profile_drag_along_N,induced_drag_along_N,control_drag_along_N,area_m2,panels,avg_wake_x_mps,avg_wake_y_mps,avg_wake_z_mps");
+        ValidationTable moment(dir,"MomentBreakdown",
+            "case_id,state,component,pitch_Mx_Nm,yaw_My_Nm,roll_Mz_Nm,intrinsic_Mx_Nm,intrinsic_My_Nm,intrinsic_Mz_Nm,force_arm_Mx_Nm,force_arm_My_Nm,force_arm_Mz_Nm");
+        ValidationTable engines(dir,"Engines",
+            "case_id,state,engine,throttle_pct,thrust_N,pitch_Nm,parallel_N,commanded_N1_pct,N1_pct,N2_pct,N3_pct,RPM,estimated_shaft_hp,available_thrust_N");
+        constexpr auto trajectoryHeader="case_id,parent_case_id,disturbance,status,seconds,detail,final_IAS_kt,final_TAS_kt,final_gamma_deg,"
+            "final_vertical_mps,peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm,energy_change_J_kg,oscillation_and_deviation_summary";
+        ValidationTable dynamics(dir,"DynamicTestSummary",trajectoryHeader);
+        ValidationTable transition(dir,"GearTransitionSummary",trajectoryHeader);
+        auto cases=validationCases(Aircraft::A320);
+        cases.pop_back(); // The preceding batch's extra roll-authority reference.
+        for (auto a:{Aircraft::A380,Aircraft::SR22})
+        {
+            const auto references=validationCases(a);
+            for (int index:{0,2})
+            {
+                auto item=references[index];
+                item.suite="Other aircraft regression";
+                cases.push_back(std::move(item));
+            }
+        }
+        for (const auto& test:cases)
+        {
+            const auto c=conditionFor(test.input);
+            ValidatedTrim trim;
+            try
+            {
+                auto aircraft=create(test.input.aircraft);
+                if (!c || !aircraft || !aircraft->ready())
+                {
+                    trim.status="Unsupported";
+                    trim.note="Scenario or aircraft force geometry unavailable.";
+                }
+                else
+                {
+                    Evaluation eval(test.input.aircraft,*aircraft);
+                    trim=measureTrim(eval,test,*c);
+                    if (trim.sample)
+                    {
+                        const bool isA320=test.input.aircraft==Aircraft::A320;
+                        writeLoads(force,moment,engines,test.id,trim.usable ? "Equilibrium" : "Candidate",*trim.sample,isA320);
+                        if (trim.idle) writeLoads(force,moment,engines,test.id,"Settled idle",*trim.idle,isA320);
+                        if (trim.maximum) writeLoads(force,moment,engines,test.id,"Settled maximum",*trim.maximum,isA320);
+                        if (trim.idleBalanced) writeLoads(force,moment,engines,test.id,"Idle normal-pitch equilibrium",*trim.idleBalanced,isA320);
+                    }
+                }
+            }
+            catch (const std::exception& e)
+            {
+                trim.status="Numerically failed";
+                trim.note=QString::fromUtf8(e.what());
+                trim.usable=false;
+            }
+            manifest.row(caseFields(test)+QStringList{trim.status,trim.note});
+            const auto data=trimFields(test,trim);
+            summary.row(data);
+            if (test.suite=="Other aircraft regression")
+            {
+                other.row(data);
+                continue;
+            }
+            if (test.suite=="Baseline") baseline.row(data);
+            else matrix.row(data);
+            if (test.input.test==A320TrimCase::Approach) writeApproach(approach,test,trim);
+            const auto run=[&](const char* label, ValidationMotion motion)
+            {
+                const auto suffix=QString::fromLatin1(label);
+                const auto id=test.id+"_"+suffix;
+                MotionResult r;
+                try
+                {
+                    if (c) r=validateMotion(dir,test,id,*c,trim,motion,0,0,true);
+                    else { r.status="Unsupported"; r.detail="Scenario outside the model input range."; }
+                }
+                catch (const std::exception& e)
+                {
+                    r.status="Numerically failed";
+                    r.detail=QString::fromUtf8(e.what());
+                }
+                const bool gear=motion==ValidationMotion::GearExtend || motion==ValidationMotion::GearRetract;
+                auto fields=caseFields(test);
+                fields[0]=id;
+                fields[1]=gear ? "Gear transition" : motion==ValidationMotion::Idle ? "Idle dynamics" : "Baseline dynamics";
+                manifest.row(fields+QStringList{r.status,r.detail});
+                QStringList row{id,test.id,suffix,r.status,decimal(r.seconds),r.detail};
+                numbers(row,{r.finalIas,r.finalTas,r.finalGamma,r.finalVertical,r.peakRoll,r.maxBank,r.maxYaw,r.maxBeta,r.maxLimiter,r.energyChange});
+                row<<r.dynamicsSummary;
+                (gear ? transition : dynamics).row(row);
+            };
+            if (test.suite=="Baseline")
+            {
+                run("Undisturbed",ValidationMotion::Undisturbed);
+                if (test.input.test==A320TrimCase::Approach)
+                    run("ElevatorPulse",ValidationMotion::Elevator);
+            }
+            if (idleSelection(test))
+                run("ThrottleToIdle",ValidationMotion::Idle);
+            const auto& input=test.input;
+            const bool transitionReference=test.suite=="Approach matrix" && input.configuration==4 &&
+                input.speed==(input.massKg==42800 ? 120 : input.massKg==55000 ? 130 : 135);
+            if (transitionReference)
+            {
+                if (input.gearDown.value_or(false)) run("GearRetract",ValidationMotion::GearRetract);
+                else run("GearExtend",ValidationMotion::GearExtend);
+            }
+        }
+        for (auto* file:{&summary,&baseline,&matrix,&other,&approach,&force,&moment,&engines,&dynamics,&transition,&manifest})
+            file->finish();
+        std::fprintf(stdout,"A320 gear drag calibration finished. Fixed-state regression %s.\n",fixedPassed ? "passed" : "failed");
+        return fixedPassed ? 0 : 3;
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf(stderr,"A320 gear drag calibration failed: %s\n",e.what());
+        return 2;
+    }
 }

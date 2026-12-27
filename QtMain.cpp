@@ -1,9 +1,25 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "FlightCalibration.h"
 #include <QApplication>
+#include <QCoreApplication>
+#include <QString>
+#include <cstring>
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && (std::strcmp(argv[1], "--a320-gear-calibration") == 0 ||
+                      std::strcmp(argv[1], "--a320-gear-sensitivity") == 0))
+    {
+        const bool sensitivityOnly = std::strcmp(argv[1], "--a320-gear-sensitivity") == 0;
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runA320GearDragBatch(app.arguments().at(2), sensitivityOnly);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--calibration-batch") == 0)
+    {
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runValidationBatch(app.arguments().at(2));
+    }
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;

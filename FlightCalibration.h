@@ -8,7 +8,7 @@ class WorldSystem;
 
 namespace FlightCalibration
 {
-enum class Aircraft { A380, SR22 };
+enum class Aircraft { A380, SR22, A320 };
 struct Config { const char* label; double flap, slat; int lever; };
 struct Profile
 {
@@ -26,6 +26,7 @@ struct Input
     double massKg, altitudeFt, speed; // Mach or kt TAS in cruise, kt IAS in approach.
     int configuration;
     double approachFlightPathDeg = -3.0;
+    std::optional<bool> gearDown;
 };
 std::vector<Input> presets(Aircraft type, A320TrimCase test);
 
@@ -33,6 +34,7 @@ struct Engine
 {
     double throttle = 0, thrust = 0, pitch = 0;
     std::optional<double> commandedN1, n1, n2, n3, rpm, horsepower;
+    std::optional<double> availableThrust;
 };
 struct Sample
 {
@@ -75,4 +77,6 @@ Result run(const Input& input, bool trim, bool sweep);
 A320DynamicResult dynamics(const Input& input, A320Disturbance disturbance, const QString& directory, bool recordReplay);
 QString exportCsv(const Result& result, const QString& directory, QString& error);
 bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
+int runValidationBatch(const QString& directory);
+int runA320GearDragBatch(const QString& directory, bool sensitivityOnly);
 }
