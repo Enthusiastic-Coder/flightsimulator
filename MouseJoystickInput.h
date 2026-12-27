@@ -146,4 +146,8 @@ struct FlightControlDeflections
     // Roll and pitch report the left aileron and elevator angles in degrees.
     MouseJoystickAxes commanded;
     MouseJoystickAxes actual;
+    double rightAileronTarget = 0.0;
+    double rightAileronActual = 0.0;
+    double mouseAileronLimit = 0.0;
+    double currentMouseAileronLimit = 0.0;
 };

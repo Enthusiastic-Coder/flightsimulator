@@ -9,6 +9,11 @@
 #include <iostream>
 #include "WorldSystem.h"
 
+namespace
+{
+constexpr float mouseAileronLimit = 6.25f;
+}
+
 HarrierCustomForceGenerator::HarrierCustomForceGenerator()  {}
 
 void HarrierCustomForceGenerator::onApplyForce(Particle *p, double dt)
@@ -803,7 +808,7 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     if( isUsingMouse() )
     {
         const auto& input = scrn->mouseFlightInput();
-        const float roll = static_cast<float>(input.processed.roll * 6.25);
+        const float roll = static_cast<float>(input.processed.roll * mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * 15.0f);
         hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), roll, 0.0f);
         hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -roll, 0.0f);
@@ -845,8 +850,11 @@ std::optional<FlightControlDeflections> HarrierJSONRigidBody::flightControlDefle
 {
     float roll, pitch;
     readRollPitchCommands(roll, pitch);
+    auto* rightAileron = _right_wing.element(0)->controlSurfaceN(0);
     return FlightControlDeflections{{roll, pitch},
-        {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.controlSurface0()->getDeflection()}};
+        {_left_wing.element(0)->controlSurfaceN(0)->getDeflection(), _left_tail_wing.controlSurface0()->getDeflection()},
+        hydraulics().getDeflection(rightAileron), rightAileron->getDeflection(),
+        mouseAileronLimit, mouseAileronLimit};
 }
 
 void HarrierJSONRigidBody::updateCameraView()

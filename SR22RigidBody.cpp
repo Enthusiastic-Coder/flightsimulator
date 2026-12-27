@@ -19,6 +19,7 @@ const Vector3D wheelCentres[] = {{0.00051, 0.11294, -3.10483},
                                {-1.5415, 0.19547, -1.0627}, {1.5408, 0.19547, -1.0627}};
 constexpr double wheelRadii[] = {0.156, 0.1935, 0.1935};
 constexpr double wheelLoads[] = {266, 567, 567};
+constexpr float mouseAileronLimit = 20.0f;
 }
 
 SR22RigidBody::SR22RigidBody(Airport airport)
@@ -167,8 +168,11 @@ std::optional<FlightControlDeflections> SR22RigidBody::flightControlDeflections(
 {
     float roll, pitch;
     readRollPitchCommands(roll, pitch);
+    auto* rightAileron = rollSurface(_rightWing);
     return FlightControlDeflections{{roll, pitch},
-        {rollSurface(_leftWing)->getDeflection(), pitchSurface(_leftTail)->getDeflection()}};
+        {rollSurface(_leftWing)->getDeflection(), pitchSurface(_leftTail)->getDeflection()},
+        hydraulics().getDeflection(rightAileron), rightAileron->getDeflection(),
+        mouseAileronLimit, mouseAileronLimit};
 }
 
 void SR22RigidBody::setPower(float percent)
@@ -195,7 +199,7 @@ bool SR22RigidBody::onAsyncKeyPress(IScreenMouseInfo* screen, float dt)
     if (mouse)
     {
         const auto& input = screen->mouseFlightInput();
-        roll = static_cast<float>(input.processed.roll * 20.0);
+        roll = static_cast<float>(input.processed.roll * mouseAileronLimit);
         pitch = static_cast<float>(input.processed.pitch * 20.0);
         int x, y, width, height;
         screen->GetMousePos(x, y);

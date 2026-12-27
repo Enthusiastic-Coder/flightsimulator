@@ -1043,7 +1043,8 @@ void AerodynamicDiagnosticsWindow::buildMouseControls()
 
     auto* telemetry = section(root, tr("Live input and control surfaces"));
     _mouseStatus = note({}, telemetry);
-    _mouseTelemetry = table(telemetry, {tr("Stage"), tr("Roll / left aileron"), tr("Pitch / left elevator")}, 5, 120, 245);
+    _mouseTelemetry = table(telemetry,
+        {tr("Stage"), tr("Roll / left aileron"), tr("Right aileron"), tr("Pitch / left elevator")}, 7, 112, 245);
     showProfile(_mouseProfile->currentIndex());
     root->addStretch();
 }
@@ -1076,20 +1077,33 @@ void AerodynamicDiagnosticsWindow::refreshMouseControls()
         status(_mouseStatus, relative ? tr("Relative Mouse is active. Middle-click to centre. Left-click or press Escape to release.")
                                       : tr("Mouse control is active."), green);
 
-    const auto values = [this](int index, const QString& name, MouseJoystickAxes axes, int decimals, bool available) {
-        const auto number = [decimals, available](double axis) {
-            if (!available)
-                return QStringLiteral("—");
-            return (axis > 0.0 ? QStringLiteral("+") : QString()) + QString::number(axis, 'f', decimals);
+    const QString unavailable = QStringLiteral("—");
+    const auto values = [this, &unavailable](int index, const QString& name, MouseJoystickAxes axes,
+                                            int decimals, bool available, std::optional<double> right = std::nullopt) {
+        const auto number = [decimals, &unavailable](std::optional<double> axis) {
+            if (!axis)
+                return unavailable;
+            return (*axis > 0.0 ? QStringLiteral("+") : QString()) + QString::number(*axis, 'f', decimals);
         };
-        row(_mouseTelemetry, index, {name, number(axes.roll), number(axes.pitch)});
+        row(_mouseTelemetry, index, {name, available ? number(axes.roll) : unavailable,
+                                    available ? number(right) : unavailable,
+                                    available ? number(axes.pitch) : unavailable});
     };
+    const auto percentage = [](MouseJoystickAxes axes) { return MouseJoystickAxes{axes.roll * 100, axes.pitch * 100}; };
+    const auto deflection = surfaces.value_or(FlightControlDeflections{});
     values(0, relative ? tr("Accumulated raw mouse counts") : tr("Raw displacement (logical px)"),
            input.displacement, 2, !playback);
-    values(1, tr("Normalised input (−1 to +1)"), input.normalised, 4, !playback);
-    values(2, tr("Processed flight input (−1 to +1)"), live ? input.processed : MouseJoystickAxes{}, 4, surfaces && !playback);
-    values(3, tr("Commanded deflection (°)"), surfaces ? surfaces->commanded : MouseJoystickAxes{}, 3, surfaces && !playback);
-    values(4, tr("Actual surface deflection (°)"), surfaces ? surfaces->actual : MouseJoystickAxes{}, 3, surfaces.has_value());
+    values(1, tr("Normalised raw displacement (%)"), percentage(input.normalised), 2, !playback);
+    values(2, tr("Processed mouse command (%)"), percentage(live ? input.processed : MouseJoystickAxes{}),
+           2, surfaces && !playback);
+    values(3, tr("Target deflection (°)"), deflection.commanded, 3, surfaces && !playback, deflection.rightAileronTarget);
+    values(4, tr("Actual surface deflection (°)"), deflection.actual, 3, surfaces.has_value(), deflection.rightAileronActual);
+    const auto limit = [this, &unavailable](int index, const QString& label, double angle, bool available) {
+        const auto text = available ? tr("±%1").arg(angle, 0, 'f', 3) : unavailable;
+        row(_mouseTelemetry, index, {label, text, text, unavailable});
+    };
+    limit(5, tr("Configured mouse limit (°)"), deflection.mouseAileronLimit, surfaces.has_value());
+    limit(6, tr("Available mouse limit (°)"), deflection.currentMouseAileronLimit, surfaces && !playback);
 }
 
 void AerodynamicDiagnosticsWindow::buildPerformance()
