@@ -70,6 +70,7 @@ void AerodynamicCapture::resolveComponents(const GSRigidBody& body)
 {
     const auto total = worldWrench(body);
     _beforeIntegration = {body.toLocalFrame(total.force), body.toLocalFrame(total.moment)};
+    snapshot.beforeIntegration = _beforeIntegration;
     _componentSum = {};
     for (auto& engine : snapshot.calibrationEngineWrenches)
         engine = {body.toLocalFrame(engine.force), body.toLocalFrame(engine.moment)};

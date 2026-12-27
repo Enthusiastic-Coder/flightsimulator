@@ -97,7 +97,8 @@ A320TrimCondition cleanCondition(const CleanPolarCondition& polar)
 }
 
 std::vector<std::optional<Sample>> a380Polar(Evaluation& eval, const A320TrimCondition& c,
-    const QString& name, ValidationTable* polar, ValidationTable* sections, const PanelIds& ids, const QString& stage)
+    const QString& name, ValidationTable* polar, ValidationTable* sections, const PanelIds& ids, const QString& stage,
+    ValidationTable* validity = nullptr)
 {
     std::vector<std::optional<Sample>> samples;
     for (int i=0;i<=64;++i)
@@ -105,7 +106,7 @@ std::vector<std::optional<Sample>> a380Polar(Evaluation& eval, const A320TrimCon
         const double alpha=-12+.5*i;
         const bool detail=sections && (i==12 || i==18 || i==24 || i==30 || i==36);
         eval.airframe.captureSections(detail);
-        auto sample=eval.sample(c,pointFor(c,{alpha,0,0},{}),{});
+        auto sample=eval.sample(c,pointFor(c,{alpha,0,0},{}),{},{},validity!=nullptr);
         if (polar)
         {
             QStringList row{name};
@@ -130,8 +131,22 @@ std::vector<std::optional<Sample>> a380Polar(Evaluation& eval, const A320TrimCon
                         component.area>0 ? component.aoaSum/component.area : missing});
                     vectorFields(row,component.area>0 ? component.wakeSum/component.area : Vector3D{});
                 }
+                if (validity) row<<decimal(-(load(s.loads,ForceGroup::Parasite).wrench.force*a));
             }
             polar->row(row);
+        }
+        if (validity)
+        {
+            const auto& s=eval.airframe.snapshot();
+            const auto adjustment=s.integrationAdjustment.moment.Magnitude();
+            QStringList row{stage,name};
+            numbers(row,{c.mach,alpha});
+            row<<(sample ? (adjustment>1 ? "Finite pre-limit wrench" : "Evaluated") : "Numerically failed");
+            row<<(sample && adjustment>1 ? "RigidBody::update clamps torque above 100 MN m" : eval.rejection);
+            numbers(row,{adjustment,s.residual.moment.Magnitude()});
+            vectorFields(row,s.beforeIntegration.moment);
+            vectorFields(row,s.total.moment);
+            validity->row(row);
         }
         if (detail && sample) recordA380Sections(*sections,eval.airframe,ids,stage,name,alpha);
         samples.push_back(std::move(sample));
@@ -177,7 +192,7 @@ void writeA380CleanDiagnostics(const QDir& dir, ValidationTable& manifest)
     {
         const auto stage=cleanStages[i];
         const QString name=QString::fromLatin1(cleanStageNames[i]);
-        auto aircraft=create(Aircraft::A380,stage);
+        auto aircraft=create(Aircraft::A380,stage,A380CleanAerodynamics::stage1Effects);
         if (!aircraft || !aircraft->ready()) throw std::runtime_error("A380 aerodynamic geometry unavailable");
         const auto ids=inspectA380Panels(*aircraft,stage==CleanStage::Final ? &geometry : nullptr);
         Evaluation eval(Aircraft::A380,*aircraft);

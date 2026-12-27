@@ -80,4 +80,5 @@ bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const 
 int runValidationBatch(const QString& directory);
 int runA320GearDragBatch(const QString& directory, bool sensitivityOnly);
 int runA380CleanBatch(const QString& directory);
+int runA380Stage2Batch(const QString& directory, bool sensitivityOnly);
 }

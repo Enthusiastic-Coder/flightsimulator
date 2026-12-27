@@ -289,6 +289,33 @@ struct FlightCalibrationAccess
     {
         static_cast<BAAirbus380JSONRigidBody&>(body).configureCleanAerodynamics(stage);
     }
+    static void configureA380Effects(JSONRigidBody& body, A380CleanAerodynamics::AirframeEffects effects)
+    {
+        static_cast<BAAirbus380JSONRigidBody&>(body).configureAirframeEffects(effects);
+    }
+    static std::array<Vector3D,4> a380WakeParts(JSONRigidBody& body)
+    {
+        const auto& b=static_cast<BAAirbus380JSONRigidBody&>(body);
+        const auto clean=[&](const A380HighLiftWing& wing) {
+            if (b._airframeEffects.cleanTailWake) return wing.cleanWake();
+            Vector3D sum;
+            double area=0;
+            for (std::size_t i=0;i<wing.size();++i)
+                for (std::size_t j=0;j<wing.element(i)->size();++j)
+                {
+                    const auto* strip=wing.element(i)->element(j);
+                    for (std::size_t k=0;k<strip->size();++k)
+                    {
+                        const auto* panel=strip->element(k);
+                        const double weight=panel->getArea();
+                        sum+=(panel->getDownWash()-panel->additionalDownwash())*weight;
+                        area+=weight;
+                    }
+                }
+            return area>0 ? sum/area : Vector3D{};
+        };
+        return {clean(b._left_wing),clean(b._right_wing),b._left_wing.additionalWake(),b._right_wing.additionalWake()};
+    }
 
     static std::array<const AeroForceGenerator*, 4> wings(const BAAirbus380JSONRigidBody& b)
     {
@@ -487,7 +514,8 @@ private:
     bool _ready = false;
 };
 
-std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage stage = A380CleanAerodynamics::Stage::Final)
+std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage stage = A380CleanAerodynamics::Stage::Final,
+                                    A380CleanAerodynamics::AirframeEffects effects = {})
 {
     if (type == Aircraft::A320)
         return std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim");
@@ -498,8 +526,12 @@ std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage
         if (!std::ifstream(name))
             return {};
     auto aircraft = std::make_unique<IsolatedAircraft<BAAirbus380JSONRigidBody>>("BAA380:A380_Trim");
-    if (aircraft->ready() && stage != A380CleanAerodynamics::Stage::Final)
-        FlightCalibrationAccess::configureA380Wing(aircraft->body(), stage);
+    if (aircraft->ready())
+    {
+        if (stage != A380CleanAerodynamics::Stage::Final)
+            FlightCalibrationAccess::configureA380Wing(aircraft->body(), stage);
+        FlightCalibrationAccess::configureA380Effects(aircraft->body(),effects);
+    }
     return aircraft;
 }
 
@@ -559,13 +591,17 @@ public:
     Evaluation(Aircraft type, TestAirframe& aircraft) : model(profile(type)), airframe(aircraft) {}
 
     std::optional<Sample> sample(const A320TrimCondition& c, A320TrimPoint point, Controls controls,
-                                 Perturbation perturbation = {})
+                                 Perturbation perturbation = {}, bool forceOnly = false)
     {
+        rejection.clear();
         auto& body = airframe.body();
         const GPSLocation position(testOrigin, static_cast<float>(c.altitudeM));
         setPose(body, c, point, position, 0, {}, perturbation);
         if (!airframe.configure(c, point.throttlePercent))
+        {
+            rejection = "Aircraft configuration unavailable";
             return {};
+        }
         airframe.applyControls(controls, true);
         airframe.step(0);
         const auto& loads = airframe.snapshot();
@@ -575,12 +611,27 @@ public:
             ++limiterEvents;
             maxLimiter = std::max(maxLimiter, limiter);
         }
-        if (!finite(loads.total.force) || !finite(loads.total.moment) || !std::isfinite(limiter) || limiter > 1 ||
-            !std::isfinite(loads.aoa) || std::abs(loads.aoa - point.aoaDeg) > 1e-4 ||
-            !std::isfinite(loads.sideslip) || std::abs(loads.sideslip - perturbation.beta) > 1e-4 ||
-            load(loads, ForceGroup::Ground).wrench.force.Magnitude() > 1)
-            return {};
-        return assemble(point);
+        const auto& wrench = forceOnly ? loads.beforeIntegration : loads.total;
+        if (!finite(wrench.force) || !finite(wrench.moment) || !std::isfinite(limiter))
+            rejection = "Non-finite accumulated wrench";
+        else if (!std::isfinite(loads.aoa) || std::abs(loads.aoa-point.aoaDeg)>1e-4 ||
+                 !std::isfinite(loads.sideslip) || std::abs(loads.sideslip-perturbation.beta)>1e-4)
+            rejection = "Airflow angle differs from set point";
+        else if (load(loads,ForceGroup::Ground).wrench.force.Magnitude()>1)
+            rejection = "Resolved ground contact";
+        else if (!forceOnly && limiter>1)
+            rejection = "Post-accumulation torque limiter";
+        if (!rejection.isEmpty()) return {};
+        auto result=assemble(point);
+        if (forceOnly)
+        {
+            result.loads.total=wrench;
+            const auto alpha=loads.aoa*radians, beta=loads.sideslip*radians;
+            result.point.alongN=wrench.force*Vector3D(std::sin(beta),-std::sin(alpha)*std::cos(beta),-std::cos(alpha)*std::cos(beta));
+            result.point.normalN=wrench.force*Vector3D(0,std::cos(alpha),-std::sin(alpha));
+            result.point.pitchNm=wrench.moment.x;
+        }
+        return result;
     }
 
     Sample assemble(A320TrimPoint point)
@@ -635,6 +686,7 @@ public:
         }
         return result;
     }
+    QString rejection;
 
     const Profile& model;
     TestAirframe& airframe;
@@ -1571,7 +1623,8 @@ struct MotionResult
 
 MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
                             const ValidatedTrim& trim,ValidationMotion motion,double rawRoll=0,double processed=0,
-                            bool gearDiagnostics=false, A380CleanAerodynamics::Stage a380Stage=A380CleanAerodynamics::Stage::Final)
+                            bool gearDiagnostics=false, A380CleanAerodynamics::Stage a380Stage=A380CleanAerodynamics::Stage::Final,
+                            A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false)
 {
     MotionResult result;
     if (!trim.usable || !trim.sample || trim.status!="Converged")
@@ -1580,7 +1633,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         result.detail="A usable equilibrium did not converge.";
         return result;
     }
-    auto aircraft=create(test.input.aircraft,a380Stage);
+    auto aircraft=create(test.input.aircraft,a380Stage,effects);
     if (!aircraft || !aircraft->ready())
     {
         result.status="Unsupported";
@@ -1640,6 +1693,9 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
             telemetryHeader+=QStringLiteral(",%1_%2").arg(QString::fromLatin1(group),QString::fromLatin1(axis));
     if (gearDiagnostics)
         telemetryHeader+=QStringLiteral(",gear_command_down,gear_drag_N,nose_gear_drag_N,left_main_gear_drag_N,right_main_gear_drag_N");
+    if (a380Stage2)
+        telemetryHeader+=QStringLiteral(",residual_parasite_N,L_tail_AoA_deg,L_tail_wake_x_mps,L_tail_wake_y_mps,L_tail_wake_z_mps,"
+            "R_tail_AoA_deg,R_tail_wake_x_mps,R_tail_wake_y_mps,R_tail_wake_z_mps");
     ValidationTable telemetry(folder,id,telemetryHeader.toLatin1().constData());
     Evaluation eval(test.input.aircraft,*aircraft);
     std::vector<A320DynamicSample> samples;
@@ -1738,6 +1794,16 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
             numbers(row,{double(s.gearCommandedDown),sample.gearDrag});
             for (const auto& leg:s.gearLegWrenches)
                 row<<decimal(-(leg.force*along));
+        }
+        if (a380Stage2)
+        {
+            row<<decimal(-(load(s,ForceGroup::Parasite).wrench.force*along));
+            for (const auto group:{ForceGroup::LeftTail,ForceGroup::RightTail})
+            {
+                const auto& tail=load(s,group);
+                row<<decimal(tail.area>0 ? tail.aoaSum/tail.area : missing);
+                vectorFields(row,tail.area>0 ? tail.wakeSum/tail.area : Vector3D{});
+            }
         }
         telemetry.row(row);
         if (!rollTest) samples.push_back({result.seconds,s});
@@ -1953,7 +2019,8 @@ std::vector<ValidationCase> a380CleanCases()
 }
 
 void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,ValidationTable& summary,
-                      std::optional<A380CleanAerodynamics::Stage> cleanStage = {})
+                      std::optional<A380CleanAerodynamics::Stage> cleanStage = {},
+                      A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false)
 {
     const auto trimHeader=QString::fromLatin1(caseHeader)+
         ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,"
@@ -1979,6 +2046,11 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         "case_id,parent_case_id,status,detail,raw_mouse_fraction,processed_roll_fraction,left_target_deg,right_target_deg,final_left_actual_deg,final_right_actual_deg,seconds,seconds_to_target,first_step_roll_acceleration_rad_s2,peak_roll_rad_s,max_bank_deg,max_heading_deviation_deg,max_beta_deg,max_limiter_Nm");
     ValidationTable parameters(dir,"ModelParameters","case_id,left_wing_planform_m2,right_wing_planform_m2,left_tail_planform_m2,right_tail_planform_m2,left_wing_strips,right_wing_strips,left_tail_strips,right_tail_strips,Ixx_kg_m2,Iyy_kg_m2,Izz_kg_m2,CGx_m,CGy_m,CGz_m");
     std::unique_ptr<ValidationTable> cruiseMatrix, lowSpeed, propulsionMargin;
+    std::unique_ptr<ValidationTable> tailWake;
+    if (a380Stage2)
+        tailWake=std::make_unique<ValidationTable>(dir,"TailWakeDiagnostics",
+            "case_id,surface,tail_AoA_deg,tail_area_m2,mean_tail_q_Pa,normal_lift_N,profile_drag_N,induced_drag_N,pitch_Nm,"
+            "wake_x_mps,wake_y_mps,wake_z_mps,parasite_N,parasite_Fx_N,parasite_Fy_N,parasite_Fz_N,parasite_pitch_Nm,parasite_yaw_Nm,parasite_roll_Nm,CGx_m,CGy_m,CGz_m");
     if (cleanStage)
     {
         cruiseMatrix=std::make_unique<ValidationTable>(dir,"CleanCruiseMatrix",trimHeader.toLatin1().constData());
@@ -1998,7 +2070,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         try
         {
             const auto c=conditionFor(test.input);
-            auto airframe=create(a,wingStage);
+            auto airframe=create(a,wingStage,effects);
             if (!c||!airframe||!airframe->ready())
             {
                 trim.status="Unsupported";
@@ -2008,6 +2080,26 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             {
                 Evaluation eval(a,*airframe);
                 trim=measureTrim(eval,test,*c);
+                if (tailWake && trim.sample)
+                {
+                    const auto& state=trim.sample->loads;
+                    const auto along=pathAlong(state), normal=pathNormal(state);
+                    const auto& parasite=load(state,ForceGroup::Parasite).wrench;
+                    for (const auto group:{ForceGroup::LeftTail,ForceGroup::RightTail})
+                    {
+                        const auto& tail=load(state,group);
+                        QStringList row{test.id,QString::fromLatin1(forceGroupNames[static_cast<std::size_t>(group)])};
+                        numbers(row,{tail.area>0 ? tail.aoaSum/tail.area : missing,tail.area,
+                            tail.area>0 ? tail.dynamicPressureArea/tail.area : missing,tail.wrench.force*normal,
+                            -(tail.profileDragForce*along),-(tail.inducedDragForce*along),tail.wrench.moment.x});
+                        vectorFields(row,tail.area>0 ? tail.wakeSum/tail.area : Vector3D{});
+                        row<<decimal(-(parasite.force*along));
+                        vectorFields(row,parasite.force);
+                        vectorFields(row,parasite.moment);
+                        vectorFields(row,state.cg);
+                        tailWake->row(row);
+                    }
+                }
                 if (cleanStage && trim.sample)
                 {
                     const auto maximum=samePose(eval,test.input,*c,trim.sample->point,100);
@@ -2141,7 +2233,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             MotionResult r;
             try
             {
-                if (c) r=validateMotion(dir,test,id,*c,trim,mode,raw,processed,false,wingStage);
+                if (c) r=validateMotion(dir,test,id,*c,trim,mode,raw,processed,false,wingStage,effects,a380Stage2);
                 else { r.status="Unsupported"; r.detail="Scenario outside the model input range."; }
             }
             catch (const std::exception& e)
@@ -2204,6 +2296,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
         f->finish();
     if (cleanStage)
         for (auto* f:{cruiseMatrix.get(),lowSpeed.get(),propulsionMargin.get()}) f->finish();
+    if (tailWake) tailWake->finish();
     std::fprintf(stdout,"%s validation complete.\n",profile(a).name);
     std::fflush(stdout);
 }
@@ -2590,7 +2683,7 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
             QDir dir(out.filePath(sub));
             ValidationTable manifest(dir,"TestManifest",header.toLatin1().constData());
             ValidationTable summary(dir,"Summary",summaryHeader.toLatin1().constData());
-            validateAircraft(Aircraft::A380,dir,manifest,summary,stage);
+            validateAircraft(Aircraft::A380,dir,manifest,summary,stage,A380CleanAerodynamics::stage1Effects);
             manifest.finish();
             summary.finish();
         }
@@ -2634,3 +2727,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
         return 2;
     }
 }
+#include "A380Stage2Calibration.inl"

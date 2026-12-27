@@ -44,7 +44,7 @@ struct AerodynamicSnapshot
     std::array<DiagnosticWrench, 4> calibrationEngineWrenches{};
     std::array<DiagnosticWrench, 3> gearLegWrenches{}; // A320 nose, left main, right main.
     double calibrationAileron = 0, calibrationRudder = 0;
-    DiagnosticWrench total, residual, integrationAdjustment;
+    DiagnosticWrench total, residual, integrationAdjustment, beforeIntegration;
     double simulationSeconds = 0, altitude = 0, density = 0, dynamicPressure = 0;
     std::optional<double> nativeRecordingSeconds;
     double ias = 0, tas = 0, groundSpeed = 0, mach = 0, aoa = 0, sideslip = 0, mass = 0;

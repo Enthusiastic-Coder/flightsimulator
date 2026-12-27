@@ -8,6 +8,13 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && (std::strcmp(argv[1], "--a380-stage2-calibration") == 0 ||
+                      std::strcmp(argv[1], "--a380-stage2-sensitivity") == 0))
+    {
+        const bool sensitivityOnly = std::strcmp(argv[1], "--a380-stage2-sensitivity") == 0;
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runA380Stage2Batch(app.arguments().at(2), sensitivityOnly);
+    }
     if (argc == 3 && std::strcmp(argv[1], "--a380-clean-calibration") == 0)
     {
         QCoreApplication app(argc, argv);
