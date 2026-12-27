@@ -36,7 +36,7 @@ void MipMapTerrainMeshModel::clearMeshes()
 void MipMapTerrainMeshModel::BuildVertexBuffers()
 {
     for (TerrainMeshModel* model: *this)
-        model->BuildVertexBuffers();
+        model->buildTerrainBuffers();
 
     for (const ChildMeshModel& it : _childrenModels)
 		it.meshModel->BuildVertexBuffers();
@@ -176,7 +176,8 @@ void MipMapTerrainMeshModel::Render(Renderer* r, bool bLand, const GPSLocation& 
 
         TerrainMeshModel* terrainMeshModel = operator[](level);
 
-        if(terrainMeshModel->InFrustum(mat.GetFrustum()))
+        if (terrainMeshModel->chunkInFrustum(i, mat.GetFrustum()) &&
+            terrainMeshModel->InFrustum(mat.GetFrustum()))
             terrainMeshModel->RenderIndex(r, i);
 	}
 
