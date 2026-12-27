@@ -8,6 +8,13 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && (std::strcmp(argv[1], "--a380-highlift-calibration") == 0 ||
+                      std::strcmp(argv[1], "--a380-highlift-baseline") == 0))
+    {
+        const bool baseline = std::strcmp(argv[1], "--a380-highlift-baseline") == 0;
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runA380HighLiftBatch(app.arguments().at(2), baseline);
+    }
     if (argc == 3 && (std::strcmp(argv[1], "--a380-stage2-calibration") == 0 ||
                       std::strcmp(argv[1], "--a380-stage2-sensitivity") == 0))
     {

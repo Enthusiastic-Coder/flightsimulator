@@ -293,6 +293,15 @@ struct FlightCalibrationAccess
     {
         static_cast<BAAirbus380JSONRigidBody&>(body).configureAirframeEffects(effects);
     }
+    static A380HighLiftAerodynamics::Increments a380Devices(JSONRigidBody& body, const SectionAerodynamicSample& panel,
+                                                             double cleanCl)
+    {
+        return static_cast<BAAirbus380JSONRigidBody&>(body).calibratedDeviceIncrements(panel.aoa,panel.mach,*panel.panel,cleanCl);
+    }
+    static void advanceA380Devices(JSONRigidBody& body, double dt)
+    {
+        static_cast<BAAirbus380JSONRigidBody&>(body).advanceHighLiftActuators(dt);
+    }
     static std::array<Vector3D,4> a380WakeParts(JSONRigidBody& body)
     {
         const auto& b=static_cast<BAAirbus380JSONRigidBody&>(body);
@@ -1360,6 +1369,33 @@ Vector3D propulsion(const AerodynamicSnapshot& s)
     return load(s,ForceGroup::LeftEngine).wrench.force + load(s,ForceGroup::RightEngine).wrench.force;
 }
 
+struct HighLiftLoads { double flapLift=0,slatLift=0,flapDrag=0,slatDrag=0,flapMoment=0,slatMoment=0; };
+
+HighLiftLoads highLiftLoads(TestAirframe& aircraft, const AerodynamicSnapshot& state)
+{
+    HighLiftLoads loads;
+    const auto n=pathNormal(state), a=pathAlong(state);
+    for (const auto& panel:aircraft.sections())
+    {
+        if (panel.group!=ForceGroup::LeftWing && panel.group!=ForceGroup::RightWing) continue;
+        const auto chord=panel.panel->getNormalFlow();
+        const auto normal=panel.panel->getNormal().toDouble();
+        const auto flow=panel.flow.Unit();
+        const auto lift=(flow^normal)^flow;
+        const double qS=panel.pressure*panel.panel->getArea();
+        const double clean=SweptWingAerodynamics::liftCoefficient(A380CleanAerodynamics::liftModel,panel.rawCl,panel.mach);
+        const auto terms=FlightCalibrationAccess::a380Devices(aircraft.body(),panel,clean);
+        loads.flapLift+=terms.flapLift*qS*(lift*n);
+        loads.slatLift+=terms.slatLift*qS*(lift*n);
+        loads.flapDrag+=terms.flapDrag*qS*(flow*a);
+        loads.slatDrag+=terms.slatDrag*qS*(flow*a);
+        const double momentScale=qS*panel.panel->getChord()*(chord^normal).Unit().x;
+        loads.flapMoment+=terms.flapMoment*momentScale;
+        loads.slatMoment+=terms.slatMoment*momentScale;
+    }
+    return loads;
+}
+
 enum class ValidationMotion { Undisturbed, Elevator, Faster, Slower, NoseUp, NoseDown, Bank, Beta, Idle, RollCommand,
                               GearExtend, GearRetract };
 struct ValidationCase { QString id, suite; Input input; };
@@ -1624,7 +1660,7 @@ struct MotionResult
 MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
                             const ValidatedTrim& trim,ValidationMotion motion,double rawRoll=0,double processed=0,
                             bool gearDiagnostics=false, A380CleanAerodynamics::Stage a380Stage=A380CleanAerodynamics::Stage::Final,
-                            A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false)
+                            A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false, int flapLeverDelta=0)
 {
     MotionResult result;
     if (!trim.usable || !trim.sample || trim.status!="Converged")
@@ -1708,6 +1744,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
             controls.elevator=std::clamp(controls.elevator+2,-elevatorLimit,elevatorLimit);
         if (rollTest && step>0) controls.aileron=result.targetLeft;
         if (motion==ValidationMotion::Idle && step==1) body.setPower(0);
+        if (flapLeverDelta && step==2*validationHz)
+            static_cast<BAAirbus380JSONRigidBody&>(body).airFlapIncr(flapLeverDelta);
         if (gearTransition && step==2*validationHz)
         {
             auto* airbus=dynamic_cast<BAAirbus320JSONRigidBody*>(&body);
@@ -2018,9 +2056,25 @@ std::vector<ValidationCase> a380CleanCases()
     return cases;
 }
 
+std::vector<ValidationCase> a380HighLiftCases()
+{
+    auto cases=a380CleanCases();
+    int added=0;
+    for (const double mass:{300000.,350000.,390000.,400000.})
+        for (const double speed:{135.,145.,150.,165.})
+            for (const int config:{3,4,5})
+                for (const bool gear:{false,true})
+                {
+                    if ((mass==350000 || mass==400000) && speed!=145) continue;
+                    cases.push_back({QStringLiteral("A380_HL_AP_%1").arg(++added,3,10,QLatin1Char('0')),"Approach matrix",
+                        {Aircraft::A380,A320TrimCase::Approach,mass,1000,speed,config,-3,gear}});
+                }
+    return cases;
+}
+
 void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,ValidationTable& summary,
                       std::optional<A380CleanAerodynamics::Stage> cleanStage = {},
-                      A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false)
+                      A380CleanAerodynamics::AirframeEffects effects={}, bool a380Stage2=false, bool a380HighLift=false)
 {
     const auto trimHeader=QString::fromLatin1(caseHeader)+
         ",status,mode,detail,primary_iterations,primary_starts,CL_AoA_per_deg,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,thrust_N,lift_N,drag_N,CL,CD,Cm,"
@@ -2047,6 +2101,11 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     ValidationTable parameters(dir,"ModelParameters","case_id,left_wing_planform_m2,right_wing_planform_m2,left_tail_planform_m2,right_tail_planform_m2,left_wing_strips,right_wing_strips,left_tail_strips,right_tail_strips,Ixx_kg_m2,Iyy_kg_m2,Izz_kg_m2,CGx_m,CGy_m,CGz_m");
     std::unique_ptr<ValidationTable> cruiseMatrix, lowSpeed, propulsionMargin;
     std::unique_ptr<ValidationTable> tailWake;
+    std::unique_ptr<ValidationTable> deviceDrag;
+    if (a380HighLift && effects.devices!=A380HighLiftAerodynamics::Calibration::Stage2)
+        deviceDrag=std::make_unique<ValidationTable>(dir,"HighLiftDragBreakdown",
+            "case_id,status,clean_profile_N,flap_profile_N,slat_profile_N,induced_N,control_N,parasite_N,gear_N,total_drag_N,"
+            "flap_lift_N,slat_lift_N,flap_intrinsic_pitch_Nm,slat_intrinsic_pitch_Nm,gravity_along_N");
     if (a380Stage2)
         tailWake=std::make_unique<ValidationTable>(dir,"TailWakeDiagnostics",
             "case_id,surface,tail_AoA_deg,tail_area_m2,mean_tail_q_Pa,normal_lift_N,profile_drag_N,induced_drag_N,pitch_Nm,"
@@ -2059,7 +2118,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             "case_id,status,actual_thrust_N,available_thrust_N,required_along_N,maximum_along_N,margin_along_N");
     }
     const auto wingStage=cleanStage.value_or(A380CleanAerodynamics::Stage::Final);
-    const auto cases=cleanStage ? a380CleanCases() : validationCases(a);
+    const auto cases=a380HighLift ? a380HighLiftCases() : cleanStage ? a380CleanCases() : validationCases(a);
     if (a!=Aircraft::SR22 && !cleanStage)
         writeVisualFixture(a,dir,manifest,cases[2]);
     std::vector<std::pair<ValidationCase,ValidatedTrim>> assessed;
@@ -2080,6 +2139,23 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             {
                 Evaluation eval(a,*airframe);
                 trim=measureTrim(eval,test,*c);
+                if (deviceDrag && trim.sample)
+                {
+                    const auto& sample=*trim.sample;
+                    const auto& s=sample.loads;
+                    airframe->captureSections(true);
+                    const auto measured=samePose(eval,test.input,*c,sample.point,sample.point.throttlePercent);
+                    QStringList row{test.id,measured ? trim.status : eval.rejection};
+                    if (measured)
+                    {
+                        const auto device=highLiftLoads(*airframe,s);
+                        numbers(row,{sample.profileDrag-device.flapDrag-device.slatDrag,device.flapDrag,device.slatDrag,sample.inducedDrag,
+                            sample.controlDrag,-(load(s,ForceGroup::Parasite).wrench.force*pathAlong(s)),sample.gearDrag,sample.point.dragN,
+                            device.flapLift,device.slatLift,device.flapMoment,device.slatMoment,load(s,ForceGroup::Gravity).wrench.force*pathAlong(s)});
+                    }
+                    deviceDrag->row(row);
+                    airframe->captureSections(false);
+                }
                 if (tailWake && trim.sample)
                 {
                     const auto& state=trim.sample->loads;
@@ -2226,6 +2302,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     }
     for (const auto& [test,trim]:assessed)
     {
+        if (a380HighLift) break;
         const auto c=conditionFor(test.input);
         auto motion=[&](QString suffix,ValidationMotion mode,double raw=0,double processed=0)
         {
@@ -2297,6 +2374,7 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
     if (cleanStage)
         for (auto* f:{cruiseMatrix.get(),lowSpeed.get(),propulsionMargin.get()}) f->finish();
     if (tailWake) tailWake->finish();
+    if (deviceDrag) deviceDrag->finish();
     std::fprintf(stdout,"%s validation complete.\n",profile(a).name);
     std::fflush(stdout);
 }
@@ -2728,3 +2806,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
     }
 }
 #include "A380Stage2Calibration.inl"
+#include "A380HighLiftCalibration.inl"
