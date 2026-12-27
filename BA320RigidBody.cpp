@@ -1126,7 +1126,7 @@ void BAAirbus320JSONRigidBody::configureAerodynamics(bool exactSymmetricPolar)
                                           isMainWing, deviceCoverage, dragAreaScale]
             (const AeroSectionSubElementForceGenerator& panel, double aoa, double mach,
              AeroForceGenerator::SectionCoefficients source, AeroForceGenerator::SectionCoefficients,
-             double& cl, double& cd, double& cm) {
+             double& cl, double& cd, double& cm, double&) {
             if (useExactTailPolar)
                 _rudderAoaData.ClCdCm(aoa, source.cl, source.cd, source.cm);
             const double cleanLift = liftCoefficient(model, source.cl, mach);

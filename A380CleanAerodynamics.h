@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SweptWingAerodynamics.h"
+#include "A380HighLiftAerodynamics.h"
 
 namespace A380CleanAerodynamics
 {
@@ -24,8 +25,10 @@ struct AirframeEffects
 {
     bool cleanTailWake = true;
     double parasiteCd = residualParasiteCd;
+    A380HighLiftAerodynamics::Calibration devices = A380HighLiftAerodynamics::Calibration::Stage2;
 };
 inline constexpr AirframeEffects stage1Effects{false,0.0};
+inline constexpr AirframeEffects productionEffects{true,residualParasiteCd,A380HighLiftAerodynamics::Calibration::Wake};
 inline constexpr SweptWingAerodynamics::LiftModel liftModel{
     aspectRatio, halfChordSweepDeg, sourceSlope / SweptWingAerodynamics::radians,
     sourceSlope, sourcePeak, peakLimit, maximumMach};

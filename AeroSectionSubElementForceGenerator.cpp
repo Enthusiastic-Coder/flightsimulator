@@ -140,7 +140,8 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	else
 		cl = cd = cm = 0.0;
 
-    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cleanSource, cl, cd, cm);
+    double wakeReferenceCl=std::numeric_limits<double>::quiet_NaN();
+    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cleanSource, cl, cd, cm,wakeReferenceCl);
 
     const double dynamicPressure = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2;
     const double fDynamicPressureArea = dynamicPressure * dArea;
@@ -189,7 +190,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
         if (hasPanelPolar)
         {
             _additionalDownwash = {};
-            if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
+            if (std::isfinite(wakeReferenceCl))
+                _additionalDownwash = _downWash - wakeForLift(wakeReferenceCl);
+            else if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
             {
                 const double cleanFactor = M_PI * dAspectRatio * dEfficiency * (cleanSource.cl > 0 ? 1 : -1);
                 double cleanLift = cleanSource.cl / (1.0 + cleanSource.cl / cleanFactor) / spdOfSoundFactor;
@@ -197,7 +200,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
                 {
                     double cleanDrag = cleanSource.cd, cleanMoment = cleanSource.cm;
                     wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, cleanSource, cleanSource,
-                                             cleanLift, cleanDrag, cleanMoment);
+                                             cleanLift, cleanDrag, cleanMoment,wakeReferenceCl);
                 }
                 else
                     cleanLift = cl;

@@ -849,6 +849,11 @@ void BAAirbus380JSONRigidBody::update(double dt)
     const bool flightIdle = !mainGearOnGround();
     for (auto& engine : _engine)
         engine.setFlightIdle(flightIdle);
+    advanceHighLiftActuators(dt);
+}
+
+void BAAirbus380JSONRigidBody::advanceHighLiftActuators(double dt)
+{
     if (_highLift.lever == 1 && _highLift.configuration == 2 && highLiftAirspeed() >= 212.0)
         _highLift.configuration = 1;
     _highLift.flap = advanceHighLiftSurface(_highLift.flap, targetFlap(_highLift.configuration), 3.0 * dt);
@@ -891,6 +896,31 @@ void BAAirbus380JSONRigidBody::setPower(float value)
         _engine[i]._thrust_percent = value;
 }
 
+namespace
+{
+A380HighLiftAerodynamics::Strip highLiftStrip(const AeroSectionSubElementForceGenerator& panel)
+{
+    const double a=std::abs(0.5*(panel[0].x+panel[3].x));
+    const double b=std::abs(0.5*(panel[1].x+panel[2].x));
+    const double chordA=std::abs(panel[0].z-panel[3].z);
+    const double chordB=std::abs(panel[1].z-panel[2].z);
+    return a<=b ? A380HighLiftAerodynamics::Strip{a,b,chordA,chordB}
+                : A380HighLiftAerodynamics::Strip{b,a,chordB,chordA};
+}
+}
+
+A380HighLiftAerodynamics::Increments BAAirbus380JSONRigidBody::calibratedDeviceIncrements(double aoa, double mach,
+    const AeroSectionSubElementForceGenerator& panel, double cleanCl)
+{
+    const auto liftAt=[&](double shifted) {
+        double cl=0, cd=0, cm=0;
+        _tabulatedWingPolar.ClCdCm(shifted,cl,cd,cm);
+        return SweptWingAerodynamics::liftCoefficient(A380CleanAerodynamics::liftModel,cl,mach);
+    };
+    static const double slope=SweptWingAerodynamics::attachedSlope(A380CleanAerodynamics::liftModel,0);
+    return A380HighLiftAerodynamics::revised(aoa,_highLift.flap,_highLift.slat,highLiftStrip(panel),cleanCl,slope,liftAt);
+}
+
 void BAAirbus380JSONRigidBody::orderForceGroup(std::vector<GSForceGenerator*>& group)
 {
     // Wings and tails share the existing 15 Hz group. Update the wake before
@@ -909,19 +939,14 @@ void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
 {
     const auto correct = [this](double aoa, const AeroSectionSubElementForceGenerator& panel,
                                 double& cl, double& cd, double& cm) {
-        if (_highLift.flap <= 0 && _highLift.slat <= 0)
+        if ((_highLift.flap <= 0 && _highLift.slat <= 0) ||
+            _airframeEffects.devices>=A380HighLiftAerodynamics::Calibration::Moment)
             return;
 
         // Integrate the covered fraction of the existing trapezoidal strip.
         // Use both chord endpoints so crossing a device edge does not depend
         // on the force point, especially with the different left/right slice counts.
-        const double a = std::abs(0.5 * (panel[0].x + panel[3].x));
-        const double b = std::abs(0.5 * (panel[1].x + panel[2].x));
-        const double chordA = std::abs(panel[0].z - panel[3].z);
-        const double chordB = std::abs(panel[1].z - panel[2].z);
-        const A380HighLiftAerodynamics::Strip strip = a <= b
-            ? A380HighLiftAerodynamics::Strip{a, b, chordA, chordB}
-            : A380HighLiftAerodynamics::Strip{b, a, chordB, chordA};
+        const auto strip=highLiftStrip(panel);
         const auto cleanLift = [this](double shiftedAoA) {
             double lift, drag, moment;
             _wingAoaData.ClCdCm(shiftedAoA, lift, drag, moment);
@@ -958,7 +983,9 @@ void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
         tail.setInducedAirflow([this,index,&wing] {
             if (!wing.isActive(this)) return Vector3D{};
             const auto clean = _airframeEffects.cleanTailWake ? _tailWakeEffectiveness[index]*wing.cleanWake() : Vector3D{};
-            return clean+wing.additionalWake();
+            const double incrementalEffectiveness=_airframeEffects.devices>=A380HighLiftAerodynamics::Calibration::Wake
+                ? _tailWakeEffectiveness[index] : 1.0;
+            return clean+incrementalEffectiveness*wing.additionalWake();
         });
     };
     setTailWake(0,_left_wing,_left_tail_wing);
@@ -996,13 +1023,17 @@ void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics:
             continue;
         }
         const double liftingFactor = SweptWingAerodynamics::pi * wing->getAspectRatio() * efficiency;
-        wing->setSectionFlowCorrection([stage,liftingFactor](const AeroSectionSubElementForceGenerator&, double, double mach,
+        wing->setSectionFlowCorrection([this,stage,liftingFactor](const AeroSectionSubElementForceGenerator& panel, double aoa, double mach,
             AeroForceGenerator::SectionCoefficients deployed, AeroForceGenerator::SectionCoefficients clean,
-            double& cl, double& cd, double& cm) {
+            double& cl, double& cd, double& cm, double& wakeReferenceCl) {
             const double attachedMach = stage == Stage::FiniteWing ? 0.0 : mach;
             cl = SweptWingAerodynamics::liftCoefficient(liftModel, clean.cl, attachedMach);
+            using A380HighLiftAerodynamics::Calibration;
+            const auto devices=_airframeEffects.devices;
+            const bool revised=stage==Stage::Final && devices!=Calibration::Stage2 && (_highLift.flap>0 || _highLift.slat>0);
             // Retain the existing device lift increment at the same local flow.
-            cl += legacyLift(deployed.cl, liftingFactor, mach) - legacyLift(clean.cl, liftingFactor, mach);
+            if (!revised)
+                cl += legacyLift(deployed.cl,liftingFactor,mach)-legacyLift(clean.cl,liftingFactor,mach);
             if (stage == Stage::Final)
             {
                 // Section profile drag and intrinsic moment use their own polar.
@@ -1011,6 +1042,23 @@ void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics:
                 const double beta = std::sqrt(1.0 - bounded * bounded);
                 cd = clean.cd + (deployed.cd - clean.cd) / beta;
                 cm = clean.cm + (deployed.cm - clean.cm) / beta;
+                if (revised)
+                {
+                    const auto increment=calibratedDeviceIncrements(aoa,mach,panel,cl);
+                    wakeReferenceCl=cl;
+                    cl+=increment.flapLift;
+                    if (devices>=Calibration::Slat)
+                        cl+=increment.slatLift;
+                    else
+                    {
+                        double slatCl=clean.cl, slatCd=clean.cd, slatCm=clean.cm;
+                        A380HighLiftAerodynamics::apply(aoa,0,_highLift.slat,highLiftStrip(panel),
+                            [this](double alpha) { double l,d,m; _wingAoaData.ClCdCm(alpha,l,d,m); return l; },slatCl,slatCd,slatCm);
+                        cl+=legacyLift(slatCl,liftingFactor,mach)-legacyLift(clean.cl,liftingFactor,mach);
+                    }
+                    if (devices>=Calibration::Drag) cd=clean.cd+increment.flapDrag+increment.slatDrag;
+                    if (devices>=Calibration::Moment) cm=clean.cm+increment.flapMoment+increment.slatMoment;
+                }
             }
         });
     }

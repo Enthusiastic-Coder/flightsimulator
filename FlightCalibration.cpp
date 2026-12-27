@@ -515,7 +515,7 @@ private:
 };
 
 std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage stage = A380CleanAerodynamics::Stage::Final,
-                                    A380CleanAerodynamics::AirframeEffects effects = {})
+                                    A380CleanAerodynamics::AirframeEffects effects = A380CleanAerodynamics::productionEffects)
 {
     if (type == Aircraft::A320)
         return std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim");

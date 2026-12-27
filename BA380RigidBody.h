@@ -116,7 +116,10 @@ private:
     void configureHighLiftAerodynamics();
     void configureCleanAerodynamics(A380CleanAerodynamics::Stage stage);
     void configureAirframeEffects(A380CleanAerodynamics::AirframeEffects effects);
-    A380CleanAerodynamics::AirframeEffects _airframeEffects;
+    A380HighLiftAerodynamics::Increments calibratedDeviceIncrements(double aoa, double mach,
+        const AeroSectionSubElementForceGenerator& panel, double cleanCl);
+    void advanceHighLiftActuators(double dt);
+    A380CleanAerodynamics::AirframeEffects _airframeEffects = A380CleanAerodynamics::productionEffects;
     std::array<double,2> _tailWakeEffectiveness{};
     AoaClData _tabulatedWingPolar;
     AoaClData _tabulatedFinPolar;

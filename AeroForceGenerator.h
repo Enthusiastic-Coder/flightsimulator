@@ -38,13 +38,13 @@ public:
     struct SectionCoefficients { double cl, cd, cm; };
     using SectionFlowCorrection = std::function<void(const AeroSectionSubElementForceGenerator&,
                                                        double aoa, double mach, SectionCoefficients source, SectionCoefficients clean,
-                                                       double& cl, double& cd, double& cm)>;
+                                                       double& cl, double& cd, double& cm, double& wakeReferenceCl)>;
     void setSectionFlowCorrection(SectionFlowCorrection correction) { _flowCorrection = std::move(correction); }
     void correctSectionFlow(const AeroSectionSubElementForceGenerator& panel, double aoa, double mach, SectionCoefficients source,
-                            SectionCoefficients clean, double& cl, double& cd, double& cm)
+                            SectionCoefficients clean, double& cl, double& cd, double& cm, double& wakeReferenceCl)
     {
         if (_flowCorrection)
-            _flowCorrection(panel, aoa, mach, source, clean, cl, cd, cm);
+            _flowCorrection(panel, aoa, mach, source, clean, cl, cd, cm, wakeReferenceCl);
     }
     using PanelPolarCorrection = std::function<void(double, const AeroSectionSubElementForceGenerator&,
                                                    double&, double&, double&)>;
