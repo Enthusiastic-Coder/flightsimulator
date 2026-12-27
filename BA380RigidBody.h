@@ -11,6 +11,7 @@
 #include "AircraftEngineForceGenerator.h"
 #include "AircraftLandingGear.h"
 #include "AircraftHighLift.h"
+#include "A380CleanAerodynamics.h"
 #include "TrackerAirbusRigidBody.h"
 
 class BAAirbus380CustomForceGenerator : public GSForceGenerator
@@ -107,6 +108,11 @@ private:
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void configureHighLiftAerodynamics();
+    void configureCleanAerodynamics(A380CleanAerodynamics::Stage stage);
+    AoaClData _tabulatedWingPolar;
+    AoaClData _tabulatedFinPolar;
+    bool _tabulatedWingLoaded = false;
+    bool _tabulatedFinLoaded = false;
     bool mainGearOnGround();
     double highLiftAirspeed();
 	void addForceGenerators();

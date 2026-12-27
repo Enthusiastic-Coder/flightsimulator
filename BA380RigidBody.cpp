@@ -916,11 +916,56 @@ void BAAirbus380JSONRigidBody::configureHighLiftAerodynamics()
     });
 }
 
+void BAAirbus380JSONRigidBody::configureCleanAerodynamics(A380CleanAerodynamics::Stage stage)
+{
+    using namespace A380CleanAerodynamics;
+    const bool useTable = stage != Stage::Original && _tabulatedWingLoaded;
+    AeroForceGenerator::CoefficientModel wingLookup;
+    if (useTable)
+        wingLookup = [this](double aoa, double& cl, double& cd, double& cm) { _tabulatedWingPolar.ClCdCm(aoa, cl, cd, cm); };
+    _left_wing.setSectionLookup(wingLookup);
+    _right_wing.setSectionLookup(wingLookup);
+
+    AeroForceGenerator::CoefficientModel finLookup;
+    if (stage != Stage::Original && _tabulatedFinLoaded)
+        finLookup = [this](double aoa, double& cl, double& cd, double& cm) { _tabulatedFinPolar.ClCdCm(aoa, cl, cd, cm); };
+    _vertical_tail.setSectionLookup(finLookup);
+
+    for (auto* wing : {&_left_wing, &_right_wing})
+    {
+        if (!useTable || stage < Stage::FiniteWing)
+        {
+            wing->setSectionFlowCorrection({});
+            continue;
+        }
+        const double liftingFactor = SweptWingAerodynamics::pi * wing->getAspectRatio() * efficiency;
+        wing->setSectionFlowCorrection([stage,liftingFactor](const AeroSectionSubElementForceGenerator&, double, double mach,
+            AeroForceGenerator::SectionCoefficients deployed, AeroForceGenerator::SectionCoefficients clean,
+            double& cl, double& cd, double& cm) {
+            const double attachedMach = stage == Stage::FiniteWing ? 0.0 : mach;
+            cl = SweptWingAerodynamics::liftCoefficient(liftModel, clean.cl, attachedMach);
+            // Retain the existing device lift increment at the same local flow.
+            cl += legacyLift(deployed.cl, liftingFactor, mach) - legacyLift(clean.cl, liftingFactor, mach);
+            if (stage == Stage::Final)
+            {
+                // Section profile drag and intrinsic moment use their own polar.
+                // Retain the legacy device increments and induced drag solver.
+                const double bounded = std::min(mach, maximumMach);
+                const double beta = std::sqrt(1.0 - bounded * bounded);
+                cd = clean.cd + (deployed.cd - clean.cd) / beta;
+                cm = clean.cm + (deployed.cm - clean.cm) / beta;
+            }
+        });
+    }
+}
+
 void BAAirbus380JSONRigidBody::addForceGenerators()
 {
     std::string path = getPath();
 
     const bool wingPolarLoaded = _wingAoaData.load(path + "A380.afl");
+    _tabulatedWingLoaded = _tabulatedWingPolar.loadTabulated(path + "A380.afl");
+    _tabulatedFinLoaded = _tabulatedFinPolar.loadTabulated(path + "NACA 0009 (symmetrical).afl");
     if (!wingPolarLoaded)
         std::cout << "Failed to load WingData: A380.afl";
 
@@ -986,6 +1031,7 @@ void BAAirbus380JSONRigidBody::addForceGenerators()
 	body.build(path + "BAAirbusA380.body");
     if (wingPolarLoaded)
         configureHighLiftAerodynamics();
+    configureCleanAerodynamics(A380CleanAerodynamics::Stage::Final);
 
 	float fResponseRate = 80.0f;
 	hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

@@ -37,14 +37,14 @@ public:
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
     struct SectionCoefficients { double cl, cd, cm; };
     using SectionFlowCorrection = std::function<void(const AeroSectionSubElementForceGenerator&,
-                                                       double aoa, double mach, SectionCoefficients source,
+                                                       double aoa, double mach, SectionCoefficients source, SectionCoefficients clean,
                                                        double& cl, double& cd, double& cm)>;
     void setSectionFlowCorrection(SectionFlowCorrection correction) { _flowCorrection = std::move(correction); }
     void correctSectionFlow(const AeroSectionSubElementForceGenerator& panel, double aoa, double mach, SectionCoefficients source,
-                            double& cl, double& cd, double& cm)
+                            SectionCoefficients clean, double& cl, double& cd, double& cm)
     {
         if (_flowCorrection)
-            _flowCorrection(panel, aoa, mach, source, cl, cd, cm);
+            _flowCorrection(panel, aoa, mach, source, clean, cl, cd, cm);
     }
     using PanelPolarCorrection = std::function<void(double, const AeroSectionSubElementForceGenerator&,
                                                    double&, double&, double&)>;

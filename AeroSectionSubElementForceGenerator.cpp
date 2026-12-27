@@ -117,7 +117,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	double cl(0.0), cd(0.0), cm(0.0);
     wing->lookupSection(fAoa, cl, cd, cm);
 
-    const double cleanSectionCl = cl * _clAdjustRatio;
+    const AeroForceGenerator::SectionCoefficients cleanSource{cl * _clAdjustRatio, cd * _clAdjustRatio, cm};
     const bool hasPanelPolar = wing->hasPanelPolarCorrection();
     if (hasPanelPolar)
         wing->correctPanelPolar(fAoa, *this, cl, cd, cm);
@@ -140,7 +140,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	else
 		cl = cd = cm = 0.0;
 
-    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cl, cd, cm);
+    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cleanSource, cl, cd, cm);
 
     const double dynamicPressure = 0.5 * AirProperties::Density(pBody->Height()) * fWingSpeedVelocity2;
     const double fDynamicPressureArea = dynamicPressure * dArea;
@@ -184,8 +184,16 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
             _additionalDownwash = {};
             if (spdOfSoundFactor > std::numeric_limits<double>::epsilon())
             {
-                const double cleanFactor = M_PI * dAspectRatio * dEfficiency * (cleanSectionCl > 0 ? 1 : -1);
-                const double cleanLift = cleanSectionCl / (1.0 + cleanSectionCl / cleanFactor) / spdOfSoundFactor;
+                const double cleanFactor = M_PI * dAspectRatio * dEfficiency * (cleanSource.cl > 0 ? 1 : -1);
+                double cleanLift = cleanSource.cl / (1.0 + cleanSource.cl / cleanFactor) / spdOfSoundFactor;
+                if (sectionSource.cl != cleanSource.cl)
+                {
+                    double cleanDrag = cleanSource.cd, cleanMoment = cleanSource.cm;
+                    wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, cleanSource, cleanSource,
+                                             cleanLift, cleanDrag, cleanMoment);
+                }
+                else
+                    cleanLift = cl;
                 if (cl != cleanLift)
                     _additionalDownwash = _downWash - wakeForLift(cleanLift);
             }
