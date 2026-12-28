@@ -90,7 +90,8 @@ private:
     bool _manualTrimOverride=false;
     bool _automaticStabiliserPending=false;
     bool _trimClearanceEstablished=false;
-    double _trimClearance=-1, _trimClearanceSampleIn=0;
+    std::optional<double> _trimSurfaceAltitude;
+    double _trimClearanceSampleIn=0;
     TrackerAircraftExterior::Type _type;
     TrackerAircraftExterior _exterior;
     AirbusSpoilers::Parameters _spoilerModel;

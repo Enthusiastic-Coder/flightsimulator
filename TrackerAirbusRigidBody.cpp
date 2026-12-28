@@ -213,7 +213,7 @@ void TrackerAirbusRigidBody::resetFlightControl()
     _manualTrimOverride=false;
     _automaticStabiliserPending=false;
     _trimClearanceEstablished=false;
-    _trimClearance=-1;
+    _trimSurfaceAltitude.reset();
     _trimClearanceSampleIn=0;
 }
 
@@ -307,7 +307,7 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         if (_fbwSettings.automaticTrim!=settings.automaticTrim)
             _manualTrimOverride=false;
         _trimClearanceEstablished=false;
-        _trimClearance=-1;
+        _trimSurfaceAltitude.reset();
         _trimClearanceSampleIn=0;
         _autoTrim.reset(settings.law==AirbusFBW::Law::Direct ? AirbusAutoTrim::Status::Direct :
             (settings.automaticTrim ? AirbusAutoTrim::Status::Waiting : AirbusAutoTrim::Status::Off));
@@ -442,22 +442,38 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
     const auto& fast=_fbw.diagnostics();
     AirbusAutoTrim::Input input{surfaces.elevatorL->getDeflection(),surfaces.elevatorR->getDeflection(),
         s.stabiliser,surfaces.stabiliserR->getDeflection()};
+    double clearance=-1;
     if (!s.wow && s.gearOut)
     {
+        const auto position=getGPSLocation();
+        const double height=position._height;
+        const double threshold=_trimClearanceEstablished ? 15. : 25.;
+        if (_trimSurfaceAltitude)
+            clearance=height-*_trimSurfaceAltitude;
         _trimClearanceSampleIn-=dt;
-        if (_trimClearanceSampleIn<=0)
+        // Carry the sampled surface datum between queries. Refresh near the
+        // hysteresis boundary so a changing surface does not delay inhibition.
+        if (_trimClearanceSampleIn<=0 || std::abs(clearance-threshold)<=2.)
         {
             HeightData terrain;
-            _trimClearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1;
+            if (_flightWorld->getHeightFromPosition(position,terrain) && std::isfinite(terrain.Height()))
+            {
+                clearance=terrain.Height();
+                _trimSurfaceAltitude=height-clearance;
+            }
+            else
+            {
+                clearance=-1;
+                _trimSurfaceAltitude.reset();
+            }
             _trimClearanceSampleIn=.1;
         }
-        _trimClearanceEstablished=std::isfinite(_trimClearance) &&
-            _trimClearance>=(_trimClearanceEstablished ? 15. : 25.);
+        _trimClearanceEstablished=std::isfinite(clearance) && clearance>=threshold;
     }
     else
     {
         _trimClearanceEstablished=false;
-        _trimClearance=-1;
+        _trimSurfaceAltitude.reset();
         _trimClearanceSampleIn=0;
     }
 
@@ -477,7 +493,7 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
         input.inhibit=Status::Manoeuvre;
 
     const auto delta=_autoTrim.update(dt,input,automaticTrimParameters());
-    _autoTrim.setClearance(_trimClearance);
+    _autoTrim.setClearance(clearance);
     if (delta)
     {
         const auto& trim=_autoTrim.diagnostics();
