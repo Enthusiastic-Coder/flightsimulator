@@ -26,21 +26,30 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
         if (!airframe || !airframe->ready())
             return 2;
         auto& body=airframe->body();
-        const auto surfaces=airframe->surfaces();
-        const std::array controls{surfaces.aileronL,surfaces.aileronR};
-        const std::array names{"Left outer-span","Right outer-span"};
+        auto& a380=static_cast<BAAirbus380JSONRigidBody&>(body);
+        if (!a380.hasSixAilerons())
+            return 2;
+        const std::array controls{a380.aileron(0),a380.aileron(1),a380.aileron(2),
+                                  a380.aileron(3),a380.aileron(4),a380.aileron(5)};
+        const std::array names{"Left inboard","Left middle","Left outboard","Right inboard","Right middle","Right outboard"};
         ValidationTable geometry(out,"AileronGeometryAudit","surface,panel,area_m2,chord_m,position_x_m,position_y_m,"
-            "position_z_m,neutral_nx,neutral_ny,neutral_nz,hinge_axis_x,hinge_axis_y,hinge_axis_z");
+            "position_z_m,neutral_nx,neutral_ny,neutral_nz,hinge_axis_x,hinge_axis_y,hinge_axis_z,control_area_m2");
+        ValidationTable hinges(out,"AileronHingeAudit","surface,span_start_m,span_end_m,body_axis_x,body_axis_y,body_axis_z");
         for (std::size_t side=0;side<controls.size();++side)
         {
             const auto wings=airframe->geometry();
             const auto& panels=controls[side]->panels();
             const auto axis=controls[side]->getRotAxis().toDouble();
-            for (std::size_t i=0;i<wings[side]->size();++i)
-                for (std::size_t j=0;j<wings[side]->element(i)->size();++j)
-                    for (std::size_t k=0;k<wings[side]->element(i)->element(j)->size();++k)
+            const auto* wing=wings[side/3];
+            QStringList hingeRow{QString::fromLatin1(names[side])};
+            numbers(hingeRow,{std::abs(controls[side]->getBoundary(0).x),std::abs(controls[side]->getBoundary(1).x)});
+            vectorFields(hingeRow,axis);
+            hinges.row(hingeRow);
+            for (std::size_t i=0;i<wing->size();++i)
+                for (std::size_t j=0;j<wing->element(i)->size();++j)
+                    for (std::size_t k=0;k<wing->element(i)->element(j)->size();++k)
                     {
-                        const auto* panel=wings[side]->element(i)->element(j)->element(k);
+                        const auto* panel=wing->element(i)->element(j)->element(k);
                         if (std::find(panels.begin(),panels.end(),panel)==panels.end())
                             continue;
                         QStringList row{QString::fromLatin1(names[side]),
@@ -49,10 +58,12 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                         vectorFields(row,panel->getContactPoint());
                         vectorFields(row,panel->getNormal().toDouble());
                         vectorFields(row,axis);
+                        row<<decimal(panel->controlArea());
                         geometry.row(row);
                     }
         }
         geometry.finish();
+        hinges.finish();
         ValidationTable parameters(out,"AileronParameters","aircraft,physical_deg,rate_degps,minimum_scheduled_deg,"
             "CAS_transition_kt,Mach_transition,q_transition_Pa,clean_low_speed_up_bias,clean_high_speed_up_bias");
         parameters.row({"A380","25","80","18","220–320",".54–.83","8000–15000",".12",".05"});
@@ -81,7 +92,12 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                 tracker.hydraulics().clearDeflection(control);
             }
         actuator.finish();
-        ValidationTable continuity(out,"SchedulingContinuityTests","axis,value,scheduled_deg,bias,positive_target_deg,negative_target_deg");
+        ValidationTable continuity(out,"SchedulingContinuityTests","axis,value,scheduled_deg,bias,positive_target_deg,negative_target_deg,"
+            "inboard_deg,middle_deg,outboard_deg,inboard_limit_deg,middle_limit_deg,outboard_limit_deg");
+        std::array<A380Ailerons::WingValues,2> weights{};
+        for (std::size_t i=0;i<controls.size();++i)
+            for (const auto* panel:controls[i]->panels())
+                weights[i/3][i%3]+=panel->getArea()*std::abs(panel->getContactPoint().x);
         for (int axis=0;axis<4;++axis)
             for (int i=0;i<=1000;++i)
             {
@@ -93,6 +109,9 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                 const std::array labels{"CAS_kt","Mach","q_Pa","flap_deg"};
                 QStringList row{QString::fromLatin1(labels[axis])};
                 numbers(row,{ranges[axis],limits.left,limits.differential,allocation.left,allocation.right});
+                const auto distributed=A380Ailerons::distribute(allocation.left,limits.left,weights[0]);
+                for (const auto value:distributed.target) row<<decimal(value);
+                for (const auto value:distributed.limit) row<<decimal(value);
                 continuity.row(row);
             }
         continuity.finish();
@@ -100,7 +119,12 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
             "left_limit_deg,right_limit_deg,left_weight,right_weight,left_saturated,right_saturated,delta_roll_Nm,"
             "delta_yaw_Nm,delta_pitch_Nm,left_panel_lift_N,right_panel_lift_N,left_panel_roll_Nm,right_panel_roll_Nm");
         ValidationTable forces(out,"IndividualAileronEffectiveness","reference,surface,deflection_deg,delta_roll_Nm,"
-            "delta_pitch_Nm,delta_yaw_Nm,delta_lift_N,delta_drag_N,panel_delta_lift_N,panel_delta_roll_Nm");
+            "delta_pitch_Nm,delta_yaw_Nm,delta_lift_N,delta_drag_N,panel_delta_lift_N,panel_delta_roll_Nm,"
+            "panel_profile_drag_N,panel_induced_drag_N,panel_control_drag_N,panel_area_weighted_aoa_deg");
+        ValidationTable sixSweep(out,"SixSurfaceAllocationSweep","reference,mode,virtual_command_deg,"
+            "target_li_deg,target_lm_deg,target_lo_deg,target_ri_deg,target_rm_deg,target_ro_deg,"
+            "limit_li_deg,limit_lm_deg,limit_lo_deg,limit_ri_deg,limit_rm_deg,limit_ro_deg,roll_Nm,yaw_Nm,pitch_Nm");
+        ValidationTable trimTable(out,"LongitudinalTrim","reference,aoa_deg,pitch_deg,trim_deg,elevator_deg,throttle_pct,CL,CD,roll_Nm,yaw_Nm");
         ValidationTable neutral(out,"NeutralReturnTests","reference,cycles,total_F_error_N,total_M_error_Nm,panel_normal_max_delta");
         ValidationTable manifest(out,"TestManifest","test,status,detail,seconds,peak_roll_rate_degps,"
             "peak_pitch_rate_degps,peak_yaw_rate_degps,peak_bank_deg,peak_abs_beta_deg,peak_nz_g,peak_alpha_deg,"
@@ -133,8 +157,13 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                 continue;
             }
             const auto along=pathAlong(baseline->loads),normal=pathNormal(baseline->loads);
-            const std::array baselinePanels{outboardAileronLoad(*airframe,*controls[0]),
-                outboardAileronLoad(*airframe,*controls[1])};
+            std::array<DiagnosticWrench,6> baselinePanels{};
+            for (std::size_t i=0;i<controls.size();++i)
+                baselinePanels[i]=outboardAileronLoad(*airframe,*controls[i]);
+            QStringList trimRow{ref.id};
+            numbers(trimRow,{seed.aoaDeg,seed.pitchDeg,seed.trimDeg,seed.elevatorDeg,seed.throttlePercent,
+                baseline->cl,baseline->cd,-baseline->loads.total.moment.z,-baseline->loads.total.moment.y});
+            trimTable.row(trimRow);
             std::vector<std::pair<const AeroSectionSubElementForceGenerator*,Vector3F>> normals;
             for (auto* surface:controls)
                 for (const auto* panel:surface->panels())
@@ -143,8 +172,8 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                 for (const double angle:{-25.,-10.,-2.,2.,10.,25.})
                 {
                     auto command=base;
-                    command.aileron=side==0 ? angle : 0;
-                    command.rightAileron=side==1 ? angle : 0;
+                    command.individualAilerons.emplace();
+                    (*command.individualAilerons)[side]=angle;
                     const auto sample=eval.sample(c,seed,command,{},true);
                     if (!sample) continue;
                     const auto delta=sample->loads.total-baseline->loads.total;
@@ -152,6 +181,18 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                     QStringList row{ref.id,QString::fromLatin1(names[side])};
                     numbers(row,{angle,-delta.moment.z,delta.moment.x,-delta.moment.y,delta.force*normal,
                         -delta.force*along,panel.force*normal,-panel.moment.z});
+                    double profile=0,induced=0,controlDrag=0,aoa=0,area=0;
+                    const auto& owned=controls[side]->panels();
+                    for (const auto& section:airframe->sections())
+                        if (std::find(owned.begin(),owned.end(),section.panel)!=owned.end())
+                        {
+                            profile+=section.profileDrag;
+                            induced+=section.inducedDrag;
+                            controlDrag+=section.controlDrag;
+                            area+=section.panel->getArea();
+                            aoa+=section.panel->getArea()*section.aoa;
+                        }
+                    numbers(row,{profile,induced,controlDrag,aoa/area});
                     forces.row(row);
                 }
             const double cas=FlightEnvelope::calibratedKnots(c.mach,AirProperties::Pressure(c.altitudeM)).value_or(0);
@@ -164,11 +205,28 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                     auto target=base;
                     target.aileron=allocated.left;
                     target.rightAileron=allocated.right;
+                    std::array<A380Ailerons::WingAllocation,2> distribution{
+                        A380Ailerons::distribute(allocated.left,available.left,weights[0]),
+                        A380Ailerons::distribute(allocated.right,available.right,weights[1])};
+                    target.individualAilerons.emplace();
+                    for (std::size_t i=0;i<6;++i)
+                    {
+                        if (!enabled)
+                            distribution[i/3].target[i%3]=i<3 ? allocated.left : allocated.right;
+                        (*target.individualAilerons)[i]=distribution[i/3].target[i%3];
+                    }
                     const auto sample=eval.sample(c,seed,target,{},true);
                     if (!sample) continue;
                     const auto d=sample->loads.total-baseline->loads.total;
-                    const auto l=outboardAileronLoad(*airframe,*controls[0])-baselinePanels[0];
-                    const auto r=outboardAileronLoad(*airframe,*controls[1])-baselinePanels[1];
+                    std::array<DiagnosticWrench,2> panelLoads{};
+                    for (std::size_t i=0;i<controls.size();++i)
+                    {
+                        const auto increment=outboardAileronLoad(*airframe,*controls[i])-baselinePanels[i];
+                        panelLoads[i/3].force+=increment.force;
+                        panelLoads[i/3].moment+=increment.moment;
+                    }
+                    const auto& l=panelLoads[0];
+                    const auto& r=panelLoads[1];
                     QStringList row{ref.id,enabled ? "Scheduled" : "Legacy"};
                     const double virtualAngle=.5*std::abs(allocated.left-allocated.right);
                     numbers(row,{demand,allocated.left,allocated.right,available.left,available.right,
@@ -177,14 +235,21 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
                         double(allocated.leftLimited),double(allocated.rightLimited),-d.moment.z,-d.moment.y,d.moment.x,
                         l.force*normal,r.force*normal,-l.moment.z,-r.moment.z});
                     sweep.row(row);
+                    QStringList six{ref.id,enabled ? "Independent" : "LegacyEquivalent",decimal(demand)};
+                    for (const auto& wing:distribution)
+                        for (const auto value:wing.target) six<<decimal(value);
+                    for (const auto& wing:distribution)
+                        for (const auto value:wing.limit) six<<decimal(value);
+                    numbers(six,{-d.moment.z,-d.moment.y,d.moment.x});
+                    sixSweep.row(six);
                 }
             for (int cycle=0;cycle<20;++cycle)
             {
                 const float angle=cycle%2 ? -25.f : 25.f;
-                controls[0]->setDeflection(angle);
-                controls[1]->setDeflection(-angle*.7f);
-                controls[0]->setDeflection(0);
-                controls[1]->setDeflection(0);
+                for (std::size_t i=0;i<controls.size();++i)
+                    controls[i]->setDeflection(i<3 ? angle : -angle*.7f);
+                for (auto* control:controls)
+                    control->setDeflection(0);
             }
             const auto restored=eval.sample(c,seed,base,{},true);
             double normalError=0;
@@ -274,6 +339,8 @@ int FlightCalibration::runA380AileronCalibration(const QString& directory)
             }
         }
         sweep.finish();
+        sixSweep.finish();
+        trimTable.finish();
         forces.finish();
         neutral.finish();
         manifest.finish();

@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QTemporaryDir>
+#include <array>
 
 namespace
 {
@@ -78,5 +79,37 @@ int main(int argc, char** argv)
     if (!reader.seek(0.25) || restored.altitude != 1250.25 || restored.engineN1 != 53.25f ||
         restored.mouse.x != 0.25 || restored.mouse.enabled != 1 || restored.mouse.buttonPressed != 1)
         return fail(QStringLiteral("The final replay sample did not round-trip."));
+
+    const auto bindIndependent=[&](FlightRecorder& recorder,Sample& base,std::array<float,4>& angles,int& marker) {
+        base.bind(recorder);
+        for (auto& angle:angles)
+            recorder.addOptionalDataRef(angle,false,7);
+        recorder.addOptionalDataRef(marker,true,7,1);
+    };
+    FlightRecorder independentReader, independentWriter;
+    Sample independentSource, independentDestination;
+    std::array<float,4> recorded{},received{};
+    int present=0,receivedPresent=0;
+    bindIndependent(independentReader,independentDestination,received,receivedPresent);
+    if (!independentReader.accepts(*info) || !independentReader.load(path.toStdString()) ||
+        !independentReader.seek(0) ||
+        receivedPresent!=0 || received!=std::array<float,4>{} || independentDestination.engineN1!=25.5f)
+        return fail(QStringLiteral("A v6 file did not load through the v7 prefix and missing-channel defaults."));
+    bindIndependent(independentWriter,independentSource,recorded,present);
+    present=1;
+    recorded={1,2,-3,-4};
+    independentWriter.recordInitialSample();
+    recorded={3,6,-7,-8};
+    independentWriter.record(.25);
+    const auto extended=directory.filePath(QStringLiteral("Independent ailerons.bin"));
+    if (!independentWriter.save(extended,&error))
+        return fail(error);
+    const auto v7=DataRecorder::inspect(extended);
+    if (!v7 || v7->version!=7 || !independentReader.accepts(*v7) || reader.accepts(*v7) ||
+        !independentReader.load(extended.toStdString()) || !independentReader.seek(.125) ||
+        receivedPresent!=1 || received!=std::array<float,4>{2,4,-5,-6} ||
+        !independentReader.seek(.25) || received!=recorded ||
+        !independentReader.seek(0) || received!=std::array<float,4>{1,2,-3,-4})
+        return fail(QStringLiteral("Independent v7 channels or native seeking were incorrect."));
     return 0;
 }

@@ -39,6 +39,8 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     }
     auto& body=aircraft->body();
     auto& tracker=dynamic_cast<TrackerAirbusRigidBody&>(body);
+    if (test.aileronTelemetry)
+        aircraft->captureSections(true);
     const auto& p=tracker.flightControlParameters();
     const auto& trim=result.sample->point;
     auto condition=result.condition;
@@ -128,8 +130,13 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         for (int i=1;i<=(reference.input.aircraft==Aircraft::A320 ? 2 : 4);++i)
             header+=QStringLiteral(",engine_%1_throttle_pct,engine_%1_N1_pct,engine_%1_N2_pct,engine_%1_thrust_N").arg(i);
     if (test.aileronTelemetry)
+    {
         header+=",aileron_schedule_active,right_aileron_target_deg,left_schedule_limit_deg,right_schedule_limit_deg,"
                 "left_weight,right_weight,left_saturated,right_saturated,virtual_aileron_command_deg";
+        for (const auto name:{"li","lm","lo","ri","rm","ro"})
+            header+=QStringLiteral(",%1_target_deg,%1_actual_deg,%1_rate_degps,%1_limit_deg,%1_weight,%1_roll_Nm,%1_force_N")
+                .arg(QString::fromLatin1(name));
+    }
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -294,15 +301,30 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         }
         if (test.aileronTelemetry)
         {
-            const auto& a380=static_cast<BAAirbus380JSONRigidBody&>(tracker);
+            auto& a380=static_cast<BAAirbus380JSONRigidBody&>(tracker);
             const auto scheduled=a380.aileronScheduleLimits();
             const double left=tracker.hydraulics().getDeflection(surfaces.aileronL);
             const double right=tracker.hydraulics().getDeflection(surfaces.aileronR);
-            const double virtualDemand=.5*(left-right);
+            const double virtualDemand=d.command.roll;
             const double magnitude=std::abs(virtualDemand);
             numbers(row,{double(a380.aileronScheduleActive()),right,scheduled.left,scheduled.right,
                 magnitude>1.e-6 ? std::abs(left)/magnitude : 0.,magnitude>1.e-6 ? std::abs(right)/magnitude : 0.,
                 double(std::abs(left)>=scheduled.left-1.e-5),double(std::abs(right)>=scheduled.right-1.e-5),virtualDemand});
+            const auto independent=a380.aileronStates();
+            for (std::size_t i=0;i<independent.size();++i)
+            {
+                const auto& control=independent[i];
+                Vector3D force;
+                double moment=0;
+                const auto& panels=a380.aileron(i)->panels();
+                for (const auto& sample:aircraft->sections())
+                    if (std::find(panels.begin(),panels.end(),sample.panel)!=panels.end())
+                    {
+                        force+=sample.force;
+                        moment-=sample.armMoment.z+sample.intrinsic.z;
+                    }
+                numbers(row,{control.target,control.actual,control.rate,control.limit,control.weight,moment,force.Magnitude()});
+            }
         }
         telemetry.row(row);
     }
@@ -335,12 +357,21 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                         {
                             const bool sought=source.seek(t) && replay.seekPlayback(t,true);
                             replay.onBeforeUpdate(dt);
+                            bool anglesMatch=true;
+                            if (test.aileronTelemetry)
+                            {
+                                auto& original=static_cast<BAAirbus380JSONRigidBody&>(tracker);
+                                auto& reopened=static_cast<BAAirbus380JSONRigidBody&>(replay);
+                                for (std::size_t i=0;i<6;++i)
+                                    anglesMatch &= original.aileron(i)->getDeflection()==reopened.aileron(i)->getDeflection();
+                                anglesMatch &= info->version==7 && reopened.aileronStates()[0].independentRecording;
+                            }
                             if (!sought || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
                                 recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||
                                 recorded.trimR->getDeflection()!=surfaces.trimR->getDeflection() ||
                                 recorded.elevatorL->getDeflection()!=surfaces.elevatorL->getDeflection() ||
                                 recorded.elevatorR->getDeflection()!=surfaces.elevatorR->getDeflection() ||
-                                (test.aileronTelemetry &&
+                                !anglesMatch || (test.aileronTelemetry &&
                                     (recorded.aileronL->getDeflection()!=surfaces.aileronL->getDeflection() ||
                                      recorded.aileronR->getDeflection()!=surfaces.aileronR->getDeflection() ||
                                      static_cast<BAAirbus380JSONRigidBody&>(replay).aileronScheduleActive())))

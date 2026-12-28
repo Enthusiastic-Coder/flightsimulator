@@ -369,6 +369,28 @@ int main(int argc,char**)
             }
         }
         check(allocate(0,low).left==0 && allocate(0,low).right==0,"A380 neutral introduced droop");
+        const WingValues effectiveness{140,165,260};
+        for (const double travel:{18.,20.,25.})
+            for (int i=-100;i<=100;++i)
+            {
+                const double target=.25*i;
+                const auto a=distribute(target,travel,effectiveness);
+                const auto b=distribute(-target,travel,effectiveness);
+                double supplied=0,capacity=0,sum=0;
+                for (std::size_t j=0;j<surfacesPerWing;++j)
+                {
+                    check(std::abs(a.target[j])<=a.limit[j]+1.e-10 && a.limit[j]<=25 && a.target[j]==-b.target[j],
+                          "Independent A380 surface allocation was asymmetric or outside its limits");
+                    supplied+=a.target[j]*effectiveness[j];
+                    capacity+=a.limit[j]*effectiveness[j];
+                    sum+=effectiveness[j];
+                }
+                check(std::abs(supplied-std::clamp(target*sum,-capacity,capacity))<1.e-8,
+                      "Independent A380 surface redistribution did not conserve attainable virtual command");
+            }
+        const auto high=distribute(10.,18.,effectiveness);
+        check(high.target[0]>high.target[1] && high.target[1]>high.target[2],
+              "A380 cruise allocation did not progressively unload the outboard aileron");
         for (double cas=200;cas<=340;cas+=.1)
             check(std::abs(schedule(cas,.5,7000,0,0).left-schedule(cas+.1,.5,7000,0,0).left)<.011,
                   "A380 schedule discontinuity");

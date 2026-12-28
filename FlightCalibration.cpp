@@ -53,6 +53,7 @@ struct Controls
 {
     double trim=0,elevator=0,aileron=0,rudder=0;
     std::optional<double> rightAileron;
+    std::optional<std::array<double,6>> individualAilerons;
 };
 struct Perturbation { double beta = 0; Vector3D rates; };
 struct Surfaces { AeroControlSurface *elevatorL, *elevatorR, *aileronL, *aileronR, *rudder, *trimL, *trimR; };
@@ -609,7 +610,17 @@ public:
             this->setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),immediate);
         }
         else
+        {
             command(*this,surfaces(),controls,immediate);
+            if constexpr (std::is_same_v<Body,BAAirbus380JSONRigidBody>)
+            {
+                this->commandLinkedAilerons(static_cast<float>(controls.aileron),
+                    static_cast<float>(controls.rightAileron.value_or(-controls.aileron)),0,immediate);
+                if (controls.individualAilerons)
+                    for (std::size_t i=0;i<controls.individualAilerons->size();++i)
+                        setSurface(*this,this->aileron(i),(*controls.individualAilerons)[i],immediate);
+            }
+        }
     }
     void step(double dt) override
     {
