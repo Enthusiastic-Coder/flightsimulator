@@ -2464,7 +2464,7 @@ namespace
 constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
     &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
-    nullptr,&AirbusFBW::Settings::automaticTrim
+    nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare
 };
 }
 
@@ -2488,7 +2488,8 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     });
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
-        tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim")};
+        tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
+        tr("Landing flare mode")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -2616,7 +2617,13 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     const auto actualTrim=aircraft->stabiliserDeflections();
     const auto targetL=settings.automaticTrim ? trim.targetL : actualTrim[0];
     const auto targetR=settings.automaticTrim ? trim.targetR : actualTrim[1];
-    rows<<tr("Automatic trim                      %1").arg(QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)))
+    rows<<tr("Landing flare                       %1   |   Blend %2%")
+            .arg(QString::fromLatin1(AirbusFlare::modeName(d.flare.mode))).arg(100*d.flare.blend,0,'f',0)
+        <<tr("Flare AGL / pitch reference         %1 m / %2 deg   Protection priority %3")
+            .arg(d.flare.clearance>=0 ? number(d.flare.clearance) : unavailable,
+                 d.flare.holdTrim ? number(d.flare.referencePitch) : unavailable,
+                 d.flare.protectionPriority ? tr("Yes") : tr("No"))
+        <<tr("Automatic trim                      %1").arg(QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)))
         <<tr("THS actual L/R and target L/R       %1 / %2  |  %3 / %4 deg")
             .arg(number(actualTrim[0]),number(actualTrim[1]),number(targetL),number(targetR))
         <<tr("Elevator mean / filtered           %1 / %2 deg   THS rate %3 deg/s")

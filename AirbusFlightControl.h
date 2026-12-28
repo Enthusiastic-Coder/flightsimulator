@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "AirbusFlare.h"
 
 namespace AirbusFBW
 {
@@ -15,6 +16,7 @@ struct Settings
     Law law=Law::Direct;
     bool alpha=true, load=true, pitch=true, bank=true, yaw=true, coordination=true;
     bool automaticTrim=false;
+    bool flare=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -35,6 +37,8 @@ struct State
     double alphaProt=0, alphaMax=0, vmax=0;
     bool wow=false, gearOut=false, envelope=false, alphaEnvelope=false, valid=false;
     Axes actual;
+    bool flareLandingConfiguration=false, goAround=false;
+    double flareClearance=-1, verticalSpeed=0, groundSpeed=0;
 };
 
 struct Parameters
@@ -43,13 +47,14 @@ struct Parameters
     double rollRate, bankHold, bankLimit, noseUp, noseDown;
     double pitchP, pitchI, pitchD, rollP, rollI, rollDampingClean, rollDampingFlap;
     double yawD, approachYawRateScale, approachBetaScale, approachCoordinationScale;
+    AirbusFlare::Parameters flare;
     double elevatorTravel=35, aileronTravel=25, rudderTravel=25, surfaceRate=80;
 };
 
 inline constexpr Parameters a320{62500,5104543,2382769,6558638,
-    15,33,67,30,15, 5.5,2.2,.85, .62,.30,.59,.86,.75,1,1,1};
+    15,33,67,30,15, 5.5,2.2,.85, .62,.30,.59,.86,.75,1,1,1,AirbusFlare::a320};
 inline constexpr Parameters a380{400000,115029264,99366464,179224928,
-    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.33,.82,.47,1.25,.52,.55};
+    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.33,.82,.47,1.25,.52,.55,AirbusFlare::a380};
 
 struct Diagnostic
 {
@@ -64,6 +69,7 @@ struct Diagnostic
     unsigned positionAxes=0, rateAxes=0, antiWindupAxes=0;
     Limiter pitchPriority=static_cast<Limiter>(0);
     bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
+    AirbusFlare::Diagnostic flare;
 };
 
 inline double approach(double value,double target,double step)
@@ -155,6 +161,8 @@ public:
             _contactTime=0;
         const bool available=availableAirData(s);
         _d.blend=approach(_d.blend,!_contact && available ? 1 : 0,dt/(s.wow ? .55 : .70));
+        _d.flare=_flare.update(dt,{settings.flare,available,s.flareLandingConfiguration,s.wow,s.goAround,
+            s.flareClearance,s.verticalSpeed,s.pitch,s.pitchRate,pilot.pitch,direct.pitch,_d.command.pitch,s.groundSpeed},p.flare);
         if (_d.blend==0 || !available)
         {
             _d.phase=s.wow ? Phase::Ground : (available ? Phase::Transition : Phase::Unavailable);
@@ -228,6 +236,9 @@ public:
             ceiling=std::min(ceiling,alphaCeiling);
         }
         nz=std::min(ceiling,std::max(floor,nz));
+        _d.flare.protectionPriority=_d.flare.blend>0 && (alphaWeight>0 || _d.pitchPriority!=0 ||
+            (_d.loadMeasured && (s.nz<_d.minNz || s.nz>_d.maxNz)));
+        const double flareBlend=_d.flare.protectionPriority ? 0. : _d.flare.blend;
         _d.protectedNz=nz;
         if (s.envelope && s.cas>s.vmax) _d.flags|=OverspeedAdvisory;
         _reference=std::clamp(filter(_reference,nz,dt,.20),_d.minNz,ceiling);
@@ -296,8 +307,9 @@ public:
             }
             return std::clamp(previous+gain*error*dt,-limit,limit);
         };
-        _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch,
-                                  _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
+        if (flareBlend<.5)
+            _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch,
+                                      _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
         _trimmedLoop.roll=integrate(rError,p.rollI*_d.rollScale,_d.proportional.roll+_d.damping.roll,
                                  _trimmedLoop.roll,s.actual.roll,5,p.aileronTravel,Diagnostic::Aileron,true);
         _d.integral=_trimmedLoop;
@@ -310,8 +322,9 @@ public:
             }
             return std::clamp(command,-limit,limit);
         };
+        const double normalPitch=_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch;
         const auto flight=Axes{
-            position(_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch,p.elevatorTravel,Diagnostic::Elevator),
+            position(lerp(normalPitch,_d.flare.target,flareBlend),p.elevatorTravel,Diagnostic::Elevator),
             position(_d.proportional.roll+_d.damping.roll+_d.integral.roll,p.aileronTravel,Diagnostic::Aileron),
             position(position(direct.yaw,rudderLimit,Diagnostic::Rudder)+yawAuto,rudderLimit,Diagnostic::Rudder)};
         if ((_d.positionAxes&Diagnostic::Aileron) && std::abs(rError)>2 && rError*flight.roll>0)
@@ -376,6 +389,7 @@ private:
         return _d.command;
     }
     Diagnostic _d;
+    AirbusFlare::Computer _flare;
     Axes _trimmedLoop;
     double _contactTime=0,_reference=1;
     bool _initialised=false,_contact=true,_wasRolling=false,_lastLoadMeasured=false;

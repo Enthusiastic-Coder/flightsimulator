@@ -312,6 +312,11 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         _autoTrim.reset(settings.law==AirbusFBW::Law::Direct ? AirbusAutoTrim::Status::Direct :
             (settings.automaticTrim ? AirbusAutoTrim::Status::Waiting : AirbusAutoTrim::Status::Off));
     }
+    if (_fbwSettings.flare!=settings.flare)
+    {
+        _trimSurfaceAltitude.reset();
+        _trimClearanceSampleIn=0;
+    }
     _fbwSettings=settings;
 }
 
@@ -324,7 +329,8 @@ void TrackerAirbusRigidBody::readFlightControlPreferences()
         settings.value(QStringLiteral("alpha"),true).toBool(),settings.value(QStringLiteral("load"),true).toBool(),
         settings.value(QStringLiteral("pitch"),true).toBool(),settings.value(QStringLiteral("bank"),true).toBool(),
         settings.value(QStringLiteral("yaw"),true).toBool(),settings.value(QStringLiteral("coordination"),true).toBool(),
-        settings.value(QStringLiteral("automaticTrim"),false).toBool()};
+        settings.value(QStringLiteral("automaticTrim"),false).toBool(),
+        settings.value(QStringLiteral("flare"),true).toBool()};
     _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
 }
 
@@ -341,6 +347,7 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("yaw"),_fbwSettings.yaw);
     settings.setValue(QStringLiteral("coordination"),_fbwSettings.coordination);
     settings.setValue(QStringLiteral("automaticTrim"),_fbwSettings.automaticTrim);
+    settings.setValue(QStringLiteral("flare"),_fbwSettings.flare);
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
 
@@ -422,6 +429,17 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         _fbwPilot={};
     auto pilot=_fbwPilot;
     const auto& params=flightControlParameters();
+    if (_fbwSettings.flare || _fbwSettings.automaticTrim)
+        s.flareClearance=sampleFlightControlClearance(dt);
+    if (_fbwSettings.flare)
+    {
+        const auto ground=QVRotate(~getQGps(),velocity());
+        s.verticalSpeed=ground.y;
+        s.groundSpeed=ground.MagnitudeXZ();
+        s.flareLandingConfiguration=landingGearState().downLocked() && configuration.detent>=3 && s.flap>=10;
+        // Linked throttle command is the simulator's takeoff-power input.
+        s.goAround=getPower(0)>=85;
+    }
     pilot.directDegrees.pitch=-AirbusFBW::stick(pilot.processed.pitch)*params.elevatorTravel;
     pilot.directDegrees.roll=AirbusFBW::stick(pilot.processed.roll)*params.aileronTravel;
     pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
@@ -435,13 +453,9 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         updateAutomaticTrim(dt,surfaces,!selected || selected==this);
 }
 
-void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSurfaces& surfaces,bool selected)
+double TrackerAirbusRigidBody::sampleFlightControlClearance(double dt)
 {
-    using Status=AirbusAutoTrim::Status;
     const auto& s=_fbwMeasurements;
-    const auto& fast=_fbw.diagnostics();
-    AirbusAutoTrim::Input input{surfaces.elevatorL->getDeflection(),surfaces.elevatorR->getDeflection(),
-        s.stabiliser,surfaces.stabiliserR->getDeflection()};
     double clearance=-1;
     if (!s.wow && s.gearOut)
     {
@@ -453,7 +467,10 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
         _trimClearanceSampleIn-=dt;
         // Carry the sampled surface datum between queries. Refresh near the
         // hysteresis boundary so a changing surface does not delay inhibition.
-        if (_trimClearanceSampleIn<=0 || std::abs(clearance-threshold)<=2.)
+        const auto& flare=flightControlParameters().flare;
+        const bool nearFlare=_fbwSettings.flare &&
+            (std::abs(clearance-flare.entryMetres)<=2. || std::abs(clearance-flare.cueMetres)<=2.);
+        if (_trimClearanceSampleIn<=0 || std::abs(clearance-threshold)<=2. || nearFlare)
         {
             HeightData terrain;
             if (_flightWorld->getHeightFromPosition(position,terrain) && std::isfinite(terrain.Height()))
@@ -476,13 +493,24 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
         _trimSurfaceAltitude.reset();
         _trimClearanceSampleIn=0;
     }
+    return clearance;
+}
 
+void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSurfaces& surfaces,bool selected)
+{
+    using Status=AirbusAutoTrim::Status;
+    const auto& s=_fbwMeasurements;
+    const auto& fast=_fbw.diagnostics();
+    AirbusAutoTrim::Input input{surfaces.elevatorL->getDeflection(),surfaces.elevatorR->getDeflection(),
+        s.stabiliser,surfaces.stabiliserR->getDeflection()};
     input.protectNoseUp=_fbwSettings.alpha && s.alphaEnvelope &&
         (fast.alphaWeight>0 || s.alpha>=s.alphaProt-.5);
     if (_manualTrimOverride)
         input.inhibit=Status::Manual;
     else if (s.wow || (s.gearOut && !_trimClearanceEstablished) || fast.phase==AirbusFBW::Phase::Transition)
         input.inhibit=Status::Ground;
+    else if (fast.flare.holdTrim)
+        input.inhibit=Status::Flare;
     else if (!selected || !s.valid || !s.loadMeasured || fast.phase!=AirbusFBW::Phase::Flight ||
              s.qbar<1800 || (_fbwSettings.alpha && !s.alphaEnvelope))
         input.inhibit=Status::AirData;
@@ -493,7 +521,7 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
         input.inhibit=Status::Manoeuvre;
 
     const auto delta=_autoTrim.update(dt,input,automaticTrimParameters());
-    _autoTrim.setClearance(clearance);
+    _autoTrim.setClearance(s.flareClearance);
     if (delta)
     {
         const auto& trim=_autoTrim.diagnostics();

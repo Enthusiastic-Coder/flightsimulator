@@ -7,7 +7,7 @@
 namespace AirbusAutoTrim
 {
 enum class Status { Off, Direct, Replay, Manual, Ground, AirData, Asymmetric,
-                    Manoeuvre, Protection, Settled, Waiting, TravelLimit, Trimming };
+                    Manoeuvre, Protection, Settled, Waiting, TravelLimit, Trimming, Flare };
 
 inline const char* statusName(Status status)
 {
@@ -26,6 +26,7 @@ inline const char* statusName(Status status)
     case Status::Waiting: return "Waiting for sustained demand";
     case Status::TravelLimit: return "Stabiliser travel limit";
     case Status::Trimming: return "Trimming";
+    case Status::Flare: return "Flare / pitch law handover";
     }
     return "";
 }

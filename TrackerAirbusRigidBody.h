@@ -73,6 +73,7 @@ private:
     friend struct FlightCalibrationAccess;
     void playbackStateChanged() override;
     void resetFlightControl();
+    double sampleFlightControlClearance(double dt);
     void updateAutomaticTrim(double dt,const FlightControlSurfaces&,bool selected);
     void suspendAutomaticTrim();
     void initialiseGeometry() override;
