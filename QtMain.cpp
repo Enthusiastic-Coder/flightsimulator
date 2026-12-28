@@ -9,6 +9,11 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && std::strcmp(argv[1],"--airbus-automatic-trim")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runAirbusAutomaticPitchTrim(app.arguments().at(2));
+    }
     if (argc==3 && (std::strcmp(argv[1],"--airbus-flight-controls")==0 ||
                     std::strcmp(argv[1],"--airbus-fbw-refinement")==0))
     {

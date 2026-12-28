@@ -20,7 +20,9 @@ struct FBWTest
     bool alphaOff=false, isolatedYaw=false, mouse=false, record=false, detailed=false;
     double speedbrake=0;
     std::optional<double> initialAlpha;
-
+    bool trimTelemetry=false, automaticTrim=false, switchTrim=false, gearCycle=false;
+    double initialTrimOffset=0;
+    double throttleStep=0;
 };
 
 void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase& reference,
@@ -47,8 +49,16 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         summary.row({name,"Failed","Initialisation rejected"});
         return;
     }
-    const auto base=solutionControls(reference.input.aircraft,trim);
+    auto base=solutionControls(reference.input.aircraft,trim);
+    base.trim+=test.initialTrimOffset;
+    const auto surfaces=aircraft->surfaces();
+    const auto useNativeA320Pitch=[&] {
+        if (test.trimTelemetry && reference.input.aircraft==Aircraft::A320)
+            for (auto* surface:{surfaces.trimL,surfaces.trimR,surfaces.elevatorL,surfaces.elevatorR})
+                tracker.hydraulics().clearDeflection(surface);
+    };
     aircraft->applyControls(base,true);
+    useNativeA320Pitch();
     if (test.inertiaScale!=1)
         body.setInertiaMatrix(body.inertiaMatrix()*test.inertiaScale);
     if (test.cgShift!=0)
@@ -75,6 +85,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     settings.yaw=!test.yawOff;
     settings.coordination=(test.isolatedYaw || !test.yawOff) && !test.coordinationOff;
     settings.alpha=!test.alphaOff;
+    settings.automaticTrim=test.automaticTrim;
     if (test.protectionsOff)
         settings.alpha=settings.bank=settings.load=settings.pitch=false;
     tracker.setFlightControlSettings(settings);
@@ -107,8 +118,14 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         for (std::size_t i=0;i<tracker.spoilerCount();++i)
             header+=QStringLiteral(",spoiler_%1_target_deg,spoiler_%1_actual_deg").arg(i+1);
     }
+    if (test.trimTelemetry)
+        header+=",auto_setting,auto_status,ths_target_L_deg,ths_target_R_deg,ths_actual_R_deg,"
+                "auto_elevator_filtered_deg,auto_ths_rate_degps,auto_persistence_s,auto_nose_up_blocked,"
+                "auto_travel_limit,terrain_clearance_m,elevator_actual_R_deg,cg_X_m,cg_Y_m,cg_Z_m";
+    if (test.trimTelemetry)
+        for (int i=1;i<=(reference.input.aircraft==Aircraft::A320 ? 2 : 4);++i)
+            header+=QStringLiteral(",engine_%1_throttle_pct,engine_%1_N1_pct,engine_%1_N2_pct,engine_%1_thrust_N").arg(i);
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
-    auto surfaces=aircraft->surfaces();
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
     if (test.detailed)
@@ -126,10 +143,19 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 body.airFlapIncr(test.flapIncrement);
             if (test.powerStep)
                 body.setPower(std::min(100.0,trim.throttlePercent+15));
+            if (test.throttleStep)
+                body.setPower(std::clamp(trim.throttlePercent+test.throttleStep,0.,100.));
         }
+        if (test.gearCycle && (frame==2*test.hz || frame==24*test.hz))
+            tracker.toggleLandingGear();
         if (test.switchLaw && normal && (frame==2*test.hz || frame==8*test.hz))
         {
             settings.law=settings.law==Law::Direct ? Law::Normal : Law::Direct;
+            tracker.setFlightControlSettings(settings);
+        }
+        if (test.switchTrim && (frame==10*test.hz || frame==18*test.hz))
+        {
+            settings.automaticTrim=!settings.automaticTrim;
             tracker.setFlightControlSettings(settings);
         }
         const bool active=time>=2 && time<2+test.pulse;
@@ -152,7 +178,12 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             if (frame==18*test.hz) body.setPower(std::min(100.0,trim.throttlePercent+20));
             break;
         case FBWExercise::ManualTrim:
-            if (frame==3*test.hz || frame==9*test.hz)
+            if (test.trimTelemetry)
+            {
+                const int direction=time>=3 && time<3.5 ? 1 : (time>=9 && time<9.5 ? -1 : 0);
+                FlightCalibrationAccess::requestManualTrim(tracker,direction,dt);
+            }
+            else if (frame==3*test.hz || frame==9*test.hz)
             {
                 const auto selected=static_cast<float>(base.trim+(frame==3*test.hz ? .5 : 0.));
                 tracker.hydraulics().setDeflection(surfaces.trimL,selected,0);
@@ -174,8 +205,11 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         tracker.setFlightControlPilot({input,processed,{}});
         const auto law=tracker.flightControlSettings().law==Law::Normal;
         if (!law && !(normal && test.switchLaw && frame>=8*test.hz))
+        {
             aircraft->applyControls({base.trim,base.elevator-processed.pitch*p.elevatorTravel,
                 base.aileron+processed.roll*p.aileronTravel,base.rudder+processed.yaw*p.rudderTravel},false);
+            useNativeA320Pitch();
+        }
         aircraft->step(frame ? dt : 0);
         const auto& s=aircraft->snapshot();
         if (!finite(s.total.force) || !finite(s.total.moment) || !finite(body.getEuler()) ||
@@ -214,9 +248,11 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         if (test.record && frame) aircraft->record(dt);
         if (frame%(test.hz/20) && !(test.detailed && frame<=3)) continue;
         QStringList row{decimal(time),law ? "Normal" : "Direct",QString::number(int(d.phase)),QString::number(d.flags)};
+        const auto nativePitch=test.trimTelemetry ? body.flightControlDeflections() : std::nullopt;
         numbers(row,{d.blend,input.pitch,input.roll,input.yaw,d.nzDemand,nz,d.nzFiltered,d.rollDemand,d.bankTarget,d.yawDemand,
             s.attitudeDeg.x,s.attitudeDeg.y,s.attitudeDeg.z,s.aoa,s.sideslip,q,roll,yaw,s.tas,s.ias,s.altitude,
-            s.verticalSpeedMps,s.flightPathDeg,tracker.hydraulics().getDeflection(surfaces.elevatorL),
+            s.verticalSpeedMps,s.flightPathDeg,nativePitch ? nativePitch->commanded.pitch :
+                tracker.hydraulics().getDeflection(surfaces.elevatorL),
             tracker.hydraulics().getDeflection(surfaces.aileronL),tracker.hydraulics().getDeflection(surfaces.rudder),
             elevator,surfaces.aileronL->getDeflection(),surfaces.aileronR->getDeflection(),surfaces.rudder->getDeflection(),
             surfaces.trimL->getDeflection()});
@@ -241,6 +277,16 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             for (std::size_t i=0;i<tracker.spoilerCount();++i)
                 numbers(row,{tracker.spoilerTarget(i),tracker.spoilerAngle(i)});
         }
+        if (test.trimTelemetry)
+        {
+            const auto& a=tracker.automaticTrimDiagnostic();
+            row<<QString::number(settings.automaticTrim)<<QString::fromLatin1(AirbusAutoTrim::statusName(a.status));
+            numbers(row,{a.targetL,a.targetR,surfaces.trimR->getDeflection(),a.filtered,a.rate,a.persistence,
+                a.noseUpBlocked ? 1. : 0.,a.atLimit ? 1. : 0.,a.clearance,surfaces.elevatorR->getDeflection()});
+            vectorFields(row,s.cg);
+            for (const auto& engine:aircraft->engines())
+                numbers(row,{engine.throttle,engine.n1.value_or(0),engine.n2.value_or(0),engine.thrust});
+        }
         telemetry.row(row);
     }
     telemetry.finish();
@@ -259,7 +305,28 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 const auto expected=body.getFlightRecorder().worldPositionAt(info->duration);
                 const auto actual=reader.worldPositionAt(info->duration);
                 if (expected && actual && (*expected-*actual).Magnitude()<1e-6)
+                {
                     fixture="Native fixture saved and verified";
+                    if (test.trimTelemetry)
+                    {
+                        auto& replay=spoilerAirframe(*destination);
+                        replay.setFlightControlSettings(settings);
+                        replay.setState(JSONRigidBody::STATE::PLAYBACK);
+                        auto& source=body.getFlightRecorder();
+                        const auto recorded=destination->surfaces();
+                        for (const auto t:{0.,info->duration*.5,info->duration,info->duration*.25})
+                        {
+                            const bool sought=source.seek(t) && replay.seekPlayback(t,true);
+                            replay.onBeforeUpdate(dt);
+                            if (!sought || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
+                                recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||
+                                recorded.trimR->getDeflection()!=surfaces.trimR->getDeflection() ||
+                                recorded.elevatorL->getDeflection()!=surfaces.elevatorL->getDeflection() ||
+                                recorded.elevatorR->getDeflection()!=surfaces.elevatorR->getDeflection())
+                                fixture="Native pitch-surface read-back failed";
+                        }
+                    }
+                }
             }
         }
     }
@@ -763,6 +830,169 @@ int FlightCalibration::runAirbusAlphaSweep(const QString& directory)
     catch (const std::exception& error)
     {
         std::fprintf(stderr, "Airbus alpha sweep: %s\n", error.what());
+        return 2;
+    }
+}
+
+int FlightCalibration::runAirbusAutomaticPitchTrim(const QString& directory)
+{
+    try
+    {
+        const QDir output(directory);
+        if (!QDir().mkpath(output.filePath("Telemetry")))
+            return 2;
+        const QDir raw(output.filePath("Telemetry"));
+        ValidationTable summary(output,"TestManifest","test,status,detail,seconds,peak_roll_rate_degps,"
+            "peak_pitch_rate_degps,peak_yaw_rate_degps,peak_bank_deg,peak_abs_beta_deg,peak_nz_g,peak_alpha_deg,"
+            "max_actual_elevator_step_deg,flags,guard_count,native_fixture");
+        ValidationTable signs(output,"ControllerSignValidation","reference,control,offset_deg,"
+            "baseline_pitch_Nm,perturbed_pitch_Nm,derivative_Nm_per_deg,status");
+        ValidationTable parameters(output,"AutomaticTrimParameters","aircraft,gain_per_s,rate_degps,"
+            "filter_s,persistence_s,deadband_deg,nose_up_sign,elevator_to_ths_sign,travel_deg");
+        bool validSigns=true;
+        for (const auto type:{Aircraft::A320,Aircraft::A380})
+        {
+            auto aircraft=create(type);
+            if (!aircraft || !aircraft->ready())
+                return 2;
+            const auto& p=spoilerAirframe(*aircraft).automaticTrimParameters();
+            QStringList parameterRow{type==Aircraft::A320 ? "A320" : "A380"};
+            numbers(parameterRow,{p.gain,p.rate,p.filterTime,p.persistence,p.deadband,p.noseUpSign,p.transferSign,p.travel});
+            parameters.row(parameterRow);
+            Evaluation eval(type,*aircraft);
+            auto references=lateralReferences(type);
+            if (type==Aircraft::A320)
+            {
+                auto intermediate=references[3];
+                intermediate.id="A320_REF_CONF1";
+                intermediate.input.configuration=1;
+                intermediate.input.speed=150;
+                references.push_back(intermediate);
+                intermediate.id="A320_REF_CONF1F";
+                intermediate.input.configuration=2;
+                references.push_back(intermediate);
+            }
+            else
+            {
+                references.push_back(highLiftApproach(300000,140,4,"A380_LIGHT_140_CONF3"));
+                references.push_back(highLiftApproach(350000,160,5,"A380_MEDIUM_160_FULL"));
+            }
+            for (std::size_t i=0;i<references.size();++i)
+            {
+                const auto& reference=references[i];
+                const auto result=run(reference.input,true,false);
+                if (!result.trim.converged || !result.sample)
+                {
+                    signs.row({reference.id,"Both","","","","","Reference unavailable"});
+                    if (i<4)
+                        validSigns=false;
+                    summary.row({reference.id,"Skipped","No converged reference trim"});
+                    continue;
+                }
+                const auto& point=result.sample->point;
+                const auto base=solutionControls(type,point);
+                const auto neutral=eval.sample(result.condition,point,base,{},true);
+                for (const double offset:{-.5,.5})
+                    for (const bool ths:{false,true})
+                    {
+                        auto adjusted=base;
+                        (ths ? adjusted.trim : adjusted.elevator)+=offset;
+                        const auto perturbed=eval.sample(result.condition,point,adjusted,{},true);
+                        QStringList row{reference.id,ths ? "THS" : "Elevator"};
+                        if (neutral && perturbed)
+                        {
+                            const double n=neutral->loads.total.moment.x;
+                            const double m=perturbed->loads.total.moment.x;
+                            const double slope=(m-n)/offset;
+                            const bool pass=slope*p.noseUpSign*(ths ? 1 : p.transferSign)>0;
+                            validSigns &= pass;
+                            numbers(row,{offset,n,m,slope});
+                            row<<(pass ? "Passed" : "Wrong sign");
+                        }
+                        else
+                        {
+                            row<<decimal(offset)<<""<<""<<""<<"Sample unavailable";
+                            validSigns=false;
+                        }
+                        signs.row(row);
+                    }
+                const auto exercise=[&](FBWTest test,bool enabled,bool normal=true) {
+                    test.automaticTrim=enabled;
+                    test.trimTelemetry=true;
+                    test.detailed=true;
+                    test.name+=enabled ? "_AutoOn" : "_AutoOff";
+                    flyFBWTest(raw,summary,reference,result,test,normal);
+                };
+                if (i<4)
+                    for (const bool enabled:{false,true})
+                    {
+                        FBWTest held{"TrimTransfer",{},0,i<2 ? 60. : 35.};
+                        held.initialTrimOffset=i%2 ? 1. : -1.;
+                        held.record=enabled && (i==1 || i==3);
+                        exercise(held,enabled);
+                        exercise({"ElevatorPulse",{.17,0,0},.6,20},enabled);
+                    }
+                for (const bool enabled:{false,true})
+                {
+                    exercise({"Balanced",{},0,i<2 ? 45. : 26.},enabled);
+                    if (i==0 && type==Aircraft::A380)
+                        exercise({"ForcedLoadDisturbance",{1,0,0},4,18,0,0,8,1.02},enabled);
+                }
+                if (i!=1 && i!=2)
+                    continue;
+                FBWTest switching{"ModeTransition",{},0,34};
+                switching.initialTrimOffset=-1.5;
+                switching.switchTrim=true;
+                exercise(switching,true);
+                switching.name="LawTransition";
+                switching.switchTrim=false;
+                switching.switchLaw=true;
+                exercise(switching,true);
+                FBWTest manual{"ManualOverride",{},0,32};
+                manual.initialTrimOffset=-2.;
+                manual.exercise=FBWExercise::ManualTrim;
+                manual.switchTrim=true;
+                exercise(manual,true);
+                for (const bool enabled:{false,true})
+                {
+                    exercise({"DirectReference",{.1,0,0},.4,12},enabled,false);
+                    FBWTest load{"ForcedLoadDisturbance",{1,0,0},4,18,0,0,8,1.02};
+                    exercise(load,enabled);
+                    FBWTest alpha{"HighAlphaRecovery",{.8,0,0},5,20};
+                    alpha.initialAlpha=point.aoaDeg+6;
+                    alpha.exercise=FBWExercise::ForwardRecovery;
+                    exercise(alpha,enabled);
+                    if (i==2)
+                    {
+                        FBWTest config{"ConfigurationAndPower",{},0,25};
+                        config.flapIncrement=1;
+                        config.powerStep=true;
+                        exercise(config,enabled);
+                        FBWTest gear{"GearCycle",{},0,44};
+                        gear.gearCycle=true;
+                        exercise(gear,enabled);
+                        FBWTest idle{"IdleThrust",{},0,30};
+                        idle.throttleStep=-100;
+                        exercise(idle,enabled);
+                    }
+                    exercise({"SustainedAft",{.12,0,0},14,35},enabled);
+                    exercise({"SustainedForward",{-.12,0,0},14,35},enabled);
+                    exercise({"LeftTurn",{0,-.5,0},2,26},enabled);
+                    exercise({"RightTurn",{0,.5,0},2,26},enabled);
+                    FBWTest cg{"AftCG",{},0,30};
+                    cg.cgShift=.25;
+                    exercise(cg,enabled);
+                }
+            }
+        }
+        parameters.finish();
+        summary.finish();
+        signs.finish();
+        return validSigns ? 0 : 3;
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr,"Airbus automatic pitch trim: %s\n",error.what());
         return 2;
     }
 }

@@ -87,6 +87,7 @@ QString exportCsv(const Result& result, const QString& directory, QString& error
 bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
 int runAirbusAlphaSweep(const QString& directory);
 int runAirbusFlightControlBatch(const QString& directory,bool refinement=false);
+int runAirbusAutomaticPitchTrim(const QString& directory);
 int runValidationBatch(const QString& directory);
 int runGroundCalibration(const QString& directory,bool legacy=false,bool mathsOnly=false);
 int runMassPropertiesBatch(const QString& directory, bool mathsOnly=false);

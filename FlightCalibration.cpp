@@ -148,6 +148,23 @@ void readMotion(const JSONRigidBody& body, AerodynamicSnapshot& s)
 
 struct FlightCalibrationAccess
 {
+    static void requestManualTrim(TrackerAirbusRigidBody& body,int direction,double dt)
+    {
+        if (direction)
+            body.manualPitchTrimRequested();
+        if (auto* a320=dynamic_cast<BAAirbus320JSONRigidBody*>(&body))
+        {
+            a320->_trimInput=direction;
+            return;
+        }
+        if (direction)
+        {
+            const auto surfaces=body.controlledSurfaces();
+            const auto trim=std::clamp(surfaces.stabiliser->getDeflection()+static_cast<float>(direction*dt),-10.f,10.f);
+            body.hydraulics().setDeflection(surfaces.stabiliser,trim,0);
+            body.hydraulics().setDeflection(surfaces.stabiliserR,trim,0);
+        }
+    }
     static void setSpoilerTest(TrackerAirbusRigidBody& body,std::size_t group,double fraction,bool immediate)
     {
         body.setSpoilerRequest(group,fraction);

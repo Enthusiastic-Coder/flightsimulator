@@ -1,20 +1,117 @@
 #include "AirbusFlightControl.h"
+#include "AirbusAutomaticPitchTrim.h"
 #include "FlightEnvelopeSpeeds.h"
 #include <array>
 #include "MouseJoystickInput.h"
 
 #include <cstdio>
+#include <chrono>
 #include <limits>
 
-int main()
+int main(int argc,char**)
 {
     using namespace AirbusFBW;
+    if (argc==2)
+    {
+        std::puts("aircraft,samples,median_us,p95_us,p99_us,checksum");
+        for (const auto* p:{&AirbusAutoTrim::a320,&AirbusAutoTrim::a380})
+        {
+            AirbusAutoTrim::Computer trim;
+            std::array<double,100> timings{};
+            double checksum=0;
+            for (auto& elapsed:timings)
+            {
+                const auto start=std::chrono::steady_clock::now();
+                for (int tick=0;tick<10000;++tick)
+                {
+                    const double elevator=2.+(tick%7)*.08;
+                    checksum+=trim.update(1./60,{elevator,elevator,0,0},*p).value_or(0.);
+                }
+                elapsed=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count()/10000;
+            }
+            std::sort(timings.begin(),timings.end());
+            std::printf("%s,1000000,%.8f,%.8f,%.8f,%.8f\n",p==&AirbusAutoTrim::a320 ? "A320" : "A380",
+                timings[50],timings[95],timings[99],checksum);
+        }
+        return 0;
+    }
     int failures=0;
     const auto check=[&](bool condition,const char* description) {
         if (condition) return;
         std::fprintf(stderr,"%s\n",description);
         ++failures;
     };
+    for (const auto& params:{AirbusAutoTrim::a320,AirbusAutoTrim::a380})
+    {
+        using AirbusAutoTrim::Status;
+        constexpr double dt=1./60;
+        AirbusAutoTrim::Computer trim;
+        AirbusAutoTrim::Input input{.1,.1,1,1};
+        for (int i=0;i<300;++i)
+            check(!trim.update(dt,input,params),"Automatic trim moved inside deadband");
+        for (const int sign:{-1,1})
+        {
+            trim.reset(Status::Off);
+            input={3.*sign,3.*sign,1,1};
+            for (int i=0;i<60;++i)
+                check(!trim.update(dt,input,params),"Automatic trim followed a short elevator pulse");
+            std::optional<double> step;
+            for (int i=0;i<300;++i)
+                step=trim.update(dt,input,params);
+            check(step && *step*sign*params.transferSign>0 &&
+                std::abs(*step)<=params.rate*dt,"Automatic trim direction or rate incorrect");
+            input.stabiliserL=input.stabiliserR=sign*params.transferSign*params.travel;
+            check(!trim.update(dt,input,params) && trim.diagnostics().status==Status::TravelLimit,
+                "Automatic trim exceeded stabiliser limit");
+            input.elevatorL=input.elevatorR=-3.*sign;
+            check(!trim.update(dt,input,params),"Automatic trim reversed without persistence");
+            const auto saturated=input.stabiliserL;
+            for (int i=0;i<500;++i)
+            {
+                const auto delta=trim.update(dt,input,params).value_or(0.);
+                input.stabiliserL+=delta;
+                input.stabiliserR+=delta;
+            }
+            check(std::abs(input.stabiliserL)<std::abs(saturated),"Automatic trim failed to recover from saturation");
+        }
+        for (const auto status:{Status::Ground,Status::Replay,Status::Manual,Status::Protection,Status::AirData})
+        {
+            input={-3,-3,2,2,status};
+            check(!trim.update(dt,input,params) && trim.diagnostics().status==status,
+                "Automatic trim ignored flight interlock");
+            input.inhibit=Status::Settled;
+            check(!trim.update(dt,input,params),"Automatic trim resumed immediately after an interlock");
+        }
+        input={-3,-3,2,2,Status::Settled,true};
+        for (int i=0;i<300;++i)
+            check(!trim.update(dt,input,params),"Automatic trim commanded nose-up against alpha protection");
+        check(trim.diagnostics().noseUpBlocked,"Automatic trim failed to report alpha interlock");
+        input.elevatorL=input.elevatorR=3;
+        double recovery=0;
+        for (int i=0;i<450;++i)
+            recovery+=trim.update(dt,input,params).value_or(0.);
+        check(recovery*params.noseUpSign<0,"Automatic trim rejected persistent nose-down recovery trim");
+        input={1,-1,0,0};
+        check(!trim.update(dt,input,params) && trim.diagnostics().status==Status::Asymmetric,
+            "Automatic trim concealed elevator asymmetry");
+        input.elevatorL=std::numeric_limits<double>::quiet_NaN();
+        check(!trim.update(dt,input,params) && trim.diagnostics().status==Status::AirData,
+            "Automatic trim accepted an invalid elevator sample");
+        double first=0;
+        for (const int hz:{60,120,240})
+        {
+            trim.reset(Status::Off);
+            input={-2,-2,0,0};
+            for (int i=0;i<20*hz;++i)
+            {
+                const double delta=trim.update(1./hz,input,params).value_or(0.);
+                input.stabiliserL+=delta;
+                input.stabiliserR+=delta;
+            }
+            if (hz==60) first=input.stabiliserL;
+            check(std::abs(first-input.stabiliserL)<.015,"Automatic trim depends excessively on timestep");
+        }
+    }
     for (const auto& p:{a320,a380})
     {
         State s;
