@@ -1095,7 +1095,7 @@ Result FlightCalibration::run(const Input& input, bool trim, bool sweep)
 
 bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading)
 {
-    if (!r.applicable() || body.getState() != JSONRigidBody::STATE::NORMAL || !body.getShowState())
+    if (!r.applicable() || body.getState() != JSONRigidBody::STATE::NORMAL)
         return false;
     HeightData ground;
     if (!world.getHeightFromPosition(position,ground) || !(ground.Height() > 30))
@@ -1127,6 +1127,7 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
             aircraft.setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),true);
         }
         command(aircraft,surfaces,controls,true);
+        aircraft.setShowState(true);
         return true;
     };
     if (r.input.aircraft == Aircraft::A380)

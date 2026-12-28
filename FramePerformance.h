@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
-#include <QOpenGLTimerQuery>
+#include <QtGui/qopengl.h>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -97,7 +97,7 @@ public:
 private:
     struct Segment
     {
-        QOpenGLTimerQuery begin, end;
+        std::array<GLuint, 2> queries{};
         Stage stage = StageCount;
     };
     struct QueryFrame
@@ -125,7 +125,9 @@ private:
     quint64 _viewGeneration = 0, _awaitingPresentation = 0, _nextId = 0;
     qint64 _lastGpuSubmission = -1;
     using ReadTimestamp = void (QT_APIENTRYP)(GLuint, GLenum, GLuint64*);
+    using RecordTimestamp = void (QT_APIENTRYP)(GLuint, GLenum);
     ReadTimestamp _readTimestamp = nullptr;
+    RecordTimestamp _recordTimestamp = nullptr;
     bool _requested = false, _gpuSupported = true, _capturing = false, _benchmark = false, _draining = false;
     Capture _capture;
 };

@@ -1,6 +1,7 @@
 #include "FramePerformance.h"
 
 #include <QOpenGLContext>
+#include <QOpenGLExtraFunctions>
 #include <QSaveFile>
 #include <QTextStream>
 #include <algorithm>
@@ -152,22 +153,31 @@ void FramePerformance::beginFrame(double intervalMs)
 
 void FramePerformance::beginGpuFrame()
 {
-    if ((!detailed() && !_draining) || (!_readTimestamp && !_gpuSupported))
+    if ((!detailed() && !_draining) || !_gpuSupported)
+        return;
+    auto* context = QOpenGLContext::currentContext();
+    if (!context)
         return;
     if (!_readTimestamp)
     {
-        const auto* context = QOpenGLContext::currentContext();
-        if (!context)
-            return;
         if (!context->isOpenGLES() && (context->format().version() >= std::pair<int, int>(3, 3) ||
             context->hasExtension(QByteArrayLiteral("GL_ARB_timer_query"))))
+        {
             _readTimestamp = reinterpret_cast<ReadTimestamp>(context->getProcAddress("glGetQueryObjectui64v"));
-        if (!_readTimestamp)
+            _recordTimestamp = reinterpret_cast<RecordTimestamp>(context->getProcAddress("glQueryCounter"));
+        }
+        if (!_readTimestamp || !_recordTimestamp)
         {
             _gpuSupported = false;
             return;
         }
     }
+    auto* gl = context->extraFunctions();
+    const auto available = [gl](GLuint query) {
+        GLuint ready = GL_FALSE;
+        gl->glGetQueryObjectuiv(query, GL_QUERY_RESULT_AVAILABLE, &ready);
+        return ready == GL_TRUE;
+    };
     const auto now = _gpuClock.isValid() ? _gpuClock.elapsed() : 0;
     _sample.pendingGpuFrames = 0;
     for (auto& frame : _queryFrames)
@@ -176,10 +186,10 @@ void FramePerformance::beginGpuFrame()
             continue;
         // The frame-end marker is submitted last. Check each result before reading it.
         const auto ready = [&] {
-            if (!frame.segments[0].end.isResultAvailable())
+            if (!available(frame.segments[0].queries[1]))
                 return false;
             for (int i = 0; i < frame.used; ++i)
-                if (!frame.segments[i].begin.isResultAvailable() || !frame.segments[i].end.isResultAvailable())
+                if (!available(frame.segments[i].queries[0]) || !available(frame.segments[i].queries[1]))
                     return false;
             return true;
         };
@@ -197,8 +207,8 @@ void FramePerformance::beginGpuFrame()
         {
             const auto& segment = frame.segments[i];
             GLuint64 start = 0, end = 0;
-            _readTimestamp(segment.begin.objectId(), GL_QUERY_RESULT, &start);
-            _readTimestamp(segment.end.objectId(), GL_QUERY_RESULT, &end);
+            _readTimestamp(segment.queries[0], GL_QUERY_RESULT, &start);
+            _readTimestamp(segment.queries[1], GL_QUERY_RESULT, &end);
             const double ms = end >= start ? (end - start) / 1.0e6 : 0.0;
             if (segment.stage == StageCount)
                 total = ms;
@@ -256,22 +266,23 @@ int FramePerformance::beginSegment(Stage stage)
         return -1;
     }
     auto& segment = frame.segments[frame.used];
-    if ((!segment.begin.isCreated() && !segment.begin.create()) ||
-        (!segment.end.isCreated() && !segment.end.create()))
+    if (!segment.queries[0])
+        QOpenGLContext::currentContext()->extraFunctions()->glGenQueries(2, segment.queries.data());
+    if (!segment.queries[0] || !segment.queries[1])
     {
         frame.incomplete = _sample.gpuSampleSkipped = true;
         _gpuSupported = false;
         return -1;
     }
     segment.stage = stage;
-    segment.begin.recordTimestamp();
+    _recordTimestamp(segment.queries[0], GL_TIMESTAMP);
     return frame.used++;
 }
 
 void FramePerformance::endSegment(int segment)
 {
     if (_gpuFrame && segment >= 0)
-        _gpuFrame->segments[segment].end.recordTimestamp();
+        _recordTimestamp(_gpuFrame->segments[segment].queries[1], GL_TIMESTAMP);
 }
 
 void FramePerformance::endFrame()
@@ -388,17 +399,21 @@ void FramePerformance::recordDraw(GLenum mode, unsigned int count)
 void FramePerformance::release()
 {
     _gpuFrame = nullptr;
+    auto* context = QOpenGLContext::currentContext();
+    auto* gl = context ? context->extraFunctions() : nullptr;
     for (auto& frame : _queryFrames)
     {
         for (auto& segment : frame.segments)
         {
-            segment.begin.destroy();
-            segment.end.destroy();
+            if (gl && (segment.queries[0] || segment.queries[1]))
+                gl->glDeleteQueries(2, segment.queries.data());
+            segment.queries = {};
         }
         frame.pending = false;
     }
     _gpuSupported = true;
     _readTimestamp = nullptr;
+    _recordTimestamp = nullptr;
     _gpuClock.invalidate();
     _lastGpuSubmission = -1;
     resetFrameHistory();

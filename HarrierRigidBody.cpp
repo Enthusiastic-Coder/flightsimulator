@@ -472,7 +472,7 @@ bool HarrierJSONRigidBody::initialiseForwardApproach(const GPSLocation& position
     const double tas = AirProperties::TAS(iasKnots, position._height, 0) * 0.514444;
     HeightData ground;
     auto* world = _custom_fg.getWorld();
-    if (getState() != STATE::NORMAL || !getShowState() || !std::isfinite(heading) ||
+    if (getState() != STATE::NORMAL || !std::isfinite(heading) ||
         !std::isfinite(flightPathDeg) || flightPathDeg >= 0 || flightPathDeg < -8 || !std::isfinite(tas) || tas <= 0 ||
         !world || !world->getHeightFromPosition(position, ground) || !(ground.Height() > 30.0))
         return false;

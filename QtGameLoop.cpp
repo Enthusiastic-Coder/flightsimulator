@@ -164,6 +164,10 @@ bool QtGameLoop::event(QEvent* event)
             return true;
         }
         shutDown();
+        const auto handled = QOpenGLWindow::event(event);
+        if (event->isAccepted())
+            QMetaObject::invokeMethod(this, &QCoreApplication::quit, Qt::QueuedConnection);
+        return handled;
     }
     return QOpenGLWindow::event(event);
 }

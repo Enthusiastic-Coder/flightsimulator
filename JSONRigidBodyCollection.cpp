@@ -53,8 +53,6 @@ void JSONRigidBodyCollection::unLoadAll()
         delete it;
 
     _staticBodyList.clear();
-
-    RigidBodyMeshManager::get().unLoadAll();
 }
 
 void JSONRigidBodyCollection::onUnInitialise()
@@ -64,6 +62,9 @@ void JSONRigidBodyCollection::onUnInitialise()
     for (auto* body : _staticBodyList)
         body->releaseGraphics();
     unLoadAll();
+    // Only the live scene tears down the mesh cache, with its GL context current.
+    // Isolated trim and calibration worlds can be destroyed on worker threads.
+    RigidBodyMeshManager::get().unLoadAll();
 }
 
 void JSONRigidBodyCollection::addJSONBody( WorldSystem* pWorldSystem, JSONRigidBody* pRigidBody )

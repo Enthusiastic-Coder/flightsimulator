@@ -427,7 +427,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
 
 void QtSimulatorWindow::resetApproach(JSONRigidBody& body)
 {
-    if (body.getState() != JSONRigidBody::STATE::NORMAL || !body.getShowState() || _videoCapture ||
+    if (body.getState() != JSONRigidBody::STATE::NORMAL || _videoCapture ||
         (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
     {
         showApproachStatus(tr("Stop recording, replay or export before resetting the approach."));
@@ -454,7 +454,11 @@ void QtSimulatorWindow::resetApproach(JSONRigidBody& body)
     if (harrier)
     {
         if (harrier->initialiseForwardApproach(start->position, start->heading, start->flightPathDeg))
+        {
+            // A missing parking fit must not prevent a validated airborne placement.
+            body.setShowState(true);
             completeApproachReset(runway, tr("Harrier forward-flight approach preset applied. Adjust elevator and power as needed."));
+        }
         else
             showApproachStatus(tr("Could not initialise the Harrier approach. Aircraft position unchanged."));
         return;
@@ -522,8 +526,11 @@ void QtSimulatorWindow::pollApproachResets()
         auto* body = _WorldSystem.focusedRigidBody();
         if (job->cancelled || job->airport != _airport || body != job->body || !body ||
             body->getMass() != job->mass || body->getState() != JSONRigidBody::STATE::NORMAL ||
-            !body->getShowState() || _videoCapture || (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+            _videoCapture || (_aerodynamicWindow && _aerodynamicWindow->isRecording()))
+        {
+            qInfo("Discarded approach reset result because its request is no longer current");
             continue;
+        }
 
         try
         {
@@ -548,9 +555,12 @@ void QtSimulatorWindow::pollApproachResets()
                                                      : tr("Approach trim did not converge.");
             }
             if (applied)
+            {
+                body->setShowState(true);
                 completeApproachReset(job->runway, dynamic_cast<SR22RigidBody*>(body)
                     ? tr("SR22 approach and manual pitch trim applied.")
                     : tr("Approach trim applied."));
+            }
             else
                 showApproachStatus(tr("Aircraft position unchanged. %1").arg(error.isEmpty()
                     ? tr("Could not apply approach trim. Check terrain clearance.") : error));
@@ -579,6 +589,7 @@ void QtSimulatorWindow::completeApproachReset(IlsRunway runway, const QString& m
 
 void QtSimulatorWindow::showApproachStatus(const QString& message)
 {
+    qInfo().noquote() << "Approach reset:" << message;
     QToolTip::showText(mapToGlobal(QPoint(width() / 2, 38)), message);
 }
 
@@ -766,6 +777,7 @@ QtSimulatorWindow::QtSimulatorWindow() :
 
 QtSimulatorWindow::~QtSimulatorWindow()
 {
+    _approachResets.clear();
     _videoDialog.reset();
     stopDiagnosticRecording();
     delete _renderer;
@@ -1375,6 +1387,14 @@ QString QtSimulatorWindow::loadReplayEntry(const ReplayLibrary::Entry& entry)
 
 void QtSimulatorWindow::onUnInitialise()
 {
+    QToolTip::hideText();
+    // Join isolated trim work without applying its results during teardown.
+    if (!_approachResets.empty())
+    {
+        qInfo("Draining %zu pending approach reset jobs", _approachResets.size());
+        _approachResets.clear();
+        qInfo("Pending approach reset jobs drained");
+    }
     if (_videoDialog)
     {
         _videoDialog->abortForShutdown();
