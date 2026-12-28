@@ -1,5 +1,7 @@
 #pragma once
 
+#include "A380AileronSchedule.h"
+
 
 
 #include "WindTunnelForceGenerator.h"
@@ -60,6 +62,8 @@ public:
     static double targetFlap(int configuration);
     static double targetSlat(int configuration);
     TurbofanDynamics::State engineState(int index, bool playback) const;
+    A380Ailerons::Limits aileronScheduleLimits() const;
+    bool aileronScheduleActive() const;
 
 	BAAirbus380CustomForceGenerator _custom_fg;
 
@@ -134,6 +138,10 @@ private:
     bool _tabulatedFinLoaded = false;
     bool mainGearOnGround() override;
     FlightControlSurfaces controlledSurfaces() override;
+    void prepareRollAllocation(const FlightControlSurfaces&,AirbusFBW::State&) override;
+    void setControlledAilerons(const FlightControlSurfaces&,float target) override;
+    A380Ailerons::Limits _aileronLimits;
+    bool _aileronAllocationActive=false;
     FlightControlConfiguration controlConfiguration() override;
     AirbusSpoilers::MainContact spoilerMainContact() override;
     double highLiftAirspeed();

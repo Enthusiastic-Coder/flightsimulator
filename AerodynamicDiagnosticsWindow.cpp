@@ -2464,7 +2464,8 @@ namespace
 constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
     &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
-    nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare
+    nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare,
+    &AirbusFBW::Settings::independentAilerons
 };
 }
 
@@ -2489,7 +2490,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
         tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
-        tr("Landing flare mode")};
+        tr("Landing flare mode"),tr("Independent aileron scheduling")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -2513,6 +2514,23 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         });
     }
     root->addLayout(options);
+    _aileronAllocationStatus=new QLabel;
+    _aileronAllocationStatus->setWordWrap(true);
+    root->addWidget(_aileronAllocationStatus);
+    _aileronAllocation=new QTableWidget(6,6);
+    _aileronAllocation->setHorizontalHeaderLabels({tr("Surface"),tr("Target (°)"),tr("Actual (°)"),
+        tr("Scheduled limit (°)"),tr("Weight"),tr("Status")});
+    _aileronAllocation->verticalHeader()->hide();
+    _aileronAllocation->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    _aileronAllocation->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    const QStringList surfaceNames{tr("Left inboard"),tr("Left middle"),tr("Left outer-span"),
+        tr("Right inboard"),tr("Right middle"),tr("Right outer-span")};
+    for (int row=0;row<6;++row)
+        for (int col=0;col<6;++col)
+            _aileronAllocation->setItem(row,col,new QTableWidgetItem(col==0 ? surfaceNames[row] : QString{}));
+    _aileronAllocation->setMinimumHeight(_aileronAllocation->horizontalHeader()->sizeHint().height()+
+        6*_aileronAllocation->verticalHeader()->defaultSectionSize()+4);
+    root->addWidget(_aileronAllocation);
     _fbwOptions[7]->setToolTip(tr("Normal Law only. Manual pitch trim takes priority. "
         "Switch automatic trim off and on to re-arm it after manual trim."));
     const QStringList barLabels{tr("Demand g"),tr("Measured g"),tr("Demand deg/s"),tr("Measured deg/s")};
@@ -2542,6 +2560,45 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     for (auto* option:_fbwOptions)
         option->setEnabled(aircraft && !playback);
     const bool active=aircraft && !playback && aircraft->flightControlSettings().law==AirbusFBW::Law::Normal;
+    auto* a380=dynamic_cast<BAAirbus380JSONRigidBody*>(aircraft);
+    _fbwOptions[9]->setVisible(a380!=nullptr);
+    _aileronAllocationStatus->setVisible(a380!=nullptr);
+    _aileronAllocation->setVisible(a380!=nullptr);
+    if (a380)
+    {
+        const auto limits=a380->aileronScheduleLimits();
+        const auto& s=a380->flightControlMeasurements();
+        const auto& d=a380->flightControlDiagnostic();
+        const auto current=a380->flightControlDeflections();
+        const bool scheduled=a380->aileronScheduleActive();
+        const auto virtualCommand=std::abs(d.command.roll);
+        _aileronAllocationStatus->setText(playback ? tr("Recorded physical angles") :
+            tr("%1 · Aggregate ±%2° · Physical ±25° at 80°/s · CAS %3 kt · Mach %4 · q %5 Pa\n"
+               "Flap %6° / slat %7° · Roll input %8 · Rate %9 / %10 °/s · Controller %11°")
+                .arg(scheduled ? tr("Independent allocation") : tr("Legacy linked commands"),number(limits.virtualTravel()),
+                     active ? number(s.cas) : unavailable,active ? number(s.mach,3) : unavailable,
+                     active ? number(s.qbar,0) : unavailable,number(a380->highLiftState().flap),number(a380->highLiftState().slat))
+                .arg(active ? number(a380->flightControlPilot().processed.roll) : unavailable,
+                     active ? number(d.rollDemand) : unavailable,active ? number(s.rollRate) : unavailable,
+                     active ? number(d.command.roll) : unavailable));
+        for (int row=0;row<6;++row)
+        {
+            QStringList values{unavailable,unavailable,unavailable,unavailable,tr("Geometry unavailable")};
+            if (current && (row==2 || row==5))
+            {
+                const bool left=row==2;
+                const double target=left ? current->commanded.roll : current->rightAileronTarget;
+                const double actual=left ? current->actual.roll : current->rightAileronActual;
+                const double limit=left ? limits.left : limits.right;
+                values={playback ? unavailable : number(target),number(actual),
+                    playback ? unavailable : number(limit),
+                    !playback && scheduled && virtualCommand>1.e-4 ? number(std::abs(target)/virtualCommand) : unavailable,
+                    playback ? tr("Recorded") : std::abs(target)>=limit-1.e-5 ? tr("At limit") : tr("Available")};
+            }
+            for (int col=0;col<values.size();++col)
+                _aileronAllocation->item(row,col+1)->setText(values[col]);
+        }
+    }
     for (std::size_t i=0;i<std::size(_fbwBars);++i)
     {
         _fbwBarLabels[i]->setVisible(active);

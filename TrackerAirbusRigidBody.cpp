@@ -330,7 +330,8 @@ void TrackerAirbusRigidBody::readFlightControlPreferences()
         settings.value(QStringLiteral("pitch"),true).toBool(),settings.value(QStringLiteral("bank"),true).toBool(),
         settings.value(QStringLiteral("yaw"),true).toBool(),settings.value(QStringLiteral("coordination"),true).toBool(),
         settings.value(QStringLiteral("automaticTrim"),false).toBool(),
-        settings.value(QStringLiteral("flare"),true).toBool()};
+        settings.value(QStringLiteral("flare"),true).toBool(),
+        &flightControlParameters()==&AirbusFBW::a380 && settings.value(QStringLiteral("independentAilerons"),false).toBool()};
     _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
 }
 
@@ -348,6 +349,8 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("coordination"),_fbwSettings.coordination);
     settings.setValue(QStringLiteral("automaticTrim"),_fbwSettings.automaticTrim);
     settings.setValue(QStringLiteral("flare"),_fbwSettings.flare);
+    if (&flightControlParameters()==&AirbusFBW::a380)
+        settings.setValue(QStringLiteral("independentAilerons"),_fbwSettings.independentAilerons);
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
 
@@ -443,14 +446,20 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     pilot.directDegrees.pitch=-AirbusFBW::stick(pilot.processed.pitch)*params.elevatorTravel;
     pilot.directDegrees.roll=AirbusFBW::stick(pilot.processed.roll)*params.aileronTravel;
     pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
+    prepareRollAllocation(surfaces,s);
     const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
-    hydraulics().setDeflection(surfaces.aileronL,static_cast<float>(command.roll),0);
-    hydraulics().setDeflection(surfaces.aileronR,static_cast<float>(-command.roll),0);
+    setControlledAilerons(surfaces,static_cast<float>(command.roll));
     hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);
     setSpoilerRollInputRange(params.aileronTravel);
     if (_fbwSettings.automaticTrim)
         updateAutomaticTrim(dt,surfaces,!selected || selected==this);
+}
+
+void TrackerAirbusRigidBody::setControlledAilerons(const FlightControlSurfaces& surfaces,float target)
+{
+    hydraulics().setDeflection(surfaces.aileronL,target,0);
+    hydraulics().setDeflection(surfaces.aileronR,-target,0);
 }
 
 double TrackerAirbusRigidBody::sampleFlightControlClearance(double dt)

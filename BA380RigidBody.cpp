@@ -826,6 +826,40 @@ TrackerAirbusRigidBody::FlightControlSurfaces BAAirbus380JSONRigidBody::controll
             _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0(),_right_tail_wing.controlSurface0()};
 }
 
+bool BAAirbus380JSONRigidBody::aileronScheduleActive() const
+{
+    return normalFlightControl() && flightControlSettings().independentAilerons &&
+        getState()!=STATE::PLAYBACK && _aileronAllocationActive;
+}
+
+A380Ailerons::Limits BAAirbus380JSONRigidBody::aileronScheduleLimits() const
+{
+    return aileronScheduleActive() ? _aileronLimits : A380Ailerons::Limits{};
+}
+
+void BAAirbus380JSONRigidBody::prepareRollAllocation(const FlightControlSurfaces& surfaces,AirbusFBW::State& state)
+{
+    _aileronAllocationActive=flightControlSettings().independentAilerons && !state.wow &&
+        state.valid && state.cas>0 && state.mach>0 && state.tas>=38 && state.qbar>=600;
+    if (!_aileronAllocationActive)
+        return;
+    _aileronLimits=A380Ailerons::schedule(state.cas,state.mach,state.qbar,state.flap,state.slat);
+    state.scheduledRollTravel=_aileronLimits.virtualTravel();
+    state.actual.roll=.5*(surfaces.aileronL->getDeflection()-surfaces.aileronR->getDeflection());
+}
+
+void BAAirbus380JSONRigidBody::setControlledAilerons(const FlightControlSurfaces& surfaces,float target)
+{
+    if (!aileronScheduleActive())
+    {
+        TrackerAirbusRigidBody::setControlledAilerons(surfaces,target);
+        return;
+    }
+    const auto result=A380Ailerons::allocate(target,_aileronLimits);
+    hydraulics().setDeflection(surfaces.aileronL,static_cast<float>(result.left),0);
+    hydraulics().setDeflection(surfaces.aileronR,static_cast<float>(result.right),0);
+}
+
 TrackerAirbusRigidBody::FlightControlConfiguration BAAirbus380JSONRigidBody::controlConfiguration()
 {
     return {_highLift.lever,_highLift.configuration,_highLift.flap,_highLift.slat,

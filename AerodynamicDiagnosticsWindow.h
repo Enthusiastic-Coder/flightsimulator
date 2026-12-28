@@ -136,7 +136,9 @@ private:
     QLabel* _groundStatus=nullptr;
     QCheckBox* _groundAntiSkid=nullptr;
     QComboBox* _fbwLaw=nullptr;
-    QCheckBox* _fbwOptions[9]{};
+    QCheckBox* _fbwOptions[10]{};
+    QLabel* _aileronAllocationStatus=nullptr;
+    QTableWidget* _aileronAllocation=nullptr;
     std::array<QLabel*,4> _fbwBarLabels{};
     QProgressBar* _fbwBars[4]{};
     QLabel* _fbwStatus=nullptr;

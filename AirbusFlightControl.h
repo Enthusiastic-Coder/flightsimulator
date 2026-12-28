@@ -17,6 +17,7 @@ struct Settings
     bool alpha=true, load=true, pitch=true, bank=true, yaw=true, coordination=true;
     bool automaticTrim=false;
     bool flare=false;
+    bool independentAilerons=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -39,6 +40,7 @@ struct State
     Axes actual;
     bool flareLandingConfiguration=false, goAround=false;
     double flareClearance=-1, verticalSpeed=0, groundSpeed=0;
+    double scheduledRollTravel=0; // Zero selects the legacy aircraft limit.
 };
 
 struct Parameters
@@ -286,6 +288,7 @@ public:
         const double yawAuto=_d.yawRateTerm+_d.yawBetaTerm+_d.yawCoordinationTerm;
         const double nError=_reference-_d.nzFiltered;
         const double rError=rate-s.rollRate;
+        const double rollTravel=s.scheduledRollTravel>0 ? std::min(s.scheduledRollTravel,p.aileronTravel) : p.aileronTravel;
         _d.proportional={-p.pitchP*_d.pitchScale*nError,p.rollP*_d.rollScale*rError,0};
         _d.damping={p.pitchD*std::sqrt(_d.pitchScale)*s.pitchRate,
             (p.rollDampingClean+(p.rollDampingFlap-p.rollDampingClean)*highLift)*rate,yawAuto};
@@ -311,7 +314,7 @@ public:
             _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch,
                                       _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
         _trimmedLoop.roll=integrate(rError,p.rollI*_d.rollScale,_d.proportional.roll+_d.damping.roll,
-                                 _trimmedLoop.roll,s.actual.roll,5,p.aileronTravel,Diagnostic::Aileron,true);
+                                 _trimmedLoop.roll,s.actual.roll,5,rollTravel,Diagnostic::Aileron,true);
         _d.integral=_trimmedLoop;
         const double rudderLimit=p.rudderTravel*(1-.72*ramp(s.cas,145,330));
         const auto position=[&](double command,double limit,unsigned axis) {
@@ -325,7 +328,7 @@ public:
         const double normalPitch=_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch;
         const auto flight=Axes{
             position(lerp(normalPitch,_d.flare.target,flareBlend),p.elevatorTravel,Diagnostic::Elevator),
-            position(_d.proportional.roll+_d.damping.roll+_d.integral.roll,p.aileronTravel,Diagnostic::Aileron),
+            position(_d.proportional.roll+_d.damping.roll+_d.integral.roll,rollTravel,Diagnostic::Aileron),
             position(position(direct.yaw,rudderLimit,Diagnostic::Rudder)+yawAuto,rudderLimit,Diagnostic::Rudder)};
         if ((_d.positionAxes&Diagnostic::Aileron) && std::abs(rError)>2 && rError*flight.roll>0)
             _d.flags|=LowAuthority;

@@ -65,6 +65,8 @@ protected:
     virtual FlightControlSurfaces controlledSurfaces() = 0;
     virtual FlightControlConfiguration controlConfiguration() = 0;
     virtual void setControlledElevator(const FlightControlSurfaces&,float target);
+    virtual void prepareRollAllocation(const FlightControlSurfaces&,AirbusFBW::State&) {}
+    virtual void setControlledAilerons(const FlightControlSurfaces&,float target);
     virtual void setAutomaticStabiliser(const FlightControlSurfaces&,float left,float right);
     void manualPitchTrimRequested();
     bool normalFlightControl() const { return _fbwSettings.law==AirbusFBW::Law::Normal; }
