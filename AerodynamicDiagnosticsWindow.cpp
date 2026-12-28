@@ -23,6 +23,8 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
+#include <limits>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -325,7 +327,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab, FlightControlTab };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab, FlightControlTab, CalibrationTab, AtmosphereTab };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -489,6 +491,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::A380, recordings, _simulator), QStringLiteral("A380"));
     calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::SR22, recordings, _simulator), QStringLiteral("SR22"));
     _tabs->addTab(calibration, tr("Flight Calibration"));
+    buildAtmosphere();
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         _simulator.setGpuPerformanceEnabled(isVisible() && index == Performance);
         refreshActiveTab();
@@ -1565,7 +1568,198 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case MassPropertyTab: refreshMassProperties(); break;
     case GroundPhysicsTab: refreshGroundPhysics(); break;
     case FlightControlTab: refreshFlightControl(); break;
+    case AtmosphereTab: refreshAtmosphere(); break;
     }
+}
+
+void AerodynamicDiagnosticsWindow::buildAtmosphere()
+{
+    auto* root = page(_tabs, tr("Atmosphere"));
+    auto* profile = section(root, tr("Wind field"));
+    note(tr("Controls affect live aerodynamic airflow. Apply starts a new synthetic gust and turbulence sequence. "
+            "WX continues to control cloud cover and visibility."), profile);
+    auto* fields = new QFormLayout;
+    profile->addLayout(fields);
+    auto* source = new QComboBox;
+    source->addItems({tr("Calm"),tr("Manual"),tr("METAR surface wind")});
+    fields->addRow(tr("Wind source"),source);
+    const auto value = [fields](const QString& name,const QString& units,double min,double max,double initial) {
+        auto* spin = new QDoubleSpinBox;
+        spin->setRange(min,max);
+        spin->setSuffix(units);
+        spin->setValue(initial);
+        fields->addRow(name,spin);
+        return spin;
+    };
+    auto* surfaceFrom = value(tr("Surface wind from true"),tr(" °"),0,360,270);
+    auto* surfaceSpeed = value(tr("Surface wind speed"),tr(" kt"),0,250,0);
+    auto* up = value(tr("Surface updraught"),tr(" m/s"),-30,30,0);
+    auto* upper = new QCheckBox(tr("Interpolate to upper-air wind"));
+    fields->addRow(upper);
+    auto* upperHeight = value(tr("Upper layer altitude MSL"),tr(" m"),1,20000,3000);
+    auto* upperFrom = value(tr("Upper wind from true"),tr(" °"),0,360,270);
+    auto* upperSpeed = value(tr("Upper wind speed"),tr(" kt"),0,250,0);
+    auto* upperUp = value(tr("Upper updraught"),tr(" m/s"),-30,30,0);
+    auto* event = new QCheckBox(tr("Enable one diagnostic gust"));
+    fields->addRow(event);
+    auto* gustFrom = value(tr("Gust from true"),tr(" °"),0,360,270);
+    auto* gustSpeed = value(tr("Gust peak horizontal"),tr(" kt"),0,80,0);
+    auto* gustUp = value(tr("Gust peak vertical"),tr(" m/s"),-30,30,0);
+    auto* gustDuration = value(tr("Gust duration"),tr(" s"),0.1,60,8);
+    auto* propagation = value(tr("Gust front speed (0 for uniform)"),tr(" m/s"),0,150,0);
+    auto* metarGust = new QCheckBox(tr("Synthetic METAR gusts"));
+    fields->addRow(metarGust);
+    auto* turbulent = new QCheckBox(tr("Enable synthetic turbulence"));
+    fields->addRow(turbulent);
+    auto* rms = value(tr("Horizontal RMS per axis"),tr(" m/s"),0,15,0.7);
+    auto* scale = value(tr("Turbulence length scale"),tr(" m"),20,3000,160);
+    auto* seed = new QSpinBox;
+    seed->setRange(0,std::numeric_limits<int>::max());
+    fields->addRow(tr("Deterministic seed"),seed);
+
+    const auto load = [=](const Atmosphere::Settings& settings) {
+        const auto setWind = [](const Vector3D& wind,QDoubleSpinBox* from,QDoubleSpinBox* speed,QDoubleSpinBox* vertical) {
+            if (wind.MagnitudeXZ() > 1.e-8)
+                from->setValue(std::fmod(std::atan2(-wind.x,wind.z)*degreesPerRad+360.,360.));
+            speed->setValue(wind.MagnitudeXZ()*knotsPerMps);
+            vertical->setValue(wind.y);
+        };
+        source->setCurrentIndex(int(settings.source));
+        setWind(settings.layers[0].velocity,surfaceFrom,surfaceSpeed,up);
+        upper->setChecked(settings.layerCount>1);
+        upperHeight->setValue(settings.layerCount>1 ? settings.layers[1].altitudeMsl : 3000);
+        setWind(settings.layers[1].velocity,upperFrom,upperSpeed,upperUp);
+        event->setChecked(settings.gust.peak.Magnitude()>0);
+        setWind(settings.gust.peak,gustFrom,gustSpeed,gustUp);
+        gustDuration->setValue(settings.gust.durationSeconds);
+        propagation->setValue(settings.gust.propagationMps);
+        metarGust->setChecked(settings.metarGusts);
+        turbulent->setChecked(settings.turbulenceRms>0);
+        rms->setValue(settings.turbulenceRms>0 ? settings.turbulenceRms : .7);
+        scale->setValue(settings.turbulenceScaleM);
+        seed->setValue(int(std::min<std::uint32_t>(settings.seed,std::numeric_limits<int>::max())));
+    };
+    load(_simulator.atmosphere().field().settings());
+    auto* actions = new QHBoxLayout;
+    auto* presets = new QComboBox;
+    presets->addItems({tr("Custom"),tr("Calm"),tr("Light steady"),tr("Crosswind"),tr("Gusty"),tr("Light turbulence"),
+                      tr("Moderate turbulence"),tr("METAR surface"),tr("Use WX manual wind")});
+    auto* apply = new QPushButton(tr("Apply Wind"));
+    auto* reset = new QPushButton(tr("Reset to Calm"));
+    actions->addWidget(presets);
+    actions->addWidget(apply);
+    actions->addWidget(reset);
+    profile->addLayout(actions);
+    note(tr("Simulator presets. METAR wind is held constant above the station unless an upper layer is configured. "
+            "Variable direction uses the selected surface heading. Synthetic gusts use only the excess above mean wind."),profile);
+    connect(presets,&QComboBox::currentIndexChanged,this,[this,load](int preset) {
+        if (!preset)
+            return;
+        Atmosphere::Settings settings;
+        if (preset==8)
+            settings=_simulator.manualWxWind();
+        else if (preset>1)
+        {
+            settings.source = preset==7 ? Atmosphere::Source::Metar : Atmosphere::Source::Manual;
+            settings.layerCount=1;
+            settings.layers[0].velocity=Atmosphere::fromMeteorological(preset==3 ? 0 : 270,preset==3 ? 14 : 8);
+            if (preset==4)
+                settings.gust.peak=Atmosphere::fromMeteorological(0,12,2);
+            if (preset==5 || preset==6)
+                settings.turbulenceRms=preset==5 ? .7 : 1.7;
+        }
+        load(settings);
+    });
+    connect(apply,&QPushButton::clicked,this,[=] {
+        Atmosphere::Settings settings;
+        settings.source=static_cast<Atmosphere::Source>(source->currentIndex());
+        settings.layerCount=upper->isChecked() ? 2 : 1;
+        settings.layers[0]={0,Atmosphere::fromMeteorological(surfaceFrom->value(),surfaceSpeed->value(),up->value())};
+        settings.layers[1]={upperHeight->value(),Atmosphere::fromMeteorological(upperFrom->value(),upperSpeed->value(),upperUp->value())};
+        if (event->isChecked())
+            settings.gust={Atmosphere::fromMeteorological(gustFrom->value(),gustSpeed->value(),gustUp->value()),
+                1,gustDuration->value(),propagation->value()};
+        settings.metarGusts=metarGust->isChecked();
+        settings.turbulenceRms=turbulent->isChecked() ? rms->value() : 0;
+        settings.turbulenceScaleM=scale->value();
+        settings.seed=std::uint32_t(seed->value());
+        _simulator.configureAtmosphere(settings);
+        refreshAtmosphere();
+    });
+    connect(reset,&QPushButton::clicked,this,[this,load,presets] {
+        presets->setCurrentIndex(1);
+        load({});
+        _simulator.configureAtmosphere({});
+        refreshAtmosphere();
+    });
+    auto* diagnostics=section(root,tr("Airflow at the selected vehicle"));
+    _atmosphereReading=new QLabel;
+    _atmosphereReading->setWordWrap(true);
+    _atmosphereReading->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    _atmosphereReading->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    diagnostics->addWidget(_atmosphereReading);
+    _atmosphereProbes=new QCheckBox(tr("Show representative wing and tail samples"));
+    diagnostics->addWidget(_atmosphereProbes);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshAtmosphere()
+{
+    const auto* body=_focusedBody();
+    if (!body)
+    {
+        _atmosphereReading->setText(tr("Select a vehicle to sample the field."));
+        return;
+    }
+    const auto& weather=_simulator.atmosphere();
+    const auto& field=weather.field();
+    const bool replay=body->getState()==JSONRigidBody::STATE::PLAYBACK;
+    const auto time=replay ? body->recordedAtmosphereSeconds() : weather.seconds();
+    const auto pos=body->position();
+    const auto recorded=body->instrumentWindWorld();
+    if (replay && !recorded)
+    {
+        _atmosphereReading->setText(tr("This BIN has no recorded atmospheric wind. Replay instruments use a still-air estimate."));
+        return;
+    }
+    const auto sample=replay ? Atmosphere::Sample{} : field.sample(pos,time);
+    const auto wind=replay ? *recorded : sample.total();
+    const auto text=[&](const Vector3D& vector) {
+        const auto enu=Atmosphere::toGeographic(pos,vector);
+        return QStringLiteral("%1 / %2 / %3 m/s").arg(number(enu.x),number(-enu.z),number(enu.y));
+    };
+    const auto settings=field.settings();
+    const QStringList sources{tr("Calm"),tr("Manual"),tr("METAR surface")};
+    QString reading=replay ? tr("BIN recorded CG wind · simulation time %1 s\n").arg(number(time)) :
+        tr("%1 · simulation time %2 s · seed %3\n").arg(sources[int(settings.source)],number(time)).arg(settings.seed);
+    if (!replay)
+        reading+=tr("East / North / Up\nMean %1\nGust %2\nTurbulence %3\n").arg(text(sample.mean),text(sample.gust),text(sample.turbulence));
+    reading+=tr("Total east / north / up  %1\n").arg(text(wind));
+    const auto ground=Atmosphere::toGeographic(pos,body->velocity());
+    const auto air=ground-Atmosphere::toGeographic(pos,wind);
+    const auto heading=body->getEuler().y;
+    const auto relative=QVRotate(~MathSupport<double>::MakeQHeading(heading), Atmosphere::toGeographic(pos,wind));
+    const double track=std::fmod(GPSLocation::calcBearingXZ({},ground)+360.,360.);
+    reading+=tr("Headwind %1 kt · crosswind toward right %2 kt · updraught %3 m/s\n"
+                "TAS %4 kt · ground speed %5 kt · heading %6° · track %7°").arg(
+        signedNumber(relative.z*knotsPerMps,1),signedNumber(relative.x*knotsPerMps,1),signedNumber(relative.y,1),
+        number(air.Magnitude()*knotsPerMps,1),number(ground.MagnitudeXZ()*knotsPerMps,1),number(heading,1),number(track,1));
+    if (!replay && _atmosphereProbes->isChecked())
+    {
+        const double span=dynamic_cast<const BAAirbus380JSONRigidBody*>(body) ? 79.75 :
+            dynamic_cast<const BAAirbus320JSONRigidBody*>(body) ? 34.1 :
+            dynamic_cast<const SR22RigidBody*>(body) ? 11.67 :
+            dynamic_cast<const HarrierJSONRigidBody*>(body) ? 9.25 : 0;
+        if (span>0)
+        {
+            const auto local=[&](const Vector3D& displacement) {
+                return text(field.sample(pos+body->toNonLocalFrame(displacement),time).total());
+            };
+            reading+=tr("\nLeft wing %1\nRight wing %2\nAft probe %3").arg(
+                local({-.4*span,0,0}),local({.4*span,0,0}),local({0,0,.28*span}));
+        }
+    }
+    _atmosphereReading->setText(reading);
 }
 
 void AerodynamicDiagnosticsWindow::refreshOverview()

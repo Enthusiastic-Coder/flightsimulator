@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QJsonObject>
+
 #include "GSRigidBody.h"
 #include "PivotObjects.h"
 #include "Hydraulics.h"
@@ -19,6 +21,7 @@
 #include <jibbs/boundary/BoundingBox.h>
 
 class MeshModel;
+class Weather;
 enum class ForceGroup : std::size_t;
 
 class JSONRigidBody :
@@ -152,6 +155,9 @@ public:
     virtual void applyBrakes(bool bApply);
 
     void startRecording();
+    std::optional<Vector3D> instrumentWindWorld() const;
+    double recordedAtmosphereSeconds() const { return _recordedAtmosphereSeconds; }
+    const QJsonObject& recordingAtmosphere() const { return _recordingAtmosphere; }
     virtual std::optional<FlightControlDeflections> flightControlDeflections() { return std::nullopt; }
     bool hasUnsavedReplay() const { return _unsavedReplay && _flightRecorder.hasRecording(); }
     const std::string& recordingSource() const { return _recordingSource; }
@@ -196,6 +202,12 @@ protected:
     CameraViewProvider *getCameraProvider();
 
 private:
+    void captureAmbientWind();
+    const Weather* _atmosphere = nullptr;
+    QJsonObject _recordingAtmosphere;
+    Vector3D _recordedWindWorld;
+    double _recordedAtmosphereSeconds = 0;
+    int _recordedWindAvailable = 0;
     MeshModel* _pMeshModel = nullptr;
 	MassChannel _massChannel;
 	std::string _sName;

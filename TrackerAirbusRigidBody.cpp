@@ -149,7 +149,7 @@ void TrackerAirbusRigidBody::updateSpoilerScheduling(double dt,IWeather* weather
         flight.spoilerDemand : roll/_spoilerRollInputRange;
     _spoilerController.setRollDemand(allocated);
     const auto ground=QVRotate(~getQGps(),velocity());
-    const auto air=velocityBody()-(weather ? toLocalGroundFrame(weather->getWindFromPosition(cg())) : Vector3D{});
+    const auto air = relativeAirflow(weather, cg());
     const double tas=air.Magnitude(), altitude=Height();
     const double ias=AirProperties::Airspeed(tas/.514444,altitude,0);
     const double mach=tas/AirProperties::SpeedOfSound(altitude,0);
@@ -365,8 +365,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     const auto rates=angularVelocity();
     const auto attitude=getEuler();
     auto* weather=_flightWorld->getWeather();
-    const auto air=toLocalFrame(velocity())-(weather ?
-        toLocalGroundFrame(weather->getWindFromPosition(cg())) : Vector3D{});
+    const auto air = toLocalFrame(velocity()) - ambientWindBody(weather, cg());
     const auto force=isLocalFrame() ? getForce() : toLocalFrame(getForce());
     const auto gravityVector=toLocalFrame(position().Unit()*gravity().Magnitude());
     auto& s=_fbwMeasurements;

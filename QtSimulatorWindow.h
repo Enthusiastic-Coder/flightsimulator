@@ -63,6 +63,10 @@ class QtSimulatorWindow : public QtGameLoop
 {
 public:
     void toggleFlightRecording();
+    const Weather& atmosphere() const { return _WorldSystem.atmosphere(); }
+    void configureAtmosphere(const Atmosphere::Settings& settings);
+    Atmosphere::Settings manualWxWind() const;
+    void refreshAtmosphericWeather();
 
     QtSimulatorWindow();
     ~QtSimulatorWindow();

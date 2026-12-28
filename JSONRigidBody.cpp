@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "AtmospherePersistence.h"
 #include "JSONRigidBody.h"
 #include "AerodynamicDiagnostics.h"
 #include "JsonState.h"
@@ -144,6 +145,7 @@ bool JSONRigidBody::seekPlayback(double seconds, bool videoSample)
 
 void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 {
+    _atmosphere = &pWorldSystem->atmosphere();
 	_windTunnel.onInitialise(pWorldSystem);
 
 	GPSLocation loc = getGPSLocation();
@@ -166,6 +168,12 @@ void JSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 	setRecorderHook(_flightRecorder);
     _flightRecorder.hookMouseJoystick(_recordedMouseJoystick);
     hookAdditionalReplayChannels(_flightRecorder);
+    constexpr unsigned windVersion = 8;
+    _flightRecorder.addOptionalDataRef(_recordedWindWorld.x, false, windVersion);
+    _flightRecorder.addOptionalDataRef(_recordedWindWorld.y, false, windVersion);
+    _flightRecorder.addOptionalDataRef(_recordedWindWorld.z, false, windVersion);
+    _flightRecorder.addOptionalDataRef(_recordedAtmosphereSeconds, false, windVersion);
+    _flightRecorder.addOptionalDataRef(_recordedWindAvailable, true, windVersion);
 }
 
 void JSONRigidBody::sampleMouseJoystick(double x, double y, bool enabled, bool buttonPressed)
@@ -334,6 +342,7 @@ void JSONRigidBody::onUpdate(double dt)
 		_euler = getEuler();
         if (_recordedMouseJoystick.available)
             readRollPitchCommands(_recordedMouseJoystick.rollCommand, _recordedMouseJoystick.pitchCommand);
+        captureAmbientWind();
 		_flightRecorder.record( dt );
         _recordedMouseJoystick = {};
 	}
@@ -349,6 +358,7 @@ void JSONRigidBody::onAfterUpdate(double dt)
 void JSONRigidBody::recordCalibrationPose(double dt)
 {
     _euler = getEuler();
+    captureAmbientWind();
     _flightRecorder.record(dt);
 }
 
@@ -679,7 +689,27 @@ void JSONRigidBody::applyBrakes(bool bApply)
 void JSONRigidBody::startRecording()
 {
     setState( JSONRigidBody::STATE::RECORDING );
+    _recordingAtmosphere = _atmosphere ? QJsonObject{
+        {"settingsAtStart",Atmosphere::settingsJson(_atmosphere->field().settings())},
+        {"startSimulationSeconds",_atmosphere->seconds()},
+        {"sampledWind","CG total ECEF metres per second in BIN v8"},
+        {"fullFieldReplay",false}} : QJsonObject{};
+    captureAmbientWind();
     _flightRecorder.recordInitialSample();
+}
+
+std::optional<Vector3D> JSONRigidBody::instrumentWindWorld() const
+{
+    if (_state == STATE::PLAYBACK)
+        return _recordedWindAvailable ? std::optional<Vector3D>(_recordedWindWorld) : std::nullopt;
+    return _atmosphere ? std::optional<Vector3D>(_atmosphere->windVelocityWorld(position())) : std::nullopt;
+}
+
+void JSONRigidBody::captureAmbientWind()
+{
+    _recordedWindWorld = _atmosphere ? _atmosphere->windVelocityWorld(position()) : Vector3D{};
+    _recordedAtmosphereSeconds = _atmosphere ? _atmosphere->seconds() : 0.;
+    _recordedWindAvailable = _atmosphere != nullptr;
 }
 
 void JSONRigidBody::markRecorderSaved(std::string path)

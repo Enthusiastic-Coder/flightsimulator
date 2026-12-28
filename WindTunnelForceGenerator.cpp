@@ -165,9 +165,8 @@ void WindTunnelForceGenerator::drawWindTunnelLines(GSRigidBody* pBody, Renderer 
     double fCenter = 40.0f;
     double fFactor = fCenter/(split-1);
 
-    double fVelocity = pBody->velocityBody().Magnitude()
-            + pBody->toLocalGroundFrame(
-                getWorld()->getWeather()->getWindFromPosition(Vector3D())).Magnitude();
+    const auto* weather = getWorld()->getWeather();
+    const double fVelocity = pBody->relativeAirflow(weather,pBody->cg()).Magnitude();
 
     if( _bPitchRate  )
     {
@@ -181,9 +180,7 @@ void WindTunnelForceGenerator::drawWindTunnelLines(GSRigidBody* pBody, Renderer 
 
             for( int i=0; i < iSample/2; i++ )
             {
-                vel = pBody->velocityBody()
-                        - pBody->toLocalGroundFrame(
-                            getWorld()->getWeather()->getWindFromPosition(position0));
+                vel = pBody->relativeAirflow(weather, position0+pBody->cg());
 
                 position0 += vel * dtPath;
             }
@@ -213,8 +210,7 @@ void WindTunnelForceGenerator::drawWindTunnelLines(GSRigidBody* pBody, Renderer 
                     {
                         Vector3D angularVelocity = (pBody->angularVelocity() ^ position);
 
-                        Vector3D vel = -pBody->toLocalGroundFrame(
-                                    getWorld()->getWeather()->getWindFromPosition(position)) + angularVelocity + pBody->velocityBody();
+                        Vector3D vel = pBody->relativeAirflow(weather, position+pBody->cg());
 
                         //if( !bDownWashed )
                         //if( !(bDownWashed = applyDownwash(lAfg, position, downwash)) )
@@ -266,8 +262,7 @@ void WindTunnelForceGenerator::drawWindTunnelLines(GSRigidBody* pBody, Renderer 
                     Vector3D position( x * fFactor - fCenter/2, y * fFactor- fCenter/2, z * fFactor - fCenter/2);
 
                     Vector3D angularVelocity = (pBody->angularVelocity() ^ position);
-                    Vector3D vel = pBody->toLocalGroundFrame(
-                                getWorld()->getWeather()->getWindFromPosition(position)) - angularVelocity;
+                    Vector3D vel = pBody->ambientWindBody(weather, position+pBody->cg()) - angularVelocity;
 
                     float fRainbowFactor = (pBody->velocityBody().Unit() + angularVelocity.Unit()).Magnitude();
 

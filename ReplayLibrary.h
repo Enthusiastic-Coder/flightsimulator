@@ -2,6 +2,7 @@
 
 #include "DataRecorder.h"
 #include <QDateTime>
+#include <QJsonObject>
 #include <QString>
 
 class JSONRigidBody;
@@ -14,6 +15,7 @@ struct Entry
     QDateTime date;
     qint64 bytes = 0;
     bool csv = false, dynamicTest = false;
+    QJsonObject atmosphere;
     std::optional<DataRecorder::FileInfo> native;
 };
 

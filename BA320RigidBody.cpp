@@ -446,9 +446,7 @@ ForceGroup BAAirbus320JSONRigidBody::aerodynamicGroup(const GSForceGenerator& ge
 void BAAirbus320JSONRigidBody::readAerodynamicState(AerodynamicCapture& capture, double dt)
 {
     auto& sample = capture.snapshot;
-    auto relativeAir = velocityBody();
-    if (auto* weather = _custom_fg.getWeather())
-        relativeAir -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    const auto relativeAir = relativeAirflow(_custom_fg.getWeather(), cg());
     sample.simulationSeconds = _diagnosticSimulationSeconds + dt;
     sample.altitude = Height();
     sample.density = AirProperties::Density(sample.altitude);
@@ -606,9 +604,7 @@ bool BAAirbus320JSONRigidBody::mainGearOnGround()
 
 double BAAirbus320JSONRigidBody::highLiftAirspeed()
 {
-    auto velocity = velocityBody();
-    if (auto* weather = _custom_fg.getWeather())
-        velocity -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    const auto velocity = relativeAirflow(_custom_fg.getWeather(), cg());
     return AirProperties::Airspeed(velocity.Magnitude(), Height(), 0) / 0.514444;
 }
 
@@ -689,13 +685,13 @@ bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, c
     setTorque({});
     setMass(c.massKg);
     setPosition(position);
+    const auto wind = world->getWeather()->windVelocityWorld(position.position());
+    heading = Atmosphere::crabHeading(position, heading, c.tasMps*std::cos(DegreesToRadians(c.flightPathDeg)), wind);
     const auto localHeading = MathSupport<double>::MakeQHeading(heading);
     setOrientation(position.makeQOrientation() * localHeading * MathSupport<double>::MakeQ(point.pitchDeg, 0, 0));
     const double gamma = DegreesToRadians(c.flightPathDeg);
-    auto ground = QVRotate(localHeading, Vector3D(0, c.tasMps * std::sin(gamma), -c.tasMps * std::cos(gamma)));
-    if (auto* weather = _custom_fg.getWeather())
-        ground += weather->getWindFromPosition(Vector3D());
-    setVelocity(QVRotate(getQGps(), ground));
+    const auto air = QVRotate(localHeading, Vector3D(0, c.tasMps * std::sin(gamma), -c.tasMps * std::cos(gamma)));
+    setVelocity(QVRotate(getQGps(), air) + wind);
     setAngularVelocity(0, 0, 0);
     GSRigidBody::update(0.0);
 

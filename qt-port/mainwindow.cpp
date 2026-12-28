@@ -1057,7 +1057,7 @@ mylabel:
             if (_pfdInstrument.m_fAlt < 762.0f && _WorldSystem.GetHeightFromPosition(pRigidBody->getGPSLocation(), data))
                 _pfdInstrument.m_fAlt = data.Height() * 3.2808 - 2;
 
-            VectorD vWind = _WorldSystem.getWeather()->getWindFromPosition(VectorD());
+            VectorD vWind = _WorldSystem.getWeather()->windVelocityWorld(pRigidBody->position());
             _pfdInstrument.m_fAirSpd = AirProperties::Airspeed((vel-vWind).Magnitude() * 3600.0/1000.0/1.60934/1.15, pRigidBody->Height(), 0 );
             _pfdInstrument.m_fVSI = vel * pos.Unit() * 3.2808 * 60.0;
         }

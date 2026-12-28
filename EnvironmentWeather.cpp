@@ -66,13 +66,33 @@ QJsonObject EnvironmentWeather::nearestReport(const QJsonArray& reports, const G
     return best;
 }
 
+Atmosphere::SurfaceReport EnvironmentWeather::surfaceWind() const
+{
+    const auto observed=observedAt(_report);
+    return observed.isValid() && observed.secsTo(QDateTime::currentDateTimeUtc())<=3*3600
+        ? decodeSurfaceWind(_report) : Atmosphere::SurfaceReport{};
+}
+
+Atmosphere::SurfaceReport EnvironmentWeather::decodeSurfaceWind(const QJsonObject& report)
+{
+    const auto speed = report.value("wspd");
+    const auto direction = report.value("wdir");
+    const auto peak = report.value("wgst");
+    const bool variable = direction.toString().compare("VRB", Qt::CaseInsensitive)==0;
+    const double knots = speed.toDouble(-1);
+    const double from = direction.toDouble(-1);
+    const bool calm = knots == 0;
+    return {std::max(0.,knots), std::max(0.,from), peak.toDouble(),
+            knots >= 0 && knots <= 250 && (calm || variable || (from >= 0 && from <= 360)), variable};
+}
+
 WeatherConditions EnvironmentWeather::decode(const QJsonObject& report)
 {
     WeatherConditions result;
-    result.windKnots = std::clamp(report.value("wspd").toDouble(), 0.0, 250.0);
-    result.windFrom = std::clamp(report.value("wdir").toDouble(), 0.0, 360.0);
-    result.variableWind = report.value("wdir").toString().compare("VRB", Qt::CaseInsensitive) == 0
-        || !report.value("wdir").isDouble();
+    const auto wind = decodeSurfaceWind(report);
+    result.windKnots = wind.valid ? float(wind.speedKnots) : 0.f;
+    result.windFrom = float(wind.fromDegrees);
+    result.variableWind = wind.variable;
     const auto vis = report.value("visib");
     bool valid = false;
     const auto miles = vis.isDouble() ? vis.toDouble() : vis.toString().remove('+').toDouble(&valid);
@@ -128,9 +148,10 @@ void EnvironmentWeather::configure(bool useLive, Profile selected, float altitud
     visibilityKm = std::clamp(visibility, 0.05f, 100.0f);
 }
 
-void EnvironmentWeather::update(const GPSLocation& aircraft)
+void EnvironmentWeather::update(const GPSLocation& aircraft, bool physicalMetar)
 {
-    if (!live || _pending || !std::isfinite(aircraft._lat) || !std::isfinite(aircraft._lng)
+    _physicalMetar = physicalMetar;
+    if ((!live && !physicalMetar) || _pending || !std::isfinite(aircraft._lat) || !std::isfinite(aircraft._lng)
         || std::abs(aircraft._lat) > 90)
         return;
     if (!_clock.isValid())
@@ -146,6 +167,7 @@ void EnvironmentWeather::update(const GPSLocation& aircraft)
 
 void EnvironmentWeather::refreshForAirport()
 {
+    _report = {};
     ++_queryGeneration;
     _pending = false;
     _lastRequest = -120000;
@@ -202,7 +224,7 @@ void EnvironmentWeather::query(const GPSLocation& position, float radiusNm)
             if (--area->pending != 0)
                 return;
             _pending = false;
-            if (!live)
+            if (!live && !_physicalMetar)
                 return;
             const auto now = QDateTime::currentDateTimeUtc();
             auto best = nearestReport(area->reports, position, radiusNm, now);

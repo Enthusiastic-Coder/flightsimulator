@@ -90,6 +90,9 @@ void WorldSystem::update( double dt )
     if( fabs(dt) <= std::numeric_limits<float>::epsilon())
         return;
 
+    auto* focus = focusedRigidBody();
+    if (!focus || focus->getState() != JSONRigidBody::STATE::PLAYBACK)
+        _weather.advance(dt);
     _joystick.joyUpdate();
     _rigidBodyCollection.update( dt );
 

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "AtmospherePersistence.h"
 #include "A320TrimSolver.h"
 #include "FlightCalibration.h"
 #include "SimulatorShortcuts.h"
@@ -769,7 +770,9 @@ QtSimulatorWindow::QtSimulatorWindow() :
     auto* environmentTimer = new QTimer(this);
     connect(environmentTimer, &QTimer::timeout, this, [this] {
         auto& weather = _environment.weather();
-        if (!isRunning() && (_environment.clock().isLive() || weather.live || (weather.coverage > 0 && weather.windKnots > 0)))
+        if (!isRunning() && (_environment.clock().isLive() || weather.live ||
+            atmosphere().field().settings().source == Atmosphere::Source::Metar ||
+            (weather.coverage > 0 && weather.windKnots > 0)))
             update();
     });
     environmentTimer->start(100);
@@ -1299,7 +1302,10 @@ bool QtSimulatorWindow::switchAirport(Airport airport)
 
     setRunning(wasRunning);
     if (loaded)
+    {
+        configureAtmosphere(atmosphere().field().settings());
         saveSettings();
+    }
     else
         QMessageBox::warning(nullptr, QStringLiteral("Airport change"),
             QStringLiteral("Could not load %1. The current airport is still active.")
@@ -1875,6 +1881,7 @@ void QtSimulatorWindow::onUpdate()
     }
 
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
+    refreshAtmosphericWeather();
     if (_playbackPanelBody && (_playbackPanelBody != focus || focus->getState() != JSONRigidBody::STATE::PLAYBACK
         || !QGuiApplication::mouseButtons().testFlag(Qt::LeftButton)))
         releasePlaybackPanel();
@@ -2028,13 +2035,15 @@ void QtSimulatorWindow::updateInstruments(float dt)
         if (hasLocalSurface)
             parameters.altitudeFeet = data.Height() * 3.2808 - 2;
 
-        Vector3D vWind = _WorldSystem.getWeather()->getWindFromPosition(Vector3D());
+        // Historical BIN files have no wind channel. Keep their original
+        // still-air air-data estimate independently of the current weather.
+        const auto vWind = pRigidBody->instrumentWindWorld().value_or(Vector3D{});
         const double trueAirspeedKnots = (vel - vWind).Magnitude() * 3600.0 / 1000.0 / 1.60934 / 1.15;
         parameters.airspeedKnots = AirProperties::Airspeed(trueAirspeedKnots, pRigidBody->Height(), 0);
         if (auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(pRigidBody))
         {
             // Match the aerodynamic diagnostics' body-frame airflow convention.
-            const auto air = airbus->toLocalFrame(vel) - airbus->toLocalGroundFrame(vWind);
+            const auto air = airbus->toLocalFrame(vel - vWind);
             const double altitude = airbus->Height();
             const double soundSpeed = AirProperties::SpeedOfSound(altitude, 0);
             const double mach = air.Magnitude() / soundSpeed;
@@ -3948,6 +3957,7 @@ void QtSimulatorWindow::saveSettings()
         {QStringLiteral("IlsRunwayEGLL"), static_cast<int>(_airport == Airport::EGLL ? _ilsRunway : _airportIls[0])},
         {QStringLiteral("IlsRunwayLXGB"), static_cast<int>(_airport == Airport::LXGB ? _ilsRunway : _airportIls[1])},
         {QStringLiteral("Environment"), _environment.save()},
+        {QStringLiteral("AtmosphericWind"), Atmosphere::settingsJson(atmosphere().field().settings())},
         {QStringLiteral("MouseJoystickProfiles"), mouseProfiles},
         {QStringLiteral("InstrumentOverlays"), instruments},
         {QStringLiteral("A320InstrumentRates"), _airbusDisplays.save()},
@@ -4018,6 +4028,7 @@ void QtSimulatorWindow::restoreSettings(const QJsonObject& state)
         global_force_lines_debug = static_cast<__global_force_lines_debug>(forceLines);
 
     _environment.restore(state.value(QStringLiteral("Environment")).toObject());
+    configureAtmosphere(Atmosphere::settingsFromJson(state.value(QStringLiteral("AtmosphericWind")).toObject()));
     const auto legacyMouse = state.value(QStringLiteral("MouseJoystick")).toObject();
     const auto mouseProfiles = state.value(QStringLiteral("MouseJoystickProfiles")).toObject();
     for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
@@ -4538,6 +4549,35 @@ QSizeF QtSimulatorWindow::environmentViewport() const
     return QSizeF(width(), _cockpitView ? height() * 0.5 : height());
 }
 
+void QtSimulatorWindow::configureAtmosphere(const Atmosphere::Settings& settings)
+{
+    auto& weather = _WorldSystem.atmosphere();
+    const auto origin = _airport == Airport::LXGB ? GPSLocation(36.1512,-5.3497) : GPSLocation(51.4706,-0.4619);
+    weather.field().configure(settings, origin, weather.seconds());
+}
+
+Atmosphere::Settings QtSimulatorWindow::manualWxWind() const
+{
+    const auto& wx = _environment.weather();
+    Atmosphere::Settings settings;
+    settings.source = Atmosphere::Source::Manual;
+    settings.layerCount = 1;
+    settings.layers[0].velocity = Atmosphere::fromMeteorological(wx.windFrom,wx.windKnots);
+    return settings;
+}
+
+void QtSimulatorWindow::refreshAtmosphericWeather()
+{
+    auto& wx = _environment.weather();
+    auto* focus = _WorldSystem.focusedRigidBody();
+    const auto fallback = _airport == Airport::LXGB ? GPSLocation(36.1512,-5.3497) : GPSLocation(51.4706,-0.4619);
+    auto& weather = _WorldSystem.atmosphere();
+    const bool metar = weather.field().settings().source == Atmosphere::Source::Metar;
+    wx.update(environmentalReference(focus ? focus->getGPSLocation() : fallback), metar);
+    if (metar && (!focus || focus->getState()!=JSONRigidBody::STATE::PLAYBACK))
+        weather.field().setSurfaceReport(wx.surfaceWind(), weather.seconds());
+}
+
 void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
 {
     const auto* focus = _WorldSystem.focusedRigidBody();
@@ -4556,12 +4596,21 @@ void QtSimulatorWindow::updateEnvironment(const QDateTime& utc)
         elapsed = 0.0;
     else if (!_videoCapture)
     {
-        weather.update(position);
         elapsed = _cloudClock.isValid() ? _cloudClock.nsecsElapsed() / 1.0e9 : 0.0;
         _cloudClock.start();
     }
+    auto cloudWeather = renderWeather();
+    if (!benchmarkRunning() && !_videoCapture && atmosphere().hasWind() && !cloudWeather.layers.empty())
+    {
+        const GPSLocation cloud(position,cloudWeather.layers.front().baseMetres);
+        const auto cloudWind=Atmosphere::toGeographic(cloud.position(),
+            atmosphere().field().meanWindWorld(cloud.position(),atmosphere().seconds()));
+        cloudWeather.windKnots=float(cloudWind.MagnitudeXZ()/Atmosphere::metresPerSecondPerKnot);
+        cloudWeather.windFrom=float(std::fmod(RadiansToDegrees(std::atan2(-cloudWind.x,cloudWind.z))+360.,360.));
+        cloudWeather.variableWind=false;
+    }
     _weatherVisibility = _environmentClouds.prepare(OpenGLPipeline::Get(0), _renderCameraView.getPosition(),
-                                                    position, renderWeather(),
+                                                    position, cloudWeather,
                                                     _skyConditions, _videoCapture ? _videoCapture->cloudOpacity : weather.opacity, elapsed);
 
     // Astronomy is evaluated at the aircraft. Express its directions in the

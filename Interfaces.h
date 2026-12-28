@@ -35,7 +35,8 @@ struct ISceneryEnvironment
 
 struct IWeather
 {
-    virtual Vector3D getWindFromPosition( const Vector3D& bodyOffset ) =0;
+    virtual bool hasWind() const = 0;
+    virtual Vector3D windVelocityWorld(const Vector3D& worldPosition) const = 0;
 };
 
 struct IJoystick

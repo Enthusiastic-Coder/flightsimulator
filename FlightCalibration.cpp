@@ -115,7 +115,7 @@ void setPose(JSONRigidBody& body, const A320TrimCondition& condition, const A320
     const double speed = condition.tasMps;
     const Vector3D velocity(speed * std::sin(beta), speed * std::cos(beta) * std::sin(gamma),
                            -speed * std::cos(beta) * std::cos(gamma));
-    body.setVelocity(QVRotate(body.getQGps(), QVRotate(yaw, velocity) + wind));
+    body.setVelocity(QVRotate(body.getQGps(), QVRotate(yaw, velocity)) + wind);
     body.setAngularVelocity(perturbation.rates.x, perturbation.rates.y, perturbation.rates.z);
     body.GSRigidBody::update(0.0);
 }
@@ -127,7 +127,8 @@ const DiagnosticComponent& load(const AerodynamicSnapshot& snapshot, ForceGroup 
 
 void readMotion(const JSONRigidBody& body, AerodynamicSnapshot& s)
 {
-    const auto air = body.velocityBody(); // Isolated Weather uses zero wind.
+    const auto wind = body.instrumentWindWorld().value_or(Vector3D{});
+    const auto air = body.velocityBody() - body.toLocalFrame(wind);
     const auto ground = QVRotate(~body.getQGps(), body.velocity());
     s.altitude = body.Height();
     s.density = AirProperties::Density(s.altitude);
@@ -1153,7 +1154,10 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
             return false;
         }
         aircraft.reset();
-        setPose(aircraft,r.condition,point,position,heading,world.getWeather()->getWindFromPosition({}),{});
+        const auto wind = world.getWeather()->windVelocityWorld(position.position());
+        const auto crab = Atmosphere::crabHeading(position, heading,
+            r.condition.tasMps*std::cos(DegreesToRadians(r.condition.flightPathDeg)), wind);
+        setPose(aircraft,r.condition,point,position,crab,wind,{});
         if (!FlightCalibrationAccess::initialise(aircraft,r.condition,point.throttlePercent))
             return false;
         auto surfaces=FlightCalibrationAccess::surfaces(aircraft);

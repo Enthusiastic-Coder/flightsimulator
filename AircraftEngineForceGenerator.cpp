@@ -53,9 +53,7 @@ void AircraftEngineForceGenerator::onApplyForce(Particle *p, double dt)
 
 double AircraftEngineForceGenerator::advanceTurbofan(GSRigidBody& body, double dt)
 {
-    auto relativeAir = body.getTotalBodyVelocity(getContactPoint());
-    if (auto* weather = getWeather())
-        relativeAir -= body.toLocalGroundFrame(weather->getWindFromPosition(getContactPoint()));
+    const auto relativeAir = body.relativeAirflow(getWeather(), getContactPoint());
     const double altitude = body.Height();
     // The simulator's physics weather interface supplies wind. Use ISA for
     // pressure and temperature, including the tropopause at 11 km.

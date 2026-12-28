@@ -81,6 +81,8 @@ public:
 
 	ISceneryEnvironment * getEnv();
 	IWeather * getWeather();
+    Weather& atmosphere() { return _weather; }
+    const Weather& atmosphere() const { return _weather; }
 	IJoystick * getJoystick();
 	
 	void loadBodyRecorderedData();

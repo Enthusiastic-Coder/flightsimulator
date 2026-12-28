@@ -272,8 +272,7 @@ void SR22RigidBody::AirframeDrag::onApplyForce(Particle* particle,double)
         return;
     auto& body=*static_cast<GSRigidBody*>(particle);
     const auto point=getContactPoint();
-    const auto relative=body.getTotalBodyVelocity(point)-
-        body.toLocalGroundFrame(getWeather()->getWindFromPosition(point));
+    const auto relative = body.relativeAirflow(getWeather(), point);
     const double speed=relative.Magnitude();
     if (!(speed>0) || !std::isfinite(speed))
         return;
@@ -304,8 +303,7 @@ void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
 
 double SR22RigidBody::Propeller::axialAirflow(GSRigidBody& body)
 {
-    const auto relative = body.getTotalBodyVelocity(propellerHub)
-        - body.toLocalGroundFrame(getWeather()->getWindFromPosition(propellerHub));
+    const auto relative = body.relativeAirflow(getWeather(), propellerHub);
     return -relative.z;
 }
 

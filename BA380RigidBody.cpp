@@ -65,8 +65,7 @@ void BAAirbus380CustomForceGenerator::onApplyForce(Particle *p, double dt)
     // data support an additional pitching or lateral moment.
     if (parasiteCd > 0.0)
     {
-        const auto flow = body.getTotalBodyVelocity(body.cg()) -
-            body.toLocalGroundFrame(getWeather()->getWindFromPosition(body.cg()));
+        const auto flow = body.relativeAirflow(getWeather(), body.cg());
         const double speed = flow.Magnitude();
         const double density = AirProperties::Density(body.Height());
         if (std::isfinite(speed) && speed > 0.0 && std::isfinite(density) && density > 0.0)
@@ -946,9 +945,7 @@ bool BAAirbus380JSONRigidBody::mainGearOnGround()
 
 double BAAirbus380JSONRigidBody::highLiftAirspeed()
 {
-    auto air = velocityBody();
-    if (auto* weather = _custom_fg.getWeather())
-        air -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+    const auto air = relativeAirflow(_custom_fg.getWeather(), cg());
     return AirProperties::Airspeed(air.Magnitude() / 0.514444, Height(), 0);
 }
 

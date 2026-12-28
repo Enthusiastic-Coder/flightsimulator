@@ -438,9 +438,7 @@ void HarrierJSONRigidBody::update(double dt)
     float target = _flapDetent == 0 ? 5.0f : 25.0f;
     if (_flapDetent == 2)
     {
-        auto relative = velocityBody();
-        if (auto* weather = _engineFG.getWeather())
-            relative -= toLocalGroundFrame(weather->getWindFromPosition(Vector3D()));
+        const auto relative = relativeAirflow(_engineFG.getWeather(), cg());
         const double ias = AirProperties::Airspeed(relative.Magnitude() / 0.514444, Height(), 0);
         if (ias < 165)
             target += 37 * std::clamp((nozzleDegrees() - 25) / 25, 0.0f, 1.0f);
@@ -482,11 +480,13 @@ bool HarrierJSONRigidBody::initialiseForwardApproach(const GPSLocation& position
     setForce({});
     setTorque({});
     setPosition(position);
+    const auto wind = world->getWeather()->windVelocityWorld(position.position());
+    heading = Atmosphere::crabHeading(position, heading, tas*std::cos(DegreesToRadians(flightPathDeg)), wind);
     const auto yaw = MathSupport<double>::MakeQHeading(heading);
     setOrientation(position.makeQOrientation() * yaw * MathSupport<double>::MakeQ(approachAoA + flightPathDeg, 0, 0));
     const double gamma = DegreesToRadians(flightPathDeg);
     const auto airVelocity = QVRotate(yaw, Vector3D(0, tas * std::sin(gamma), -tas * std::cos(gamma)));
-    setVelocity(QVRotate(getQGps(), airVelocity + world->getWeather()->getWindFromPosition({})));
+    setVelocity(QVRotate(getQGps(), airVelocity) + wind);
     setAngularVelocity(0, 0, 0);
     GSRigidBody::update(0.0);
 
@@ -551,7 +551,7 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 
             fThrust = _engineFG._thrust_percent;
 
-            float fSpeedFactor = 1.0f - std::min(1.0,fabs(velocityBody().z/50.0f));
+            float fSpeedFactor = 1.0f - std::min(1.0,fabs(relativeAirflow(_engineFG.getWeather(),cg()).z/50.0f));
 
             _front_wheel.spring().setSteeringAngle(fYaw * 20.0f);
             hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f *fSpeedFactor );

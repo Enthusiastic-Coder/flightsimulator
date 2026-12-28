@@ -97,8 +97,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
         return;
     }
 
-	Vector3D velocityTotalLocal = pBody->getTotalBodyVelocity(getContactPoint());
-	velocityTotalLocal -= pBody->toLocalGroundFrame( getWeather()->getWindFromPosition( getContactPoint()) );
+	Vector3D velocityTotalLocal = pBody->relativeAirflow(getWeather(), getContactPoint());
 
     auto* wing = parent()->parent()->parent();
     // Wing wake is actual air motion in body axes, so subtract it from the

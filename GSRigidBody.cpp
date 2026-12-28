@@ -50,6 +50,19 @@ Vector3D GSRigidBody::getTotalBodyVelocityCG(const Vector3D& pt) const
 	return (angularVelocity() ^ pt) + velocityBody();
 }
 
+Vector3D GSRigidBody::ambientWindBody(const IWeather* weather, const Vector3D& point) const
+{
+    if (!weather || !weather->hasWind())
+        return {};
+    const auto worldPoint = position() + toNonLocalFrame(point-cg());
+    return toLocalFrame(weather->windVelocityWorld(worldPoint));
+}
+
+Vector3D GSRigidBody::relativeAirflow(const IWeather* weather, const Vector3D& point) const
+{
+    return getTotalBodyVelocity(point) - ambientWindBody(weather, point);
+}
+
 void GSRigidBody::reset()
 {
 	RigidBody::reset();

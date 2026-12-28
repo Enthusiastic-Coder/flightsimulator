@@ -30,7 +30,8 @@ const QByteArray magic("FSIMREC\0", 8);
 // aircraft-specific engine and high-lift channels for the A380, Harrier and SR22.
 // Version 7 appends the A380's additional independent aileron channels.
 // Versioned files authenticate the header and disk records before filling missing channels.
-constexpr quint32 latestFormatVersion = 7;
+// Version 8 appends sampled CG wind and its atmospheric timestamp.
+constexpr quint32 latestFormatVersion = 8;
 constexpr int digestSize = 32;
 constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
 

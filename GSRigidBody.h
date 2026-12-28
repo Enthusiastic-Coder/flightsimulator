@@ -25,6 +25,8 @@ public:
 	const Vector3D& gravityBody() const;
 	const Vector3D& velocityBody() const;
 	Vector3D getTotalBodyVelocity(const Vector3D& pt) const;
+    Vector3D ambientWindBody(const IWeather* weather, const Vector3D& point) const;
+    Vector3D relativeAirflow(const IWeather* weather, const Vector3D& point) const;
 	Vector3D getTotalBodyVelocityCG(const Vector3D& pt) const;
 	const Vector3D& gravity() const;
 

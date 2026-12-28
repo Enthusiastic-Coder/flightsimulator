@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Weather.h"
+
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -30,7 +32,9 @@ public:
     enum class Profile { Clear, Scattered, Broken, Overcast };
     static float coverageFor(Profile profile);
     WeatherConditions conditions() const;
-    void update(const GPSLocation& aircraft);
+    Atmosphere::SurfaceReport surfaceWind() const;
+    static Atmosphere::SurfaceReport decodeSurfaceWind(const QJsonObject& report);
+    void update(const GPSLocation& aircraft, bool physicalMetar = false);
     void refreshForAirport();
     void configure(bool live, Profile profile, float heightFeet, float coverage,
                    float opacity, float windKnots, float windFrom, float visibilityKm);
@@ -59,6 +63,7 @@ private:
     GPSLocation _requestedPosition;
     qint64 _lastRequest = -120000;
     unsigned int _queryGeneration = 0;
+    bool _physicalMetar = false;
     bool _pending = false;
     bool _lastQuerySucceeded = false;
 };

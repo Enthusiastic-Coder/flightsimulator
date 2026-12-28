@@ -106,6 +106,7 @@ ReplayLibrary::Entry ReplayLibrary::inspect(const QString& path)
     {
         const auto data = QJsonDocument::fromJson(metadata.readAll()).object();
         entry.bodyId = data.value(QStringLiteral("body")).toString();
+        entry.atmosphere = data.value(QStringLiteral("atmosphere")).toObject();
         if (!entry.bodyId.isEmpty())
             entry.aircraft = aircraftCode(entry.bodyId);
         const auto airport = data.value(QStringLiteral("airport")).toString();
@@ -133,7 +134,8 @@ bool ReplayLibrary::save(JSONRigidBody& body, const QString& path, const QString
             {QStringLiteral("body"), QString::fromStdString(body.getID())},
             {QStringLiteral("airport"), original.airport.isEmpty() ? airport : original.airport},
             {QStringLiteral("recordedAt"), stamp.toString(Qt::ISODateWithMs)},
-            {QStringLiteral("dynamicTest"), original.dynamicTest}
+            {QStringLiteral("dynamicTest"), original.dynamicTest},
+            {QStringLiteral("atmosphere"), body.recordingSource().empty() ? body.recordingAtmosphere() : original.atmosphere}
         };
         QSaveFile metadata(metadataPath(path));
         if (metadata.open(QIODevice::WriteOnly))

@@ -72,6 +72,8 @@ private:
     void refreshGroundPhysics();
     void buildFlightControl();
     void refreshFlightControl();
+    void buildAtmosphere();
+    void refreshAtmosphere();
     void refreshMassProperties();
     void refreshActiveTab();
     void refreshOverview();
@@ -97,6 +99,8 @@ private:
     bool flushCsv();
     void showNotice(const QString& message, const QString& detail = {}, bool failed = false);
 
+    QLabel* _atmosphereReading=nullptr;
+    QCheckBox* _atmosphereProbes=nullptr;
     QtSimulatorWindow& _simulator;
     Aircraft _aircraft;
     std::function<JSONRigidBody*()> _focusedBody;

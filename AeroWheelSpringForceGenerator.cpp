@@ -16,8 +16,7 @@ void AeroWheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
         WheelSpringForceGenerator::onApplyForce(p, dt);
 
 	Vector3D cp = getContactPoint();
-	Vector3D velocityTotalLocal = pBody->getTotalBodyVelocity(cp);
-	velocityTotalLocal -= pBody->toLocalGroundFrame(getWeather()->getWindFromPosition(cp));
+	const auto velocityTotalLocal = pBody->relativeAirflow(getWeather(), cp);
 
 	double fVelocity = velocityTotalLocal.Magnitude();
 	double fDensity = AirProperties::Density(pBody->Height());
