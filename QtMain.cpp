@@ -8,6 +8,12 @@
 
 int main(int argc, char *argv[])
 {
+    if ((argc==3 && std::strcmp(argv[1],"--mass-properties-batch")==0) ||
+        (argc==2 && std::strcmp(argv[1],"--mass-properties-test")==0))
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runMassPropertiesBatch(argc==3 ? app.arguments().at(2) : QString(),argc==2);
+    }
     if (argc==3 && std::strcmp(argv[1],"--sr22-calibration")==0)
     {
         QCoreApplication app(argc,argv);

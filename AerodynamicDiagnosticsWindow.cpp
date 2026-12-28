@@ -2,6 +2,10 @@
 #include "AerodynamicDiagnosticsWindow.h"
 #include "A320CalibrationPanel.h"
 #include "FlightCalibrationPanel.h"
+#include "AircraftMassProperties.h"
+#include "SR22RigidBody.h"
+#include <QPlainTextEdit>
+#include <QScrollBar>
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "HarrierRigidBody.h"
@@ -318,7 +322,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -473,6 +477,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildMouseControls();
     buildPerformance();
     buildSpoilers();
+    buildMassProperties();
     auto* calibration = new QTabWidget(_tabs);
     const auto recordings = [this] { return _directory; };
     calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
@@ -1436,6 +1441,109 @@ void AerodynamicDiagnosticsWindow::refreshSpoilers()
     }
 }
 
+void AerodynamicDiagnosticsWindow::buildMassProperties()
+{
+    auto* layout=page(_tabs,tr("Mass Properties"));
+    auto* root=layout->parentWidget();
+    auto* options=new QHBoxLayout;
+    layout->addLayout(options);
+    _massModel=new QComboBox(root);
+    _massModel->addItems({QStringLiteral("A320"),QStringLiteral("A380"),QStringLiteral("SR22")});
+    _massPreset=new QComboBox(root);
+    _massDistribution=new QComboBox(root);
+    for (int i=0;i<5;++i)
+        _massDistribution->addItem(QString::fromLatin1(MassProperties::name(static_cast<MassProperties::Distribution>(i))));
+    _massDistribution->setCurrentIndex(1);
+    options->addWidget(new QLabel(tr("Isolated preset"),root));
+    options->addWidget(_massModel);
+    options->addWidget(_massPreset);
+    options->addWidget(_massDistribution);
+    options->addStretch();
+    _massReport=new QPlainTextEdit(root);
+    _massReport->setReadOnly(true);
+    layout->addWidget(_massReport,1);
+    const auto presets=[this] {
+        const QSignalBlocker blocker(_massPreset);
+        _massPreset->clear();
+        for (double mass : MassProperties::testMasses(static_cast<MassProperties::Aircraft>(_massModel->currentIndex())))
+            _massPreset->addItem(tr("%1 kg").arg(mass,0,'f',mass==std::round(mass) ? 0 : 1),mass);
+        refreshMassProperties();
+    };
+    connect(_massModel,&QComboBox::currentIndexChanged,this,presets);
+    connect(_massPreset,&QComboBox::currentIndexChanged,this,&AerodynamicDiagnosticsWindow::refreshMassProperties);
+    connect(_massDistribution,&QComboBox::currentIndexChanged,this,&AerodynamicDiagnosticsWindow::refreshMassProperties);
+    presets();
+}
+
+void AerodynamicDiagnosticsWindow::refreshMassProperties()
+{
+    namespace mp=MassProperties;
+    QString result;
+    QTextStream out(&result);
+    const auto write=[&](const mp::State& s) {
+        out << tr("Mass %1 kg   CG X/Y/Z %2 m").arg(number(s.mass,2),vectorText(s.cg,4)) << '\n';
+        const auto c=mp::conventional(s.inertia);
+        out << tr("Roll / pitch / yaw  %1 / %2 / %3 kg m²").arg(number(c.e11,1),number(c.e22,1),number(c.e33,1)) << '\n';
+        out << tr("Body inertia tensor (kg m², X right / Y up / Z aft)") << '\n';
+        for (const auto& v : {Vector3D(s.inertia.e11,s.inertia.e12,s.inertia.e13),
+                             Vector3D(s.inertia.e21,s.inertia.e22,s.inertia.e23),
+                             Vector3D(s.inertia.e31,s.inertia.e32,s.inertia.e33)})
+            out << "   " << vectorText(v,2) << '\n';
+        if (const auto p=mp::principal(s.inertia); p && mp::realizable(*p) && s.mass>0)
+        {
+            for (int i=0;i<3;++i)
+                out << tr("Principal %1   %2 kg m²   axis %3   radius %4 m")
+                    .arg(i+1).arg(number(p->moments[i],1),vectorText(p->axes[i],4),number(std::sqrt(p->moments[i]/s.mass),3)) << '\n';
+        }
+        else
+            out << tr("Invalid mass or inertia tensor") << '\n';
+    };
+    auto* body=_focusedBody();
+    std::optional<mp::Aircraft> active;
+    if (dynamic_cast<const BAAirbus320JSONRigidBody*>(body)) active=mp::Aircraft::A320;
+    else if (dynamic_cast<const BAAirbus380JSONRigidBody*>(body)) active=mp::Aircraft::A380;
+    else if (dynamic_cast<const SR22RigidBody*>(body)) active=mp::Aircraft::SR22;
+    if (active)
+    {
+        const auto& p=mp::profile(*active);
+        const auto s=mp::read(*body);
+        out << tr("%1 current aircraft · read only").arg(QString::fromLatin1(p.name)) << '\n';
+        out << tr("Simulator reference %1 kg   Calibration range %2–%3 kg")
+            .arg(number(p.authoredMass,0),number(p.minimumTestMass,0),number(p.maximumTestMass,1)) << '\n';
+        out << (s.mass>=p.minimumTestMass && s.mass<=p.maximumTestMass ? tr("Within scalar calibration mass range") :
+            tr("Outside scalar calibration mass range")) << '\n';
+        write(s);
+        if (const auto mac=FlightCalibration::projectedMac(*body))
+            out << tr("CG %1% of projected simulator MAC (%2 m), model datum only.")
+                .arg(number(mac->percentage(s.cg.z),1),number(mac->chord,3)) << '\n';
+        out << tr("Fuel and payload breakdown is unavailable for the active aircraft.") << "\n\n";
+    }
+    else
+        out << tr("Select an A320, A380 or SR22 to see current mass properties.") << "\n\n";
+    if (_massPreset->currentIndex()<0)
+        return;
+    const auto aircraft=static_cast<mp::Aircraft>(_massModel->currentIndex());
+    const auto estimate=mp::loading(aircraft,_massPreset->currentData().toDouble(),
+        static_cast<mp::Distribution>(_massDistribution->currentIndex()));
+    out << tr("Isolated loading estimate · engineering assumptions") << '\n';
+    out << QString::fromLatin1(estimate.status) << '\n';
+    out << tr("Assumed empty %1 kg   Fuel %2 kg   Payload %3 kg")
+        .arg(number(mp::profile(aircraft).estimatedEmpty,0),number(estimate.fuel,1),number(estimate.payload,1)) << '\n';
+    if (estimate.state)
+        write(*estimate.state);
+    for (const auto& c : estimate.components)
+        out << tr("%1   %2 kg   %3 m").arg(QString::fromLatin1(c.name),number(c.mass,1),vectorText(c.position,2)) << '\n';
+    out << '\n' << tr("Simulator estimates. Flight Calibration continues to use the accepted CG and inertia. Its Apply Trim action sets the tested scalar mass.");
+    out.flush();
+    if (_lastMassReport!=result)
+    {
+        _lastMassReport=result;
+        const int scroll=_massReport->verticalScrollBar()->value();
+        _massReport->setPlainText(result);
+        _massReport->verticalScrollBar()->setValue(scroll);
+    }
+}
+
 void AerodynamicDiagnosticsWindow::refreshActiveTab()
 {
     switch (_tabs->currentIndex())
@@ -1448,6 +1556,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case MouseControls: refreshMouseControls(); break;
     case Performance: refreshPerformance(); break;
     case Spoilers: refreshSpoilers(); break;
+    case MassPropertyTab: refreshMassProperties(); break;
     }
 }
 

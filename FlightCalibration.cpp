@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "FlightCalibration.h"
+#include "AircraftMassProperties.h"
 #include "AirProperties.h"
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
@@ -949,6 +950,35 @@ bool flush(QTextStream& stream, QFile& file)
 }
 } // namespace
 
+std::optional<ProjectedMac> FlightCalibration::projectedMac(JSONRigidBody& body)
+{
+    double area=0, chordIntegral=0, leadingIntegral=0;
+    const auto& map=body.forceGeneratorMap();
+    for (const auto* key : {"left_wing","right_wing"})
+    {
+        const auto found=map.find(key);
+        if (found==map.end()) return {};
+        const auto* wing=dynamic_cast<const AeroForceGenerator*>(found->second);
+        if (!wing) return {};
+        for (std::size_t index=0;index<wing->size();++index)
+        {
+            const auto* section=wing->element(index);
+            std::array<Vector3D,4> corners;
+            for (int i=0;i<4;++i) corners[i]=section->getBoundary(i).toDouble();
+            std::stable_sort(corners.begin(),corners.end(),[](const auto& a,const auto& b) {
+                return std::abs(a.x)<std::abs(b.x);
+            });
+            const double width=.5*std::abs(corners[2].x+corners[3].x-corners[0].x-corners[1].x);
+            const double c0=std::abs(corners[0].z-corners[1].z), c1=std::abs(corners[2].z-corners[3].z);
+            const double le0=std::min(corners[0].z,corners[1].z), le1=std::min(corners[2].z,corners[3].z);
+            area+=width*(c0+c1)/2;
+            chordIntegral+=width*(c0*c0+c0*c1+c1*c1)/3;
+            leadingIntegral+=width*(2*le0*c0+le0*c1+le1*c0+2*le1*c1)/6;
+        }
+    }
+    return area>0 && chordIntegral>0 ? std::optional(ProjectedMac{leadingIntegral/area,chordIntegral/area}) : std::nullopt;
+}
+
 const Profile& FlightCalibration::profile(Aircraft type)
 {
     if (type == Aircraft::A320) return a320;
@@ -1791,6 +1821,7 @@ struct LateralMotion
 {
     double bank = 0, beta = 0, rollRate = 0, yawRate = 0;
     double aileronPulse = 0, rudderPulse = 0;
+    double elevatorPulse = 2;
     int reducedEngine = -1;
     int duration = 180;
     double heldAileron = 0, heldRudder = 0;
@@ -1940,7 +1971,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     {
         auto controls=base;
         if (motion==ValidationMotion::Elevator && step<validationHz/2)
-            controls.elevator=std::clamp(controls.elevator+2,-elevatorLimit,elevatorLimit);
+            controls.elevator=std::clamp(controls.elevator+(lateral ? lateral->elevatorPulse : 2.),-elevatorLimit,elevatorLimit);
         if (rollTest && step>0) controls.aileron=result.targetLeft;
         if (lateral && step>=validationHz && step<2*validationHz)
         {
@@ -3051,3 +3082,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "AirbusSpoilerCalibration.inl"
 #include "AirbusSpoilerScheduling.inl"
 #include "SR22Calibration.inl"
+#include "MassPropertiesCalibration.inl"

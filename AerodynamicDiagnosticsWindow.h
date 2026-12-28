@@ -16,6 +16,7 @@ class BAAirbus320JSONRigidBody;
 class JSONRigidBody;
 class MouseResponsePlot;
 class QComboBox;
+class QPlainTextEdit;
 class QLabel;
 class QPushButton;
 class QProgressBar;
@@ -66,6 +67,8 @@ private:
     void buildMouseControls();
     void buildPerformance();
     void buildSpoilers();
+    void buildMassProperties();
+    void refreshMassProperties();
     void refreshActiveTab();
     void refreshOverview();
     void refreshForces();
@@ -123,6 +126,9 @@ private:
     QWidget* _envelopePanel = nullptr;
     QTableWidget* _envelopeTable = nullptr;
     QCheckBox* _alphaAdvisory = nullptr;
+    QComboBox *_massModel=nullptr, *_massPreset=nullptr, *_massDistribution=nullptr;
+    QPlainTextEdit* _massReport=nullptr;
+    QString _lastMassReport;
     QWidget* _spoilerPanel = nullptr;
     QCheckBox *_spoilerRoll = nullptr, *_spoilerGround = nullptr, *_spoilerArmed = nullptr;
     QSlider* _speedbrake = nullptr;

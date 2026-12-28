@@ -19,6 +19,13 @@ struct Profile
 };
 const Profile& profile(Aircraft type);
 
+struct ProjectedMac
+{
+    double leadingEdgeZ, chord;
+    double percentage(double cgZ) const { return 100*(cgZ-leadingEdgeZ)/chord; }
+};
+std::optional<ProjectedMac> projectedMac(JSONRigidBody& body);
+
 struct Input
 {
     Aircraft aircraft;
@@ -79,6 +86,7 @@ A320DynamicResult dynamics(const Input& input, A320Disturbance disturbance, cons
 QString exportCsv(const Result& result, const QString& directory, QString& error);
 bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
 int runValidationBatch(const QString& directory);
+int runMassPropertiesBatch(const QString& directory, bool mathsOnly=false);
 int runA320GearDragBatch(const QString& directory, bool sensitivityOnly);
 int runA380CleanBatch(const QString& directory);
 int runA380Stage2Batch(const QString& directory, bool sensitivityOnly);
