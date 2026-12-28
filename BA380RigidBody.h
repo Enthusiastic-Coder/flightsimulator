@@ -16,6 +16,7 @@
 #include "A380CleanAerodynamics.h"
 #include "TrackerAirbusRigidBody.h"
 #include <array>
+#include <memory>
 
 class BAAirbus380CustomForceGenerator : public GSForceGenerator
 {
@@ -55,6 +56,7 @@ public:
     LandingGearState landingGearState() override;
     void setRecorderHook(FlightRecorder& recorder) override;
     AircraftExteriorPose exteriorPose() override;
+    void onBeforeUpdate(double dt) override;
     void update(double dt) override;
     void reset() override;
     void airFlapIncr(int increment) override;
@@ -64,6 +66,15 @@ public:
     TurbofanDynamics::State engineState(int index, bool playback) const;
     A380Ailerons::Limits aileronScheduleLimits() const;
     bool aileronScheduleActive() const;
+    struct AileronState
+    {
+        double target=0,actual=0,rate=0,limit=25,weight=0;
+        bool available=false, independentRecording=false;
+    };
+    std::array<AileronState,6> aileronStates();
+    AeroControlSurface* aileron(std::size_t index) const { return _ailerons[index]; }
+    bool hasSixAilerons() const { return _ailerons[1]!=nullptr; }
+    void commandLinkedAilerons(float left,float right,float tolerance=0,bool immediate=false);
 
 	BAAirbus380CustomForceGenerator _custom_fg;
 
@@ -121,6 +132,7 @@ private:
                                     &_left_back_wheel, &_right_back_wheel};
     HighLiftPosition _highLift;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
+    void playbackStateChanged() override;
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     void configureHighLiftAerodynamics();
     void configureCleanAerodynamics(A380CleanAerodynamics::Stage stage);
@@ -140,7 +152,19 @@ private:
     FlightControlSurfaces controlledSurfaces() override;
     void prepareRollAllocation(const FlightControlSurfaces&,AirbusFBW::State&) override;
     void setControlledAilerons(const FlightControlSurfaces&,float target) override;
+    void initialiseAilerons(bool partition);
+    void commandWingAilerons(std::size_t side,float angle,float tolerance,bool immediate);
+    std::array<float,6> actualAileronAngles() const;
+    std::array<AeroControlSurface*,6> _ailerons{};
+    std::array<std::unique_ptr<AeroControlSurface>,4> _additionalAilerons;
+    std::array<A380Ailerons::WingValues,2> _aileronEffectiveness{};
+    std::array<A380Ailerons::WingAllocation,2> _aileronAllocation{};
+    std::array<double,6> _aileronRates{};
+    std::array<float,6> _previousAileronAngles{};
+    double _previousAileronStep=0;
+    int _independentAileronRecording=0;
     A380Ailerons::Limits _aileronLimits;
+    A380Ailerons::Limits _aileronAuthority;
     bool _aileronAllocationActive=false;
     FlightControlConfiguration controlConfiguration() override;
     AirbusSpoilers::MainContact spoilerMainContact() override;

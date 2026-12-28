@@ -71,6 +71,14 @@ void AeroSectionSubElementForceGenerator::addControlSurfaceReference(AeroControl
     _controlSurfaceBoundaries.push_back( pControlSurfaceBoundary );
 }
 
+bool AeroSectionSubElementForceGenerator::transferControlSurface(AeroControlSurface& source,AeroControlSurface& destination)
+{
+    for (auto* boundary:_controlSurfaceBoundaries)
+        if (boundary->transfer(source,destination))
+            return true;
+    return false;
+}
+
 AirbusSpoilers::Increment AeroSectionSubElementForceGenerator::spoilerIncrement(const SpoilerBinding& b,double baseCl) const
 {
     return AirbusSpoilers::evaluate(*b.model,-b.surface->getDeflection(),baseCl,b.spanFraction,b.chordFraction,b.chordStation);

@@ -37,6 +37,16 @@ void AeroControlSurfaceBoundary::setBack(float v)
 	_back = v;
 }
 
+bool AeroControlSurfaceBoundary::transfer(AeroControlSurface& source,AeroControlSurface& destination)
+{
+    if (_pControlSurface!=&source)
+        return false;
+    _pControlSurface=&destination;
+    destination.setParent(source.parent());
+    destination.add(_pSubElementForceGenerator);
+    return true;
+}
+
 void AeroControlSurfaceBoundary::rotateNormal( Vector3F & v )
 {
 	QuarternionF qRot = _pControlSurface->onDeflectionChange(_front, _back);

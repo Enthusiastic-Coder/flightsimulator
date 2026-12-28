@@ -399,8 +399,8 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         directTarget(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f );
         _engine[0]._thrust_percent = fThrust;
 
-        directTarget( _left_wing.element(0)->controlSurfaceN(0), fAileron * 15.0f );
-        directTarget( _right_wing.element(0)->controlSurfaceN(0), -fAileron * 15.0f );
+        if (!normal)
+            commandLinkedAilerons(fAileron*15.f,-fAileron*15.f,Hydraulics::defaultTolerance);
 
         directTarget( _left_tail_wing.element(0)->controlSurfaceN(0), -fPitch * 20.0f );
         directTarget( _right_tail_wing.element(0)->controlSurfaceN(0), -fPitch * 20.0f );
@@ -518,34 +518,13 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         }
     }
 
-    if( !normal && simulatorKeyDown(Qt::Key_5) )
+    const int keyboardRoll=int(simulatorKeyDown(Qt::Key_6))-int(simulatorKeyDown(Qt::Key_5));
+    if (!normal && keyboardRoll)
     {
-        float deflection_l = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
-        deflection_l -= dt * 30;
-        if( deflection_l < -25 )
-            deflection_l = -25;
-        _left_wing.element(0)->controlSurfaceN(0)->setDeflection(deflection_l);
-
-        float deflection_r = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
-        deflection_r += dt * 30;
-        if( deflection_r > 25 )
-            deflection_r = 25;
-        _right_wing.element(0)->controlSurfaceN(0)->setDeflection(deflection_r);
-    }
-
-    if( !normal && simulatorKeyDown(Qt::Key_6) )
-    {
-        float deflection_l = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
-        deflection_l += dt * 30;
-        if( deflection_l > 25 )
-            deflection_l = 25;
-        _left_wing.element(0)->controlSurfaceN(0)->setDeflection(deflection_l);
-
-        float deflection_r = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
-        deflection_r -= dt * 30;
-        if( deflection_r < -25 )
-            deflection_r = -25;
-        _right_wing.element(0)->controlSurfaceN(0)->setDeflection(deflection_r);
+        const float step=keyboardRoll*dt*30;
+        for (std::size_t i=0;i<_ailerons.size();++i)
+            if (auto* surface=_ailerons[i])
+                surface->setDeflection(std::clamp(surface->getDeflection()+(i<3 ? step : -step),-25.f,25.f));
     }
 
     if( simulatorKeyDown(Qt::Key_7) )
@@ -573,8 +552,8 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     {
         _front_wheel.spring().setSteeringAngle(0.0f);
 
-        directTarget( _left_wing.element(0)->controlSurfaceN(0), 0.0f );
-        directTarget( _right_wing.element(0)->controlSurfaceN(0), 0.0f );
+        if (!normal)
+            commandLinkedAilerons(0,0,Hydraulics::defaultTolerance);
         directTarget( _left_tail_wing.element(0)->controlSurfaceN(0), 0.0f );
         directTarget( _right_tail_wing.element(0)->controlSurfaceN(0), 0.0f );
         directTarget( _vertical_tail.element(0)->controlSurfaceN(0), 0.0f );
@@ -625,8 +604,8 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         const float aileron = static_cast<float>(input.processed.roll * mouseAileronLimit);
         setSpoilerRollInputRange(mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * 35.0f);
-        directTarget(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
-        directTarget(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
+        if (!normal)
+            commandLinkedAilerons(aileron,-aileron);
         directTarget(_left_tail_wing.element(0)->controlSurfaceN(0), pitch, 0.0f);
         directTarget(_right_tail_wing.element(0)->controlSurfaceN(0), pitch, 0.0f);
 
@@ -681,8 +660,7 @@ void BAAirbus380JSONRigidBody::clearMouseFlightCommands()
         return;
     }
     _front_wheel.spring().setSteeringAngle(0.0f);
-    hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
-    hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
+    commandLinkedAilerons(0,0);
     hydraulics().setDeflection(_left_tail_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
     hydraulics().setDeflection(_right_tail_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
     hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
@@ -804,6 +782,28 @@ void BAAirbus380JSONRigidBody::hookAdditionalReplayChannels(FlightRecorder& reco
     recorder.addOptionalDataRef(_highLift.configuration, true, version, 5);
     recorder.addOptionalDataRef(_highLift.flap, false, version);
     recorder.addOptionalDataRef(_highLift.slat, false, version);
+    if (hasSixAilerons())
+    {
+        constexpr unsigned independentVersion=7;
+        for (const std::size_t i:{1,2,4,5})
+            _ailerons[i]->hookOptionalAngle(recorder,independentVersion);
+        recorder.addOptionalDataRef(_independentAileronRecording,true,independentVersion,1);
+        _independentAileronRecording=1;
+    }
+}
+
+void BAAirbus380JSONRigidBody::playbackStateChanged()
+{
+    TrackerAirbusRigidBody::playbackStateChanged();
+    if (getState()==STATE::PLAYBACK || !hasSixAilerons())
+        return;
+    for (std::size_t i=0;i<_ailerons.size();++i)
+    {
+        const auto angle=_ailerons[_independentAileronRecording ? i : i/3*3]->getDeflection();
+        _ailerons[i]->setDeflection(angle);
+        hydraulics().setDeflection(_ailerons[i],angle,0);
+    }
+    _independentAileronRecording=1;
 }
 
 TurbofanDynamics::State BAAirbus380JSONRigidBody::engineState(int index, bool playback) const
@@ -834,7 +834,7 @@ bool BAAirbus380JSONRigidBody::aileronScheduleActive() const
 
 A380Ailerons::Limits BAAirbus380JSONRigidBody::aileronScheduleLimits() const
 {
-    return aileronScheduleActive() ? _aileronLimits : A380Ailerons::Limits{};
+    return aileronScheduleActive() ? _aileronAuthority : A380Ailerons::Limits{};
 }
 
 void BAAirbus380JSONRigidBody::prepareRollAllocation(const FlightControlSurfaces& surfaces,AirbusFBW::State& state)
@@ -844,20 +844,91 @@ void BAAirbus380JSONRigidBody::prepareRollAllocation(const FlightControlSurfaces
     if (!_aileronAllocationActive)
         return;
     _aileronLimits=A380Ailerons::schedule(state.cas,state.mach,state.qbar,state.flap,state.slat);
-    state.scheduledRollTravel=_aileronLimits.virtualTravel();
-    state.actual.roll=.5*(surfaces.aileronL->getDeflection()-surfaces.aileronR->getDeflection());
+    _aileronAuthority=_aileronLimits;
+    state.scheduledRollTravel=_aileronAuthority.virtualTravel();
+    if (!hasSixAilerons())
+    {
+        state.actual.roll=.5*(surfaces.aileronL->getDeflection()-surfaces.aileronR->getDeflection());
+        return;
+    }
+    const auto feedback=[&](std::size_t side,double travel,double& authority) {
+        const auto available=A380Ailerons::distribute(0,travel,_aileronEffectiveness[side]);
+        double angle=0,weight=0,capacity=0;
+        for (std::size_t i=0;i<3;++i)
+        {
+            angle+=_ailerons[side*3+i]->getDeflection()*_aileronEffectiveness[side][i];
+            capacity+=available.limit[i]*_aileronEffectiveness[side][i];
+            weight+=_aileronEffectiveness[side][i];
+        }
+        authority=std::min(travel,capacity/weight);
+        return angle/weight;
+    };
+    const auto left=feedback(0,_aileronLimits.left,_aileronAuthority.left);
+    const auto right=feedback(1,_aileronLimits.right,_aileronAuthority.right);
+    state.actual.roll=.5*(left-right);
+    state.scheduledRollTravel=_aileronAuthority.virtualTravel();
 }
 
-void BAAirbus380JSONRigidBody::setControlledAilerons(const FlightControlSurfaces& surfaces,float target)
+void BAAirbus380JSONRigidBody::setControlledAilerons(const FlightControlSurfaces&,float target)
 {
     if (!aileronScheduleActive())
     {
-        TrackerAirbusRigidBody::setControlledAilerons(surfaces,target);
+        commandLinkedAilerons(target,-target);
         return;
     }
-    const auto result=A380Ailerons::allocate(target,_aileronLimits);
-    hydraulics().setDeflection(surfaces.aileronL,static_cast<float>(result.left),0);
-    hydraulics().setDeflection(surfaces.aileronR,static_cast<float>(result.right),0);
+    const auto result=A380Ailerons::allocate(target,_aileronAuthority);
+    if (!hasSixAilerons())
+    {
+        commandLinkedAilerons(static_cast<float>(result.left),static_cast<float>(result.right));
+        return;
+    }
+    _aileronAllocation[0]=A380Ailerons::distribute(result.left,_aileronLimits.left,_aileronEffectiveness[0]);
+    _aileronAllocation[1]=A380Ailerons::distribute(result.right,_aileronLimits.right,_aileronEffectiveness[1]);
+    for (std::size_t i=0;i<_ailerons.size();++i)
+        hydraulics().setDeflection(_ailerons[i],static_cast<float>(_aileronAllocation[i/3].target[i%3]),0);
+}
+
+void BAAirbus380JSONRigidBody::commandWingAilerons(std::size_t side,float angle,float tolerance,bool immediate)
+{
+    for (std::size_t segment=0;segment<3;++segment)
+        if (auto* surface=_ailerons[side*3+segment])
+        {
+            hydraulics().setDeflection(surface,angle,tolerance);
+            if (immediate)
+                surface->setDeflection(angle);
+        }
+}
+
+void BAAirbus380JSONRigidBody::commandLinkedAilerons(float left,float right,float tolerance,bool immediate)
+{
+    commandWingAilerons(0,left,tolerance,immediate);
+    commandWingAilerons(1,right,tolerance,immediate);
+}
+
+std::array<float,6> BAAirbus380JSONRigidBody::actualAileronAngles() const
+{
+    std::array<float,6> angles{};
+    const bool legacy=!hasSixAilerons() || (getState()==STATE::PLAYBACK && !_independentAileronRecording);
+    for (std::size_t i=0;i<angles.size();++i)
+        angles[i]=_ailerons[legacy ? i/3*3 : i]->getDeflection();
+    return angles;
+}
+
+std::array<BAAirbus380JSONRigidBody::AileronState,6> BAAirbus380JSONRigidBody::aileronStates()
+{
+    std::array<AileronState,6> answer{};
+    const auto angles=actualAileronAngles();
+    const bool active=aileronScheduleActive();
+    for (std::size_t i=0;i<answer.size();++i)
+        if (auto* surface=_ailerons[i])
+        {
+            const auto& allocation=_aileronAllocation[i/3];
+            const auto total=_aileronEffectiveness[i/3][0]+_aileronEffectiveness[i/3][1]+_aileronEffectiveness[i/3][2];
+            answer[i]={hydraulics().getDeflection(surface),angles[i],_aileronRates[i],
+                active && hasSixAilerons() ? allocation.limit[i%3] : 25.,
+                total>0 ? _aileronEffectiveness[i/3][i%3]/total : 1.,true,_independentAileronRecording!=0};
+        }
+    return answer;
 }
 
 TrackerAirbusRigidBody::FlightControlConfiguration BAAirbus380JSONRigidBody::controlConfiguration()
@@ -913,6 +984,7 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
     }
     pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.a380Ailerons=actualAileronAngles();
     pose.elevatorLeft = _left_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.elevatorRight = _right_tail_wing.element(0)->controlSurfaceN(0)->getDeflection();
     pose.stabiliserLeft = _left_tail_wing.controlSurface0()->getDeflection();
@@ -924,6 +996,17 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
         for (std::size_t i=0;i<spoilerCount();++i)
             pose.spoiler[i]=static_cast<float>(spoilerAngle(i));
     return pose;
+}
+
+void BAAirbus380JSONRigidBody::onBeforeUpdate(double dt)
+{
+    const auto actual=actualAileronAngles();
+    if (_previousAileronStep>0 && getState()!=STATE::PLAYBACK)
+        for (std::size_t i=0;i<actual.size();++i)
+            _aileronRates[i]=(actual[i]-_previousAileronAngles[i])/_previousAileronStep;
+    _previousAileronAngles=actual;
+    _previousAileronStep=dt;
+    TrackerAirbusRigidBody::onBeforeUpdate(dt);
 }
 
 void BAAirbus380JSONRigidBody::update(double dt)
@@ -953,6 +1036,61 @@ void BAAirbus380JSONRigidBody::reset()
     resetSpoilers();
     _landingGear.reset();
     _highLift = {};
+    _aileronRates={};
+    _previousAileronStep=0;
+    _aileronAllocationActive=false;
+}
+
+void BAAirbus380JSONRigidBody::initialiseAilerons(bool partition)
+{
+    _ailerons[0]=_left_wing.element(0)->controlSurfaceN(0);
+    _ailerons[3]=_right_wing.element(0)->controlSurfaceN(0);
+    if (!partition)
+        return;
+
+    for (std::size_t side=0;side<2;++side)
+    {
+        auto& reference=*_ailerons[3*side];
+        const auto panels=reference.panels();
+        const auto first=reference.getBoundary(0), last=reference.getBoundary(1);
+        const auto firstOpposite=reference.getBoundary(3), lastOpposite=reference.getBoundary(2);
+        const auto boundary=[&](std::size_t segment,AeroControlSurface& surface) {
+            const double inner=A380Ailerons::hingeFraction[segment],outer=A380Ailerons::hingeFraction[segment+1];
+            const float start=static_cast<float>(side ? inner : 1-outer);
+            const float end=static_cast<float>(side ? outer : 1-inner);
+            const Vector3F points[]{first+(last-first)*start,first+(last-first)*end,
+                firstOpposite+(lastOpposite-firstOpposite)*end,firstOpposite+(lastOpposite-firstOpposite)*start};
+            surface.setBoundaryT(points);
+        };
+        for (std::size_t segment=1;segment<3;++segment)
+        {
+            auto& surface=_additionalAilerons[side*2+segment-1];
+            surface=std::make_unique<AeroControlSurface>(reference.getRotAxis());
+            surface->copyHingeAxis(reference);
+            boundary(segment,*surface);
+            _ailerons[side*3+segment]=surface.get();
+        }
+        // Preserve the original quadrature, control-area ratio and moment arm.
+        // Each whole clipped integration panel belongs to one new surface.
+        for (auto* panel:panels)
+        {
+            const auto span=std::abs(panel->getContactPoint().x);
+            const auto segment=std::size_t(span>=A380Ailerons::aerodynamicCuts[0])+
+                std::size_t(span>=A380Ailerons::aerodynamicCuts[1]);
+            if (segment)
+                reference.transferPanel(*panel,*_ailerons[3*side+segment]);
+            _aileronEffectiveness[side][segment]+=panel->getArea()*span;
+        }
+        boundary(0,reference);
+        for (std::size_t segment=0;segment<3;++segment)
+        {
+            auto* surface=_ailerons[3*side+segment];
+            if (surface->panels().empty())
+                throw std::logic_error("An A380 aileron has no aerodynamic integration panels.");
+            surface->preservePanelNeutralNormals();
+            hydraulics().setResponseRate(surface,static_cast<float>(A380Ailerons::actuatorRate));
+        }
+    }
 }
 
 void BAAirbus380JSONRigidBody::airFlapIncr(int increment)
@@ -1239,13 +1377,10 @@ void BAAirbus380JSONRigidBody::addForceGenerators(const std::string& calibration
 	JSONRigidBodyBuilder body(this);
 
 	body.build(calibrationGeometry.empty() ? path + "BAAirbusA380.body" : calibrationGeometry);
+    initialiseAilerons(calibrationGeometry.empty());
     if (calibrationGeometry.empty())
     {
         _right_wing.useLegacyRightWingRecorder();
-        // A clipped aileron panel can have a different neutral normal from
-        // its parent strip. Deflection must be reversible about its own normal.
-        _left_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
-        _right_wing.element(0)->controlSurfaceN(0)->preservePanelNeutralNormals();
     }
     if (wingPolarLoaded)
         configureHighLiftAerodynamics();

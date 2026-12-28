@@ -1152,6 +1152,9 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
             aircraft.setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),true);
         }
         command(aircraft,surfaces,controls,true);
+        if constexpr (std::is_same_v<std::decay_t<decltype(aircraft)>,BAAirbus380JSONRigidBody>)
+            aircraft.commandLinkedAilerons(static_cast<float>(controls.aileron),
+                static_cast<float>(controls.rightAileron.value_or(-controls.aileron)),0,true);
         aircraft.setShowState(true);
         return true;
     };

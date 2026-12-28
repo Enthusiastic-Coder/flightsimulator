@@ -1,11 +1,17 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace A380Ailerons
 {
 inline constexpr double physicalLimit=25, actuatorRate=80;
+inline constexpr std::size_t surfacesPerWing=3;
+// Unequal 2:3:4 proportions estimated from the Airbus scale planform.
+inline constexpr std::array<double,4> hingeFraction{0.,2./9.,5./9.,1.};
+inline constexpr std::array<double,2> aerodynamicCuts{27.67+7.53*hingeFraction[1],27.67+7.53*hingeFraction[2]};
+using WingValues=std::array<double,surfacesPerWing>;
 
 struct Limits
 {
@@ -48,5 +54,41 @@ inline Allocation allocate(double request,const Limits& limits)
         std::min(limits.left-halfDifference,limits.right+halfDifference));
     const double left=common+halfDifference, right=common-halfDifference;
     return {left,right,std::abs(left)>=limits.left-1.e-6,std::abs(right)>=limits.right-1.e-6};
+}
+
+struct WingAllocation
+{
+    WingValues target{}, limit{};
+};
+
+inline WingAllocation distribute(double target,double travel,const WingValues& effectiveness)
+{
+    WingAllocation answer;
+    if (!std::isfinite(target) || !std::isfinite(travel) || travel<=0)
+        return answer;
+    const double exposure=std::clamp((physicalLimit-travel)/7.,0.,1.);
+    const WingValues preference{1.04+.19*exposure,1.02+.03*exposure,.96-.24*exposure};
+    answer.limit={std::min(physicalLimit,travel+3*exposure),travel,travel-3*exposure};
+    double capacity=0, weightedPreference=0, weight=0;
+    for (std::size_t i=0;i<surfacesPerWing;++i)
+    {
+        capacity+=effectiveness[i]*answer.limit[i];
+        weightedPreference+=effectiveness[i]*preference[i];
+        weight+=effectiveness[i];
+    }
+    if (weight<=0 || weightedPreference<=0)
+        return answer;
+    const double desired=std::min(std::abs(target)*weight,capacity);
+    double delivered=0;
+    for (std::size_t i=0;i<surfacesPerWing;++i)
+    {
+        answer.target[i]=std::min(answer.limit[i],desired*preference[i]/weightedPreference);
+        delivered+=effectiveness[i]*answer.target[i];
+    }
+    const double headroom=capacity-delivered;
+    const double redistribute=headroom>0 ? std::clamp((desired-delivered)/headroom,0.,1.) : 0.;
+    for (std::size_t i=0;i<surfacesPerWing;++i)
+        answer.target[i]=std::copysign(answer.target[i]+redistribute*(answer.limit[i]-answer.target[i]),target);
+    return answer;
 }
 }

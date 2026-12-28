@@ -39,6 +39,7 @@ struct AircraftExteriorPose
     float steering = 0;
     float propellerAngle = 0;
     float aileronLeft = 0, aileronRight = 0;
+    std::array<float,6> a380Ailerons{};
     float elevatorLeft = 0, elevatorRight = 0;
     float stabiliserLeft = 0, stabiliserRight = 0;
     float rudder = 0;

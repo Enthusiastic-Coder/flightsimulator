@@ -401,7 +401,8 @@ left_wing:15
 
 beginSection
 
-// Left Aileron
+// Left aileron envelope. After clipping, the A380 binds the existing integration
+// panels to three span groups using A380Ailerons::aerodynamicCuts.
 addControlSurface 
 -35.2 7.65 13.78
 -27.67 6.79 10.22

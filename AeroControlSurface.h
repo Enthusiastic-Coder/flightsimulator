@@ -26,6 +26,9 @@ public:
     const Vector3F& getShiftTranslation();
     const Vector3F& getRotAxis() const;
     const auto& panels() const { return _subElementForceGeneratorList; }
+    void transferPanel(AeroSectionSubElementForceGenerator& panel, AeroControlSurface& destination);
+    void copyHingeAxis(const AeroControlSurface& source) { _vRotAxis=source._vRotAxis; }
+    void hookOptionalAngle(FlightRecorder& recorder, unsigned version);
 	void setRecorderHook(FlightRecorder& a) override;
 
 private:

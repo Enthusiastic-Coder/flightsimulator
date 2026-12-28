@@ -20,6 +20,7 @@ public:
 	AeroSectionSubElementForceGenerator(AeroSectionElementForceGenerator *parent);
 	AeroSectionElementForceGenerator * parent();
 	void addControlSurfaceReference(AeroControlSurface *pControlSurfaceRef);
+    bool transferControlSurface(AeroControlSurface& source, AeroControlSurface& destination);
 
 	void onApplyForce( Particle *p, double dt ) override;
     void drawForceGenerator(GSRigidBody *b, Renderer *r) override;

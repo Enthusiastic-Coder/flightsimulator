@@ -2517,16 +2517,16 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _aileronAllocationStatus=new QLabel;
     _aileronAllocationStatus->setWordWrap(true);
     root->addWidget(_aileronAllocationStatus);
-    _aileronAllocation=new QTableWidget(6,6);
+    _aileronAllocation=new QTableWidget(6,7);
     _aileronAllocation->setHorizontalHeaderLabels({tr("Surface"),tr("Target (°)"),tr("Actual (°)"),
-        tr("Scheduled limit (°)"),tr("Weight"),tr("Status")});
+        tr("Rate (°/s)"),tr("Scheduled limit (°)"),tr("Moment weight"),tr("Status")});
     _aileronAllocation->verticalHeader()->hide();
     _aileronAllocation->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     _aileronAllocation->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    const QStringList surfaceNames{tr("Left inboard"),tr("Left middle"),tr("Left outer-span"),
-        tr("Right inboard"),tr("Right middle"),tr("Right outer-span")};
+    const QStringList surfaceNames{tr("Left inboard"),tr("Left middle"),tr("Left outboard"),
+        tr("Right inboard"),tr("Right middle"),tr("Right outboard")};
     for (int row=0;row<6;++row)
-        for (int col=0;col<6;++col)
+        for (int col=0;col<_aileronAllocation->columnCount();++col)
             _aileronAllocation->setItem(row,col,new QTableWidgetItem(col==0 ? surfaceNames[row] : QString{}));
     _aileronAllocation->setMinimumHeight(_aileronAllocation->horizontalHeader()->sizeHint().height()+
         6*_aileronAllocation->verticalHeader()->defaultSectionSize()+4);
@@ -2569,10 +2569,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         const auto limits=a380->aileronScheduleLimits();
         const auto& s=a380->flightControlMeasurements();
         const auto& d=a380->flightControlDiagnostic();
-        const auto current=a380->flightControlDeflections();
+        const auto current=a380->aileronStates();
         const bool scheduled=a380->aileronScheduleActive();
-        const auto virtualCommand=std::abs(d.command.roll);
-        _aileronAllocationStatus->setText(playback ? tr("Recorded physical angles") :
+        _aileronAllocationStatus->setText(playback ?
+            (current[0].independentRecording ? tr("Six recorded physical angles") : tr("Legacy recording · one linked angle per wing")) :
             tr("%1 · Aggregate ±%2° · Physical ±25° at 80°/s · CAS %3 kt · Mach %4 · q %5 Pa\n"
                "Flap %6° / slat %7° · Roll input %8 · Rate %9 / %10 °/s · Controller %11°")
                 .arg(scheduled ? tr("Independent allocation") : tr("Legacy linked commands"),number(limits.virtualTravel()),
@@ -2583,17 +2583,15 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
                      active ? number(d.command.roll) : unavailable));
         for (int row=0;row<6;++row)
         {
-            QStringList values{unavailable,unavailable,unavailable,unavailable,tr("Geometry unavailable")};
-            if (current && (row==2 || row==5))
+            const auto& surface=current[row];
+            QStringList values{unavailable,unavailable,unavailable,unavailable,unavailable,tr("Geometry unavailable")};
+            if (surface.available)
             {
-                const bool left=row==2;
-                const double target=left ? current->commanded.roll : current->rightAileronTarget;
-                const double actual=left ? current->actual.roll : current->rightAileronActual;
-                const double limit=left ? limits.left : limits.right;
-                values={playback ? unavailable : number(target),number(actual),
-                    playback ? unavailable : number(limit),
-                    !playback && scheduled && virtualCommand>1.e-4 ? number(std::abs(target)/virtualCommand) : unavailable,
-                    playback ? tr("Recorded") : std::abs(target)>=limit-1.e-5 ? tr("At limit") : tr("Available")};
+                values={playback ? unavailable : number(surface.target),number(surface.actual),
+                    playback ? unavailable : number(surface.rate),playback ? unavailable : number(surface.limit),
+                    playback ? unavailable : number(surface.weight,3),
+                    playback ? (surface.independentRecording ? tr("Recorded") : tr("Legacy linked")) :
+                        std::abs(surface.target)>=surface.limit-1.e-5 ? tr("At limit") : tr("Available")};
             }
             for (int col=0;col<values.size();++col)
                 _aileronAllocation->item(row,col+1)->setText(values[col]);

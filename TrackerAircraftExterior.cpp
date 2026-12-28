@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TrackerAircraftExterior.h"
+#include "A380AileronSchedule.h"
 #include "AirbusSpoilerAerodynamics.h"
 #include "AircraftObjMesh.h"
 #include "OpenGLRenderer.h"
@@ -525,10 +526,18 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
             }
             if (begins(a380AileronHinge.prefix))
             {
-                // rotateAboutAxis negates its argument. Both aerodynamic
-                // hinge directions point towards +X, so only the input sign flips.
-                const float deflection = right ? pose.aileronRight : pose.aileronLeft;
-                setA380Hinge(motion, a380AileronHinge, right, -deflection);
+                const std::array<std::string_view,3> names{"inboard","middle","outboard"};
+                for (std::size_t i=0;i<names.size();++i)
+                    if (name.find(names[i])!=name.npos)
+                    {
+                        const auto span=a380AileronHinge.tip-a380AileronHinge.root;
+                        const A380Hinge hinge{"",a380AileronHinge.root+span*float(A380Ailerons::hingeFraction[i]),
+                            a380AileronHinge.root+span*float(A380Ailerons::hingeFraction[i+1])};
+                        setA380Hinge(motion,hinge,right,-pose.a380Ailerons[(right ? 3 : 0)+i]);
+                        return motion;
+                    }
+                // External asset overrides can still supply the original single piece.
+                setA380Hinge(motion,a380AileronHinge,right,-(right ? pose.aileronRight : pose.aileronLeft));
                 return motion;
             }
             for (const auto& hinge : a380FlapHinges)

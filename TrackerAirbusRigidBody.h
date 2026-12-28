@@ -70,10 +70,10 @@ protected:
     virtual void setAutomaticStabiliser(const FlightControlSurfaces&,float left,float right);
     void manualPitchTrimRequested();
     bool normalFlightControl() const { return _fbwSettings.law==AirbusFBW::Law::Normal; }
+    void playbackStateChanged() override;
 
 private:
     friend struct FlightCalibrationAccess;
-    void playbackStateChanged() override;
     void resetFlightControl();
     double sampleFlightControlClearance(double dt);
     void updateAutomaticTrim(double dt,const FlightControlSurfaces&,bool selected);

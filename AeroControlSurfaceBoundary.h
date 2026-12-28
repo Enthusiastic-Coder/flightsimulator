@@ -16,6 +16,7 @@ public:
 	
 	void setFront(float v);
 	void setBack(float v);
+    bool transfer(AeroControlSurface& source, AeroControlSurface& destination);
     void rotateNormal( Vector3F & v );
     double incrementalDrag(double dynamicPressure) const;
     void drawNormalBoundaryLines(GSRigidBody* b, Renderer* r);

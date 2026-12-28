@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 #include <jibbs/boundary/BoundaryHelperT.h>
 #include "FlightRecorder.h"
 #include "AeroSectionSubElementForceGenerator.h"
@@ -74,6 +75,20 @@ const Vector3F& AeroControlSurface::getRotAxis() const
 void AeroControlSurface::setRecorderHook(FlightRecorder& a)
 {
 	a.addDataRef(_deflection);
+}
+
+void AeroControlSurface::hookOptionalAngle(FlightRecorder& recorder,unsigned version)
+{
+    recorder.addOptionalDataRef(_deflection,false,version);
+}
+
+void AeroControlSurface::transferPanel(AeroSectionSubElementForceGenerator& panel,AeroControlSurface& destination)
+{
+    const auto owner=std::find(_subElementForceGeneratorList.begin(),_subElementForceGeneratorList.end(),&panel);
+    if (owner==_subElementForceGeneratorList.end() || !_panelNeutralNormals.empty() ||
+        !destination._panelNeutralNormals.empty() || !panel.transferControlSurface(*this,destination))
+        throw std::logic_error("Aileron panels must be partitioned before neutral normals are captured.");
+    _subElementForceGeneratorList.erase(owner);
 }
 
 bool AeroControlSurface::usesTranslatingFlapPolar() const

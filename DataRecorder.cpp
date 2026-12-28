@@ -28,8 +28,9 @@ namespace
 const QByteArray magic("FSIMREC\0", 8);
 // Versions 2, 4 and 5 add joystick and A320 channels. Version 6 adds
 // aircraft-specific engine and high-lift channels for the A380, Harrier and SR22.
+// Version 7 appends the A380's additional independent aileron channels.
 // Versioned files authenticate the header and disk records before filling missing channels.
-constexpr quint32 latestFormatVersion = 6;
+constexpr quint32 latestFormatVersion = 7;
 constexpr int digestSize = 32;
 constexpr int headerSize = 8 + 4 + 4 + 8 + digestSize;
 
