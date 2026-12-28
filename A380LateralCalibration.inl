@@ -2,6 +2,7 @@ namespace
 {
 double lateralSpan(Aircraft aircraft)
 {
+    if (aircraft==Aircraft::SR22) return SR22Reference::span;
     return aircraft==Aircraft::A320 ? 34.10 : A380CleanAerodynamics::span;
 }
 

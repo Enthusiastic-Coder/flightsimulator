@@ -8,6 +8,16 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && std::strcmp(argv[1],"--sr22-calibration")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runSR22Calibration(app.arguments().at(2));
+    }
+    if (argc==3 && std::strcmp(argv[1],"--sr22-equilibrium-followup")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runSR22EquilibriumFollowup(app.arguments().at(2));
+    }
     if (argc==3 && std::strcmp(argv[1],"--airbus-spoiler-scheduling")==0)
     {
         QCoreApplication app(argc,argv);

@@ -471,6 +471,22 @@ struct FlightCalibrationAccess
                  p.shaftPower/1000,p.availablePower/1000,e.state.pitch,p.propTorque,p.advanceRatio,p.efficiency,
                  std::max(0.,-p.thrust),p.diskInflow}};
     }
+    static void sr22Stage(SR22RigidBody& b,int stage)
+    {
+        b.configureCalibrationStage(static_cast<SR22RigidBody::CalibrationStage>(stage));
+    }
+    static void sr22Propeller(SR22RigidBody& b,SR22Propeller::EngineMode mode,bool isolated=false)
+    {
+        b._propeller.mode=mode;
+        b._propeller.isolated=isolated;
+    }
+    static void sr22WheelLoads(SR22RigidBody& b,QStringList& row)
+    {
+        const auto up=b.toLocalFrame(QVRotate(b.getQGps(),Vector3D(0,1,0)));
+        for (auto& wheel : b._wheels)
+            row << QString::number(wheel.spring().isGroundContact() ?
+                    std::max(0.,wheel.spring().getBodyForce()*up) : 0.,'g',17);
+    }
 };
 
 namespace
@@ -1492,7 +1508,7 @@ ValidatedTrim measureTrim(Evaluation& eval, const ValidationCase& test, const A3
     ValidatedTrim out;
     out.neutral=solve(eval,c);
     const auto* selected=&out.neutral;
-    out.mode=eval.model.independentTrim ? "Neutral elevator" : "Sustained elevator only";
+    out.mode=&eval.model==&sr22 ? "Manual trim; neutral pilot elevator" : "Neutral elevator";
     if (eval.model.independentTrim && test.suite=="Baseline" && !out.neutral.converged)
         for (double elevator : {2.,-2.,5.,-5.,10.,-10.,20.,-20.,35.,-35.})
         {
@@ -1816,7 +1832,7 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     }
     body.GSRigidBody::update(0);
     const auto surfaces=aircraft->surfaces();
-    const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 25;
+    const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? SR22RigidBody::aileronTravel : 25;
     const double elevatorLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 35;
     result.targetLeft=aileronLimit*processed;
     const int duration=rollTest ? 4 : lateral ? lateral->duration : gearTransition ? 20 :
@@ -2032,6 +2048,8 @@ std::vector<ValidationCase> validationCases(Aircraft a)
     const double mass=a==Aircraft::A320 ? 55000 : a==Aircraft::A380 ? 400000 : 1400;
     const double speedInput=a==Aircraft::SR22 ? speed : AirProperties::TAS(speed,3000*foot,0)*knot/AirProperties::SpeedOfSound(3000*foot,0);
     push("ROLL_LOW","Roll reference",A320TrimCase::Cruise,mass,3000,speedInput,0,a==Aircraft::SR22,0);
+    if (a==Aircraft::SR22)
+        approach("REF_HALF","Half-flap roll reference",1400,85,1,true);
     return cases;
 }
 }
@@ -2365,8 +2383,6 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
                                 QString::fromLatin1(d.input),decimal(scale),decimal(d.minusOffset),decimal(d.plusOffset),
                                 decimal(d.value),d.value ? (trim.usable ? "Equilibrium" : "Candidate") : "Unsupported"});
                     }
-                    if (!eval.model.independentTrim)
-                        derivativesFile.row({test.id,"Pitch moment vs trim","N m/deg","Stabiliser",{},{},{},{},"Unsupported"});
                     auto derivativeCase=caseFields(test);
                     derivativeCase[0]=test.id+"_DERIVATIVES";
                     derivativeCase[1]="Stability derivatives";
@@ -2497,7 +2513,8 @@ void validateAircraft(Aircraft a,const QDir& dir,ValidationTable& manifest,Valid
             }
         if (!cleanStage && idleSelection(test))
             motion("ThrottleToIdle",ValidationMotion::Idle);
-        if (test.id.endsWith("_BASE_A")||test.id.endsWith("_BASE_C")||test.id.endsWith("_ROLL_LOW"))
+        if (test.id.endsWith("_BASE_A")||test.id.endsWith("_BASE_C")||test.id.endsWith("_ROLL_LOW")||
+            (a==Aircraft::SR22 && (test.id.endsWith("_BASE_B") || test.id.endsWith("_BASE_D") || test.id.endsWith("_REF_HALF"))))
         {
             const auto settings=MouseJoystickSettings::defaultsFor(a==Aircraft::A320 ? MouseJoystickProfile::A320 :
                 a==Aircraft::A380 ? MouseJoystickProfile::A380 : MouseJoystickProfile::SR22);
@@ -2963,3 +2980,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "A320LateralCalibration.inl"
 #include "AirbusSpoilerCalibration.inl"
 #include "AirbusSpoilerScheduling.inl"
+#include "SR22Calibration.inl"
