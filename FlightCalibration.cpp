@@ -480,6 +480,12 @@ struct FlightCalibrationAccess
         b._propeller.mode=mode;
         b._propeller.isolated=isolated;
     }
+    static void sr22PropellerAudit(SR22RigidBody& body, bool thrust, bool torque, bool wash)
+    {
+        body._propeller.isolated=!thrust;
+        body._propeller.auditHousingTorque=torque;
+        body._auditAxialWash=wash;
+    }
     static void sr22WheelLoads(SR22RigidBody& b,QStringList& row)
     {
         const auto up=b.toLocalFrame(QVRotate(b.getQGps(),Vector3D(0,1,0)));
@@ -549,7 +555,9 @@ public:
             auto bounded=controls;
             bounded.aileron=std::clamp(bounded.aileron,-double(Body::aileronTravel),double(Body::aileronTravel));
             bounded.rudder=std::clamp(bounded.rudder,-20.,20.);
-            command(*this,surfaces(),bounded,immediate);
+            auto lateral=surfaces();
+            lateral.elevatorL=lateral.elevatorR=nullptr;
+            command(*this,lateral,bounded,immediate);
             this->setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),immediate);
         }
         else
@@ -790,7 +798,14 @@ A320TrimAttempt solve(Evaluation& eval, const A320TrimCondition& c, double heldE
     const bool independent=eval.model.independentTrim || (cirrus && useCirrusTrim);
     const double lower=cirrus ? (independent ? SR22RigidBody::trimDown : SR22RigidBody::noseDownTravel) : 10;
     const double upper=cirrus ? (independent ? SR22RigidBody::trimUp : SR22RigidBody::noseUpTravel) : 10;
-    const TrimSearchBounds bounds{{-8,-lower,0}, {23,upper,100}, {.05,.05,.2}};
+    TrimSearchBounds bounds{{-8,-lower,0}, {23,upper,100}, {.05,.05,.2}};
+    if (cirrus && !useCirrusTrim)
+    {
+        // A near-stop best effort cannot establish that the aircraft can
+        // balance with sustained elevator. Require a finer authority probe.
+        bounds.forceToleranceN=1;
+        bounds.momentToleranceNm=1;
+    }
     const std::vector<TrimCoordinates> starts{{2,0,40},{6,2,25},{0,-3,65},{10,-6,75},{-4,6,20},{15,0,90}};
     return solveLongitudinalTrim([&](const TrimCoordinates& x) -> std::optional<A320TrimPoint> {
         const Controls controls{independent ? x[1] : 0, independent ? heldElevator : x[1]};
@@ -965,6 +980,11 @@ std::vector<Input> FlightCalibration::presets(Aircraft type, A320TrimCase test)
     return result;
 }
 
+namespace
+{
+QString sr22CalibrationDetails(Evaluation& eval,const Result& result);
+}
+
 Result FlightCalibration::run(const Input& input, bool trim, bool sweep)
 {
     Result result{input};
@@ -1014,6 +1034,8 @@ Result FlightCalibration::run(const Input& input, bool trim, bool sweep)
         if (result.sample && selected.peak && result.sample->point.aoaDeg >= selected.samples[*selected.peak].point.aoaDeg-1)
             result.nearStall = true;
     }
+    if (input.aircraft==Aircraft::SR22 && trim && sweep && result.sample)
+        result.sr22Details=sr22CalibrationDetails(eval,result);
     result.limiterEvents = eval.limiterEvents;
     result.maxLimiterMoment = eval.maxLimiter;
     return result;
@@ -1036,9 +1058,13 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
         setPose(aircraft,r.condition,point,position,heading,world.getWeather()->getWindFromPosition({}),{});
         if (!FlightCalibrationAccess::initialise(aircraft,r.condition,point.throttlePercent))
             return false;
-        command(aircraft,FlightCalibrationAccess::surfaces(aircraft),controls,true);
+        auto surfaces=FlightCalibrationAccess::surfaces(aircraft);
         if constexpr (std::is_same_v<std::decay_t<decltype(aircraft)>,SR22RigidBody>)
+        {
+            surfaces.elevatorL=surfaces.elevatorR=nullptr;
             aircraft.setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),true);
+        }
+        command(aircraft,surfaces,controls,true);
         return true;
     };
     if (r.input.aircraft == Aircraft::A380)
@@ -1595,6 +1621,12 @@ ValidatedTrim measureTrim(Evaluation& eval, const ValidationCase& test, const A3
         out.status="Throttle limited";
         out.note="Best candidate has a thrust bound and a parallel residual; normal and pitch may still be unbalanced.";
     }
+    else if (&eval.model==&sr22 &&
+             (p.trimDeg>=SR22RigidBody::trimUp-.01 || p.trimDeg<=-SR22RigidBody::trimDown+.01))
+    {
+        out.status="Pitch trim limited";
+        out.note="Neutral-pilot trim reached the spring-neutral bound. Check remaining pilot elevator and sampled stall margin.";
+    }
     else if (std::abs(p.trimDeg) >= (eval.model.independentTrim ? 9.99 : 19.99) ||
              std::abs(p.elevatorDeg)>=34.99)
     {
@@ -1741,6 +1773,8 @@ struct MotionResult
     double peakRoll=0, maxBank=0, maxYaw=0, maxBeta=0, energyChange=missing;
     double finalIas=missing, finalTas=missing, finalGamma=missing, finalVertical=missing;
     double maxLimiter=0, targetLeft=0, actualLeft=0, actualRight=0;
+    double initialForceError=missing, initialMomentError=missing;
+    double initialAileron=missing, initialRudder=missing, initialElevator=missing;
 };
 
 struct LateralMotion
@@ -1750,6 +1784,8 @@ struct LateralMotion
     int reducedEngine = -1;
     int duration = 180;
     double heldAileron = 0, heldRudder = 0;
+    const Sample* verifySR22Launch = nullptr;
+    bool recordEveryStep = false;
 };
 
 MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const QString& id,const A320TrimCondition& c,
@@ -1832,6 +1868,29 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
     }
     body.GSRigidBody::update(0);
     const auto surfaces=aircraft->surfaces();
+    if (lateral && lateral->verifySR22Launch)
+    {
+        aircraft->step(0);
+        const auto& actual=aircraft->snapshot();
+        const auto& expected=lateral->verifySR22Launch->loads;
+        const auto difference=actual.beforeIntegration-expected.beforeIntegration;
+        result.initialForceError=difference.force.Magnitude();
+        result.initialMomentError=difference.moment.Magnitude();
+        result.initialAileron=actual.calibrationAileron;
+        result.initialRudder=actual.calibrationRudder;
+        result.initialElevator=actual.elevatorLeft;
+        if (!finite(difference.force) || !finite(difference.moment) ||
+            result.initialForceError>.05 || result.initialMomentError>.05 ||
+            std::abs(actual.sideslip-lateral->beta)>1e-5 ||
+            std::abs(actual.calibrationAileron-base.aileron)>1e-5 ||
+            std::abs(actual.calibrationRudder-base.rudder)>1e-5 ||
+            std::abs(actual.elevatorLeft-expected.elevatorLeft)>1e-5)
+        {
+            result.status="Launch mismatch";
+            result.detail="Applied state did not reproduce the solved pre-integration wrench and control angles.";
+            return result;
+        }
+    }
     const double aileronLimit=test.input.aircraft==Aircraft::SR22 ? SR22RigidBody::aileronTravel : 25;
     const double elevatorLimit=test.input.aircraft==Aircraft::SR22 ? 20 : 35;
     result.targetLeft=aileronLimit*processed;
@@ -1938,7 +1997,8 @@ MotionResult validateMotion(const QDir& folder,const ValidationCase& test,const 
         const double energy=gravity*s.altitude+.5*s.tas*s.tas;
         if (!std::isfinite(energy0)) energy0=energy;
         result.energyChange=energy-energy0;
-        const int telemetryStride=lateral && test.input.aircraft==Aircraft::A380 ? (step<=3*validationHz ? 1 : 12) : 3;
+        const int telemetryStride=lateral && lateral->recordEveryStep ? 1 :
+            lateral && test.input.aircraft==Aircraft::A380 ? (step<=3*validationHz ? 1 : 12) : 3;
         if (!rollTest && step%telemetryStride!=0) continue;
         const auto sample=eval.assemble(equilibrium);
         const auto along=pathAlong(s), normal=pathNormal(s);

@@ -8,8 +8,6 @@ namespace
 using Triple = TrimCoordinates;
 constexpr double gravity = 9.80665;
 constexpr double referenceArmM = 4.0;
-constexpr double forceToleranceN = 25.0;
-constexpr double momentToleranceNm = 100.0;
 
 Triple residual(const A320TrimPoint& point, double weight)
 {
@@ -21,10 +19,10 @@ double squared(const Triple& x)
     return x[0]*x[0] + x[1]*x[1] + x[2]*x[2];
 }
 
-bool converged(const A320TrimPoint& point)
+bool converged(const A320TrimPoint& point,const TrimSearchBounds& bounds)
 {
-    return std::abs(point.alongN) <= forceToleranceN && std::abs(point.normalN) <= forceToleranceN
-        && std::abs(point.pitchNm) <= momentToleranceNm;
+    return std::abs(point.alongN)<=bounds.forceToleranceN && std::abs(point.normalN)<=bounds.forceToleranceN
+        && std::abs(point.pitchNm)<=bounds.momentToleranceNm;
 }
 
 Triple unitBox(const Triple& x, const Triple& lower, const Triple& upper)
@@ -80,7 +78,9 @@ A320TrimAttempt solveLongitudinalTrim(const TrimEvaluation& evaluate, double mas
 {
     A320TrimAttempt best;
     const double weight = massKg * gravity;
-    const auto& [lower, upper, derivativeStep] = bounds;
+    const auto& lower=bounds.lower;
+    const auto& upper=bounds.upper;
+    const auto& derivativeStep=bounds.step;
     const auto saturated = [&](const A320TrimPoint& point) {
         const Triple x{point.aoaDeg, point.trimDeg, point.throttlePercent};
         for (int i = 0; i < 3; ++i)
@@ -105,7 +105,7 @@ A320TrimAttempt solveLongitudinalTrim(const TrimEvaluation& evaluate, double mas
                 best.point = point;
                 best.saturated = saturated(*point);
             }
-            if (converged(*point))
+            if (converged(*point,bounds))
             {
                 best.point = point;
                 best.converged = true;

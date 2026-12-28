@@ -156,7 +156,8 @@ std::optional<LateralEquilibrium> lateralTrim(Evaluation& eval, const Validation
         const Controls controls{x[1],longitudinal.elevatorDeg};
         return lateralSample(eval,condition,pointFor(condition,{x[0],x[1],x[2]},controls),controls,{x[3],0,0},x[4],x[5]);
     };
-    auto residual = [span=lateralSpan(test.input.aircraft)](const Sample& s) {
+    const bool cirrus=test.input.aircraft==Aircraft::SR22;
+    auto residual = [span=cirrus ? 1. : lateralSpan(test.input.aircraft)](const Sample& s) {
         const auto v=lateralWrench(s.loads.beforeIntegration);
         return LateralState{s.point.alongN,s.point.normalN,s.point.pitchNm/span,
             v.x,v.y/span,v.z/span};
@@ -180,7 +181,9 @@ std::optional<LateralEquilibrium> lateralTrim(Evaluation& eval, const Validation
         table->row(row);
     };
     writeResult("Longitudinal neutral controls",result ? "Evaluated" : eval.rejection);
-    constexpr double tolerance = 15; // N equivalent, with moments divided by span.
+    // On the SR22 every force and moment must be within 0.25 N or N m.
+    // Retain the established Airbus weighting and tolerance.
+    const double tolerance = cirrus ? .25 : 15.;
     for (int iteration=0;result && norm(residual(*result))>tolerance && iteration<20;++iteration)
     {
         const auto current=residual(*result);
@@ -208,8 +211,10 @@ std::optional<LateralEquilibrium> lateralTrim(Evaluation& eval, const Validation
         bool improved=false;
         for (double damping=1;damping>=1./128;damping*=.5)
         {
-            constexpr LateralState minima{-8,-10,0,-15,-25,-25};
-            constexpr LateralState maxima{23,10,100,15,25,25};
+            const LateralState minima{-8,cirrus ? -SR22RigidBody::trimDown : -10.,0,-15,
+                cirrus ? -SR22RigidBody::aileronTravel : -25.,cirrus ? -20. : -25.};
+            const LateralState maxima{23,cirrus ? SR22RigidBody::trimUp : 10.,100,15,
+                cirrus ? SR22RigidBody::aileronTravel : 25.,cirrus ? 20. : 25.};
             auto next=state;
             for (std::size_t i=0;i<state.size();++i)
                 next[i]=std::clamp(state[i]-damping*change[i],minima[i],maxima[i]);

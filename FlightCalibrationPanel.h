@@ -20,7 +20,7 @@ public:
                            QtSimulatorWindow& simulator, QWidget* parent = nullptr);
 
 private:
-    enum class Job { Trim, Sweep, Dynamics, Batch };
+    enum class Job { Trim, Sweep, Dynamics, Batch, SR22Suite };
     struct Outcome { std::optional<FlightCalibration::Result> result; QString message; };
 
     void refreshPresets();

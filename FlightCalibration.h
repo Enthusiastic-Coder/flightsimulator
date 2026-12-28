@@ -69,7 +69,7 @@ struct Result
     double maxLimiterMoment = 0;
     bool nearStall = false;
     bool validLiftSlope = false;
-    QString error;
+    QString error, sr22Details;
 
     bool applicable() const { return error.isEmpty() && trim.converged && sample && validLiftSlope && !nearStall; }
 };

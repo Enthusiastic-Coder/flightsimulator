@@ -162,7 +162,7 @@ SR22RigidBody::SR22RigidBody(Airport airport)
     }
     for (auto* surface : std::array<AeroForceGenerator*,5>{&_leftWing,&_rightWing,&_leftTail,&_rightTail,&_fin})
         surface->setLocalAirflow([this](const Vector3D& point) {
-            if (_stage<CalibrationStage::Wake || _propeller.loads.diskInflow<=0 || point.z<=propellerHub.z)
+            if (!_auditAxialWash || _stage<CalibrationStage::Wake || _propeller.loads.diskInflow<=0 || point.z<=propellerHub.z)
                 return Vector3D{};
             const double distance=point.z-propellerHub.z;
             const double speedup=1-std::exp(-distance/(2*SR22Propeller::radius));
@@ -209,7 +209,13 @@ void SR22RigidBody::configureCalibrationStage(CalibrationStage stage)
     _propeller.legacy=stage<CalibrationStage::Propulsion;
     _leftWing.estimateWake=_rightWing.estimateWake=stage>=CalibrationStage::Wake;
     for (auto* tail : {&_leftTail,&_rightTail})
-        pitchSurface(*tail)->useExternalAerodynamics(stage>=CalibrationStage::CleanWing);
+    {
+        auto* elevator=pitchSurface(*tail);
+        // Restore any normals rotated by the legacy hinge before external
+        // aerodynamics bypasses that rotation path.
+        elevator->setDeflection(0);
+        elevator->useExternalAerodynamics(stage>=CalibrationStage::CleanWing);
+    }
     if (stage==CalibrationStage::LegacyHinges)
         for (auto* control : {rollSurface(_leftWing),rollSurface(_rightWing),pitchSurface(_leftTail),
                              pitchSurface(_rightTail),pitchSurface(_fin)})
@@ -289,7 +295,8 @@ void SR22RigidBody::Propeller::onApplyForce(Particle* particle, double dt)
     applyForce(particle, Vector3D(0, 0, -thrustNewtons));
     // Clockwise from the cockpit is about body -Z. Only the shaft reaction
     // and mechanical resistance act on the housing. Prop torque acts on the rotor.
-    body.setTorque(body.getTorque()+Vector3D(0,0,loads.housingTorque));
+    if (auditHousingTorque)
+        body.setTorque(body.getTorque()+Vector3D(0,0,loads.housingTorque));
 }
 
 double SR22RigidBody::Propeller::axialAirflow(GSRigidBody& body)

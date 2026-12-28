@@ -11,6 +11,8 @@ void propFields(QStringList& row,const SR22Propeller::Loads& p,double rpm,double
         std::max(0.,-p.thrust),p.propPower-p.usefulPower});
 }
 
+#include "SR22Stage2Calibration.inl"
+
 void sr22PropellerGrid(const QDir& root)
 {
     const auto header=QString("mode,altitude_ft,TAS_kt,throttle_pct,")+propHeader+",torque_residual_Nm,status";
@@ -69,7 +71,12 @@ void sr22FixedTests(const QDir& out,const std::vector<ValidationCase>& refs)
         "lift_N,drag_N,prop_N,pitch_Nm,roll_Nm,yaw_Nm,gear_N,profile_N,induced_N,shaft_hp");
     for (int stage=0;stage<6;++stage)
     {
-        FlightCalibrationAccess::sr22Stage(body,stage);
+        // Legacy control rotation mutates panel normals. Each model starts from
+        // authored geometry, including the final external-elevator stage.
+        auto stagePlane=create(Aircraft::SR22);
+        auto& stageBody=static_cast<SR22RigidBody&>(stagePlane->body());
+        FlightCalibrationAccess::sr22Stage(stageBody,stage);
+        Evaluation stageEval(Aircraft::SR22,*stagePlane);
         for (std::size_t i=0;i<4;++i)
         {
             const auto& test=refs[i];
@@ -77,17 +84,17 @@ void sr22FixedTests(const QDir& out,const std::vector<ValidationCase>& refs)
             for (const bool manual : {false,true})
             {
                 if (manual && stage!=5) continue;
-                const auto trim=solve(eval,c,0,{},manual);
+                const auto trim=solve(stageEval,c,0,{},manual);
                 QStringList row{test.id,QString::number(stage),manual ? "Manual trim" : "Sustained elevator",
                     trim.converged ? "Converged" : "Unresolved"};
                 if (trim.point)
                 {
                     const auto p=*trim.point;
-                    auto s=eval.sample(c,p,manual ? Controls{p.trimDeg,0} : Controls{0,p.elevatorDeg},{},true);
+                    auto s=stageEval.sample(c,p,manual ? Controls{p.trimDeg,0} : Controls{0,p.elevatorDeg},{},true);
                     if (s)
                         numbers(row,{p.aoaDeg,manual ? p.trimDeg : 0,p.elevatorDeg,p.throttlePercent,s->cl,s->cd,s->cm,
                             s->point.liftN,s->point.dragN,s->point.thrustN,s->point.pitchNm,-s->loads.total.moment.z,
-                            -s->loads.total.moment.y,s->gearDrag,s->profileDrag,s->inducedDrag,body.propellerLoads().shaftPower/745.699872});
+                            -s->loads.total.moment.y,s->gearDrag,s->profileDrag,s->inducedDrag,stageBody.propellerLoads().shaftPower/745.699872});
                 }
                 stages.row(row);
             }
@@ -376,16 +383,21 @@ void sr22TimeHistories(const QDir& root,const std::vector<ValidationCase>& refs)
     const QDir raw(root.filePath("Telemetry"));
     ValidationTable summary(root,"SR22DynamicSummary","case,reference,mode,status,duration_s,final_altitude_m,final_IAS_kt,"
         "max_bank_deg,max_roll_rate_deg_s,final_trim_deg,min_prop_force_N,max_wheel_load_N,limiter_peak_Nm");
-    for (int index : {0,2})
+    for (int index : {0,1,2,3})
     {
         const auto& test=refs[index];
         auto condition=*conditionFor(test.input);
-        condition.altitudeM=std::max(1200.,condition.altitudeM);
+        if (test.input.test==A320TrimCase::Approach)
+        {
+            condition.altitudeM=3500*foot;
+            condition.tasMps=AirProperties::TAS(condition.iasKnots,condition.altitudeM,0)*knot;
+            condition.mach=condition.tasMps/AirProperties::SpeedOfSound(condition.altitudeM,0);
+        }
         auto plane=create(Aircraft::SR22);
         auto& body=static_cast<SR22RigidBody&>(plane->body());
         Evaluation eval(Aircraft::SR22,*plane);
         const auto trim=measureTrim(eval,test,condition);
-        ValidationTable pulse(root,index==0 ? "CruiseControlPulseSummary" : "ApproachControlPulseSummary",
+        ValidationTable pulse(root,test.id+"_ControlPulseSummary",
             "case,mode,status,duration_s,peak_roll_rad_s,max_bank_deg,max_yaw_deg,max_beta_deg,limiter_Nm");
         for (const QString mode : {"Aileron L","Aileron R","Rudder L","Rudder R","Beta","Bank","Roll rate","Yaw rate"})
         {
@@ -395,8 +407,8 @@ void sr22TimeHistories(const QDir& root,const std::vector<ValidationCase>& refs)
             if (mode.startsWith("Rudder")) motion.rudderPulse=mode.endsWith("L") ? -5 : 5;
             if (mode=="Beta") motion.beta=2;
             if (mode=="Bank") motion.bank=5;
-            if (mode=="Roll rate") motion.rollRate=.08;
-            if (mode=="Yaw rate") motion.yawRate=.05;
+            if (mode=="Roll rate") motion.rollRate=2;
+            if (mode=="Yaw rate") motion.yawRate=2;
             const auto id=test.id+"_"+QString(mode).replace(" ","_");
             const auto r=validateMotion(raw,test,id,condition,trim,ValidationMotion::Undisturbed,0,0,false,
                 A380CleanAerodynamics::Stage::Final,{},false,0,&motion);
@@ -406,7 +418,10 @@ void sr22TimeHistories(const QDir& root,const std::vector<ValidationCase>& refs)
         }
         pulse.finish();
         for (const QString mode : {"Idle to partial","Idle to full","Power chop","Power reduction","Engine cutoff","Manual trim",
-                                   "Flap reversal","Slow stall","Powered slow stall","Glide","Ground takeoff","Rollout"})
+                                   "Flap reversal","Slow stall","Powered slow stall","Glide","Ground takeoff","Rollout",
+                                   "Elevator pulse small","Elevator pulse medium","Combined right","Combined left",
+                                   "Throttle increase","Idle glide","Locked rotor","Windmill recovery","Go around",
+                                   "Flaps UP HALF","Flaps HALF FULL","Flaps FULL HALF","Flaps HALF UP"})
         {
             const auto id=test.id+"_"+QString(mode).replace(" ","_");
             if (!trim.usable || !trim.sample)
@@ -414,8 +429,27 @@ void sr22TimeHistories(const QDir& root,const std::vector<ValidationCase>& refs)
                 summary.row({id,test.id,mode,trim.status});
                 continue;
             }
+            const bool approach=test.input.test==A320TrimCase::Approach;
+            if ((mode.startsWith("Flaps ") && !approach) || (mode=="Go around" && !approach))
+            {
+                summary.row({id,test.id,mode,"Skipped: requires an approach configuration"});
+                continue;
+            }
+            if ((mode=="Ground takeoff" || mode=="Rollout") && (index==1 || index==3))
+            {
+                summary.row({id,test.id,mode,"Skipped: covered by original ground probes"});
+                continue;
+            }
             auto c=condition;
-            auto pose=trim.sample->point;
+            if (mode.startsWith("Flaps "))
+                configureCondition(c,Aircraft::SR22,mode.startsWith("Flaps UP") ? 0 : mode.startsWith("Flaps FULL") ? 2 : 1);
+            const auto initialTrim=mode.startsWith("Flaps ") ? measureTrim(eval,test,c) : trim;
+            if (!initialTrim.usable || !initialTrim.sample)
+            {
+                summary.row({id,test.id,mode,"Skipped: initial flap condition did not trim"});
+                continue;
+            }
+            auto pose=initialTrim.sample->point;
             auto controls=solutionControls(Aircraft::SR22,pose);
             const bool ground=mode=="Ground takeoff" || mode=="Rollout";
             if (ground)
@@ -460,7 +494,27 @@ void sr22TimeHistories(const QDir& root,const std::vector<ValidationCase>& refs)
                     if (mode=="Engine cutoff" || mode=="Glide")
                         FlightCalibrationAccess::sr22Propeller(body,PropMode::Windmill);
                     if (mode=="Manual trim") controls.trim+=2;
+                    if (mode=="Elevator pulse small" || mode=="Elevator pulse medium")
+                        controls.elevator=mode.endsWith("small") ? 2 : 6;
+                    if (mode=="Combined right" || mode=="Combined left")
+                    {
+                        controls.aileron=mode.endsWith("right") ? 6 : -6;
+                        controls.rudder=mode.endsWith("right") ? 4 : -4;
+                    }
+                    if (mode=="Throttle increase") body.setPower(static_cast<float>(std::min(100.,startPower+20)));
+                    if (mode=="Idle glide" || mode=="Go around") body.setPower(0);
+                    if (mode=="Locked rotor") FlightCalibrationAccess::sr22Propeller(body,PropMode::Locked);
+                    if (mode=="Windmill recovery") FlightCalibrationAccess::sr22Propeller(body,PropMode::Windmill);
+                    if (mode.startsWith("Flaps "))
+                        body.airFlapIncr(mode.endsWith("FULL") || mode.startsWith("Flaps UP") ? 1 : -1);
                     if (mode=="Flap reversal") body.airFlapIncr(index==0 ? 2 : -2);
+                }
+                if (tick==2*validationHz && (mode.startsWith("Elevator pulse") || mode.startsWith("Combined")))
+                    controls=solutionControls(Aircraft::SR22,pose);
+                if (tick==6*validationHz && (mode=="Windmill recovery" || mode=="Go around"))
+                {
+                    FlightCalibrationAccess::sr22Propeller(body,PropMode::Running);
+                    body.setPower(100);
                 }
                 if (tick==3*validationHz && mode=="Flap reversal") body.airFlapIncr(index==0 ? -1 : 1);
                 if (tick==8*validationHz && mode=="Flap reversal") body.airFlapIncr(index==0 ? -2 : 2);
@@ -589,7 +643,8 @@ int FlightCalibration::runSR22Calibration(const QString& directory)
         sr22TimeHistories(out,tests);
         sr22Cost(out,tests.front());
         sr22ReplayCheck(out,tests.front());
-        return 0;
+        sr22Stage2Audits(out,tests);
+        return FlightCalibration::runSR22EquilibriumFollowup(out.filePath("EquilibriumFollowup"));
     }
     catch (const std::exception& error)
     {
@@ -607,9 +662,12 @@ int FlightCalibration::runSR22EquilibriumFollowup(const QString& directory)
             throw std::runtime_error("A new SR22 equilibrium follow-up directory is required.");
         const QDir raw(out.filePath("Telemetry"));
         ValidationTable summary(out,"EquilibriumTrajectories","case,mode,altitude_m,status,detail,duration_s,bank_max_deg,"
-            "heading_max_deg,beta_max_deg,peak_roll_rad_s,final_IAS_proxy_kt,final_vertical_mps,beta_deg,aileron_deg,rudder_deg");
+            "heading_max_deg,beta_max_deg,peak_roll_rad_s,final_IAS_proxy_kt,final_vertical_mps,beta_deg,aileron_deg,rudder_deg,"
+            "launch_force_error_N,launch_moment_error_Nm,applied_aileron_deg,applied_rudder_deg,applied_elevator_deg");
         ValidationTable solved(out,"EquilibriumInitialisation","case,mode,status,AoA_deg,trim_deg,throttle_pct,beta_deg,aileron_deg,"
             "rudder_deg,bank_deg,gamma_deg,along_N,normal_N,pitch_Nm,side_N,roll_Nm,yaw_Nm,limiter_Nm");
+        ValidationTable rateRuns(out,"RollRateDisturbances",
+            "case,status,detail,initial_roll_rate_deg_s,duration_s,peak_roll_rate_rad_s,limiter_Nm");
         for (const auto& test : validationCases(Aircraft::SR22))
         {
             if (test.suite=="Approach matrix")
@@ -644,18 +702,33 @@ int FlightCalibration::runSR22EquilibriumFollowup(const QString& directory)
                     motion.beta=equilibrium->state[3];
                     motion.heldAileron=equilibrium->state[4];
                     motion.heldRudder=equilibrium->state[5];
+                    motion.verifySR22Launch=&*initial.sample;
                 }
                 const auto tag=test.id+(full ? "_FullEquilibrium" : "_LongitudinalEquilibrium");
                 const auto run=validateMotion(raw,test,tag,conditions,initial,ValidationMotion::Undisturbed,0,0,false,
                     A380CleanAerodynamics::Stage::Final,{},false,0,&motion);
                 QStringList row{test.id,mode,decimal(conditions.altitudeM),run.status,run.detail};
                 numbers(row,{run.seconds,run.maxBank,run.maxYaw,run.maxBeta,run.peakRoll,run.finalIas,run.finalVertical,
-                    motion.beta,motion.heldAileron,motion.heldRudder});
+                    motion.beta,motion.heldAileron,motion.heldRudder,run.initialForceError,run.initialMomentError,
+                    run.initialAileron,run.initialRudder,run.initialElevator});
                 summary.row(row);
+                if (full && run.status=="Completed")
+                {
+                    motion.verifySR22Launch=nullptr;
+                    motion.recordEveryStep=true;
+                    motion.duration=3;
+                    motion.rollRate=2.;
+                    const auto pulse=validateMotion(raw,test,test.id+"_BalancedRollRate",conditions,initial,
+                        ValidationMotion::Undisturbed,0,0,false,A380CleanAerodynamics::Stage::Final,{},false,0,&motion);
+                    QStringList diagnostic{test.id,pulse.status,pulse.detail};
+                    numbers(diagnostic,{motion.rollRate,pulse.seconds,pulse.peakRoll,pulse.maxLimiter});
+                    rateRuns.row(diagnostic);
+                }
             }
         }
         summary.finish();
         solved.finish();
+        rateRuns.finish();
         return 0;
     }
     catch (const std::exception& error)

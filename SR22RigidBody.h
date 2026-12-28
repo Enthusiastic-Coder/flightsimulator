@@ -71,6 +71,7 @@ private:
         SR22Propeller::Loads loads;
         SR22Propeller::EngineMode mode=SR22Propeller::EngineMode::Running;
         bool legacy=false, isolated=false;
+        bool auditHousingTorque=true;
         float throttle = 0.0f;
         float rpm = SR22Reference::idleRpm;
         double powerFraction = SR22Reference::idlePowerFraction;
@@ -97,6 +98,7 @@ private:
     AeroControlSurface* rollSurface(AeroForceGenerator& wing);
     AeroControlSurface* pitchSurface(AeroForceGenerator& tail);
     void configureCalibrationStage(CalibrationStage stage);
+    bool _auditAxialWash = true;
     void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
     ForceGroup aerodynamicGroup(const GSForceGenerator& generator) const override;
     void playbackStateChanged() override;

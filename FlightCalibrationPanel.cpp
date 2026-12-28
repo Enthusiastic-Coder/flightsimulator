@@ -2,6 +2,7 @@
 #include "FlightCalibrationPanel.h"
 #include "QtSimulatorWindow.h"
 #include <QCheckBox>
+#include <QDateTime>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -135,6 +136,8 @@ FlightCalibrationPanel::FlightCalibrationPanel(Aircraft aircraft, std::function<
     actions->addWidget(_export,1,2);
     actions->addWidget(_apply,2,0);
     actions->addWidget(_ils,2,1,1,2);
+    if (_aircraft==Aircraft::SR22)
+        action(tr("Run All SR22 Tests"),3,0,[this]{start(Job::SR22Suite);});
     layout->addWidget(_controls);
     _report->setReadOnly(true);
     _report->setPlaceholderText(tr("Simulator calibration only. Speeds and stall estimates are not approved operating guidance."));
@@ -247,6 +250,15 @@ void FlightCalibrationPanel::start(Job job)
                 detail.removeAll(QString());
                 out.message = detail.join(QLatin1Char('\n'));
             }
+            else if (job==Job::SR22Suite)
+            {
+                const auto folder=QDir(directory).filePath(QStringLiteral("SR22Stage2Calibration_")+
+                    QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss_zzz")));
+                const int status=FlightCalibration::runSR22Calibration(folder);
+                out.message=(status==0 ? tr("SR22 tests completed. Review TestManifest.csv for individual outcomes.") :
+                    tr("SR22 tests encountered an execution error. Any completed results are retained."))+
+                    QLatin1Char('\n')+QDir::toNativeSeparators(folder);
+            }
             else if (job==Job::Batch)
             {
                 QStringList lines;
@@ -316,6 +328,7 @@ QString FlightCalibrationPanel::describe(const Result& r) const
         else if (!r.validLiftSlope) out << tr("Lift slope could not be verified. Applying this point is disabled.") << '\n';
         out << tr("AoA %1°   pitch %2°   elevator %3°   throttle %4%")
             .arg(formatCalibrationValue(p.aoaDeg),formatCalibrationValue(p.pitchDeg),formatCalibrationValue(p.elevatorDeg),formatCalibrationValue(p.throttlePercent)) << '\n';
+        if (!r.sr22Details.isEmpty()) out << r.sr22Details << '\n';
         if (profile(_aircraft).independentTrim)
             out << tr("Stabiliser %1°").arg(formatCalibrationValue(p.trimDeg)) << '\n';
         else if (_aircraft==Aircraft::SR22)
