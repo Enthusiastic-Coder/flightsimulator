@@ -23,7 +23,8 @@ std::vector<GroundCase> groundCases(Aircraft type)
     for (double mass : masses)
     {
         result.push_back({"Parked",mass,0,0,.01,1});
-        result.push_back({"Takeoff",mass,0,0,.01,0,0,1,1,45,60,true,true});
+        const int takeoffSeconds = type == Aircraft::A380 && mass == 500000 ? 65 : 45;
+        result.push_back({"Takeoff",mass,0,0,.01,0,0,1,1,takeoffSeconds,60,true,true});
         result.push_back({"Rollout",mass,landing,0,.01,1,0,1,1,31});
         result.push_back({"Rollout_partial",mass,landing,0,.01,.45,0,1,1,31});
     }
@@ -402,6 +403,47 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
         performance.row(timing);
     }
 }
+
+bool a380HeavyParkingCheck()
+{
+    auto aircraft = create(Aircraft::A380);
+    if (!aircraft || !aircraft->ready())
+        return false;
+    auto& body = aircraft->body();
+    std::vector<WheelSpringForceGenerator*> wheels;
+    for (const auto& entry : body.forceGeneratorMap())
+        if (auto* wheel = dynamic_cast<WheelSpringForceGenerator*>(entry.second))
+            wheels.push_back(wheel);
+    const double weight = 500000 * gravity;
+    const auto support = AircraftWheel::staticSupport(wheels, body.cg(), weight,
+        AircraftWheel::StaticSupportMode::AuthoredGeometry);
+    if (support.size() != 5)
+        return false;
+
+    double totalLoad = 0;
+    Vector3D moment;
+    int bumpStopContacts = 0;
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+    {
+        auto& spring = wheels[i]->spring();
+        const auto unloaded = spring.aircraftUnloadedPoint(wheels[i]->getContactPoint());
+        const double compression = support[i].point.y - unloaded.y;
+        const double load = AircraftWheel::normalLoad(compression, spring.aircraftStroke(), 0,
+            spring.aircraftSpringStiffness(), 0, gravity * spring.channelMass());
+        if (load <= 0 || std::abs(load - support[i].normal) > .001)
+            return false;
+        if (compression > spring.aircraftStroke())
+        {
+            if (unloaded.z <= 0 || compression - spring.aircraftStroke() > .005)
+                return false;
+            ++bumpStopContacts;
+        }
+        totalLoad += load;
+        moment += (unloaded - body.cg()) ^ Vector3D(0,load,0);
+    }
+    return bumpStopContacts == 2 && std::abs(totalLoad - weight) < .001 &&
+        moment.Magnitude() < .02;
+}
 }
 
 int FlightCalibration::runGroundCalibration(const QString& directory,bool legacy,bool mathsOnly)
@@ -412,7 +454,14 @@ int FlightCalibration::runGroundCalibration(const QString& directory,bool legacy
         return 1;
     }
     if (mathsOnly)
+    {
+        if (!a380HeavyParkingCheck())
+        {
+            qCritical("A380 heavy parking support check failed.");
+            return 1;
+        }
         return 0;
+    }
     try
     {
         if (directory.isEmpty() || QFileInfo::exists(directory) || !QDir().mkpath(directory))

@@ -397,8 +397,8 @@ The table uses the mean late normal reaction for flat parked runs. Engines are a
 {chr(10).join(parked)}
 
 StaticWheelLoadComparison.csv contains individual expected and resolved reactions.
-The preload fit falls back to nominal placement when it cannot support all stations within
-authored travel. Parked probes that used this fallback: {fallback_note}. Their measured
+The preload fit falls back to nominal placement when it cannot find a supported equilibrium.
+The A380 fit can use bump-stop compliance. Parked probes that fell back: {fallback_note}. Their measured
 initial settling loads should be reviewed before accepting the heavy parking setup.
 ContactTimestepSensitivity.csv presents the 60, 120 and 240 Hz tests.
 
