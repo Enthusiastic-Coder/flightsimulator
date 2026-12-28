@@ -139,7 +139,9 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
             labels.push_back(QString::fromStdString(label));
             wheels.push_back(wheel);
         }
-    const auto support = AircraftWheel::staticSupport(wheels,body.cg(),test.mass*gravity);
+    const auto mode = type == Aircraft::A380
+        ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
+    const auto support = AircraftWheel::staticSupport(wheels,body.cg(),test.mass*gravity,mode);
     if (wheels.size()<3)
         throw std::runtime_error("Ground test requires at least three gear assemblies.");
     const auto nose = *std::min_element(wheels.begin(),wheels.end(),[](auto* a,auto* b) {

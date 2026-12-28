@@ -5,6 +5,8 @@
 
 namespace AircraftWheel
 {
+enum class StaticSupportMode { NominalTravel, AuthoredGeometry };
+
 struct StaticSupport
 {
     Vector3D point;
@@ -14,7 +16,8 @@ struct StaticSupport
 // Small-displacement heave, roll and pitch balance using the same spring
 // and progressive bump stop as the contact solver. Damping is absent at rest.
 inline std::vector<StaticSupport> staticSupport(
-    const std::vector<WheelSpringForceGenerator*>& wheels, const Vector3D& cg, double weight)
+    const std::vector<WheelSpringForceGenerator*>& wheels, const Vector3D& cg, double weight,
+    StaticSupportMode mode = StaticSupportMode::NominalTravel)
 {
     if (wheels.size() < 3)
         return {};
@@ -30,6 +33,14 @@ inline std::vector<StaticSupport> staticSupport(
         result.push_back({spring.aircraftUnloadedPoint(wheel->getContactPoint()),0});
     }
 
+    const bool authoredGeometry = mode == StaticSupportMode::AuthoredGeometry;
+    double referenceHeight = result.front().point.y;
+    for (const auto& station : result)
+        referenceHeight = std::max(referenceHeight, station.point.y);
+    const auto heightOffset = [authoredGeometry, referenceHeight](const Vector3D& point) {
+        return authoredGeometry ? point.y - referenceHeight : 0.0;
+    };
+
     double pose[]{weight/stiffness,0,0};
     for (int iteration = 0; iteration < 12; ++iteration)
     {
@@ -42,13 +53,15 @@ inline std::vector<StaticSupport> staticSupport(
             const auto& spring = wheels[i]->spring();
             const double arm[] = {1, point.x-cg.x, point.z-cg.z};
             const double stroke = spring.aircraftStroke();
-            const double compression = pose[0] + pose[1]*arm[1] + pose[2]*arm[2];
+            const double compression = pose[0] + pose[1]*arm[1] + pose[2]*arm[2] - heightOffset(point);
             const double k = spring.aircraftSpringStiffness();
             const double design = 9.80665*spring.channelMass();
             const double force = normalLoad(compression,stroke,0,k,0,design);
             const double bump = std::max(0.0,compression-0.8*stroke);
             const double slope = force > 0 && force < 6*design ? k*(1+6*bump/stroke) : 0;
-            supported &= compression > 0 && compression < stroke;
+            // Authored geometry permits settled support on the bump stop.
+            // A station at the force cap has no stiffness and cannot define a stable fit.
+            supported &= authoredGeometry ? slope > 0 : (compression > 0 && compression < stroke);
             result[i].normal = force;
             for (int row = 0; row < 3; ++row)
             {
@@ -63,7 +76,10 @@ inline std::vector<StaticSupport> staticSupport(
             if (!supported)
                 return {};
             for (auto& station : result)
-                station.point.y += pose[0] + pose[1]*(station.point.x-cg.x) + pose[2]*(station.point.z-cg.z);
+                // The terrain fitter needs the effective support plane, including
+                // bump-stop compression. Runtime contact and animation still cap strut travel.
+                station.point.y += pose[0] + pose[1]*(station.point.x-cg.x) +
+                                   pose[2]*(station.point.z-cg.z) - heightOffset(station.point);
             return result;
         }
         for (int col = 0; col < 3; ++col)

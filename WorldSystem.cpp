@@ -213,7 +213,9 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
     for (const auto& entry : body._force_generator_map)
         if (auto* wheel = dynamic_cast<WheelSpringForceGenerator*>(entry.second))
             wheels.push_back(wheel);
-    const auto support = AircraftWheel::staticSupport(wheels, body.cg(), body.getMass() * 9.80665);
+    const auto mode = dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)
+        ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
+    const auto support = AircraftWheel::staticSupport(wheels, body.cg(), body.getMass() * 9.80665, mode);
     const bool calibrated = !wheels.empty() && wheels.front()->spring().usesAircraftWheelContact();
     std::vector<Vector3D> wheelContacts;
     for (std::size_t i = 0; i < wheels.size(); ++i)

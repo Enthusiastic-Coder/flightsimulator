@@ -2416,7 +2416,9 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
     const QSignalBlocker antiSkidBlocker(_groundAntiSkid);
     _groundAntiSkid->setChecked(wheels.front()->spring().aircraftAntiSkidEnabled());
     const double weight=body->getMass()*9.80665;
-    const auto expected=AircraftWheel::staticSupport(wheels,body->cg(),weight);
+    const auto mode=dynamic_cast<BAAirbus380JSONRigidBody*>(body)
+        ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
+    const auto expected=AircraftWheel::staticSupport(wheels,body->cg(),weight,mode);
     const auto pair=[](double a,double b,int decimals=0) {
         return QStringLiteral("%1 / %2").arg(a,0,'f',decimals).arg(b,0,'f',decimals);
     };
