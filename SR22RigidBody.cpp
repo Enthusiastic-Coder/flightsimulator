@@ -188,17 +188,10 @@ SR22RigidBody::SR22RigidBody(Airport airport)
                 hi=std::max(hi,x);
             }
             const double covered=hi>lo ? std::max(0.,std::min(hi,1.799)-std::max(lo,.145))/(hi-lo) : 0.;
-            const double x=std::clamp(std::abs(panel.getContactPoint().x)/1.910,0.,1.);
-            const double leading=SR22Reference::mix(2.360,2.647,x);
-            const double trailing=SR22Reference::mix(3.248,3.193,x);
-            // Plain-flap effectiveness from the thin-airfoil hinge Fourier
-            // term. Evaluate at actual airflow and project the resulting
-            // force on the unrotated section; the elevator enters once.
-            const double hinge=std::acos(std::clamp(1-2*(2.965-leading)/(trailing-leading),-1.,1.));
-            const double effectiveness=1-(hinge-std::sin(hinge))/SR22Reference::pi;
             const double angle=elevator->getDeflection();
             double deflectedCl,deflectedCd,deflectedCm;
-            _tailPolar.ClCdCm(aoa+effectiveness*angle,deflectedCl,deflectedCd,deflectedCm);
+            const double effectiveAngle=elevatorPolarAngle(aoa,panel.getContactPoint().x,angle);
+            _tailPolar.ClCdCm(effectiveAngle,deflectedCl,deflectedCd,deflectedCm);
             const double factor=SR22Reference::pi*tail->getAspectRatio()*SR22Reference::oswald;
             const auto finite=[factor](double value) { return value/(1+std::abs(value)/factor); };
             cl=SR22Reference::mix(finite(source.cl),finite(deflectedCl),covered);
@@ -423,6 +416,34 @@ std::optional<FlightControlDeflections> SR22RigidBody::flightControlDeflections(
         aileronTravel, aileronTravel};
 }
 
+double SR22RigidBody::elevatorPolarAngle(double localAoA, double spanwisePosition, double actualAngle)
+{
+    const double x=std::clamp(std::abs(spanwisePosition)/1.910,0.,1.);
+    const double leading=SR22Reference::mix(2.360,2.647,x);
+    const double trailing=SR22Reference::mix(3.248,3.193,x);
+    // Thin-airfoil plain-flap effectiveness. The actual surface angle enters
+    // the sectional polar once, without rotating the section force vector.
+    const double hinge=std::acos(std::clamp(1-2*(2.965-leading)/(trailing-leading),-1.,1.));
+    const double effectiveness=1-(hinge-std::sin(hinge))/SR22Reference::pi;
+    return localAoA+effectiveness*actualAngle;
+}
+
+float SR22RigidBody::elevatorTarget(float pilot, float trim)
+{
+    const float bias=std::clamp(trim,-trimDown,trimUp);
+    const float command=std::clamp(pilot,-noseDownTravel,noseUpTravel);
+    const float stop=command<0 ? noseDownTravel : noseUpTravel;
+    const float fraction=std::abs(command)/stop;
+    // Preserve the existing small-input gain, with a continuous correction
+    // to reach each physical stop even when the spring neutral is biased.
+    // The rational response is bounded by the available travel and stays
+    // monotonic even when the remaining travel is small.
+    const float remaining=command<0 ? stop+bias : stop-bias;
+    const float displacement=stop*fraction/(1+(stop/remaining-1)*fraction);
+    const float physical=bias+std::copysign(displacement,command);
+    return -std::clamp(physical,-noseDownTravel,noseUpTravel);
+}
+
 void SR22RigidBody::setPitchCommands(float pilot,float trim,bool immediate)
 {
     _pilotPitch=std::clamp(pilot,-noseDownTravel,noseUpTravel);
@@ -431,7 +452,7 @@ void SR22RigidBody::setPitchCommands(float pilot,float trim,bool immediate)
         _manualTrim=_trimCommand;
     // The imported elevator hinge's positive deflection increases tail lift
     // (nose down), while the pilot and trim commands are positive nose up.
-    const float requested=-std::clamp(_pilotPitch+_manualTrim,-noseDownTravel,noseUpTravel);
+    const float requested=elevatorTarget(_pilotPitch,_manualTrim);
     for (auto* tail : {&_leftTail,&_rightTail})
     {
         auto* elevator=pitchSurface(*tail);

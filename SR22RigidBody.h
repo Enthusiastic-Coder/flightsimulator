@@ -31,6 +31,8 @@ public:
     const SR22Propeller::Loads& propellerLoads() const { return _propeller.loads; }
     double bladePitch() const { return _propeller.state.pitch; }
     double fixedGearDrag() const;
+    static float elevatorTarget(float pilot, float trim);
+    static double elevatorPolarAngle(double localAoA, double spanwisePosition, double actualAngle);
     void setPitchCommands(float pilot,float trim,bool immediate);
     static constexpr float aileronTravel=12.5f, noseUpTravel=25, noseDownTravel=15;
     static constexpr float trimUp=17, trimDown=10.5f, trimRate=3;
