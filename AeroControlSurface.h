@@ -25,6 +25,7 @@ public:
 	float getDeflection() const;
     const Vector3F& getShiftTranslation();
     const Vector3F& getRotAxis() const;
+    const auto& panels() const { return _subElementForceGeneratorList; }
 	void setRecorderHook(FlightRecorder& a) override;
 
 private:

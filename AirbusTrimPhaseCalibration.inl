@@ -9,6 +9,7 @@ struct PhaseScenario
     PhaseExercise exercise;
     bool automaticTrim;
     std::optional<bool> flare;
+    std::optional<bool> independentAilerons;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
@@ -22,7 +23,9 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     const bool idleCase=test.exercise==PhaseExercise::Idle;
     const bool manual=test.exercise==PhaseExercise::Manual;
     const auto id=QStringLiteral("%1_%2_%3_%4").arg(profile(type).name).arg(test.input.massKg,0,'f',0)
-        .arg(test.name,test.flare.value_or(test.automaticTrim) ? "On" : "Off");
+        .arg(test.name,test.independentAilerons.has_value() ?
+            (*test.independentAilerons ? "Scheduled" : "Linked") :
+            (test.flare.value_or(test.automaticTrim) ? "On" : "Off"));
     const auto equilibrium=FlightCalibration::run(test.input,true,false);
     if (!equilibrium.trim.converged || !equilibrium.sample)
     {
@@ -41,6 +44,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     settings.law=AirbusFBW::Law::Normal;
     settings.automaticTrim=test.automaticTrim;
     settings.flare=test.flare.value_or(false);
+    settings.independentAilerons=test.independentAilerons.value_or(false);
     body.reset();
     if (departure)
     {
@@ -144,6 +148,8 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         header+=",wheel_"+QString::fromStdString(wheels[i].first)+"_normal_N";
     for (int i=1;i<=(narrow ? 2:4);++i)
         header+=QStringLiteral(",engine%1_thrust_N,engine%1_N1_pct").arg(i);
+    if (test.independentAilerons.has_value())
+        header+=",aileron_schedule_active,left_aileron_target_deg,right_aileron_target_deg,left_aileron_actual_deg,right_aileron_actual_deg";
     if (test.flare.has_value())
         header+=",flare_mode,flare_agl_m,flare_pitch_ref_deg,flare_blend,flare_priority,flare_trim_hold";
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
@@ -358,6 +364,10 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 drag(ForceGroup::LeftTail)+drag(ForceGroup::RightTail),drag(ForceGroup::Fin),s.total.force*along,s.total.moment.x});
             for (const auto& [name,wheel]:wheels) row<<decimal(wheel->spring().aircraftContact().normal);
             for (const auto& engine:aircraft->engines()) numbers(row,{engine.thrust,engine.n1.value_or(0)});
+            if (test.independentAilerons.has_value())
+                numbers(row,{double(static_cast<BAAirbus380JSONRigidBody&>(airbus).aileronScheduleActive()),
+                    body.hydraulics().getDeflection(surfaces.aileronL),body.hydraulics().getDeflection(surfaces.aileronR),
+                    surfaces.aileronL->getDeflection(),surfaces.aileronR->getDeflection()});
             if (test.flare.has_value())
             {
                 const auto& flare=law.flare;
@@ -415,7 +425,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
 }
 }
 
-int FlightCalibration::runAirbusTrimPhases(const QString& directory,bool flareValidation)
+int FlightCalibration::runAirbusTrimPhases(const QString& directory,bool flareValidation,bool aileronValidation)
 {
     try
     {
@@ -435,6 +445,8 @@ int FlightCalibration::runAirbusTrimPhases(const QString& directory,bool flareVa
         for (const bool enabled:{false,true})
         {
             const bool narrow=type==Aircraft::A320;
+            if (aileronValidation && narrow)
+                continue;
             const double mass=narrow ? (heavy ? 62500. : 42800.) : (heavy ? 500000. : 350000.);
             const double speed=narrow ? (heavy ? 145. : 130.) : (heavy ? 177. : 155.);
             const FlightCalibration::Input landing{type,A320TrimCase::Approach,mass,230,speed,4,-3,true};
@@ -443,7 +455,8 @@ int FlightCalibration::runAirbusTrimPhases(const QString& directory,bool flareVa
             departure.speed+=12;
             const auto execute=[&](QString name,const Input& input,PhaseExercise exercise) {
                 phaseRun(out,raw,{name,input,exercise,flareValidation || enabled,
-                    flareValidation ? std::optional<bool>(enabled) : std::nullopt},summary,idle);
+                    flareValidation ? std::optional<bool>(aileronValidation || enabled) : std::nullopt,
+                    aileronValidation ? std::optional<bool>(enabled) : std::nullopt},summary,idle);
             };
             execute("Departure",departure,PhaseExercise::Departure);
             execute("Landing",landing,PhaseExercise::Landing);

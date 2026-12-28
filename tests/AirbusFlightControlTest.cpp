@@ -1,4 +1,5 @@
 #include "AirbusFlightControl.h"
+#include "A380AileronSchedule.h"
 #include "AirbusAutomaticPitchTrim.h"
 #include "FlightEnvelopeSpeeds.h"
 #include <array>
@@ -337,6 +338,31 @@ int main(int argc,char**)
         const auto cruise = calculate(state, nullptr, 0.);
         check(cruise && cruise->sampledPeakAlphaDeg && cruise->alphaMaxDeg < *cruise->sampledPeakAlphaDeg,
               "Missing clean cruise alpha envelope");
+    }
+    {
+        using namespace A380Ailerons;
+        const auto low=schedule(150,.22,4000,26,23);
+        const auto cruise=schedule(276,.85,12100,0,0);
+        check(low.left==25 && cruise.left==18,"Incorrect A380 scheduled travel");
+        check(schedule(0,.85,12100,0,0).left==25,"Invalid schedule air data did not fall back");
+        for (const auto limits : {low,cruise,Limits{16,22,.12}})
+        {
+            for (int i=-100;i<=100;++i)
+            {
+                const double request=i*.25;
+                const auto a=allocate(request,limits);
+                check(std::abs(a.left)<=limits.left+1.e-10 && std::abs(a.right)<=limits.right+1.e-10,
+                      "Scheduled A380 aileron exceeded travel");
+                check(std::abs((a.left-a.right)*.5-std::clamp(request,-limits.virtualTravel(),
+                      limits.virtualTravel()))<1.e-10,"A380 allocation lost attainable roll travel");
+                const auto mirror=allocate(-request,{limits.right,limits.left,limits.differential});
+                check(a.left==mirror.right && a.right==mirror.left,"A380 mirrored allocation differed");
+            }
+        }
+        check(allocate(0,low).left==0 && allocate(0,low).right==0,"A380 neutral introduced droop");
+        for (double cas=200;cas<=340;cas+=.1)
+            check(std::abs(schedule(cas,.5,7000,0,0).left-schedule(cas+.1,.5,7000,0,0).left)<.011,
+                  "A380 schedule discontinuity");
     }
     return failures!=0;
 }

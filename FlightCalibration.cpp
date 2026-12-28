@@ -49,7 +49,11 @@ const Profile a380{"A380", 845, 276800, 276800, 500000, true, true,
 const Profile sr22{"SR22", SR22Reference::area, 1400, sr22Light, SR22Reference::massMax, false, false,
     {{"UP",0,0,0},{"HALF",16,0,1},{"FULL",32,0,2}}};
 
-struct Controls { double trim = 0, elevator = 0, aileron = 0, rudder = 0; };
+struct Controls
+{
+    double trim=0,elevator=0,aileron=0,rudder=0;
+    std::optional<double> rightAileron;
+};
 struct Perturbation { double beta = 0; Vector3D rates; };
 struct Surfaces { AeroControlSurface *elevatorL, *elevatorR, *aileronL, *aileronR, *rudder, *trimL, *trimR; };
 
@@ -73,7 +77,7 @@ void command(JSONRigidBody& body, const Surfaces& surfaces, const Controls& cont
     setSurface(body, surfaces.elevatorL, controls.elevator, immediate);
     setSurface(body, surfaces.elevatorR, controls.elevator, immediate);
     setSurface(body, surfaces.aileronL, controls.aileron, immediate);
-    setSurface(body, surfaces.aileronR, -controls.aileron, immediate);
+    setSurface(body, surfaces.aileronR, controls.rightAileron.value_or(-controls.aileron), immediate);
     setSurface(body, surfaces.rudder, controls.rudder, immediate);
     setSurface(body, surfaces.trimL, controls.trim, immediate);
     setSurface(body, surfaces.trimR, controls.trim, immediate);
@@ -3126,3 +3130,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "GroundPhysicsCalibration.inl"
 #include "AirbusFlightControlCalibration.inl"
 #include "AirbusTrimPhaseCalibration.inl"
+#include "A380AileronCalibration.inl"

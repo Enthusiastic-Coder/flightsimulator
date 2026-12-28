@@ -88,7 +88,8 @@ bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const 
 int runAirbusAlphaSweep(const QString& directory);
 int runAirbusFlightControlBatch(const QString& directory,bool refinement=false);
 int runAirbusAutomaticPitchTrim(const QString& directory);
-int runAirbusTrimPhases(const QString& directory,bool flareValidation=false);
+int runAirbusTrimPhases(const QString& directory,bool flareValidation=false,bool aileronValidation=false);
+int runA380AileronCalibration(const QString& directory);
 int runValidationBatch(const QString& directory);
 int runGroundCalibration(const QString& directory,bool legacy=false,bool mathsOnly=false);
 int runMassPropertiesBatch(const QString& directory, bool mathsOnly=false);

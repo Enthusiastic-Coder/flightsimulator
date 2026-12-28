@@ -23,6 +23,7 @@ struct FBWTest
     bool trimTelemetry=false, automaticTrim=false, switchTrim=false, gearCycle=false;
     double initialTrimOffset=0;
     double throttleStep=0;
+    bool aileronTelemetry=false, independentAilerons=false;
 };
 
 void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase& reference,
@@ -86,6 +87,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     settings.coordination=(test.isolatedYaw || !test.yawOff) && !test.coordinationOff;
     settings.alpha=!test.alphaOff;
     settings.automaticTrim=test.automaticTrim;
+    settings.independentAilerons=test.independentAilerons;
     if (test.protectionsOff)
         settings.alpha=settings.bank=settings.load=settings.pitch=false;
     tracker.setFlightControlSettings(settings);
@@ -125,6 +127,9 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.trimTelemetry)
         for (int i=1;i<=(reference.input.aircraft==Aircraft::A320 ? 2 : 4);++i)
             header+=QStringLiteral(",engine_%1_throttle_pct,engine_%1_N1_pct,engine_%1_N2_pct,engine_%1_thrust_N").arg(i);
+    if (test.aileronTelemetry)
+        header+=",aileron_schedule_active,right_aileron_target_deg,left_schedule_limit_deg,right_schedule_limit_deg,"
+                "left_weight,right_weight,left_saturated,right_saturated,virtual_aileron_command_deg";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -287,6 +292,18 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             for (const auto& engine:aircraft->engines())
                 numbers(row,{engine.throttle,engine.n1.value_or(0),engine.n2.value_or(0),engine.thrust});
         }
+        if (test.aileronTelemetry)
+        {
+            const auto& a380=static_cast<BAAirbus380JSONRigidBody&>(tracker);
+            const auto scheduled=a380.aileronScheduleLimits();
+            const double left=tracker.hydraulics().getDeflection(surfaces.aileronL);
+            const double right=tracker.hydraulics().getDeflection(surfaces.aileronR);
+            const double virtualDemand=.5*(left-right);
+            const double magnitude=std::abs(virtualDemand);
+            numbers(row,{double(a380.aileronScheduleActive()),right,scheduled.left,scheduled.right,
+                magnitude>1.e-6 ? std::abs(left)/magnitude : 0.,magnitude>1.e-6 ? std::abs(right)/magnitude : 0.,
+                double(std::abs(left)>=scheduled.left-1.e-5),double(std::abs(right)>=scheduled.right-1.e-5),virtualDemand});
+        }
         telemetry.row(row);
     }
     telemetry.finish();
@@ -307,7 +324,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 if (expected && actual && (*expected-*actual).Magnitude()<1e-6)
                 {
                     fixture="Native fixture saved and verified";
-                    if (test.trimTelemetry)
+                    if (test.trimTelemetry || test.aileronTelemetry)
                     {
                         auto& replay=spoilerAirframe(*destination);
                         replay.setFlightControlSettings(settings);
@@ -322,8 +339,12 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                                 recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||
                                 recorded.trimR->getDeflection()!=surfaces.trimR->getDeflection() ||
                                 recorded.elevatorL->getDeflection()!=surfaces.elevatorL->getDeflection() ||
-                                recorded.elevatorR->getDeflection()!=surfaces.elevatorR->getDeflection())
-                                fixture="Native pitch-surface read-back failed";
+                                recorded.elevatorR->getDeflection()!=surfaces.elevatorR->getDeflection() ||
+                                (test.aileronTelemetry &&
+                                    (recorded.aileronL->getDeflection()!=surfaces.aileronL->getDeflection() ||
+                                     recorded.aileronR->getDeflection()!=surfaces.aileronR->getDeflection() ||
+                                     static_cast<BAAirbus380JSONRigidBody&>(replay).aileronScheduleActive())))
+                                fixture="Native control-surface read-back failed";
                         }
                     }
                 }
