@@ -3125,3 +3125,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "MassPropertiesCalibration.inl"
 #include "GroundPhysicsCalibration.inl"
 #include "AirbusFlightControlCalibration.inl"
+#include "AirbusTrimPhaseCalibration.inl"
