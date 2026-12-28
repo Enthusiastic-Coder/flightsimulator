@@ -41,6 +41,7 @@ struct Reading
     double flapDeg = 0, slatDeg = 0;
     double casKnots = 0, mach = 0, stallKnots = 0, vlsKnots = 0;
     double zeroLiftDeg = 0, alphaProtDeg = 0, alphaMaxDeg = 0;
+    std::optional<double> sampledPeakAlphaDeg;
     std::optional<double> aoaDeg, currentFlapLimitKnots, vmaxKnots;
     // Computed whether or not the optional bands are shown.
     std::optional<double> estimatedProtKnots, estimatedMaxKnots;
@@ -49,8 +50,8 @@ struct Reading
 bool valid(const State& state);
 std::optional<double> liftSpeed(const State& state, double areaM2, double liftCoefficient, double tasFactor = 1.0);
 double maximumSpeed(const State& state, double vmo, double mmo, double vle, double mle, double flapLimit);
-void setAlphaSpeeds(const State& state, Reading& reading, double stallDeg, double minimumCas,
-                    double filterSeconds, const Reading* previous, double dt);
+void setAlphaEnvelope(Aircraft aircraft, const State& state, Reading& reading,
+                      double minimumCas, const Reading* previous, double dt);
 }
 
 // Previous alpha speeds are used for live display smoothing only. Pass nullptr

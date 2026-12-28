@@ -24,12 +24,7 @@ constexpr double nextVfeMinimumPressure = 46563.2;
 constexpr std::array<double, 6> vlsFactor{1.28, 1.23, 1.23, 1.23, 1.23, 1.23};
 constexpr double slatFactor = 1.22, flapTwoFactor = 1.42, flapThreeFactor = 1.34;
 
-// Configurable SIM-only margins below the existing low-speed reference stall
-// AoA, in CLEAN, 1, 1+F, 2, 3, FULL order. These are engineering estimates.
-// Airbus publishes how the cues behave, not the FAC's AoA schedules.
-constexpr std::array<double, 6> protMarginDeg{4, 4, 4, 4, 4, 4};
-constexpr std::array<double, 6> maxMarginDeg{2, 2, 2, 2, 2, 2};
-constexpr double alphaMinCas = 70, alphaFilterSeconds = 0.35;
+constexpr double alphaMinCas = 70;
 
 double actualProgress(double flap, double slat)
 {
@@ -82,10 +77,6 @@ std::optional<Reading> calculate(const State& state, const Reading* previous, do
     result.mach = state.mach;
     result.stallKnots = *stall;
     result.vlsKnots = *vls;
-    result.zeroLiftDeg = blend(configurations[a].zeroLiftDeg, configurations[b].zeroLiftDeg);
-    const double stallDeg = blend(configurations[a].stallDeg, configurations[b].stallDeg);
-    result.alphaProtDeg = stallDeg - blend(protMarginDeg[a], protMarginDeg[b]);
-    result.alphaMaxDeg = stallDeg - blend(maxMarginDeg[a], maxMarginDeg[b]);
     if (std::isfinite(state.aoaDeg))
         result.aoaDeg = state.aoaDeg;
 
@@ -128,7 +119,7 @@ std::optional<Reading> calculate(const State& state, const Reading* previous, do
         }
     }
 
-    FlightEnvelope::setAlphaSpeeds(state, result, stallDeg, alphaMinCas, alphaFilterSeconds, previous, dt);
+    FlightEnvelope::setAlphaEnvelope(FlightEnvelope::Aircraft::A320, state, result, alphaMinCas, previous, dt);
     return result;
 }
 }

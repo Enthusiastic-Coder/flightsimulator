@@ -23,8 +23,7 @@ constexpr double fl200PressurePa = 46563.2;
 // Areas are chord-projected, derived from the three trapezoids per side.
 constexpr double referenceAreaM2 = 845, modelWingAreaM2 = 927.2;
 constexpr double flapAreaFraction = 0.6112, slatAreaFraction = 0.6140;
-constexpr double meanIncidenceDeg = 4.33, sectionLiftSlope = 0.113;
-constexpr double sectionLiftAtZero = 0.28, sectionPeakLift = 1.65;
+constexpr double sectionPeakLift = 1.65;
 constexpr double finiteWingDivisor = 3.14159265358979323846 * 7.01 * 0.745;
 constexpr double profileCd0 = 0.005, profileDragK = 0.0015;
 // Equivalent flat-plate area for body, nacelles and tail. Engineering
@@ -32,14 +31,9 @@ constexpr double profileCd0 = 0.005, profileDragK = 0.0015;
 constexpr double nonWingDragAreaM2 = 6.3;
 constexpr double vlsFactor = 1.23;
 
-// Simulator-only body AoA margins below the estimated stall. These are
-// configurable calibration values independent of the A320 schedules.
-constexpr double alphaProtMarginDeg = 3.5, alphaMaxMarginDeg = 1.5;
-constexpr double alphaMinimumCas = 75, alphaFilterSeconds = 0.35;
+constexpr double alphaMinimumCas = 75;
 
-struct LiftEstimate { double peakCoefficient, zeroLiftDeg, stallDeg; };
-
-LiftEstimate estimateLift(double flap, double slat)
+double estimatePeakLift(double flap, double slat)
 {
     constexpr double radiansPerDegree = 0.017453292519943295;
     using namespace A380HighLiftAerodynamics;
@@ -49,9 +43,7 @@ LiftEstimate estimateLift(double flap, double slat)
         std::sin(configurations.back().slat * radiansPerDegree);
     const double liftIncrement = flapLiftAtFull * f + slatLiftAtFull * s;
     const double sectionPeak = sectionPeakLift + liftIncrement;
-    return {modelWingAreaM2 / referenceAreaM2 * sectionPeak / (1.0 + sectionPeak / finiteWingDivisor),
-            -(sectionLiftAtZero + liftIncrement) / sectionLiftSlope - meanIncidenceDeg,
-            cleanStallDegrees + flapStallShift * f + slatStallShift * s - meanIncidenceDeg};
+    return modelWingAreaM2 / referenceAreaM2 * sectionPeak / (1.0 + sectionPeak / finiteWingDivisor);
 }
 
 // Select the first detent that encompasses BOTH angles. This retains the
@@ -74,8 +66,8 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
     if (!cas || !FlightEnvelope::valid(state) || state.configuration >= static_cast<int>(configurations.size()))
         return std::nullopt;
 
-    const auto lift = estimateLift(state.flapDeg, state.slatDeg);
-    const auto stall = FlightEnvelope::liftSpeed(state, referenceAreaM2, lift.peakCoefficient);
+    const auto stall = FlightEnvelope::liftSpeed(state, referenceAreaM2,
+        estimatePeakLift(state.flapDeg, state.slatDeg));
     if (!stall)
         return std::nullopt;
 
@@ -88,9 +80,6 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
     result.mach = state.mach;
     result.stallKnots = *stall;
     result.vlsKnots = vlsFactor * *stall;
-    result.zeroLiftDeg = lift.zeroLiftDeg;
-    result.alphaProtDeg = lift.stallDeg - alphaProtMarginDeg;
-    result.alphaMaxDeg = lift.stallDeg - alphaMaxMarginDeg;
     if (std::isfinite(state.aoaDeg))
         result.aoaDeg = state.aoaDeg;
 
@@ -123,7 +112,7 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
         {
             const auto& reference = configurations[state.lever == 1 ? 0 : selected];
             const auto referenceStall = FlightEnvelope::liftSpeed(state, referenceAreaM2,
-                estimateLift(reference.flap, reference.slat).peakCoefficient);
+                estimatePeakLift(reference.flap, reference.slat));
             tape.manoeuvre = state.lever == 1 ? Manoeuvre::Slat : Manoeuvre::Flap;
             if (referenceStall)
             {
@@ -134,6 +123,6 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
         }
     }
 
-    FlightEnvelope::setAlphaSpeeds(state, result, lift.stallDeg, alphaMinimumCas, alphaFilterSeconds, previous, dt);
+    FlightEnvelope::setAlphaEnvelope(FlightEnvelope::Aircraft::A380, state, result, alphaMinimumCas, previous, dt);
     return result;
 }

@@ -32,7 +32,7 @@ struct State
     double nz=1, lateralG=0, mass=0, pitchInertia=0, rollInertia=0, yawInertia=0;
     double flap=0, slat=0, stabiliser=0;
     double alphaProt=0, alphaMax=0, vmax=0;
-    bool wow=false, gearOut=false, envelope=false, valid=false;
+    bool wow=false, gearOut=false, envelope=false, alphaEnvelope=false, valid=false;
     Axes actual;
 };
 
@@ -336,7 +336,7 @@ private:
     }
     static bool canUseAlpha(const State& state,const Settings& settings)
     {
-        return settings.alpha && state.valid && state.envelope && state.cas>42 && state.alphaMax>state.alphaProt;
+        return settings.alpha && state.valid && state.alphaEnvelope && state.cas>42 && state.alphaMax>state.alphaProt;
     }
     static bool availableAirData(const State& state)
     {

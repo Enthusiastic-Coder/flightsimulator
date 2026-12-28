@@ -333,10 +333,14 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         s.cas=FlightEnvelope::calibratedKnots(s.mach,s.pressure).value_or(0);
         if (reading && reading->vmaxKnots)
         {
-            s.alphaProt=reading->alphaProtDeg;
-            s.alphaMax=reading->alphaMaxDeg;
             s.vmax=*reading->vmaxKnots;
             s.envelope=true;
+        }
+        if (reading && reading->sampledPeakAlphaDeg)
+        {
+            s.alphaProt=reading->alphaProtDeg;
+            s.alphaMax=reading->alphaMaxDeg;
+            s.alphaEnvelope=true;
         }
         s.valid=std::isfinite(s.nz) && std::isfinite(s.lateralG) &&
             std::isfinite(s.qbar) && std::isfinite(s.pitch) && std::isfinite(s.bank) &&

@@ -608,7 +608,7 @@ void AerodynamicDiagnosticsWindow::buildOverview()
     });
     envelope->addWidget(_alphaAdvisory);
     note(tr("Speed tape values are simulator estimates. Configure simulator Normal Law independently under Flight Controls."), envelope);
-    _envelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 15, 140, 215);
+    _envelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 16, 140, 215);
     root->addStretch();
 }
 
@@ -1594,9 +1594,11 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
         row(_envelopeTable, 5, {tr("Estimated 1 g stall speed (kt)"), value(reading.stallKnots)});
         row(_envelopeTable, 6, {tr("Estimated VLS (kt)"), value(reading.vlsKnots)});
         row(_envelopeTable, 7, {tr("Actual body AoA (°)"), value(reading.aoaDeg)});
-        row(_envelopeTable, 8, {tr("Reference zero-lift AoA (°)"), value(reading.zeroLiftDeg)});
-        row(_envelopeTable, 9, {tr("Advisory Alpha Prot / Max AoA (°)"),
-            envelope ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg)) : unavailable});
+        row(_envelopeTable, 8, {tr("Reference zero-lift body AoA (°)"),
+            reading.sampledPeakAlphaDeg ? value(reading.zeroLiftDeg) : unavailable});
+        row(_envelopeTable, 9, {tr("Simulator Alpha Prot / Max body AoA (°)"),
+            reading.sampledPeakAlphaDeg ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg))
+                                        : unavailable});
         row(_envelopeTable, 10, {tr("Estimated Alpha Prot speed (kt)"), value(reading.estimatedProtKnots)});
         row(_envelopeTable, 11, {tr("Estimated Alpha Max speed (kt)"), value(reading.estimatedMaxKnots)});
         const QStringList configurations{tr("0"), tr("1"), tr("1+F"), tr("2"), tr("3"), tr("FULL")};
@@ -1605,6 +1607,8 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
         row(_envelopeTable, 13, {tr("Actual flap / slat (°)"),
             envelope ? tr("%1 / %2").arg(value(reading.flapDeg), value(reading.slatDeg)) : unavailable});
         row(_envelopeTable, 14, {tr("Current flap limit (kt)"), value(reading.currentFlapLimitKnots)});
+        row(_envelopeTable, 15, {tr("Sampled peak-lift body AoA (°)"),
+            reading.sampledPeakAlphaDeg ? value(reading.sampledPeakAlphaDeg) : tr("Outside sampled envelope")});
     }
 
     const bool liveSample = _sample && _sampleBody == _aircraft({});
@@ -2620,7 +2624,12 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         <<tr("Body rates (deg/s)                 %1").arg(axes({s.pitchRate,s.rollRate,s.yawRate}))
         <<tr("CAS / TAS (kt) and Mach            %1 / %2 / %3").arg(number(s.cas),number(s.tas/.514444),number(s.mach,3))
         <<tr("AoA / beta / alpha thresholds      %1 / %2 / %3 / %4 deg").arg(number(s.alpha),number(s.beta),
-                s.envelope ? number(s.alphaProt) : unavailable,s.envelope ? number(s.alphaMax) : unavailable)
+                s.alphaEnvelope ? number(s.alphaProt) : unavailable,s.alphaEnvelope ? number(s.alphaMax) : unavailable)
+        <<tr("Alpha availability / margin         %1   |   %2 deg")
+            .arg(d.alphaAvailable ? tr("Available") : tr("Unavailable"),
+                 s.alphaEnvelope ? number(s.alphaProt-s.alpha) : unavailable)
+        <<tr("Nose-down elevator travel left      %1 deg")
+            .arg(number(authority.elevatorTravel-s.actual.pitch))
         <<tr("Manual stabiliser / margin          %1 / %2 deg")
             .arg(number(s.stabiliser),number(10-std::abs(s.stabiliser)))
         <<tr("Limiters                          %1%2").arg(limits.isEmpty() ? tr("None") : limits.join(QStringLiteral(", ")),
