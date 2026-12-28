@@ -5,6 +5,7 @@
 #include "BA320RigidBody.h"
 #include "BA380RigidBody.h"
 #include "HarrierRigidBody.h"
+#include "EnvironmentWeather.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "A320HighLiftReference.h"
 #include "LongitudinalTrim.h"
@@ -551,6 +552,7 @@ public:
     virtual ~TestAirframe() = default;
     virtual bool ready() const = 0;
     virtual void setGroundSlope(double pitch,double bank) = 0;
+    virtual Weather& testAtmosphere() = 0;
     virtual JSONRigidBody& body() = 0;
     virtual Surfaces surfaces() = 0;
     virtual std::array<const AeroForceGenerator*, 4> geometry() const = 0;
@@ -584,6 +586,7 @@ public:
 
     bool ready() const override { return _ready; }
     void setGroundSlope(double pitch,double bank) override { _environment.setGroundSlope(pitch,bank); }
+    Weather& testAtmosphere() override { return _environment.atmosphere(); }
     JSONRigidBody& body() override { return *this; }
     Surfaces surfaces() override { return FlightCalibrationAccess::surfaces(*this); }
     std::array<const AeroForceGenerator*, 4> geometry() const override { return FlightCalibrationAccess::wings(*this); }
@@ -625,6 +628,7 @@ public:
     }
     void step(double dt) override
     {
+        _environment.atmosphere().advance(dt);
         advanceIsolatedFlightStep(*this, dt);
     }
     const AerodynamicSnapshot& snapshot() const override { return _capture.snapshot; }
@@ -3154,3 +3158,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "AirbusTrimPhaseCalibration.inl"
 #include "A380FlareResponse.inl"
 #include "A380AileronCalibration.inl"
+#include "AtmosphereCalibration.inl"

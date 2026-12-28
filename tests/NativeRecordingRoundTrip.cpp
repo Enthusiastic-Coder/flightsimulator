@@ -111,5 +111,43 @@ int main(int argc, char** argv)
         !independentReader.seek(.25) || received!=recorded ||
         !independentReader.seek(0) || received!=std::array<float,4>{1,2,-3,-4})
         return fail(QStringLiteral("Independent v7 channels or native seeking were incorrect."));
+    const auto bindWind = [&](FlightRecorder& recorder, Sample& sample, std::array<float,4>& angles,
+                              int& presentAngles, Vector3D& wind, double& seconds, int& presentWind) {
+        bindIndependent(recorder,sample,angles,presentAngles);
+        recorder.addOptionalDataRef(wind.x,false,8);
+        recorder.addOptionalDataRef(wind.y,false,8);
+        recorder.addOptionalDataRef(wind.z,false,8);
+        recorder.addOptionalDataRef(seconds,false,8);
+        recorder.addOptionalDataRef(presentWind,true,8);
+    };
+    FlightRecorder windWriter,windReader;
+    Sample windy,windDestination;
+    Vector3D wind,readWind;
+    double seconds=0,readSeconds=0;
+    int haveWind=0,readHaveWind=0;
+    bindWind(windReader,windDestination,received,receivedPresent,readWind,readSeconds,readHaveWind);
+    for (const auto& legacy : {path,extended})
+    {
+        const auto old=DataRecorder::inspect(legacy);
+        if (!old || !windReader.accepts(*old) || !windReader.load(legacy.toStdString()) ||
+            !windReader.seek(.125) || readHaveWind!=0 || !(readWind==Vector3D{}) || readSeconds!=0)
+            return fail(QStringLiteral("Legacy replay exposed fabricated wind data."));
+    }
+    bindWind(windWriter,windy,recorded,present,wind,seconds,haveWind);
+    wind={-7,0,2};
+    seconds=100;
+    haveWind=1;
+    windWriter.recordInitialSample();
+    wind={-11,4,-2};
+    seconds=100.25;
+    windWriter.record(.25);
+    const auto windyPath=directory.filePath(QStringLiteral("Windy flight.bin"));
+    if (!windWriter.save(windyPath,&error))
+        return fail(error);
+    const auto v8=DataRecorder::inspect(windyPath);
+    if (!v8 || v8->version!=8 || !windReader.accepts(*v8) || !windReader.load(windyPath.toStdString()) ||
+        !windReader.seek(.125) || !(readWind==Vector3D(-9,2,0)) || readSeconds!=100.125 || readHaveWind!=1 ||
+        !windReader.seek(0) || !(readWind==Vector3D(-7,0,2)) || readSeconds!=100)
+        return fail(QStringLiteral("v8 wind channels failed round trip and seek."));
     return 0;
 }

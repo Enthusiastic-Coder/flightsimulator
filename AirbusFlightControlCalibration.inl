@@ -364,7 +364,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                                 auto& reopened=static_cast<BAAirbus380JSONRigidBody&>(replay);
                                 for (std::size_t i=0;i<6;++i)
                                     anglesMatch &= original.aileron(i)->getDeflection()==reopened.aileron(i)->getDeflection();
-                                anglesMatch &= info->version==7 && reopened.aileronStates()[0].independentRecording;
+                                anglesMatch &= info->version>=7 && reopened.aileronStates()[0].independentRecording;
                             }
                             if (!sought || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
                                 recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||

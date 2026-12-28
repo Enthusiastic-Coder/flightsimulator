@@ -11,6 +11,7 @@ struct GroundCase
     bool antiSkid = true, takeoff = false, dump = false, schedule = false;
     double pitchSlope = 0, crossSlope = 0;
     bool normalLaw = false;
+    bool approachModes = false;
 };
 
 std::vector<GroundCase> groundCases(Aircraft type)
@@ -100,7 +101,8 @@ bool groundMathChecks()
 }
 
 void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool legacy,
-                 ValidationTable& manifest, ValidationTable& geometry, ValidationTable& performance)
+                 ValidationTable& manifest, ValidationTable& geometry, ValidationTable& performance,
+                 const Atmosphere::Settings& wind = {})
 {
     auto aircraft = create(type);
     if (!aircraft || !aircraft->ready())
@@ -108,6 +110,8 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
     auto& body = aircraft->body();
     body.reset();
     aircraft->setGroundSlope(test.pitchSlope,test.crossSlope);
+    auto& atmosphere=aircraft->testAtmosphere();
+    atmosphere.field().configure(wind,testOrigin,atmosphere.seconds());
     const auto aircraftName = QString::fromLatin1(profile(type).name);
     const auto id = QStringLiteral("%1_%2_%3_%4Hz").arg(aircraftName,test.name)
         .arg(test.mass,0,'f',0).arg(test.hz);
@@ -220,6 +224,8 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
         {
             auto settings=airbus->flightControlSettings();
             settings.law=AirbusFBW::Law::Normal;
+            settings.automaticTrim=test.approachModes;
+            settings.flare=test.approachModes;
             airbus->setFlightControlSettings(settings);
         }
         if (test.dump)

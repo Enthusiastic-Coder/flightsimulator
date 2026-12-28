@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QString>
 #include "tests/RuntimeLifecycleSmoke.h"
+#include "tests/RuntimeAtmosphereSmoke.h"
 #include <cstring>
 
 int main(int argc, char *argv[])
@@ -136,9 +137,17 @@ int main(int argc, char *argv[])
         QCoreApplication app(argc, argv);
         return FlightCalibration::runValidationBatch(app.arguments().at(2));
     }
+    if ((argc==2 && std::strcmp(argv[1],"--atmosphere-test")==0) ||
+        (argc==3 && std::strcmp(argv[1],"--atmosphere-validation")==0))
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runAtmosphereValidation(argc==3 ? app.arguments().at(2):QString(),argc==2);
+    }
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;
+    if (argc >= 4 && std::strcmp(argv[1],"--runtime-atmosphere-test")==0)
+        return runRuntimeAtmosphereSmoke(win,app.arguments().at(2),app.arguments().at(3),app.arguments().mid(4));
     if (argc == 3 && std::strcmp(argv[1], "--runtime-approach-test") == 0)
         return runRuntimeApproachSmoke(win, app.arguments().at(2));
     if (argc == 4 && std::strcmp(argv[1], "--runtime-lifecycle-test") == 0)

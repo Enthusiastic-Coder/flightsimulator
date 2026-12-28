@@ -285,6 +285,8 @@ if(BUILD_TESTING)
         FlightEnvelopeSpeeds.cpp A320FlightEnvelope.cpp A380FlightEnvelope.cpp)
     target_include_directories(FlightSimulatorAirbusFlightControlTest PRIVATE "${FLIGHTSIM_ROOT}")
     add_test(NAME FlightSimulator.AirbusFlightControl COMMAND FlightSimulatorAirbusFlightControlTest)
+    add_test(NAME FlightSimulator.AtmosphericWind COMMAND "$<TARGET_FILE:FlightSimulator>" --atmosphere-test)
+    set_tests_properties(FlightSimulator.AtmosphericWind PROPERTIES WORKING_DIRECTORY "${FLIGHTSIM_ROOT}")
     add_test(NAME FlightSimulator.GroundPhysics COMMAND "$<TARGET_FILE:FlightSimulator>" --ground-physics-test)
     set_tests_properties(FlightSimulator.GroundPhysics PROPERTIES WORKING_DIRECTORY "${FLIGHTSIM_ROOT}")
 	add_test(NAME FlightSimulator.MassProperties
