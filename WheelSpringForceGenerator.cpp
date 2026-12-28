@@ -2,6 +2,7 @@
 #include "WheelSpringForceGenerator.h"
 #include "SpringModel.h"
 #include "GSRigidBody.h"
+#include "WorldSystem.h"
 
 
 WheelSpringForceGenerator::WheelSpringForceGenerator()
@@ -9,9 +10,40 @@ WheelSpringForceGenerator::WheelSpringForceGenerator()
 	spring().setHasWheels(true);
 }
 
+void WheelSpringForceGenerator::onBeforeUpdate(Particle* p, double dt)
+{
+    SpringForceGenerator::onBeforeUpdate(p, dt);
+    if (spring().usesAircraftWheelContact() && !isActive(p))
+        spring().clearAircraftContact();
+}
+
 void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
 {
 	GSRigidBody* pBody = static_cast<GSRigidBody*>(p);
+    auto& wheel = spring();
+    if (wheel.usesAircraftWheelContact())
+    {
+        if (!getWorld() || dt <= 0)
+            return;
+        auto& surface = wheel.getHeightData();
+        const auto unloaded = wheel.aircraftUnloadedPoint(getContactPoint());
+        if (!getWorld()->getHeightFromPosition(pBody->toNonLocalTranslateFrame(unloaded), surface))
+        {
+            wheel.clearAircraftContact();
+            return;
+        }
+        const auto normal = QVRotate(~pBody->getGroundOrientation(),
+            QVRotate(surface.qNormal().toDouble(), Vector3D(0, 1, 0)));
+        const double clearance = surface.Height() + AircraftWheel::legacyHeightBias;
+        const auto patch = wheel.aircraftPatch(getContactPoint(), clearance, normal);
+        const auto velocity = pBody->getTotalBodyVelocity(patch) -
+                              pBody->toLocalGroundFrame(surface.Velocity());
+        const auto force = wheel.updateAircraftContact(dt, clearance, normal, velocity);
+        pBody->setBodyFrame();
+        pBody->applyForce(patch - pBody->cg(), force);
+        _appliedForce = force;
+        return;
+    }
 	QuarternionD qSteering = MathSupport<double>::MakeQHeading(spring().getLocalSteeringDirection() - pBody->getEuler().y);
 	spring().setSteeringOrientation(qSteering);
 	SpringForceGenerator::onApplyForce(p, dt);

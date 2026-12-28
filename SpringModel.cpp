@@ -31,6 +31,9 @@ SpringModel::SpringModel()
 void SpringModel::reset()
 {
     _tyreContact = {};
+    _aircraftContact = {};
+    _aircraftBrake = -1;
+    _aircraftSteering = 0;
 	_separator_velocity = 0.0;
 	_separator_distance = _spring_equilibrium;
 	_resting_mass_velocity = 0.0;
@@ -282,12 +285,18 @@ void SpringModel::setDrivingState(SpringModel::DrivingState d)
 
 void SpringModel::setSteeringAngle(double v)
 {
-    _steering_angle = v;
+    if (usesAircraftWheelContact())
+        _aircraftSteering = v;
+    else
+        _steering_angle = v;
 }
 
 void SpringModel::incrSteeringAngle(double diff)
 {
-    _steering_angle += diff;
+    if (usesAircraftWheelContact())
+        _aircraftSteering += diff;
+    else
+        _steering_angle += diff;
 }
 
 void SpringModel::setWheelSpeed(double v)
@@ -317,7 +326,7 @@ const Vector3D& SpringModel::getAppliedForce() const
 
 Vector3D SpringModel::getBodyForce()
 {
-	return QVRotate(~_qGround, _forceBody);
+	return usesAircraftWheelContact() ? _forceBody : QVRotate(~_qGround, _forceBody);
 }
 
 HeightData& SpringModel::getHeightData()
@@ -352,7 +361,8 @@ double SpringModel::getSteeringAngle()
 
 bool SpringModel::isGroundContact()
 {
-	return getHeightData().Height() <= 0.1;
+    return usesAircraftWheelContact() ? _aircraftContact.normal > 0.01 * _channel_mass * 9.80665
+                                      : getHeightData().Height() <= 0.1;
 }
 
 SpringModel::TyreContact SpringModel::takeTyreContact()
@@ -451,3 +461,84 @@ double SpringModel::getLocalSteeringDirection()
 
 //////////////////////////////////////////////////////////
 
+
+void SpringModel::configureAircraftWheel(const AircraftWheel::Parameters& parameters)
+{
+    _aircraftWheel = parameters;
+}
+
+Vector3D SpringModel::aircraftUnloadedPoint(const Vector3D& attachment) const
+{
+    return attachment + _spring_normal * _spring_length;
+}
+
+Vector3D SpringModel::aircraftPatch(const Vector3D& attachment, double clearance,
+                                    const Vector3D& normal) const
+{
+    const double projection = -(_spring_normal * normal);
+    const double compression = projection > 0.2
+        ? std::clamp(-clearance / projection, 0.0, aircraftStroke()) : 0.0;
+    return aircraftUnloadedPoint(attachment) - _spring_normal * compression;
+}
+
+void SpringModel::clearAircraftContact()
+{
+    _springForce = _normalMass = _dMaxFriction = 0;
+    _aircraftContact = {};
+    _forceBody.Reset();
+    _tyreContact = {};
+}
+
+Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const Vector3D& normal,
+                                             const Vector3D& velocity)
+{
+    auto& contact = _aircraftContact;
+    const double projection = -(_spring_normal * normal);
+    contact.compression = projection > 0.2 ? std::max(0.0, -clearance / projection) : 0.0;
+    contact.compressionRate = -(velocity * normal);
+    const double designLoad = 9.80665 * _channel_mass;
+    contact.normal = AircraftWheel::normalLoad(contact.compression * projection,
+        aircraftStroke(), contact.compressionRate, _spring_constant, _spring_friction, designLoad);
+    _separator_distance = _spring_length - std::min(contact.compression, aircraftStroke());
+    _springForce = contact.normal;
+    _normalMass = contact.normal / 9.80665;
+    contact.surfaceFriction = _aircraftWheel.friction * _surfaceGrip;
+    _dMaxFriction = contact.surfaceFriction * contact.normal;
+    const double forwardSpeed = -velocity.z;
+    if (_aircraftWheel.casterLimit == 0)
+    {
+        // Steering range tapers at runway speed; the rudder control path is
+        // unchanged. Fixed main assemblies receive a zero steering request.
+        const double blend = std::clamp((std::abs(forwardSpeed) - 5) / 27, 0.0, 1.0);
+        const double travel = 75 - 69 * blend;
+        const double target = std::clamp(_aircraftSteering, -travel, travel);
+        _steering_angle += std::clamp(target - _steering_angle, -65 * dt, 65 * dt);
+    }
+    else
+    {
+        // The free-castering nose wheel aligns to local motion. It trails
+        // straight as the aircraft slows; pilot rudder input doesn't steer it.
+        const double target = contact.normal > 0 && forwardSpeed > 0.3
+            ? std::clamp(RadiansToDegrees(std::atan2(velocity.x, forwardSpeed)),
+                -_aircraftWheel.casterLimit, _aircraftWheel.casterLimit) : 0;
+        _steering_angle += std::clamp(target - _steering_angle, -85 * dt, 85 * dt);
+    }
+    const auto heading = MathSupport<double>::MakeQHeading(_steering_angle);
+    const auto direction = QVRotate(heading, Vector3D(0, 0, -1));
+    const auto forward = (direction - normal * (direction * normal)).Unit();
+    const auto right = forward ^ normal;
+    contact.speed = velocity * forward;
+    contact.lateralSpeed = velocity * right;
+    contact.omega = -_wheel_linear_velocity / _wheel_radius;
+    contact.brakeRequest = _aircraftBrake >= 0 ? _aircraftBrake : (_DrivingState == DrivingState::BRAKE);
+    AircraftWheel::resolveTyre(contact, _aircraftWheel, dt, _wheel_radius, designLoad, _antiSkidEnabled);
+    _wheel_linear_velocity = -contact.omega * _wheel_radius;
+    onUpdateWheelRotation(dt);
+    const TyreContact visual{std::abs(contact.slip) * std::max(2.0, std::abs(contact.speed)),
+                             std::abs(contact.speed), contact.normal};
+    if (visual.slip * visual.speed * visual.load > _tyreContact.slip * _tyreContact.speed * _tyreContact.load)
+        _tyreContact = visual;
+    _velocityBody = velocity;
+    _forceBody = normal * contact.normal + forward * contact.longitudinal + right * contact.lateral;
+    return _forceBody;
+}

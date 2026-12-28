@@ -210,6 +210,11 @@ BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name, const std::
 	_right_back_wheel.spring().setRestitution(0.1f);
 	_right_back_wheel.spring().setWheelRadius(0.62);
 	_right_back_wheel.spring().calculateSpringConstant();
+    _front_wheel.spring().configureAircraftWheel({45, 0.74, 0.013, 0, 0, false});
+    for (auto* gear : {&_left_front_wheel, &_right_front_wheel})
+        gear->spring().configureAircraftWheel({145, 0.74, 0.013, 1.2, 0, true});
+    for (auto* gear : {&_left_back_wheel, &_right_back_wheel})
+        gear->spring().configureAircraftWheel({215, 0.74, 0.013, 1.2, 0, true});
     configureGearDrag(_airframeEffects.gearCd);
 
 
@@ -339,13 +344,18 @@ BAAirbus380JSONRigidBody::BAAirbus380JSONRigidBody(std::string name, const std::
 	addForceGenerators(calibrationGeometry);
 }
 
+void BAAirbus380JSONRigidBody::applyBrakes(bool enabled)
+{
+    _parkingBrake = enabled;
+    for (auto* main : {&_left_front_wheel, &_left_back_wheel, &_right_front_wheel, &_right_back_wheel})
+        main->spring().setAircraftBrake(enabled);
+}
+
 bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 {
     IJoystick *joy = _custom_fg.getJoystick();
 
-    double max_decel = 6.0f;
-    double max_accel = 6.0f;
-    max_decel = 12.0f;
+    double brake = _parkingBrake ? 1.0 : 0.0;
 
 
     /////////////TEST CODE///////////////////////
@@ -428,33 +438,8 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             //hydraulics().setDeflection( _right_tail_wing.controlSurface0(), deflection_r+diff );
         }
 
-        if( buttons & 2 ) //Regular Braking.
-        {
-            if( _front_wheel.spring().getWheelSpeed()  > 0 )
-                _front_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _front_wheel.spring().getWheelSpeed() ) );
-            else
-                _front_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_front_wheel.spring().getWheelSpeed()) ));
-
-            if( _left_front_wheel.spring().getWheelSpeed()  > 0 )
-                _left_front_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _left_front_wheel.spring().getWheelSpeed() ));
-            else
-                _left_front_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_left_front_wheel.spring().getWheelSpeed()) ) );
-
-            if (_left_back_wheel.spring().getWheelSpeed()  > 0)
-                _left_back_wheel.spring().incrWheelSpeed(- std::min(max_decel * dt, _left_back_wheel.spring().getWheelSpeed()));
-            else
-                _left_back_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_left_back_wheel.spring().getWheelSpeed())) );
-
-            if( _right_front_wheel.spring().getWheelSpeed()  > 0 )
-                _right_front_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _right_front_wheel.spring().getWheelSpeed() ) );
-            else
-                _right_front_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_right_front_wheel.spring().getWheelSpeed()) ) );
-
-            if (_right_back_wheel.spring().getWheelSpeed()  > 0)
-                _right_back_wheel.spring().incrWheelSpeed( - std::min(max_decel * dt, _right_back_wheel.spring().getWheelSpeed()) );
-            else
-                _right_back_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_right_back_wheel.spring().getWheelSpeed())) );
-        }
+        if (buttons & 2)
+            brake = std::max(brake, 0.45);
     }
 
     if( simulatorKeyDown(Qt::Key_3) )
@@ -556,7 +541,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     if( simulatorKeyDown(Qt::Key_7) )
     {
         _front_wheel.spring().incrSteeringAngle(- dt*30);
-        float deflection = _front_wheel.spring().getSteeringAngle() ;
+        float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
         _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
@@ -566,7 +551,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     if( simulatorKeyDown(Qt::Key_8) )
     {
         _front_wheel.spring().incrSteeringAngle(dt*30);
-        float deflection = _front_wheel.spring().getSteeringAngle() ;
+        float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
         _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
@@ -585,16 +570,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         //hydraulics().setDeflection( _right_tail_wing.controlSurface0(), 0.0f );
     }
 
-    if( simulatorKeyDown(Qt::Key_9) )
-    {
-        _front_wheel.spring().setWheelSpeed(-std::min(fabs(_front_wheel.spring().getWheelSpeed()-max_accel* dt),100.0) );
 
-        _left_front_wheel.spring().setWheelSpeed(-std::min(fabs(_left_front_wheel.spring().getWheelSpeed()-max_accel* dt),100.0));
-        _left_back_wheel.spring().setWheelSpeed(-std::min(fabs(_left_back_wheel.spring().getWheelSpeed() - max_accel* dt), 100.0));
-
-        _right_front_wheel.spring().setWheelSpeed(-std::min(fabs(_right_front_wheel.spring().getWheelSpeed()-max_accel* dt),100.0));
-        _right_back_wheel.spring().setWheelSpeed( -std::min(fabs(_right_back_wheel.spring().getWheelSpeed() - max_accel* dt), 100.0));
-    }
 
     if( simulatorKeyDown(Qt::Key_PageDown) )
     {
@@ -608,53 +584,16 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             _engine[i]._thrust_percent += dt * 20;
     }
 
-    if( _front_wheel.spring().getSteeringAngle() < -75 )
+    if( _front_wheel.spring().aircraftSteeringRequest() < -75 )
         _front_wheel.spring().setSteeringAngle(-75);
 
-    if( _front_wheel.spring().getSteeringAngle() > 75 )
+    if( _front_wheel.spring().aircraftSteeringRequest() > 75 )
         _front_wheel.spring().setSteeringAngle(75);
 
-    if( simulatorKeyDown(Qt::Key_B) )
-    {
-        if( simulatorKeyDown(Qt::Key_Shift) )
-        {
-            _left_front_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-            _left_back_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-
-            _right_front_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-            _right_back_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-        }
-        else
-        {
-            _front_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-
-            _left_front_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-            _left_back_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-
-            _right_front_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-            _right_back_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-
-            if( _left_front_wheel.spring().getWheelSpeed()  > 0 )
-                _left_front_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _left_front_wheel.spring().getWheelSpeed() ));
-            else
-                _left_front_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_left_front_wheel.spring().getWheelSpeed()) ));
-
-            if (_left_back_wheel.spring().getWheelSpeed()  > 0)
-                _left_back_wheel.spring().incrWheelSpeed( -std::min(max_decel * dt, _left_back_wheel.spring().getWheelSpeed()));
-            else
-                _left_front_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_left_back_wheel.spring().getWheelSpeed())));
-
-            if( _right_front_wheel.spring().getWheelSpeed()  > 0 )
-                _right_front_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _right_front_wheel.spring().getWheelSpeed() ));
-            else
-                _right_front_wheel.spring().incrWheelSpeed(std::min( max_decel * dt, (-_right_front_wheel.spring().getWheelSpeed()) ));
-
-            if (_right_back_wheel.spring().getWheelSpeed()  > 0)
-                _right_back_wheel.spring().incrWheelSpeed(- std::min(max_decel * dt, _right_back_wheel.spring().getWheelSpeed()));
-            else
-                _right_back_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_right_back_wheel.spring().getWheelSpeed())));
-        }
-    }
+    if (simulatorKeyDown(Qt::Key_B))
+        brake = std::max(brake, simulatorKeyDown(Qt::Key_Shift) ? 1.0 : 0.45);
+    for (auto* main : {&_left_front_wheel, &_left_back_wheel, &_right_front_wheel, &_right_back_wheel})
+        main->spring().setAircraftBrake(brake);
 
     for (int i = 0; i < 4; ++i)
     {
@@ -826,7 +765,8 @@ AirbusSpoilers::MainContact BAAirbus380JSONRigidBody::spoilerMainContact()
 {
     if (!_landingGear.state(false).downLocked())
         return {};
-    return {_left_front_wheel.spring().isGroundContact(),_right_front_wheel.spring().isGroundContact()};
+    return {_left_front_wheel.spring().isGroundContact() || _left_back_wheel.spring().isGroundContact(),
+            _right_front_wheel.spring().isGroundContact() || _right_back_wheel.spring().isGroundContact()};
 }
 
 bool BAAirbus380JSONRigidBody::mainGearOnGround()
@@ -863,7 +803,8 @@ AircraftExteriorPose BAAirbus380JSONRigidBody::exteriorPose()
                 continue;
 
             auto& bogie = pose.mainBogieSurfaces[i];
-            bogie.clearanceMetres = surface.Height();
+            bogie.clearanceMetres = surface.Height() +
+                (getState() == STATE::PLAYBACK ? 0.0 : AircraftWheel::legacyHeightBias);
             // Solve for the pitch that puts the bogie's fore-aft axis in the
             // local ground plane. The truck has no visual roll joint.
             const auto up = toLocalFrame(QVRotate(contact.makeQOrientation() * surface.qNormal().toDouble(),
@@ -910,6 +851,7 @@ void BAAirbus380JSONRigidBody::advanceHighLiftActuators(double dt)
 
 void BAAirbus380JSONRigidBody::reset()
 {
+    _parkingBrake = false;
     JSONRigidBody::reset();
     resetSpoilers();
     _landingGear.reset();

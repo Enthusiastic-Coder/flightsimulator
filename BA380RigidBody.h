@@ -100,6 +100,7 @@ public:
 
     bool onMouseWheel(int wheelDelta) override;
     bool onAsyncKeyPress(IScreenMouseInfo* scrn, float dt) override;
+    void applyBrakes(bool enabled) override;
     void clearMouseFlightCommands() override;
     void updateCameraView() override;
     void readRollPitchCommands(float& roll, float& pitch) override;
@@ -110,6 +111,7 @@ public:
     void setPower(float value) override;
  
 private:
+    bool _parkingBrake = false;
     friend struct FlightCalibrationAccess;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_front_wheel, &_right_front_wheel,
                                     &_left_back_wheel, &_right_back_wheel};

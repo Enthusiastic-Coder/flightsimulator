@@ -1,0 +1,96 @@
+#pragma once
+
+#include "WheelSpringForceGenerator.h"
+#include <vector>
+
+namespace AircraftWheel
+{
+struct StaticSupport
+{
+    Vector3D point;
+    double normal;
+};
+
+// Small-displacement heave, roll and pitch balance using the same spring
+// and progressive bump stop as the contact solver. Damping is absent at rest.
+inline std::vector<StaticSupport> staticSupport(
+    const std::vector<WheelSpringForceGenerator*>& wheels, const Vector3D& cg, double weight)
+{
+    if (wheels.size() < 3)
+        return {};
+    std::vector<StaticSupport> result;
+    result.reserve(wheels.size());
+    double stiffness = 0;
+    for (auto* wheel : wheels)
+    {
+        auto& spring = wheel->spring();
+        if (!spring.usesAircraftWheelContact())
+            return {};
+        stiffness += spring.aircraftSpringStiffness();
+        result.push_back({spring.aircraftUnloadedPoint(wheel->getContactPoint()),0});
+    }
+
+    double pose[]{weight/stiffness,0,0};
+    for (int iteration = 0; iteration < 12; ++iteration)
+    {
+        double jacobian[3][4]{};
+        jacobian[0][3] = weight;
+        bool supported = true;
+        for (std::size_t i = 0; i < result.size(); ++i)
+        {
+            const auto& point = result[i].point;
+            const auto& spring = wheels[i]->spring();
+            const double arm[] = {1, point.x-cg.x, point.z-cg.z};
+            const double stroke = spring.aircraftStroke();
+            const double compression = pose[0] + pose[1]*arm[1] + pose[2]*arm[2];
+            const double k = spring.aircraftSpringStiffness();
+            const double design = 9.80665*spring.channelMass();
+            const double force = normalLoad(compression,stroke,0,k,0,design);
+            const double bump = std::max(0.0,compression-0.8*stroke);
+            const double slope = force > 0 && force < 6*design ? k*(1+6*bump/stroke) : 0;
+            supported &= compression > 0 && compression < stroke;
+            result[i].normal = force;
+            for (int row = 0; row < 3; ++row)
+            {
+                jacobian[row][3] -= force*arm[row];
+                for (int col = 0; col < 3; ++col)
+                    jacobian[row][col] += slope*arm[row]*arm[col];
+            }
+        }
+        if (std::abs(jacobian[0][3]) < .001 && std::abs(jacobian[1][3]) < .01 &&
+            std::abs(jacobian[2][3]) < .01)
+        {
+            if (!supported)
+                return {};
+            for (auto& station : result)
+                station.point.y += pose[0] + pose[1]*(station.point.x-cg.x) + pose[2]*(station.point.z-cg.z);
+            return result;
+        }
+        for (int col = 0; col < 3; ++col)
+        {
+            int pivot = col;
+            for (int row = col+1; row < 3; ++row)
+                if (std::abs(jacobian[row][col]) > std::abs(jacobian[pivot][col]))
+                    pivot = row;
+            if (std::abs(jacobian[pivot][col]) < 1e-8)
+                return {};
+            for (int j = col; j < 4; ++j)
+                std::swap(jacobian[col][j],jacobian[pivot][j]);
+            const double scale = jacobian[col][col];
+            for (int j = col; j < 4; ++j)
+                jacobian[col][j] /= scale;
+            for (int row = 0; row < 3; ++row)
+            {
+                if (row == col)
+                    continue;
+                const double factor = jacobian[row][col];
+                for (int j = col; j < 4; ++j)
+                    jacobian[row][j] -= factor*jacobian[col][j];
+            }
+        }
+        for (int i = 0; i < 3; ++i)
+            pose[i] += jacobian[i][3];
+    }
+    return {};
+}
+}

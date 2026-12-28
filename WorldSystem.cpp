@@ -5,6 +5,7 @@
 #include "JSONRigidBodyCollection.h"
 #include "JSONRigidBody.h"
 #include "WorldSystem.h"
+#include "AircraftWheelStaticSupport.h"
 #include "AirportParking.h"
 #include "AudiA8RigidBody.h"
 #include "BA320RigidBody.h"
@@ -208,10 +209,16 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
         return spawn;
     }
 
-    std::vector<Vector3D> wheelContacts;
+    std::vector<WheelSpringForceGenerator*> wheels;
     for (const auto& entry : body._force_generator_map)
         if (auto* wheel = dynamic_cast<WheelSpringForceGenerator*>(entry.second))
-            wheelContacts.push_back(wheel->spring().equilibriumContactPosition(wheel->getContactPoint()));
+            wheels.push_back(wheel);
+    const auto support = AircraftWheel::staticSupport(wheels, body.cg(), body.getMass() * 9.80665);
+    const bool calibrated = !wheels.empty() && wheels.front()->spring().usesAircraftWheelContact();
+    std::vector<Vector3D> wheelContacts;
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+        wheelContacts.push_back(support.empty()
+            ? wheels[i]->spring().equilibriumContactPosition(wheels[i]->getContactPoint()) : support[i].point);
     if (wheelContacts.size() < 3)
         return spawn;
 
@@ -234,7 +241,8 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
             if (!_TerrainCollection.getHeightFromPosition(contact, surface) || !std::isfinite(surface.Height()))
                 return spawn;
             const auto local = QVRotate(~heading, offset);
-            samples[i] = Vector3D(local.x, -surface.Height(), local.z);
+            samples[i] = Vector3D(local.x, -surface.Height() -
+                (calibrated ? AircraftWheel::legacyHeightBias : 0), local.z);
             highestCorrection = std::max(highestCorrection, samples[i].y);
             lowestCorrection = std::min(lowestCorrection, samples[i].y);
             mean += samples[i];
@@ -246,7 +254,8 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
             if (highestCorrection - lowestCorrection > 0.15 ||
                 std::abs(spawn.attitude.x) > 12.0 || std::abs(spawn.attitude.z) > 12.0)
                 return spawn;
-            spawn.position._height += static_cast<float>(highestCorrection);
+            spawn.position._height += static_cast<float>(
+                calibrated ? 0.5 * (highestCorrection + lowestCorrection) : highestCorrection);
             spawn.status = Status::Ready;
             return spawn;
         }

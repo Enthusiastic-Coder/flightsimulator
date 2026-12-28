@@ -5,6 +5,7 @@
 class WheelSpringForceGenerator : public SpringForceGenerator
 {
 public:
+    void onBeforeUpdate(Particle* p, double dt) override;
 	FORCEGENERATOR_TYPE(Type_WheelSpringNormal)
 
 	WheelSpringForceGenerator();

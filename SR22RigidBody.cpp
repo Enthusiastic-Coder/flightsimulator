@@ -85,6 +85,9 @@ SR22RigidBody::SR22RigidBody(Airport airport)
         spring.setRestitution(0.1);
         spring.setContactFrictionCoefficient(20);
         spring.setWheelRadius(wheelRadii[i]);
+        spring.configureAircraftWheel(i == 0
+            ? AircraftWheel::Parameters{0.42, 0.68, 0.018, 0, 30, false}
+            : AircraftWheel::Parameters{0.86, 0.68, 0.018, 0.92, 0, false});
         spring.calculateSpringConstant();
         spring.reset();
         addForceGenerator(wheelNames[i], &wheel, 150);
@@ -526,16 +529,17 @@ bool SR22RigidBody::onAsyncKeyPress(IScreenMouseInfo* screen, float dt)
     hydraulics().setDeflection(rollSurface(_rightWing), -roll, tolerance);
     setPitchCommands(pitch,_trimCommand+trimRate*dt*axis(Qt::Key_BracketLeft,Qt::Key_BracketRight),false);
     hydraulics().setDeflection(pitchSurface(_fin), yaw);
-    _wheels[0].spring().setSteeringAngle(yaw);
-    const bool braking = _brakes || simulatorKeyDown(Qt::Key_B);
+    const bool brakeKey = simulatorKeyDown(Qt::Key_B);
+    const double brake = _brakes ? 1.0 : (brakeKey ? (simulatorKeyDown(Qt::Key_Shift) ? 1.0 : 0.45) : 0.0);
+    // B+7/8 supplies differential braking independently of aerodynamic rudder input.
+    const int differential = brakeKey && !_brakes ? axis(Qt::Key_7, Qt::Key_8) : 0;
     for (size_t i = 1; i < _wheels.size(); ++i)
-        _wheels[i].spring().setDrivingState(braking ? SpringModel::DrivingState::BRAKE : SpringModel::DrivingState::NEUTRAL);
+        _wheels[i].spring().setAircraftBrake(differential == 0 || (differential < 0 ? i == 1 : i == 2) ? brake : 0);
     return true;
 }
 
 void SR22RigidBody::clearMouseFlightCommands()
 {
-    _wheels[0].spring().setSteeringAngle(0.0f);
     hydraulics().setDeflection(rollSurface(_leftWing), 0.0f, 0.0f);
     hydraulics().setDeflection(rollSurface(_rightWing), 0.0f, 0.0f);
     setPitchCommands(0,_trimCommand,false);

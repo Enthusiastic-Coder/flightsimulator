@@ -1,6 +1,7 @@
 #pragma once
 
 #include "interfaces.h"
+#include "AircraftWheelContact.h"
 #include "FlightRecorder.h"
 #include <HeightData.h>
 #include <jibbs/vector/vector3.h>
@@ -74,6 +75,23 @@ public:
         double slip = 0, speed = 0, load = 0;
     };
     TyreContact takeTyreContact();
+    void configureAircraftWheel(const AircraftWheel::Parameters& parameters);
+    bool usesAircraftWheelContact() const { return _aircraftWheel.inertia > 0; }
+    const AircraftWheel::Contact& aircraftContact() const { return _aircraftContact; }
+    const AircraftWheel::Parameters& aircraftWheelParameters() const { return _aircraftWheel; }
+    bool aircraftAntiSkidEnabled() const { return _antiSkidEnabled; }
+    double aircraftSteeringRequest() const { return _aircraftSteering; }
+    void setAircraftBrake(double amount) { _aircraftBrake = std::clamp(amount, 0.0, 1.0); }
+    void setAircraftSurfaceGrip(double multiplier) { _surfaceGrip = std::clamp(multiplier, 0.05, 1.0); }
+    void setAircraftAntiSkid(bool enabled) { _antiSkidEnabled = enabled; }
+    Vector3D aircraftUnloadedPoint(const Vector3D& attachment) const;
+    Vector3D aircraftPatch(const Vector3D& attachment, double clearance, const Vector3D& normal) const;
+    Vector3D updateAircraftContact(double dt, double clearance, const Vector3D& normal,
+                                    const Vector3D& velocity);
+    void clearAircraftContact();
+    double aircraftSpringStiffness() const { return _spring_constant; }
+    double aircraftStroke() const { return _spring_length - _spring_minimum; }
+    double aircraftDamping() const { return _spring_friction; }
 	Vector3D separatorPosition(const Vector3D& contactPos) const;
     Vector3D equilibriumContactPosition(const Vector3D& attachment) const;
 
@@ -92,6 +110,12 @@ protected:
 
 private:
     TyreContact _tyreContact;
+    AircraftWheel::Parameters _aircraftWheel;
+    AircraftWheel::Contact _aircraftContact;
+    double _aircraftBrake = -1;
+    double _aircraftSteering = 0;
+    double _surfaceGrip = 1;
+    bool _antiSkidEnabled = true;
 	bool _bHasWheels;
 	double _channel_mass;
 	double _restitution;

@@ -171,6 +171,9 @@ BAAirbus320JSONRigidBody::BAAirbus320JSONRigidBody(std::string name) :
 
     _right_wheel.spring().calculateSpringConstant();
     _right_wheel.spring().setWheelRadius( 0.6363f );
+    _front_wheel.spring().configureAircraftWheel({26, 0.72, 0.014, 0, 0, false});
+    for (auto* gear : {&_left_wheel, &_right_wheel})
+        gear->spring().configureAircraftWheel({48, 0.72, 0.014, 1.15, 0, true});
     configureLandingGearDrag(landingGearDragCoefficient());
 
     //////////////////////////////////////////////
@@ -539,6 +542,7 @@ void BAAirbus320JSONRigidBody::updatePitchControls(double dt)
 
 void BAAirbus320JSONRigidBody::reset()
 {
+    _parkingBrake = false;
     _diagnosticRequested = false;
     _diagnosticReady = false;
     JSONRigidBody::reset();
@@ -723,35 +727,7 @@ void BAAirbus320JSONRigidBody::setPower(float value)
     }
 }
 
-void BAAirbus320JSONRigidBody::applyBrakes(float dt, bool bShift)
-{
-    double max_decel = 6.0f;
-    double max_accel = 6.0f;
-   // max_decel = 12.0f;
 
-    max_decel = 3.0f;
-
-    if( bShift )
-    {
-        _left_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-        _right_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-    }
-    else
-    {
-        _left_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-        _right_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-
-        if( _left_wheel.spring().getWheelSpeed()  > 0 )
-            _left_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _left_wheel.spring().getWheelSpeed() ));
-        else
-            _left_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_left_wheel.spring().getWheelSpeed()) ));
-
-        if( _right_wheel.spring().getWheelSpeed()  > 0 )
-            _right_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _right_wheel.spring().getWheelSpeed() ));
-        else
-            _right_wheel.spring().incrWheelSpeed(std::min( max_decel * dt, (-_right_wheel.spring().getWheelSpeed()) ) );
-    }
-}
 
 bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 {
@@ -759,9 +735,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     float elevatorCommand = 0.0f;
     int joystickTrim = 0;
 
-    double max_decel = 6.0f;
-    double max_accel = 6.0f;
-    max_decel = 12.0f;
+    double brake = _parkingBrake ? 1.0 : 0.0;
 
     /////////////TEST CODE///////////////////////
 #if defined DANGEROUS_CG_CHANGE
@@ -822,7 +796,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
             const int dwWord = joy->buttonFlagPressed();
             joystickTrim = static_cast<int>((dwWord & 4) != 0) - static_cast<int>((dwWord & 8) != 0);
             if( dwWord & 2) //Regular Braking.
-                applyBrakes(dt,false);
+                brake = std::max(brake, 0.45);
         }
     }
 
@@ -865,7 +839,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     if( simulatorKeyDown(Qt::Key_7) )
     {
         _front_wheel.spring().incrSteeringAngle( -dt*30 );
-        float deflection = _front_wheel.spring().getSteeringAngle() ;
+        float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
         _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
@@ -875,7 +849,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     if( simulatorKeyDown(Qt::Key_8) )
     {
         _front_wheel.spring().incrSteeringAngle( dt*30 );
-        float deflection = _front_wheel.spring().getSteeringAngle() ;
+        float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
         _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
@@ -890,12 +864,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), 0.0f );
     }
 
-    if( simulatorKeyDown(Qt::Key_9) )
-    {
-        _front_wheel.spring().setWheelSpeed(-std::min(fabs(_front_wheel.spring().getWheelSpeed()-max_accel* dt),100.0));
-        _left_wheel.spring().setWheelSpeed(-std::min(fabs(_left_wheel.spring().getWheelSpeed()-max_accel* dt),100.0));
-        _right_wheel.spring().setWheelSpeed(-std::min(fabs(_right_wheel.spring().getWheelSpeed()-max_accel* dt),100.0));
-    }
+
 
     if( simulatorKeyDown(Qt::Key_PageDown) )
         setPower(getPower(0) - dt * 20);
@@ -904,7 +873,9 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         setPower(getPower(0) + dt * 20);
 
     if( simulatorKeyDown(Qt::Key_B) )
-        applyBrakes(dt, simulatorKeyDown(Qt::Key_Shift));
+        brake = std::max(brake, simulatorKeyDown(Qt::Key_Shift) ? 1.0 : 0.45);
+    _left_wheel.spring().setAircraftBrake(brake);
+    _right_wheel.spring().setAircraftBrake(brake);
 
     if( isUsingMouse() )
     {
@@ -938,8 +909,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 #endif
 
 
-    if( _front_wheel.spring().getSteeringAngle() < -75 )	_front_wheel.spring().setSteeringAngle( -75);
-    if( _front_wheel.spring().getSteeringAngle() > 75 )	_front_wheel.spring().setSteeringAngle(75);
+    if( _front_wheel.spring().aircraftSteeringRequest() < -75 )	_front_wheel.spring().setSteeringAngle( -75);
+    if( _front_wheel.spring().aircraftSteeringRequest() > 75 )	_front_wheel.spring().setSteeringAngle(75);
 
     if (_trimInput != 0)
         _trimReset = false;
@@ -1017,16 +988,9 @@ void BAAirbus320JSONRigidBody::airFlapIncr(int incr)
 
 void BAAirbus320JSONRigidBody::applyBrakes(bool bApply)
 {
-    if( bApply)
-    {
-        _left_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-        _right_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-    }
-    else
-    {
-        _left_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-        _right_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-    }
+    _parkingBrake = bApply;
+    _left_wheel.spring().setAircraftBrake(bApply);
+    _right_wheel.spring().setAircraftBrake(bApply);
 }
 
 bool BAAirbus320JSONRigidBody::onSyncKeyPress()

@@ -116,7 +116,7 @@ public:
 	float getPowerOutput(int engine) override;
     void setPower(float value) override;
 
-    void applyBrakes(float dt, bool bShift);
+    bool _parkingBrake = false;
  
 private:
     friend class A320TrimAircraft;
