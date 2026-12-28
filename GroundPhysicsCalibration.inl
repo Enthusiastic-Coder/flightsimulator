@@ -10,6 +10,7 @@ struct GroundCase
     int seconds = 12, hz = 60;
     bool antiSkid = true, takeoff = false, dump = false, schedule = false;
     double pitchSlope = 0, crossSlope = 0;
+    bool normalLaw = false;
 };
 
 std::vector<GroundCase> groundCases(Aircraft type)
@@ -215,6 +216,12 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
     auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(&body);
     if (airbus)
     {
+        if (test.normalLaw)
+        {
+            auto settings=airbus->flightControlSettings();
+            settings.law=AirbusFBW::Law::Normal;
+            airbus->setFlightControlSettings(settings);
+        }
         if (test.dump)
             for (unsigned i=0;i<airbus->spoilerCount();++i)
                 airbus->setSpoilerRequest(i,1);
@@ -224,18 +231,21 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
             airbus->spoilerController().armed = true;
         }
     }
-    const bool fixture = !legacy && (test.name=="Wet" || (test.name=="Touchdown" && test.hz==60));
+    const bool fixture = test.normalLaw || (!legacy && (test.name=="Wet" || (test.name=="Touchdown" && test.hz==60)));
     if (fixture)
     {
         body.getFlightRecorder().reset();
         body.getFlightRecorder().recordInitialSample();
     }
-    ValidationTable telemetry(output,id,
+    const auto groundHeader=QStringLiteral(
         "time_s,speed_mps,vertical_mps,distance_m,lateral_m,pitch_deg,roll_deg,heading_deg,yaw_rate_deg_s,"
         "fx_N,fy_N,fz_N,mx_Nm,my_Nm,mz_Nm,engine_thrust_N,aero_lift_N,aero_drag_N,total_normal_N,"
         "assembly,expected_static_N,normal_N,compression_m,compression_rate_mps,wheel_rpm,slip,"
         "lateral_speed_mps,fx_tyre_N,fy_tyre_N,brake_request,brake_torque_Nm,brake_pressure,surface_mu,"
         "steering_request_deg,steering_deg,spoiler_eligible");
+    const auto columns=groundHeader+(test.normalLaw ? QStringLiteral(
+        ",fbw_phase,fbw_blend,fbw_flags,fbw_wow,pilot_pitch,elevator_target_deg,elevator_actual_deg") : QString{});
+    ValidationTable telemetry(output,id,columns.toLatin1().constData());
     double maxNormal=0,maxStroke=0,finalSpeed=test.speed,travel=0,minimumSpeed=test.speed;
     double firstContact=-1,airborneAfterContact=-1,stopped=-1;
     std::vector<double> elapsed;
@@ -248,6 +258,7 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
         const double seconds=tick*dt;
         double brake = test.brake;
         double steering = test.steering;
+        double elevator=0;
         if (test.name=="Taxi_release_restart")
         {
             body.setPower(seconds<3 || (seconds>10 && seconds<16) ? 0 : type==Aircraft::SR22 ? 14 : 25);
@@ -267,7 +278,9 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
                 // Verified by the baseline elevator-pulse responses. Positive
                 // elevator is nose-up on SR22 and nose-down on both Airbuses.
                 controls.elevator = type==Aircraft::SR22 ? 9 : -8;
-            aircraft->applyControls(controls,false);
+            elevator=controls.elevator;
+            if (!test.normalLaw)
+                aircraft->applyControls(controls,false);
         }
         if (rejected)
         {
@@ -283,8 +296,15 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
             {
                 Controls controls{};
                 controls.elevator = -6;
-                aircraft->applyControls(controls,false);
+                elevator=controls.elevator;
+                if (!test.normalLaw)
+                    aircraft->applyControls(controls,false);
             }
+        }
+        if (airbus && test.normalLaw)
+        {
+            const AirbusFBW::Axes axes{-elevator/airbus->flightControlParameters().elevatorTravel,0,0};
+            airbus->setFlightControlPilot({axes,axes,{}});
         }
         for (auto* wheel : wheels)
         {
@@ -362,6 +382,13 @@ void groundProbe(Aircraft type, const GroundCase& test, const QDir& output, bool
                 contact.lateralSpeed,contact.longitudinal,contact.lateral,contact.brakeRequest,contact.brakeTorque,
                 contact.brakePressure,contact.surfaceFriction,spring.aircraftSteeringRequest(),spring.getSteeringAngle(),
                 airbus && airbus->spoilerController().groundEligible ? 1.0 : 0.0});
+            if (airbus && test.normalLaw)
+            {
+                const auto& d=airbus->flightControlDiagnostic();
+                const auto& m=airbus->flightControlMeasurements();
+                numbers(values,{double(d.phase),d.blend,double(d.flags),d.wow ? 1. : 0.,
+                    airbus->flightControlPilot().processed.pitch,d.command.pitch,m.actual.pitch});
+            }
             telemetry.row(values);
         }
     }

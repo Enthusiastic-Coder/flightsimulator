@@ -8,6 +8,11 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && std::strcmp(argv[1],"--airbus-flight-controls")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runAirbusFlightControlBatch(app.arguments().at(2));
+    }
     const bool groundTest = argc==2 && std::strcmp(argv[1],"--ground-physics-test")==0;
     const bool groundLegacy = argc==3 && std::strcmp(argv[1],"--ground-calibration-legacy")==0;
     if (groundTest || groundLegacy || (argc==3 && std::strcmp(argv[1],"--ground-calibration")==0))
