@@ -41,6 +41,17 @@ const Resolution resolutions[] = {
 const char* cameraNames[] = {"Free", "External", "Cockpit", "Passenger", "Gear", "Chase", "Fixed chase", "Handheld"};
 const QString overlayKeys[] = {QStringLiteral("pfdOverlay"), QStringLiteral("ndOverlay"), QStringLiteral("ewdOverlay")};
 static_assert(std::size(cameraNames) == static_cast<int>(WorldSystem::CameraMode::Count));
+constexpr int mixIndex = static_cast<int>(WorldSystem::CameraMode::Count);
+
+constexpr WorldSystem::CameraMode mixCamera(qint64 frame, qint64 frames, int fps)
+{
+    using Mode = WorldSystem::CameraMode;
+    constexpr Mode angles[] = {Mode::Chase, Mode::Cockpit, Mode::ChaseRotate, Mode::Gear};
+    // Aim for six seconds per shot, distributing spare frames across the clip.
+    const auto shots = std::max<qint64>(2, (frames + 3 * fps) / (6 * fps));
+    const auto shot = static_cast<qint64>(double(frame) * shots / frames);
+    return angles[shot % std::size(angles)];
+}
 
 QString clockLabel(qint64 seconds)
 {
@@ -153,7 +164,11 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
                          QString::fromLatin1(leftSeat ? "LeftSeat" : cameraNames[i]));
     }
     const auto savedCamera = settings.value(QStringLiteral("camera"), int(camera)).toInt();
-    _camera->setCurrentIndex(static_cast<int>(WorldSystem::cameraModeFromSettings(savedCamera, camera)));
+    _camera->addItem(tr("Mix (automatic cuts)"), QStringLiteral("Mix"));
+    _camera->setItemData(mixIndex, tr("Cycles through Chase, Cockpit, Fixed chase and Gear about every 6 seconds. "
+                                     "Short clips use faster cuts."), Qt::ToolTipRole);
+    _camera->setCurrentIndex(settings.value(QStringLiteral("mix"), false).toBool() ? mixIndex :
+                             static_cast<int>(WorldSystem::cameraModeFromSettings(savedCamera, camera)));
     _framing = new QComboBox;
     _framing->addItems({tr("Native portrait"), tr("Landscape with blurred background"), tr("Centre crop")});
     _framing->setCurrentIndex(std::clamp(settings.value(QStringLiteral("framing"), 0).toInt(), 0, 2));
@@ -213,12 +228,11 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         _height->setEnabled(!size.isValid());
         _framing->setEnabled((_height->value() > _width->value() && !size.isValid()) || size.height() > size.width());
         const auto mode = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
-        _cockpit->setEnabled(mode == WorldSystem::CameraMode::Cockpit ||
+        _cockpit->setEnabled(_camera->currentIndex() == mixIndex || mode == WorldSystem::CameraMode::Cockpit ||
                              (hasLeftSeatCockpit && mode == WorldSystem::CameraMode::Passenger));
         for (auto* overlay : _instrumentOverlays)
             if (overlay)
-                overlay->setEnabled(_cockpit->isChecked() &&
-                    (mode == WorldSystem::CameraMode::Cockpit || mode == WorldSystem::CameraMode::Passenger));
+                overlay->setEnabled(_cockpit->isChecked() && _cockpit->isEnabled());
         if (_automaticPath)
             suggestPath();
     };
@@ -295,7 +309,9 @@ void ReplayVideoExportDialog::startExport()
     _options.start = _start->value();
     _options.end = _end->value();
     _options.fps = _fps->currentData().toInt();
-    _options.camera = static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
+    _options.mix = _camera->currentIndex() == mixIndex;
+    _options.camera = _options.mix ? WorldSystem::CameraMode::Chase :
+                                    static_cast<WorldSystem::CameraMode>(_camera->currentIndex());
     _options.framing = _options.size.height() > _options.size.width()
         ? static_cast<ReplayVideoOptions::Framing>(_framing->currentIndex()) : ReplayVideoOptions::Framing::Native;
     _options.cockpit = _cockpit->isEnabled() && _cockpit->isChecked();
@@ -372,7 +388,9 @@ void ReplayVideoExportDialog::startExport()
     settings.setValue(QStringLiteral("height"), _height->value());
     settings.setValue(QStringLiteral("fps"), _options.fps);
     settings.setValue(QStringLiteral("quality"), _quality->currentIndex());
-    settings.setValue(QStringLiteral("camera"), _camera->currentIndex());
+    settings.setValue(QStringLiteral("mix"), _options.mix);
+    if (!_options.mix)
+        settings.setValue(QStringLiteral("camera"), _camera->currentIndex());
     settings.setValue(QStringLiteral("framing"), _framing->currentIndex());
     settings.setValue(QStringLiteral("cockpit"), _cockpit->isChecked());
     for (int i = 0; i < 3; ++i)
@@ -445,7 +463,8 @@ void ReplayVideoExportDialog::pump()
         if (_process.bytesToWrite() > 0)
             return;
         const double seconds = _options.start + static_cast<double>(_frameIndex) / _options.fps;
-        _frame = _capture.frame(seconds, _failure);
+        const auto camera = _options.mix ? mixCamera(_frameIndex, _frames, _options.fps) : _options.camera;
+        _frame = _capture.frame(seconds, camera, _failure);
         if (!_failure.isEmpty())
         {
             _process.kill();

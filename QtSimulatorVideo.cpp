@@ -97,6 +97,16 @@ private:
     GLint _draw, _read, _program, _renderbuffer, _vao, _array, _elements, _pack, _unpack;
 };
 
+QSize sceneSize(const ReplayVideoOptions& options, int sceneHeight)
+{
+    const int width = options.size.width();
+    if (options.framing == ReplayVideoOptions::Framing::Native)
+        return {width, sceneHeight};
+    const int landscapeHeight = options.framing == ReplayVideoOptions::Framing::Crop
+        ? sceneHeight : std::max(1, qRound(width * 9.0 / 16.0));
+    return {qRound(landscapeHeight * 16.0 / 9.0), landscapeHeight};
+}
+
 void clearGlErrors()
 {
     for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; ++i) {}
@@ -160,7 +170,7 @@ void QtSimulatorWindow::showVideoExport()
         dynamic_cast<const TrackerAirbusRigidBody*>(body) != nullptr,
         ReplayVideoExportDialog::Capture{
             [this](const auto& options) { return beginVideoCapture(options); },
-            [this](double seconds, QString& error) { return captureVideoFrame(seconds, error); },
+            [this](double seconds, auto camera, QString& error) { return captureVideoFrame(seconds, camera, error); },
             [this] { endVideoCapture(); }
         });
     connect(_videoDialog.get(), &QDialog::finished, this, [this] { requestActivate(); });
@@ -184,17 +194,13 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     capture->options = options;
     capture->body = body;
     const int width = options.size.width(), height = options.size.height();
-    if (options.cockpit && WorldSystem::isCockpitCamera(options.camera, *body))
-        capture->panelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
+    if (options.cockpit && (options.mix || WorldSystem::isCockpitCamera(options.camera, *body)))
+        capture->cockpitPanelHeight = dynamic_cast<const AudiA8RigidBody*>(body)
             ? driverPanelHeight(width, height) : std::min(height / 2, qRound(width * 0.38));
+    // Allocate once for the largest shot. Cockpit shots use a smaller viewport.
+    capture->panelHeight = options.mix ? 0 : capture->cockpitPanelHeight;
     const int sceneHeight = height - capture->panelHeight;
-    capture->viewSize = {width, sceneHeight};
-    if (options.framing != ReplayVideoOptions::Framing::Native)
-    {
-        const int landscapeHeight = options.framing == ReplayVideoOptions::Framing::Crop
-            ? sceneHeight : std::max(1, qRound(width * 9.0 / 16.0));
-        capture->viewSize = {qRound(landscapeHeight * 16.0 / 9.0), landscapeHeight};
-    }
+    const QSize viewSize = sceneSize(options, sceneHeight);
     {
         const CaptureContext current(*this);
         if (!current.isCurrent())
@@ -207,8 +213,8 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
         glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxBuffer);
         glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
         const int limit = std::min(maxTexture, maxBuffer);
-        if (std::max({width, height, capture->viewSize.width(), capture->viewSize.height()}) > limit ||
-            qint64(capture->viewSize.width()) * capture->viewSize.height() > 8192LL * 4320)
+        if (std::max({width, height, viewSize.width(), viewSize.height()}) > limit ||
+            qint64(viewSize.width()) * viewSize.height() > 8192LL * 4320)
             return tr("This resolution and framing exceed the OpenGL capture limits. Choose a smaller size.");
 
         capture->readback = QImage(options.size, QImage::Format_RGBA8888);
@@ -218,7 +224,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
         QOpenGLFramebufferObjectFormat sceneFormat;
         sceneFormat.setInternalTextureFormat(GL_RGBA8);
         sceneFormat.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-        capture->scene = std::make_unique<QOpenGLFramebufferObject>(capture->viewSize, sceneFormat);
+        capture->scene = std::make_unique<QOpenGLFramebufferObject>(viewSize, sceneFormat);
         capture->output = std::make_unique<QOpenGLFramebufferObject>(options.size, QOpenGLFramebufferObject::NoAttachment, GL_TEXTURE_2D, GL_RGBA8);
         if (options.framing == ReplayVideoOptions::Framing::Blurred)
         {
@@ -232,15 +238,15 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
             capture.reset();
             return tr("OpenGL could not allocate the requested framebuffer.");
         }
-        const qint64 pixels = qint64(capture->viewSize.width()) * capture->viewSize.height();
+        const qint64 pixels = qint64(viewSize.width()) * viewSize.height();
         if (maxSamples > 1 && pixels <= 3840LL * 2160)
         {
             sceneFormat.setSamples(std::min(maxSamples, 4));
-            capture->multisample = std::make_unique<QOpenGLFramebufferObject>(capture->viewSize, sceneFormat);
+            capture->multisample = std::make_unique<QOpenGLFramebufferObject>(viewSize, sceneFormat);
             if (!capture->multisample->isValid() || capture->multisample->format().samples() < 2)
                 capture->multisample.reset();
         }
-        if (capture->panelHeight > 0 && _airbusDisplays.ready() && dynamic_cast<const TrackerAirbusRigidBody*>(body))
+        if (capture->cockpitPanelHeight > 0 && _airbusDisplays.ready() && dynamic_cast<const TrackerAirbusRigidBody*>(body))
         {
             auto displays = std::make_unique<AirbusCockpitDisplays>();
             displays->restore(_airbusDisplays.save());
@@ -287,7 +293,7 @@ QString QtSimulatorWindow::beginVideoCapture(const ReplayVideoOptions& options)
     return {};
 }
 
-QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
+QImage QtSimulatorWindow::captureVideoFrame(double seconds, WorldSystem::CameraMode camera, QString& error)
 {
     if (!_videoCapture)
     {
@@ -326,7 +332,16 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
     const auto utc = _environment.clock().isLive() ? capture.utc.addMSecs(qRound64(offset * 1000)) : capture.utc;
     _oceanSeconds = std::fmod(capture.oceanSeconds + offset, GibraltarOcean::period);
     _nUVOffset = capture.waterOffset + g_WaterFlow * static_cast<float>(offset);
-    _WorldSystem.updateCameraView();
+    if (_WorldSystem.curViewIdx() != static_cast<int>(camera))
+    {
+        _WorldSystem.selectCamera(camera);
+        _cockpitView = _WorldSystem.isCockpitCamera();
+        capture.panelHeight = _cockpitView ? capture.cockpitPanelHeight : 0;
+        _camera = Camera();
+    }
+    else
+        _WorldSystem.updateCameraView();
+    const QSize viewSize = sceneSize(capture.options, capture.options.size.height() - capture.panelHeight);
     _camera.setRemoteViewPtr(_WorldSystem.getCameraView());
     _camera.fastForwardLocalView();
     ensureCameraAboveGround();
@@ -337,7 +352,7 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
         error = tr("Could not bind the replay framebuffer.");
         return {};
     }
-    _videoViewport = capture.viewSize;
+    _videoViewport = viewSize;
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_FRAMEBUFFER_SRGB);
     glEnable(GL_DEPTH_TEST);
@@ -346,7 +361,7 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     const auto drift = _environmentClouds.drift();
-    if (!renderSceneFrame(capture.viewSize.width(), capture.viewSize.height(), 0, utc))
+    if (!renderSceneFrame(viewSize.width(), viewSize.height(), 0, utc))
     {
         _environmentClouds.setDrift(drift);
         if (capture.loading.elapsed() > 45000)
@@ -356,7 +371,7 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, QString& error)
     clearGlErrors();
     capture.loading.restart();
     capture.previousSeconds = seconds;
-    const QRect fullScene(QPoint(0, 0), capture.viewSize);
+    const QRect fullScene(QPoint(0, 0), viewSize);
     if (capture.multisample)
         blit(draw, fullScene, *capture.scene, fullScene, GL_NEAREST);
 

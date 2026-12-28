@@ -129,7 +129,7 @@ protected:
     float renderStepSeconds() const;
     void showVideoExport();
     QString beginVideoCapture(const ReplayVideoOptions& options);
-    QImage captureVideoFrame(double seconds, QString& error);
+    QImage captureVideoFrame(double seconds, WorldSystem::CameraMode camera, QString& error);
     void endVideoCapture();
     void RenderReflection();
     void RenderDepthTextures(int camID, QOpenGLTexture &shadowMap, QOpenGLTexture& colorMap, int offset, int size);
@@ -252,8 +252,7 @@ private:
         float waterOffset = 0;
         double seconds = 0, step = 0;
         std::optional<double> previousSeconds;
-        int panelHeight = 0;
-        QSize viewSize;
+        int panelHeight = 0, cockpitPanelHeight = 0;
         QImage readback;
         std::unique_ptr<AirbusCockpitDisplays> displays;
         std::unique_ptr<QOpenGLFramebufferObject> scene, multisample, output, blur;

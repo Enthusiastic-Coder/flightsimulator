@@ -28,6 +28,7 @@ struct ReplayVideoOptions
     double start = 0, end = 0;
     int fps = 60;
     WorldSystem::CameraMode camera = WorldSystem::CameraMode::Chase;
+    bool mix = false;
     Framing framing = Framing::Native;
     bool cockpit = true, info = false;
     std::array<bool, 3> instrumentOverlays{};
@@ -40,7 +41,7 @@ public:
     {
         std::function<QString(const ReplayVideoOptions&)> begin;
         // An empty image with no error means an asynchronous mesh is still loading.
-        std::function<QImage(double seconds, QString& error)> frame;
+        std::function<QImage(double seconds, WorldSystem::CameraMode camera, QString& error)> frame;
         std::function<void()> end;
     };
 
