@@ -33,6 +33,8 @@ struct PfdParameters
     IlsGuidance ils;
     FlightDirectorIndication flightDirector;
     std::optional<SpeedTapeEnvelope> speedEnvelope;
+    enum class FlightControlNotice { None, Direct, Normal, Alpha, AlphaAvailable, Overspeed, Limited };
+    FlightControlNotice flightControlNotice = FlightControlNotice::None;
 
     bool operator==(const PfdParameters &other) const noexcept;
 };

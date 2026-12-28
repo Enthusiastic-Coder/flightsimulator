@@ -1207,6 +1207,9 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _trackerAircraft.push_back(new BAAirbus320JSONRigidBody(gibraltar ? "BAA320:A320_LXGB" : "BAA320:A320_A_GIB"));
     _trackerAircraft.push_back(new BAAirbus380JSONRigidBody(gibraltar ? "BAA380:A380_LXGB" : "BAA380:A380_A_GIB"));
     for (auto* aircraft : _trackerAircraft)
+        if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(aircraft))
+            airbus->readFlightControlPreferences();
+    for (auto* aircraft : _trackerAircraft)
         _WorldSystem.addJSONBody(aircraft);
 
     _WorldSystem.addJSONBody(new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL"));
@@ -1973,6 +1976,25 @@ void QtSimulatorWindow::updateInstruments(float dt)
         const Vector3D& vel = pRigidBody->velocity();
 
         PfdParameters parameters;
+        if (const auto* airbus=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody);
+            airbus && airbus->getState()!=JSONRigidBody::STATE::PLAYBACK)
+        {
+            using Notice=PfdParameters::FlightControlNotice;
+            const auto& settings=airbus->flightControlSettings();
+            const auto& diagnostics=airbus->flightControlDiagnostic();
+            const auto& state=airbus->flightControlMeasurements();
+            if (settings.law==AirbusFBW::Law::Direct)
+                parameters.flightControlNotice=Notice::Direct;
+            else if (diagnostics.phase!=AirbusFBW::Phase::Flight)
+                parameters.flightControlNotice=Notice::Limited;
+            else if (diagnostics.flags & AirbusFBW::Alpha)
+                parameters.flightControlNotice=Notice::Alpha;
+            else if (diagnostics.flags & AirbusFBW::OverspeedAdvisory)
+                parameters.flightControlNotice=Notice::Overspeed;
+            else
+                parameters.flightControlNotice=settings.alpha && state.envelope && state.cas>=70
+                    ? Notice::AlphaAvailable : Notice::Normal;
+        }
         parameters.pitchDegrees = -euler.x;
         parameters.bankDegrees = euler.z;
         parameters.headingDegrees = std::fmod(euler.y, 360.0);

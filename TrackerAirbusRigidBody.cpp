@@ -5,6 +5,9 @@
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AirProperties.h"
 #include "WorldSystem.h"
+#include "AircraftLandingGear.h"
+#include "FlightEnvelopeSpeeds.h"
+#include <QSettings>
 
 namespace
 {
@@ -183,4 +186,174 @@ std::optional<BoundingBox> TrackerAirbusRigidBody::renderBounds() const
 void TrackerAirbusRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMapCount)
 {
     _exterior.render(*renderer, exteriorPose(), shadowMapCount);
+}
+
+const AirbusFBW::Parameters& TrackerAirbusRigidBody::flightControlParameters() const
+{
+    return _type==TrackerAircraftExterior::Type::A380 ? AirbusFBW::a380 : AirbusFBW::a320;
+}
+
+void TrackerAirbusRigidBody::onInitialise(WorldSystem* world)
+{
+    JSONRigidBody::onInitialise(world);
+    _flightWorld=world;
+}
+
+void TrackerAirbusRigidBody::resetFlightControl()
+{
+    _fbw.reset();
+    _fbwMeasurements={};
+    _fbwPilot={};
+    _fbwHasSample=false;
+}
+
+void TrackerAirbusRigidBody::reset()
+{
+    JSONRigidBody::reset();
+    resetFlightControl();
+}
+
+void TrackerAirbusRigidBody::playbackStateChanged()
+{
+    resetSpoilers();
+    resetFlightControl();
+    if (getState()==STATE::PLAYBACK)
+        _fbw.inhibit(AirbusFBW::Phase::Replay);
+}
+
+void TrackerAirbusRigidBody::setControlledElevator(const FlightControlSurfaces& surfaces,float target)
+{
+    hydraulics().setDeflection(surfaces.elevatorL,target,0);
+    hydraulics().setDeflection(surfaces.elevatorR,target,0);
+}
+
+void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings& settings)
+{
+    if (_fbwSettings.law!=settings.law)
+    {
+        if (getState()==STATE::PLAYBACK)
+            return;
+        // Seed the existing actuator targets at the current positions when
+        // releasing the FBW writer. New manual input owns the next Direct target.
+        if (settings.law==AirbusFBW::Law::Direct)
+        {
+            const auto s=controlledSurfaces();
+            setControlledElevator(s,s.elevatorL->getDeflection());
+            for (auto* axis:{s.aileronL,s.aileronR,s.rudder})
+                hydraulics().setDeflection(axis,axis->getDeflection(),0);
+        }
+        resetFlightControl();
+    }
+    _fbwSettings=settings;
+}
+
+void TrackerAirbusRigidBody::readFlightControlPreferences()
+{
+    QSettings settings;
+    settings.beginGroup(&flightControlParameters()==&AirbusFBW::a380 ?
+        QStringLiteral("AirbusFBW/A380") : QStringLiteral("AirbusFBW/A320"));
+    _fbwSettings={settings.value(QStringLiteral("normal"),false).toBool() ? AirbusFBW::Law::Normal : AirbusFBW::Law::Direct,
+        settings.value(QStringLiteral("alpha"),true).toBool(),settings.value(QStringLiteral("load"),true).toBool(),
+        settings.value(QStringLiteral("pitch"),true).toBool(),settings.value(QStringLiteral("bank"),true).toBool(),
+        settings.value(QStringLiteral("yaw"),true).toBool(),settings.value(QStringLiteral("coordination"),true).toBool()};
+    _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
+}
+
+void TrackerAirbusRigidBody::saveFlightControlPreferences() const
+{
+    QSettings settings;
+    settings.beginGroup(&flightControlParameters()==&AirbusFBW::a380 ?
+        QStringLiteral("AirbusFBW/A380") : QStringLiteral("AirbusFBW/A320"));
+    settings.setValue(QStringLiteral("normal"),normalFlightControl());
+    settings.setValue(QStringLiteral("alpha"),_fbwSettings.alpha);
+    settings.setValue(QStringLiteral("load"),_fbwSettings.load);
+    settings.setValue(QStringLiteral("pitch"),_fbwSettings.pitch);
+    settings.setValue(QStringLiteral("bank"),_fbwSettings.bank);
+    settings.setValue(QStringLiteral("yaw"),_fbwSettings.yaw);
+    settings.setValue(QStringLiteral("coordination"),_fbwSettings.coordination);
+    settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
+}
+
+void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
+{
+    JSONRigidBody::onBeforeUpdate(dt);
+    if (!normalFlightControl() || !_flightWorld || getState()==STATE::PLAYBACK || !std::isfinite(dt) || dt<=0)
+        return;
+
+    const auto surfaces=controlledSurfaces();
+    const auto configuration=controlConfiguration();
+    const auto rates=angularVelocity();
+    const auto attitude=getEuler();
+    auto* weather=_flightWorld->getWeather();
+    const auto air=toLocalFrame(velocity())-(weather ?
+        toLocalGroundFrame(weather->getWindFromPosition(cg())) : Vector3D{});
+    const auto force=isLocalFrame() ? getForce() : toLocalFrame(getForce());
+    const auto gravityVector=toLocalFrame(position().Unit()*gravity().Magnitude());
+    auto& s=_fbwMeasurements;
+    s={};
+    s.mass=getMass();
+    s.tas=air.Magnitude();
+    const auto altitude=Height();
+    const auto sound=AirProperties::SpeedOfSound(altitude,0);
+    const auto density=AirProperties::Density(altitude);
+    s.mach=s.tas/sound;
+    s.pressure=AirProperties::Pressure(altitude);
+    s.qbar=.5*density*s.tas*s.tas;
+    s.pitch=-attitude.x;
+    s.bank=attitude.z;
+    s.pitchRate=RadiansToDegrees(rates.x);
+    s.rollRate=RadiansToDegrees(-rates.z);
+    s.yawRate=RadiansToDegrees(-rates.y);
+    s.flap=configuration.flap;
+    s.slat=configuration.slat;
+    s.gearOut=!landingGearState().upLocked();
+    s.wow=mainGearOnGround() || configuration.noseLoaded;
+    s.actual={surfaces.elevatorL->getDeflection(),surfaces.aileronL->getDeflection(),surfaces.rudder->getDeflection()};
+    s.stabiliser=surfaces.stabiliser->getDeflection();
+    s.pitchInertia=inertiaMatrix().e11;
+    s.yawInertia=inertiaMatrix().e22;
+    s.rollInertia=inertiaMatrix().e33;
+    if (s.mass>0 && s.tas>0 && -air.z>0)
+    {
+        s.alpha=RadiansToDegrees(std::atan2(-air.y,-air.z));
+        s.beta=RadiansToDegrees(std::asin(std::clamp(air.x/s.tas,-1.0,1.0)));
+        const auto specific=(force/s.mass+gravityVector)/9.80665;
+        // Previous completed force step includes gravity. The first cycle
+        // after reset/trim has no force history, so start the filter at 1 g.
+        s.nz=_fbwHasSample ? specific.y : 1.0;
+        s.lateralG=_fbwHasSample ? specific.x : 0.0;
+        const FlightEnvelope::State envelope{s.mass,s.mach,s.pressure,density,sound,s.alpha,
+            configuration.lever,configuration.detent,s.flap,s.slat,s.gearOut,!s.wow,false};
+        const auto reading=&flightControlParameters()==&AirbusFBW::a380 ?
+            A380FlightEnvelope::calculate(envelope) : A320FlightEnvelope::calculate(envelope);
+        s.cas=FlightEnvelope::calibratedKnots(s.mach,s.pressure).value_or(0);
+        if (reading && reading->vmaxKnots)
+        {
+            s.alphaProt=reading->alphaProtDeg;
+            s.alphaMax=reading->alphaMaxDeg;
+            s.vmax=*reading->vmaxKnots;
+            s.envelope=true;
+        }
+        s.valid=std::isfinite(s.nz) && std::isfinite(s.lateralG) &&
+            std::isfinite(s.qbar) && std::isfinite(s.pitch) && std::isfinite(s.bank) &&
+            std::isfinite(s.pitchRate) && std::isfinite(s.rollRate) && std::isfinite(s.yawRate) &&
+            s.pitchInertia>0 && s.rollInertia>0 && s.yawInertia>0;
+    }
+    _fbwHasSample=true;
+    // Isolated calibration worlds have no selected vehicle. In the live
+    // world only the selected aircraft retains the player's input.
+    auto* selected=_flightWorld->focusedRigidBody();
+    if (selected && selected!=this)
+        _fbwPilot={};
+    auto pilot=_fbwPilot;
+    const auto& params=flightControlParameters();
+    pilot.directDegrees.pitch=-AirbusFBW::stick(pilot.processed.pitch)*params.elevatorTravel;
+    pilot.directDegrees.roll=AirbusFBW::stick(pilot.processed.roll)*params.aileronTravel;
+    pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
+    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings);
+    setControlledElevator(surfaces,static_cast<float>(command.pitch));
+    hydraulics().setDeflection(surfaces.aileronL,static_cast<float>(command.roll),0);
+    hydraulics().setDeflection(surfaces.aileronR,static_cast<float>(-command.roll),0);
+    hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);
+    setSpoilerRollInputRange(params.aileronTravel);
 }

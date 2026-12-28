@@ -545,7 +545,7 @@ void BAAirbus320JSONRigidBody::reset()
     _parkingBrake = false;
     _diagnosticRequested = false;
     _diagnosticReady = false;
-    JSONRigidBody::reset();
+    TrackerAirbusRigidBody::reset();
     resetSpoilers();
     _landingGear.reset();
     _highLift = {};
@@ -563,6 +563,24 @@ AirbusSpoilers::MainContact BAAirbus320JSONRigidBody::spoilerMainContact()
     if (!_landingGear.state(false).downLocked())
         return {};
     return {_left_wheel.spring().isGroundContact(),_right_wheel.spring().isGroundContact()};
+}
+
+TrackerAirbusRigidBody::FlightControlSurfaces BAAirbus320JSONRigidBody::controlledSurfaces()
+{
+    return {_left_tail_wing.element(0)->controlSurfaceN(0),_right_tail_wing.element(0)->controlSurfaceN(0),
+            _left_wing.element(0)->controlSurfaceN(0),_right_wing.element(0)->controlSurfaceN(0),
+            _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0()};
+}
+
+TrackerAirbusRigidBody::FlightControlConfiguration BAAirbus320JSONRigidBody::controlConfiguration()
+{
+    return {_highLift.lever,_highLift.configuration,_highLift.flap,_highLift.slat,
+            _landingGear.state(false).downLocked() && _front_wheel.spring().isGroundContact()};
+}
+
+void BAAirbus320JSONRigidBody::setControlledElevator(const FlightControlSurfaces&,float target)
+{
+    _elevatorCommand=target;
 }
 
 bool BAAirbus320JSONRigidBody::mainGearOnGround()
@@ -732,6 +750,12 @@ void BAAirbus320JSONRigidBody::setPower(float value)
 bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 {
     IJoystick *joy = _custom_fg.getJoystick();
+    const bool normal=normalFlightControl();
+    AirbusFBW::Pilot pilot;
+    const auto directTarget=[&](AeroControlSurface* surface,float angle,float tolerance=Hydraulics::defaultTolerance) {
+        if (!normal)
+            hydraulics().setDeflection(surface,angle,tolerance);
+    };
     float elevatorCommand = 0.0f;
     int joystickTrim = 0;
 
@@ -783,11 +807,12 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 #endif
         setPower(getPower(0) - fThrust);
 
+        pilot.raw=pilot.processed={fPitch,fAileron,fYaw};
         _front_wheel.spring().setSteeringAngle(fYaw * 55.0f);
-        hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f );
+        directTarget(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f );
 
-        hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), fAileron * 15.0f );
-        hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), -fAileron * 15.0f );
+        directTarget( _left_wing.element(0)->controlSurfaceN(0), fAileron * 15.0f );
+        directTarget( _right_wing.element(0)->controlSurfaceN(0), -fAileron * 15.0f );
 
         elevatorCommand = -fPitch * 20.0f;
 
@@ -806,7 +831,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         - static_cast<int>(simulatorKeyDown(SimulatorShortcuts::a320TrimDown));
     const bool resetTrim = control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral);
 
-    if( simulatorKeyDown(Qt::Key_5) )
+    if( !normal && simulatorKeyDown(Qt::Key_5) )
     {
         float deflection_l = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
         deflection_l -= dt * 30;
@@ -821,7 +846,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         _right_wing.element(0)->controlSurfaceN(0)->setDeflection(deflection_r);
     }
 
-    if( simulatorKeyDown(Qt::Key_6) )
+    if( !normal && simulatorKeyDown(Qt::Key_6) )
     {
         float deflection_l = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
         deflection_l += dt * 30;
@@ -842,7 +867,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
-        _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
+        if (!normal)
+            _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
 
     }
 
@@ -852,16 +878,17 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         float deflection = _front_wheel.spring().aircraftSteeringRequest() ;
         if( deflection < -25 )	deflection = -25;
         if( deflection > 25 )	deflection = 25;
-        _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
+        if (!normal)
+            _vertical_tail.element(0)->controlSurfaceN(0)->setDeflection(deflection);
     }
 
     if (!control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral))
     {
         _front_wheel.spring().setSteeringAngle(0.0f);
 
-        hydraulics().setDeflection( _left_wing.element(0)->controlSurfaceN(0), 0.0f );
-        hydraulics().setDeflection( _right_wing.element(0)->controlSurfaceN(0), 0.0f );
-        hydraulics().setDeflection( _vertical_tail.element(0)->controlSurfaceN(0), 0.0f );
+        directTarget( _left_wing.element(0)->controlSurfaceN(0), 0.0f );
+        directTarget( _right_wing.element(0)->controlSurfaceN(0), 0.0f );
+        directTarget( _vertical_tail.element(0)->controlSurfaceN(0), 0.0f );
     }
 
 
@@ -880,11 +907,14 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
     if( isUsingMouse() )
     {
         const auto& input = scrn->mouseFlightInput();
+        pilot.raw={input.normalised.pitch,input.normalised.roll,0};
+        pilot.processed=input.suppressed ? AirbusFBW::Axes{} :
+            AirbusFBW::Axes{input.processed.pitch,input.processed.roll,0};
         const float aileron = static_cast<float>(input.processed.roll * mouseAileronLimit);
         setSpoilerRollInputRange(mouseAileronLimit);
         const float pitch = static_cast<float>(input.processed.pitch * elevatorLimit);
-        hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
-        hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
+        directTarget(_left_wing.element(0)->controlSurfaceN(0), aileron, 0.0f);
+        directTarget(_right_wing.element(0)->controlSurfaceN(0), -aileron, 0.0f);
         elevatorCommand = pitch;
 
         // Retain the aircraft's existing mouse steering and rudder mapping.
@@ -893,7 +923,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
         scrn->GetScreenDims(width, height);
         const float steering = input.suppressed ? 0.0f : (x - width / 2) / 20.0f;
         _front_wheel.spring().setSteeringAngle(steering);
-        hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),
+        directTarget(_vertical_tail.element(0)->controlSurfaceN(0),
             std::clamp(steering / 8.0f, -25.0f, 25.0f));
     }
     if (!control && direction != 0)
@@ -914,12 +944,36 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
     if (_trimInput != 0)
         _trimReset = false;
-    _elevatorCommand = std::isfinite(elevatorCommand) ? std::clamp(elevatorCommand, -elevatorLimit, elevatorLimit) : 0.0f;
+    if (!normal)
+        _elevatorCommand = std::isfinite(elevatorCommand) ? std::clamp(elevatorCommand, -elevatorLimit, elevatorLimit) : 0.0f;
+    if (normal)
+    {
+#ifdef WIN32
+        const auto axis=[](Qt::Key positive,Qt::Key negative) {
+            return int(simulatorKeyDown(positive))-int(simulatorKeyDown(negative));
+        };
+        if (const int roll=axis(Qt::Key_6,Qt::Key_5))
+            pilot.raw.roll=pilot.processed.roll=roll;
+        if (const int yaw=axis(Qt::Key_8,Qt::Key_7))
+            pilot.raw.yaw=pilot.processed.yaw=yaw;
+        if (!control && direction)
+            pilot.raw.pitch=pilot.processed.pitch=-direction;
+        if (!control && simulatorKeyDown(SimulatorShortcuts::a320TrimNeutral))
+            pilot={};
+#endif
+        setFlightControlPilot(pilot);
+    }
     return true;
 }
 
 void BAAirbus320JSONRigidBody::clearMouseFlightCommands()
 {
+    setFlightControlPilot({});
+    if (normalFlightControl())
+    {
+        _front_wheel.spring().setSteeringAngle(0.0f);
+        return;
+    }
     _elevatorCommand = 0.0f;
     _front_wheel.spring().setSteeringAngle(0.0f);
     hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);

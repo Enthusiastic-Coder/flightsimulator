@@ -94,7 +94,8 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && slipSkidG == other.slipSkidG
         && ils == other.ils
         && flightDirector == other.flightDirector
-        && speedEnvelope == other.speedEnvelope;
+        && speedEnvelope == other.speedEnvelope
+        && flightControlNotice == other.flightControlNotice;
 }
 
 void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
@@ -123,7 +124,21 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
     drawIls(painter, parameters.ils);
     drawHeading(painter, parameters);
     drawModesSeparatorLines(painter);
-
+    using Notice=PfdParameters::FlightControlNotice;
+    if (parameters.flightControlNotice!=Notice::None)
+    {
+        static const QFont modeFont=cockpitDisplayFont(12);
+        painter.setFont(modeFont);
+        const auto mode=parameters.flightControlNotice;
+        const bool warning=mode==Notice::Alpha || mode==Notice::Overspeed || mode==Notice::Limited;
+        painter.setPen(warning ? QColor(255,190,80) : QColor(98,217,233));
+        const QString label=mode==Notice::Direct ? QStringLiteral("DIRECT") :
+            mode==Notice::Limited ? QStringLiteral("NORMAL / SURFACE CONTROL") :
+            mode==Notice::Alpha ? QStringLiteral("NORMAL / ALPHA LIMIT") :
+            mode==Notice::Overspeed ? QStringLiteral("NORMAL / OVERSPEED") :
+            mode==Notice::AlphaAvailable ? QStringLiteral("NORMAL / ALPHA AVAIL") : QStringLiteral("NORMAL");
+        painter.drawText(QRectF(0,6,DesignSize,18),Qt::AlignHCenter|Qt::AlignVCenter,label);
+    }
     painter.restore();
 }
 

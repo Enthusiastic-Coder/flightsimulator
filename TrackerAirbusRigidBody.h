@@ -4,6 +4,7 @@
 #include "TrackerAircraftExterior.h"
 #include "AeroControlSurface.h"
 #include "AirbusSpoilerController.h"
+#include "AirbusFlightControl.h"
 
 struct LandingGearState;
 class AeroForceGenerator;
@@ -25,6 +26,18 @@ public:
     const AirbusSpoilers::Parameters& spoilerModel() const { return _spoilerModel; }
     AirbusSpoilers::Controller& spoilerController() { return _spoilerController; }
     void setSpoilerSchedulingActive(bool active) { _spoilerSchedulingActive=active; }
+    void onInitialise(WorldSystem* world) override;
+    void onBeforeUpdate(double dt) override;
+    void reset() override;
+    const AirbusFBW::Settings& flightControlSettings() const { return _fbwSettings; }
+    void setFlightControlSettings(const AirbusFBW::Settings& settings);
+    void readFlightControlPreferences();
+    void saveFlightControlPreferences() const;
+    void setFlightControlPilot(const AirbusFBW::Pilot& pilot) { _fbwPilot=pilot; }
+    const AirbusFBW::Pilot& flightControlPilot() const { return _fbwPilot; }
+    const AirbusFBW::Diagnostic& flightControlDiagnostic() const { return _fbw.diagnostics(); }
+    const AirbusFBW::State& flightControlMeasurements() const { return _fbwMeasurements; }
+    const AirbusFBW::Parameters& flightControlParameters() const;
 
 protected:
     TrackerAirbusRigidBody(std::string name, TrackerAircraftExterior::Type type);
@@ -35,16 +48,37 @@ protected:
     void setSpoilerRollInputRange(double degrees) { _spoilerRollInputRange=degrees; }
     virtual AirbusSpoilers::MainContact spoilerMainContact() = 0;
     virtual bool mainGearOnGround() = 0;
+    struct FlightControlSurfaces
+    {
+        AeroControlSurface *elevatorL,*elevatorR,*aileronL,*aileronR,*rudder,*stabiliser;
+    };
+    struct FlightControlConfiguration
+    {
+        int lever, detent;
+        double flap, slat;
+        bool noseLoaded;
+    };
+    virtual FlightControlSurfaces controlledSurfaces() = 0;
+    virtual FlightControlConfiguration controlConfiguration() = 0;
+    virtual void setControlledElevator(const FlightControlSurfaces&,float target);
+    bool normalFlightControl() const { return _fbwSettings.law==AirbusFBW::Law::Normal; }
 
 private:
     friend struct FlightCalibrationAccess;
-    void playbackStateChanged() override { resetSpoilers(); }
+    void playbackStateChanged() override;
+    void resetFlightControl();
     void initialiseGeometry() override;
     void releaseGraphics() override { _exterior.release(); }
     Matrix3x3F physicalInertia() const override;
     std::optional<BoundingBox> renderBounds() const override;
     void renderMesh(Renderer* renderer, unsigned int shadowMapCount) override;
 
+    WorldSystem* _flightWorld=nullptr;
+    AirbusFBW::Settings _fbwSettings;
+    AirbusFBW::Computer _fbw;
+    AirbusFBW::Pilot _fbwPilot;
+    AirbusFBW::State _fbwMeasurements;
+    bool _fbwHasSample=false;
     TrackerAircraftExterior::Type _type;
     TrackerAircraftExterior _exterior;
     AirbusSpoilers::Parameters _spoilerModel;

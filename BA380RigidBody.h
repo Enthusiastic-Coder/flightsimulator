@@ -133,6 +133,8 @@ private:
     bool _tabulatedWingLoaded = false;
     bool _tabulatedFinLoaded = false;
     bool mainGearOnGround() override;
+    FlightControlSurfaces controlledSurfaces() override;
+    FlightControlConfiguration controlConfiguration() override;
     AirbusSpoilers::MainContact spoilerMainContact() override;
     double highLiftAirspeed();
 	void addForceGenerators(const std::string& calibrationGeometry);

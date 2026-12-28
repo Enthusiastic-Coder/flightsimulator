@@ -70,6 +70,8 @@ private:
     void buildMassProperties();
     void buildGroundPhysics();
     void refreshGroundPhysics();
+    void buildFlightControl();
+    void refreshFlightControl();
     void refreshMassProperties();
     void refreshActiveTab();
     void refreshOverview();
@@ -133,6 +135,12 @@ private:
     QTableWidget* _groundWheels=nullptr;
     QLabel* _groundStatus=nullptr;
     QCheckBox* _groundAntiSkid=nullptr;
+    QComboBox* _fbwLaw=nullptr;
+    QCheckBox* _fbwOptions[7]{};
+    std::array<QLabel*,4> _fbwBarLabels{};
+    QProgressBar* _fbwBars[4]{};
+    QLabel* _fbwStatus=nullptr;
+    QLabel* _fbwTelemetry=nullptr;
     QString _lastMassReport;
     QWidget* _spoilerPanel = nullptr;
     QCheckBox *_spoilerRoll = nullptr, *_spoilerGround = nullptr, *_spoilerArmed = nullptr;

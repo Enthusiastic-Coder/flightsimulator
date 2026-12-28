@@ -107,7 +107,7 @@ public:
     double playbackSpeed() const { return _playbackSpeed; }
     void setPlaybackSpeed(double speed) { _playbackSpeed = speed; }
 	void onForceGeneratorCheckActive();
-	void onBeforeUpdate(double dt);
+	virtual void onBeforeUpdate(double dt);
 	void onUpdate(double dt);
 	void onAfterUpdate(double dt);
 

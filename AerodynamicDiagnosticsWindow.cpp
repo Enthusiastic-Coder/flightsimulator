@@ -325,7 +325,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab, FlightControlTab };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -482,6 +482,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildSpoilers();
     buildMassProperties();
     buildGroundPhysics();
+    buildFlightControl();
     auto* calibration = new QTabWidget(_tabs);
     const auto recordings = [this] { return _directory; };
     calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
@@ -606,7 +607,7 @@ void AerodynamicDiagnosticsWindow::buildOverview()
             _simulator.setAlphaAdvisory(*aircraft, enabled);
     });
     envelope->addWidget(_alphaAdvisory);
-    note(tr("Simulator estimates. Normal Law and automatic flight protection are unavailable."), envelope);
+    note(tr("Speed tape values are simulator estimates. Configure simulator Normal Law independently under Flight Controls."), envelope);
     _envelopeTable = table(envelope, {tr("Quantity"), tr("Value")}, 15, 140, 215);
     root->addStretch();
 }
@@ -1563,6 +1564,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Spoilers: refreshSpoilers(); break;
     case MassPropertyTab: refreshMassProperties(); break;
     case GroundPhysicsTab: refreshGroundPhysics(); break;
+    case FlightControlTab: refreshFlightControl(); break;
     }
 }
 
@@ -2451,4 +2453,154 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
         .arg(number(weight,0),number(normal,0),loaded ? tr("YES") : tr("NO"),
             airbus ? (airbus->spoilerController().groundEligible ? tr(" · Ground spoilers eligible")
                 : tr(" · Ground spoilers inhibited")) : QString{}));
+}
+
+namespace
+{
+constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
+    &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
+    &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination
+};
+}
+
+void AerodynamicDiagnosticsWindow::buildFlightControl()
+{
+    auto* root=page(_tabs,tr("Flight Controls"));
+    _fbwStatus=new QLabel;
+    root->addWidget(_fbwStatus);
+    _fbwLaw=new QComboBox;
+    _fbwLaw->addItems({tr("Direct control"),tr("Normal Law (simulator)")});
+    root->addWidget(_fbwLaw);
+    connect(_fbwLaw,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index) {
+        if (auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            aircraft && aircraft->getState()!=JSONRigidBody::STATE::PLAYBACK)
+        {
+            auto settings=aircraft->flightControlSettings();
+            settings.law=index ? AirbusFBW::Law::Normal : AirbusFBW::Law::Direct;
+            aircraft->setFlightControlSettings(settings);
+            aircraft->saveFlightControlPreferences();
+        }
+    });
+    auto* options=new QGridLayout;
+    const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
+        tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance")};
+    for (int i=0;i<labels.size();++i)
+    {
+        _fbwOptions[i]=new QCheckBox(labels[i]);
+        options->addWidget(_fbwOptions[i],i/3,i%3);
+        connect(_fbwOptions[i],&QCheckBox::toggled,this,[this,i](bool enabled) {
+            auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            if (!aircraft || aircraft->getState()==JSONRigidBody::STATE::PLAYBACK)
+                return;
+            if (i==6)
+            {
+                aircraft->spoilerController().rollEnabled=enabled;
+                aircraft->saveFlightControlPreferences();
+            }
+            else
+            {
+                auto settings=aircraft->flightControlSettings();
+                settings.*flightControlOptions[i]=enabled;
+                aircraft->setFlightControlSettings(settings);
+                aircraft->saveFlightControlPreferences();
+            }
+        });
+    }
+    root->addLayout(options);
+    const QStringList barLabels{tr("Demand g"),tr("Measured g"),tr("Demand deg/s"),tr("Measured deg/s")};
+    auto* response=new QGridLayout;
+    for (int i=0;i<barLabels.size();++i)
+    {
+        _fbwBars[i]=new QProgressBar;
+        _fbwBars[i]->setRange(i<2 ? -100 : -2500,i<2 ? 300 : 2500);
+        _fbwBarLabels[i]=new QLabel(barLabels[i]);
+        response->addWidget(_fbwBarLabels[i],i,0);
+        response->addWidget(_fbwBars[i],i,1);
+    }
+    root->addLayout(response);
+    _fbwTelemetry=new QLabel;
+    _fbwTelemetry->setTextFormat(Qt::PlainText);
+    _fbwTelemetry->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    _fbwTelemetry->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    root->addWidget(_fbwTelemetry);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshFlightControl()
+{
+    auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+    const bool playback=aircraft && aircraft->getState()==JSONRigidBody::STATE::PLAYBACK;
+    _fbwLaw->setEnabled(aircraft && !playback);
+    for (auto* option:_fbwOptions)
+        option->setEnabled(aircraft && !playback);
+    const bool active=aircraft && !playback && aircraft->flightControlSettings().law==AirbusFBW::Law::Normal;
+    for (std::size_t i=0;i<std::size(_fbwBars);++i)
+    {
+        _fbwBarLabels[i]->setVisible(active);
+        _fbwBars[i]->setVisible(active);
+    }
+    if (!aircraft || playback)
+    {
+        _fbwStatus->setText(playback ? tr("Replay uses recorded surfaces") : tr("Select an Airbus"));
+        _fbwTelemetry->setText({});
+        return;
+    }
+    const auto& settings=aircraft->flightControlSettings();
+    const QSignalBlocker lawBlocker(_fbwLaw);
+    _fbwLaw->setCurrentIndex(settings.law==AirbusFBW::Law::Normal);
+    for (int i=0;i<7;++i)
+    {
+        const QSignalBlocker blocker(_fbwOptions[i]);
+        _fbwOptions[i]->setChecked(i==6 ? aircraft->spoilerController().rollEnabled :
+                                           settings.*flightControlOptions[i]);
+    }
+    const auto direct=aircraft->flightControlDeflections();
+    if (!active)
+    {
+        _fbwStatus->setText(tr("Direct control"));
+        _fbwTelemetry->setText(direct ? tr("Elevator target / actual %1 / %2 deg   Aileron target / actual %3 / %4 deg")
+            .arg(number(direct->commanded.pitch),number(direct->actual.pitch),
+                 number(direct->commanded.roll),number(direct->actual.roll)) : QString{});
+        return;
+    }
+    const auto& d=aircraft->flightControlDiagnostic();
+    const auto& s=aircraft->flightControlMeasurements();
+    const auto& p=aircraft->flightControlPilot();
+    const QStringList phases{tr("Initialising"),tr("Ground"),tr("Transition"),tr("Flight"),tr("Air data unavailable"),tr("Replay")};
+    _fbwStatus->setText(tr("Normal Law | %1 | Flight authority %2% | Wheel load %3")
+        .arg(phases.at(int(d.phase))).arg(d.blend*100,0,'f',0).arg(d.wow ? tr("Yes") : tr("No")));
+    const double bars[]{d.nzDemand,d.nzFiltered,d.rollDemand,s.rollRate};
+    for (int i=0;i<4;++i)
+    {
+        _fbwBars[i]->setValue(qRound(std::clamp(bars[i]*100,
+            double(_fbwBars[i]->minimum()),double(_fbwBars[i]->maximum()))));
+        _fbwBars[i]->setFormat(number(bars[i],2));
+    }
+    const auto axes=[](const AirbusFBW::Axes& a) {
+        return QStringLiteral("%1 / %2 / %3").arg(a.pitch,0,'f',2).arg(a.roll,0,'f',2).arg(a.yaw,0,'f',2);
+    };
+    QStringList limits;
+    const QStringList flagNames{tr("Alpha"),tr("Load"),tr("Pitch"),tr("Bank"),tr("Overspeed advisory"),
+        tr("Position limit"),tr("Rate limit"),tr("Low authority")};
+    for (int bit=0;bit<flagNames.size();++bit)
+        if (d.flags & (1u<<bit))
+            limits<<flagNames[bit];
+    QStringList rows;
+    rows<<tr("Pitch / roll / yaw                 Raw %1     Processed %2").arg(axes(p.raw),axes(p.processed))
+        <<tr("Targets / actual (deg)             %1   |   %2").arg(axes(d.command),axes(s.actual))
+        <<tr("Proportional / integral            %1   |   %2").arg(axes(d.proportional),axes(d.integral))
+        <<tr("Damping / roll feedforward         %1").arg(axes(d.damping))
+        <<tr("Gain scales                        %1 / %2 / %3").arg(number(d.pitchScale),number(d.rollScale),number(d.yawScale))
+        <<tr("Pitch / bank / hold (deg)           %1 / %2 / %3").arg(number(s.pitch),number(s.bank),number(d.bankTarget))
+        <<tr("Body rates (deg/s)                 %1").arg(axes({s.pitchRate,s.rollRate,s.yawRate}))
+        <<tr("CAS / TAS (kt) and Mach            %1 / %2 / %3").arg(number(s.cas),number(s.tas/.514444),number(s.mach,3))
+        <<tr("AoA / beta / alpha thresholds      %1 / %2 / %3 / %4 deg").arg(number(s.alpha),number(s.beta),
+                s.envelope ? number(s.alphaProt) : unavailable,s.envelope ? number(s.alphaMax) : unavailable)
+        <<tr("Manual stabiliser (deg)            %1").arg(number(s.stabiliser))
+        <<tr("Limiters                          %1%2").arg(limits.isEmpty() ? tr("None") : limits.join(QStringLiteral(", ")),
+            d.antiWindup ? tr(" | Anti-windup") : QString{});
+    for (std::size_t i=0;i<aircraft->spoilerCount();++i)
+        rows<<tr("Spoiler %1 target / actual (deg)     %2 / %3").arg(i+1)
+                .arg(number(aircraft->spoilerTarget(i)),number(aircraft->spoilerAngle(i)));
+    _fbwTelemetry->setText(rows.join(QLatin1Char('\n')));
 }
