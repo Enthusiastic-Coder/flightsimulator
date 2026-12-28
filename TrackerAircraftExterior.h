@@ -37,6 +37,7 @@ struct AircraftExteriorPose
     // A380 only, in the same order as suspension, excluding the nose gear.
     std::array<BogieSurface, 4> mainBogieSurfaces{};
     float steering = 0;
+    float nozzleAngle = 0;
     float propellerAngle = 0;
     float aileronLeft = 0, aileronRight = 0;
     std::array<float,6> a380Ailerons{};
@@ -51,7 +52,7 @@ struct AircraftExteriorPose
 class TrackerAircraftExterior
 {
 public:
-    enum class Type { A320, A380, SR22 };
+    enum class Type { A320, A380, SR22, Harrier };
     explicit TrackerAircraftExterior(Type type = Type::A320);
     ~TrackerAircraftExterior();
 
@@ -64,6 +65,7 @@ public:
                       const Vector3D& groundUp, bool landingLightsOn) const;
     std::optional<std::array<AircraftSpotlight, 2>> landingSpotlights() const;
     bool isLoading() const;
+    bool hasModel() const;
     void release();
     std::string diagnosticLabel(bool includeWhenHidden = false) const;
     double projectionDiameter() const;

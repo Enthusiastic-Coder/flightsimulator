@@ -28,6 +28,7 @@ struct AircraftAsset
     std::vector<std::string> liveries;
     Vector3F alignment;
     float diameter;
+    float visualScale = 1;
 };
 
 const AircraftAsset a320Asset{"TrackerA320", "a320", {"ba", "airfrance"}, {0, 0.05f, 0.72f}, 37.5f};
@@ -47,6 +48,45 @@ const AircraftAsset sr22Asset{
         "upside_yellow", "yellow_question"
     }, {0, 0, 0}, 11.67f
 };
+// Register the Tracker mesh to the simulator AV-8B envelope instead of rescaling
+// the physics. The 0.936 uniform scale matches the legacy overall length and
+// wingspan within 0.1 m. Anchor the nose tyre height and longitudinal centre.
+const AircraftAsset harrierAsset{"Harrier/Tracker", "av8", {"neutral"}, {0, 2.08f, .086f}, 13.46f, .936f};
+
+const AircraftAsset& assetFor(AircraftType type)
+{
+    switch (type)
+    {
+    case AircraftType::A380: return a380Asset;
+    case AircraftType::SR22: return sr22Asset;
+    case AircraftType::Harrier: return harrierAsset;
+    default: return a320Asset;
+    }
+}
+
+QDir assetRoot(const AircraftAsset& asset)
+{
+    const QDir models(QDir::current().absoluteFilePath(QStringLiteral("Models")));
+    const QDir installed(models.absoluteFilePath(QString::fromLatin1(asset.directory)));
+    if (&asset != &harrierAsset)
+        return installed;
+
+    const auto custom = qEnvironmentVariable("FLIGHTSIM_HARRIER_ASSETS");
+    if (!custom.isEmpty())
+        return QDir(custom);
+    if (installed.exists(QStringLiteral("av8.obj")))
+        return installed;
+    // Use the local Tracker checkout in place, including its neutral texture directory.
+    auto directory = QDir::current();
+    do
+    {
+        const QDir tracker(directory.absoluteFilePath(QStringLiteral("qml-qtatcx/adsbmodels/av8")));
+        if (tracker.exists(QStringLiteral("av8.obj")))
+            return tracker;
+    } while (directory.cdUp());
+    return installed;
+}
+
 constexpr std::array<double, 5> lodBoundaries{360, 240, 150, 85, 42};
 constexpr int lodCount = static_cast<int>(lodBoundaries.size()) + 1;
 
@@ -91,7 +131,13 @@ std::unique_ptr<Geometry> importLod(const QDir& root, const AircraftAsset& asset
     const auto resolve = [&](const QString& name) {
         return resolveTexture(root, QString::fromStdString(asset.liveries[livery]), name);
     };
-    return AircraftObj::import(root.filePath(filename), asset.alignment, resolve, true);
+    auto geometry = AircraftObj::import(root.filePath(filename), asset.alignment, resolve, true);
+    if (geometry && asset.visualScale != 1)
+    {
+        for (auto& coordinate : geometry->vertices)
+            coordinate *= asset.visualScale;
+    }
+    return geometry;
 }
 
 struct LodKey
@@ -368,6 +414,73 @@ PartMotion a380GearMotion(std::string_view name, const AircraftExteriorPose& pos
     return motion;
 }
 
+PartMotion harrierMotion(std::string_view name, const AircraftExteriorPose& pose)
+{
+    PartMotion motion{};
+    if (name == "NozzleFL" || name == "NozzleFR" || name == "NozzleRL" || name == "NozzleRR")
+    {
+        // LOD 0 mounting rings (constant-X vertices), shared by all six LODs.
+        // The neutral outlet faces aft.
+        // Retain a common transverse axle and actuator for all four nozzles.
+        const float side = name.back() == 'R' ? 1.0f : -1.0f;
+        const bool front = name[6] == 'F';
+        motion.hinge = front ? Vector3F{side * .600f, -.2115f, -1.0437f}
+                             : Vector3F{side * .560f, -.2718f, .9732f};
+        motion.rotation.x = -pose.nozzleAngle;
+    }
+    else if (name == "AileronLef" || name == "AileronRig" || name == "FlapLeft" || name == "FlapRight")
+    {
+        const bool flap = name.substr(0, 4) == "Flap";
+        const bool left = name == "AileronLef" || name == "FlapLeft";
+        const float side = left ? -1.0f : 1.0f;
+        motion.hinge = flap ? Vector3F{side * .848f, .3796f, 1.362f}
+                            : Vector3F{side * 2.796f, -.0441f, 2.0324f};
+        const auto tip = flap ? Vector3F{side * 2.5206f, .0152f, 1.9135f}
+                              : Vector3F{side * 4.2757f, -.3523f, 2.4154f};
+        motion.hingeAxis = (tip - motion.hinge).Unit() * side;
+        motion.hingeAngle = flap ? -(left ? pose.flapLeft : pose.flapRight)
+                                 : -(left ? pose.aileronLeft : pose.aileronRight);
+    }
+    else if (name.substr(0, 8) == "Elevator")
+    {
+        // The root fairing and stabilator move together, around the same shaft.
+        motion.hinge = {0, .569f, 5.844f};
+        motion.rotation.x = -(name.substr(0, 9) == "ElevatorL" ? pose.elevatorLeft : pose.elevatorRight);
+    }
+    else if (name == "Rudder")
+    {
+        motion.hinge = {0, .6912f, 6.1852f};
+        motion.hingeAxis = Vector3F(0, 1.5466f, .3288f).Unit();
+        motion.hingeAngle = -pose.rudder;
+    }
+    else if (name == "WHEELWheelFron1" || name == "WHEELGearFrontA" || name == "WHEELWheelFron0")
+    {
+        motion.wheelCenter = {0, -1.74924f, -2.01807f};
+        motion.wheelRotation = {name == "WHEELWheelFron1" ? -pose.wheelAngle[0] : 0, pose.steering, 0};
+        motion.suspension = -pose.suspension[0];
+    }
+    else if (name == "WHEELWheelRearL" || name == "WHEELWheelRearR" ||
+             name == "WHEELWheelRearP" || name == "WHEELGearRearAr")
+    {
+        const bool tire = name == "WHEELWheelRearL" || name == "WHEELWheelRearR";
+        motion.wheelCenter = {0, -1.3788f, 1.47419f};
+        motion.wheelRotation.x = tire ? -pose.wheelAngle[3] : 0;
+        motion.suspension = -pose.suspension[3];
+    }
+    else if (name == "WHEELWheelRigL1" || name == "WHEELWheelRigR1" ||
+             name == "WHEELWheelRigPi" || name == "WHEELWheelRigP0" ||
+             name == "WHEELWheelRigAr" || name == "WHEELWheelRigA0")
+    {
+        const bool left = name == "WHEELWheelRigL1" || name == "WHEELWheelRigPi" || name == "WHEELWheelRigAr";
+        const int wheel = left ? 1 : 2;
+        const bool tire = name == "WHEELWheelRigL1" || name == "WHEELWheelRigR1";
+        motion.wheelCenter = {left ? -2.64f : 2.64f, -1.4408f, 2.038f};
+        motion.wheelRotation.x = tire ? -pose.wheelAngle[wheel] : 0;
+        motion.suspension = -pose.suspension[wheel];
+    }
+    return motion;
+}
+
 PartMotion motionFor(const Part& part, AircraftType type, const AircraftExteriorPose& pose)
 {
     const std::string_view name = part.name;
@@ -377,6 +490,8 @@ PartMotion motionFor(const Part& part, AircraftType type, const AircraftExterior
     const bool right = center.x > 0;
     const float side = right ? 1.0f : -1.0f;
     PartMotion motion{};
+    if (type == AircraftType::Harrier)
+        return harrierMotion(name, pose);
     if (type == AircraftType::SR22)
     {
         if (name == "SR22_Propeller")
@@ -588,9 +703,9 @@ void rotateAboutAxis(OpenGLMatrixStack& stack, const Vector3F& axis, float degre
     stack.Top() *= transform;
 }
 
-void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vector3F& alignment)
+void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const AircraftAsset& asset)
 {
-    const auto hinge = motion.hinge + alignment;
+    const auto hinge = (motion.hinge + asset.alignment) * asset.visualScale;
     if (!(motion.slide == Vector3F::Null()))
         stack.Translate(motion.slide);
     stack.Translate(hinge);
@@ -606,14 +721,14 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
         stack.Translate(0, motion.suspension, 0);
     if (motion.child.angle != 0)
     {
-        const auto center = motion.child.center + alignment;
+        const auto center = (motion.child.center + asset.alignment) * asset.visualScale;
         stack.Translate(center);
         rotateAboutAxis(stack, motion.child.axis, motion.child.angle);
         stack.Translate(-center);
     }
     if (!(motion.wheelRotation == Vector3F::Null()))
     {
-        const auto center = motion.wheelCenter + alignment;
+        const auto center = (motion.wheelCenter + asset.alignment) * asset.visualScale;
         stack.Translate(center);
         stack.Top().RotateModel(motion.wheelRotation);
         stack.Translate(-center);
@@ -624,10 +739,15 @@ void applyMotion(OpenGLMatrixStack& stack, const PartMotion& motion, const Vecto
 struct TrackerAircraftExterior::State
 {
     explicit State(AircraftType type)
-        : type(type), asset(type == AircraftType::SR22 ? sr22Asset : type == AircraftType::A380 ? a380Asset : a320Asset),
+        : type(type), asset(assetFor(type)), root(assetRoot(asset)),
+          available(type != AircraftType::Harrier ||
+              (qEnvironmentVariable("FLIGHTSIM_HARRIER_ASSETS") != QStringLiteral("legacy") &&
+               root.exists(QStringLiteral("av8.obj")))),
           cache(asset.liveries.size()) {}
     AircraftType type;
     const AircraftAsset& asset;
+    QDir root;
+    bool available;
     Textures textures;
     std::vector<std::array<CacheEntry, lodCount>> cache;
     std::future<std::unique_ptr<Geometry>> pending;
@@ -663,6 +783,8 @@ void TrackerAircraftExterior::cycleForcedLod()
 void TrackerAircraftExterior::prepare(double projectedPixels)
 {
     auto& state = *_state;
+    if (!state.available)
+        return;
     if (state.automaticLod < 0)
     {
         state.automaticLod = 0;
@@ -723,9 +845,7 @@ void TrackerAircraftExterior::prepare(double projectedPixels)
         state.pendingKey = {state.selection, lod};
         try
         {
-            const QDir root(QDir::current().absoluteFilePath(QStringLiteral("Models/") +
-                                                            QString::fromLatin1(state.asset.directory)));
-            state.pending = std::async(std::launch::async, importLod, root, std::cref(state.asset), state.selection, lod);
+            state.pending = std::async(std::launch::async, importLod, state.root, std::cref(state.asset), state.selection, lod);
         }
         catch (const std::exception& error)
         {
@@ -752,7 +872,7 @@ bool TrackerAircraftExterior::render(Renderer& renderer, const AircraftExteriorP
             return;
         if (motion.moving())
             model->draw(renderer, first, end, shadowMaps, [&](unsigned int cam) {
-                applyMotion(OpenGLPipeline::Get(cam).GetModel(), motion, _state->asset.alignment);
+                applyMotion(OpenGLPipeline::Get(cam).GetModel(), motion, _state->asset);
             });
         else
             model->draw(renderer, first, end, shadowMaps);
@@ -781,6 +901,11 @@ bool TrackerAircraftExterior::isLoading() const
     return _state->pending.valid();
 }
 
+bool TrackerAircraftExterior::hasModel() const
+{
+    return _state->active != nullptr;
+}
+
 std::string TrackerAircraftExterior::diagnosticLabel(bool includeWhenHidden) const
 {
     const auto& state = *_state;
@@ -790,6 +915,10 @@ std::string TrackerAircraftExterior::diagnosticLabel(bool includeWhenHidden) con
     std::string label = state.active
         ? std::string(state.asset.stem) + " " + state.asset.liveries[state.activeKey.livery] + " LOD " + std::to_string(state.activeKey.lod)
         : std::string(state.asset.stem);
+    if (state.type == AircraftType::Harrier && !state.available)
+        return "Harrier  LEGACY";
+    if (state.type == AircraftType::Harrier && !state.active)
+        label = "Harrier  LEGACY";
     const int lod = state.forcedLod >= 0 ? state.forcedLod : state.automaticLod;
     label += state.forcedLod >= 0 ? "  FORCED" : "  AUTO";
     if (lod >= 0 && (!state.active || state.activeKey.livery != state.selection || state.activeKey.lod != lod))

@@ -818,7 +818,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
     bindings(tr("Environment and rendering"), {
         {keyText(landingLights), tr("Toggle the A320 landing lights. The LAND LIGHTS switch does the same.")},
         {keyText(livery) + QStringLiteral(" / ") + keyText(livery, Qt::ShiftModifier),
-            tr("Change livery / cycle the forced LOD on the Airbus or SR22.")},
+            tr("Change livery where available / cycle the forced aircraft exterior LOD.")},
         {tr("P"), tr("Toggle wireframe rendering.")},
         {tr("D / Shift+D"), tr("Toggle force-generator debug rendering / information overlay.")},
         {tr("F8 / Shift+F8"), tr("Cycle force-line overlays forward / backward.")},

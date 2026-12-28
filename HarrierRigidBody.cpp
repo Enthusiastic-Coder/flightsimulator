@@ -116,8 +116,36 @@ std::optional<BoundingBox> HarrierJSONRigidBody::renderBounds() const
     return BoundingBox({-5.4f, -1.0f, -7.5f}, {5.4f, 5.4f, 8.2f});
 }
 
+AircraftExteriorPose HarrierJSONRigidBody::exteriorPose()
+{
+    AircraftExteriorPose pose;
+    pose.nozzleAngle = nozzleDegrees(getState() == STATE::PLAYBACK);
+    pose.aileronLeft = _left_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.aileronRight = _right_wing.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.flapLeft = _left_wing.element(1)->controlSurfaceN(0)->getDeflection();
+    pose.flapRight = _right_wing.element(1)->controlSurfaceN(0)->getDeflection();
+    pose.elevatorLeft = _left_tail_wing.controlSurface0()->getDeflection();
+    pose.elevatorRight = _right_tail_wing.controlSurface0()->getDeflection();
+    pose.rudder = _vertical_tail.element(0)->controlSurfaceN(0)->getDeflection();
+    pose.steering = static_cast<float>(_front_wheel.spring().getSteeringAngle());
+    const SpringModel* wheels[] = {&_front_wheel.spring(), &_left_wheel.spring(),
+                                   &_right_wheel.spring(), &_middle_wheel.spring()};
+    for (std::size_t i = 0; i < std::size(wheels); ++i)
+    {
+        pose.suspension[i] = static_cast<float>(wheels[i]->displacementDistance());
+        pose.wheelAngle[i] = static_cast<float>(wheels[i]->wheelAnglePosition());
+    }
+    return pose;
+}
+
 void HarrierJSONRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMaps)
 {
+    if (_trackerExterior.hasModel() && _trackerExterior.render(*renderer, exteriorPose(), shadowMaps))
+    {
+        if (_exterior)
+            releaseLegacyExterior();
+        return;
+    }
     if (!_exterior)
         return;
 
@@ -159,6 +187,12 @@ void HarrierJSONRigidBody::renderMesh(Renderer* renderer, unsigned int shadowMap
 }
 
 void HarrierJSONRigidBody::releaseExterior()
+{
+    _trackerExterior.release();
+    releaseLegacyExterior();
+}
+
+void HarrierJSONRigidBody::releaseLegacyExterior()
 {
     _exteriorPivots.clear();
     _exterior.reset();

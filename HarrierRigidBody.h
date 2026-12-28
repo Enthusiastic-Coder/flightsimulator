@@ -9,6 +9,7 @@
 #include "AircraftEngineNozzleFeeder.h"
 #include "AircraftEngineNozzleBleeder.h"
 #include "AircraftObjMesh.h"
+#include "TrackerAircraftExterior.h"
 
 class HarrierCustomForceGenerator : public GSForceGenerator
 {
@@ -84,6 +85,7 @@ public:
 	float getPowerOutput(int engine) override;
     void onInitialise(WorldSystem*pWorldSystem) override;
     void releaseExterior();
+    TrackerAircraftExterior& exterior() { return _trackerExterior; }
     void releaseGraphics() override { releaseExterior(); }
 
 protected:
@@ -97,6 +99,9 @@ private:
     void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
 
+    AircraftExteriorPose exteriorPose();
+    void releaseLegacyExterior();
+    TrackerAircraftExterior _trackerExterior{TrackerAircraftExterior::Type::Harrier};
     AircraftObj::Textures _exteriorTextures;
     std::unique_ptr<AircraftObj::Model> _exterior;
     std::vector<GSForceGenerator::PivotObject*> _exteriorPivots;

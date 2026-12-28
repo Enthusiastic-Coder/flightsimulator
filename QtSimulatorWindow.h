@@ -45,6 +45,7 @@ class TrackerAirbusRigidBody;
 class AudiA8RigidBody;
 class AircraftCarrierJSONRigidBody;
 class SR22RigidBody;
+class HarrierJSONRigidBody;
 class PlaybackPanel;
 class QProcess;
 namespace ReplayLibrary { struct Entry; }
@@ -327,6 +328,7 @@ private:
     QImage _cockpitPanelImage;
     std::vector<TrackerAirbusRigidBody*> _trackerAircraft;
     SR22RigidBody* _sr22 = nullptr;
+    HarrierJSONRigidBody* _harrier = nullptr;
     WorldSystem _WorldSystem;
     SimpleSpringModel _towTruckSpring;
     //TowTruck _towTruck;

@@ -1193,6 +1193,7 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     _flightEffects.clear();
     _trackerAircraft.clear();
     _sr22 = nullptr;
+    _harrier = nullptr;
     _throttleDragBody = nullptr;
     _cockpitThrottleViewport = {};
     _cockpitView = false;
@@ -1227,7 +1228,8 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     for (auto* aircraft : _trackerAircraft)
         _WorldSystem.addJSONBody(aircraft);
 
-    _WorldSystem.addJSONBody(new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL"));
+    _harrier = new HarrierJSONRigidBody(gibraltar ? "Harrier:Harrier_A_GIB" : "Harrier:Harrier_EGLL");
+    _WorldSystem.addJSONBody(_harrier);
     if (gibraltar)
     {
         auto* carrier = new AircraftCarrierJSONRigidBody("AircraftCarrier:Carrier_A_GIB", airport);
@@ -1421,6 +1423,7 @@ void QtSimulatorWindow::releaseGraphics()
     _camera.setRemoteViewPtr(nullptr);
     _trackerAircraft.clear();
     _sr22 = nullptr;
+    _harrier = nullptr;
     _oceanCarrier = nullptr;
     _WorldSystem.unloadAirportScene();
     _gibraltarGraphics.reset();
@@ -1718,7 +1721,8 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         auto* focus = _WorldSystem.focusedRigidBody();
         auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(focus);
         auto* exterior = airbus ? &airbus->exterior()
-            : _sr22 && focus == _sr22 ? &_sr22->exterior() : nullptr;
+            : _sr22 && focus == _sr22 ? &_sr22->exterior()
+            : _harrier && focus == _harrier ? &_harrier->exterior() : nullptr;
         if (!e->isAutoRepeat() && exterior)
         {
             if (e->modifiers().testFlag(Qt::ShiftModifier))
@@ -2495,7 +2499,8 @@ void QtSimulatorWindow::RenderScene()
 
     const bool hideExterior = _WorldSystem.isCockpitCamera() &&
                               (dynamic_cast<const TrackerAirbusRigidBody*>(focus) ||
-                               dynamic_cast<const SR22RigidBody*>(focus));
+                               dynamic_cast<const SR22RigidBody*>(focus) ||
+                               (_harrier && focus == _harrier && _harrier->exterior().hasModel()));
 
     _WorldSystem.RenderModels(_renderer, false, shadowCount,
                               renderStepSeconds(), hideExterior ? focus : nullptr, true);
@@ -2645,6 +2650,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         prepareAircraft(body, body->exterior());
     if (_sr22)
         prepareAircraft(_sr22, _sr22->exterior());
+    if (_harrier)
+        prepareAircraft(_harrier, _harrier->exterior());
     aircraftPreparation.finish();
     if (performance)
     {
@@ -2652,6 +2659,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
             performance->recordLod(QString::fromStdString(body->exterior().diagnosticLabel(true)));
         if (_sr22)
             performance->recordLod(QString::fromStdString(_sr22->exterior().diagnosticLabel(true)));
+        if (_harrier)
+            performance->recordLod(QString::fromStdString(_harrier->exterior().diagnosticLabel(true)));
     }
     if (loadingAircraft)
     {
@@ -3622,7 +3631,8 @@ std::string QtSimulatorWindow::aircraftLodDiagnostic()
     auto* focus = _WorldSystem.focusedRigidBody();
     auto* airbus = dynamic_cast<TrackerAirbusRigidBody*>(focus);
     auto* exterior = airbus ? &airbus->exterior()
-        : _sr22 && focus == _sr22 ? &_sr22->exterior() : nullptr;
+        : _sr22 && focus == _sr22 ? &_sr22->exterior()
+        : _harrier && focus == _harrier ? &_harrier->exterior() : nullptr;
     return exterior ? exterior->diagnosticLabel() : std::string();
 }
 
