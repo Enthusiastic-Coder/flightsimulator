@@ -84,9 +84,16 @@ std::optional<Reading> calculate(const State& state, const Reading* previous, do
     // of detent 1 distinguishing slats-only from 1+F.
     const int selected = state.lever == 0 ? 0 : state.lever == 1 ? (state.configuration == 2 ? 2 : 1)
                                                                  : state.lever + 1;
-    if (selected != 0)
-        result.currentFlapLimitKnots = vfe[selected];
-    result.vmaxKnots = FlightEnvelope::maximumSpeed(state, vmo, mmo, vle, mle, vfe[selected]);
+    // Keep the more restrictive limit until both surfaces fit the selected detent.
+    constexpr double surfaceToleranceDeg = 1e-6;
+    auto current = static_cast<std::size_t>(selected);
+    while (current + 1 < configurations.size() &&
+           (state.flapDeg > configurations[current].flapDeg + surfaceToleranceDeg ||
+            state.slatDeg > configurations[current].slatDeg + surfaceToleranceDeg))
+        ++current;
+    if (current != 0)
+        result.currentFlapLimitKnots = vfe[current];
+    result.vmaxKnots = FlightEnvelope::maximumSpeed(state, vmo, mmo, vle, mle, vfe[current]);
     tape.maximumKnots = result.vmaxKnots;
     if (state.airborne && state.lever < 4 && state.pressurePa > nextVfeMinimumPressure)
         tape.nextFlapKnots = nextVfe[state.lever];

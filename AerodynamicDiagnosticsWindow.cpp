@@ -1596,7 +1596,7 @@ void AerodynamicDiagnosticsWindow::refreshOverview()
         row(_envelopeTable, 7, {tr("Actual body AoA (°)"), value(reading.aoaDeg)});
         row(_envelopeTable, 8, {tr("Reference zero-lift body AoA (°)"),
             reading.sampledPeakAlphaDeg ? value(reading.zeroLiftDeg) : unavailable});
-        row(_envelopeTable, 9, {tr("Simulator Alpha Prot / Max body AoA (°)"),
+        row(_envelopeTable, 9, {tr("Alpha Prot / Max body AoA (°)"),
             reading.sampledPeakAlphaDeg ? tr("%1 / %2").arg(value(reading.alphaProtDeg), value(reading.alphaMaxDeg))
                                         : unavailable});
         row(_envelopeTable, 10, {tr("Estimated Alpha Prot speed (kt)"), value(reading.estimatedProtKnots)});

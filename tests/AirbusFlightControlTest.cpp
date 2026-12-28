@@ -162,6 +162,25 @@ int main()
             check(moving && advisory && std::abs(moving->alphaProtDeg - advisory->alphaProtDeg) < .01,
                   "Alpha discontinuity approaching an authored detent");
         }
+        // Moving the lever back must not raise the redline while FULL surfaces remain out.
+        state.lever = 3;
+        state.configuration = 4;
+        state.flapDeg = flaps.back();
+        state.slatDeg = slats.back();
+        const auto retracting = calculate(state, nullptr, 0.);
+        const double fullLimit = narrowBody ? 177. : 182.;
+        check(retracting && retracting->vmaxKnots == fullLimit &&
+              retracting->currentFlapLimitKnots == fullLimit,
+              "VMAX lost the FULL restriction before retraction");
+        state.flapDeg = flaps[4];
+        state.slatDeg = slats[4];
+        const auto retracted = calculate(state, nullptr, 0.);
+        check(retracted && retracted->vmaxKnots == (narrowBody ? 185. : 196.),
+              "VMAX did not advance after CONF 3 was reached");
+        state.lever = state.configuration = 0;
+        const auto cleanSelected = calculate(state, nullptr, 0.);
+        check(cleanSelected && cleanSelected->tape.manoeuvre != SpeedTapeEnvelope::Manoeuvre::GreenDot,
+              "Green Dot appeared while the flaps or slats were still deployed");
         state.mach = .65;
         const auto unsupported = calculate(state, nullptr, 0.);
         check(unsupported && unsupported->vmaxKnots && !unsupported->sampledPeakAlphaDeg &&

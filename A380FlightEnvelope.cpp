@@ -100,7 +100,7 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
             tape.nextFlapKnots = nextVfe[state.lever];
 
         using Manoeuvre = SpeedTapeEnvelope::Manoeuvre;
-        if (state.lever == 0)
+        if (state.lever == 0 && current == 0)
         {
             const double cd0 = profileCd0 + nonWingDragAreaM2 / modelWingAreaM2;
             const double bestGlideCl = modelWingAreaM2 / referenceAreaM2 *
@@ -108,7 +108,7 @@ std::optional<FlightEnvelope::Reading> A380FlightEnvelope::calculate(
             tape.manoeuvre = Manoeuvre::GreenDot;
             tape.manoeuvreKnots = FlightEnvelope::liftSpeed(state, referenceAreaM2, bestGlideCl);
         }
-        else if (state.lever <= 3)
+        else if (state.lever >= 1 && state.lever <= 3)
         {
             const auto& reference = configurations[state.lever == 1 ? 0 : selected];
             const auto referenceStall = FlightEnvelope::liftSpeed(state, referenceAreaM2,
