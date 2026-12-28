@@ -8,6 +8,7 @@ struct PhaseScenario
     FlightCalibration::Input input;
     PhaseExercise exercise;
     bool automaticTrim;
+    std::optional<bool> flare;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
@@ -21,7 +22,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     const bool idleCase=test.exercise==PhaseExercise::Idle;
     const bool manual=test.exercise==PhaseExercise::Manual;
     const auto id=QStringLiteral("%1_%2_%3_%4").arg(profile(type).name).arg(test.input.massKg,0,'f',0)
-        .arg(test.name,test.automaticTrim ? "On" : "Off");
+        .arg(test.name,test.flare.value_or(test.automaticTrim) ? "On" : "Off");
     const auto equilibrium=FlightCalibration::run(test.input,true,false);
     if (!equilibrium.trim.converged || !equilibrium.sample)
     {
@@ -39,6 +40,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     auto settings=settingsBefore;
     settings.law=AirbusFBW::Law::Normal;
     settings.automaticTrim=test.automaticTrim;
+    settings.flare=test.flare.value_or(false);
     body.reset();
     if (departure)
     {
@@ -142,8 +144,10 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         header+=",wheel_"+QString::fromStdString(wheels[i].first)+"_normal_N";
     for (int i=1;i<=(narrow ? 2:4);++i)
         header+=QStringLiteral(",engine%1_thrust_N,engine%1_N1_pct").arg(i);
+    if (test.flare.has_value())
+        header+=",flare_mode,flare_agl_m,flare_pitch_ref_deg,flare_blend,flare_priority,flare_trim_hold";
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
-    const bool fixture=test.automaticTrim && !idleCase && !manual && !recovery;
+    const bool fixture=test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
     if (fixture)
     {
         body.getFlightRecorder().reset();
@@ -220,10 +224,18 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             if (flare>=0 && firstMain<0)
             {
                 phase="Flare";
-                if (test.exercise!=PhaseExercise::Bounce && t-flare<(narrow ? 3. : 4.5))
+                if (test.exercise!=PhaseExercise::Bounce)
                 {
                     const double target=narrow ? 4. : 5.;
-                    pitch=std::clamp(.045*(target-aircraft->snapshot().attitudeDeg.x)-.035*pitchRate,-.12,.26);
+                    if (test.flare.has_value())
+                    {
+                        // Matched diagnostic pilot procedure: ease back-pressure
+                        // during a float and keep a small pull until contact.
+                        const double eased=AirbusFBW::lerp(target,2.8,AirbusFBW::ramp(t-flare,3.,5.5));
+                        pitch=std::clamp(.045*(eased-aircraft->snapshot().attitudeDeg.x)-.035*pitchRate,.02,.26);
+                    }
+                    else if (t-flare<(narrow ? 3. : 4.5))
+                        pitch=std::clamp(.045*(target-aircraft->snapshot().attitudeDeg.x)-.035*pitchRate,-.12,.26);
                 }
             }
             if (firstMain>=0)
@@ -235,7 +247,8 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     pitch=main && !noseLoaded ? -.045 : 0;
                 }
             }
-            if (go<0 && ((test.exercise==PhaseExercise::EarlyGoAround && mainClearance<22) ||
+            const double missedApproachHeight=test.flare.has_value() && narrow ? 12. : 22.;
+            if (go<0 && ((test.exercise==PhaseExercise::EarlyGoAround && mainClearance<missedApproachHeight) ||
                          (test.exercise==PhaseExercise::LateGoAround && firstMain>=0 && t-firstMain>=.65)))
                 go=t;
             if (go>=0)
@@ -345,6 +358,13 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 drag(ForceGroup::LeftTail)+drag(ForceGroup::RightTail),drag(ForceGroup::Fin),s.total.force*along,s.total.moment.x});
             for (const auto& [name,wheel]:wheels) row<<decimal(wheel->spring().aircraftContact().normal);
             for (const auto& engine:aircraft->engines()) numbers(row,{engine.thrust,engine.n1.value_or(0)});
+            if (test.flare.has_value())
+            {
+                const auto& flare=law.flare;
+                row<<QString::fromLatin1(AirbusFlare::modeName(flare.mode));
+                numbers(row,{flare.clearance,flare.referencePitch,flare.blend,double(flare.protectionPriority),
+                    double(flare.holdTrim)});
+            }
             telemetry.row(row);
             ++rows;
         }
@@ -395,7 +415,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
 }
 }
 
-int FlightCalibration::runAirbusTrimPhases(const QString& directory)
+int FlightCalibration::runAirbusTrimPhases(const QString& directory,bool flareValidation)
 {
     try
     {
@@ -421,11 +441,17 @@ int FlightCalibration::runAirbusTrimPhases(const QString& directory)
             auto departure=landing;
             departure.configuration=3;
             departure.speed+=12;
-            phaseRun(out,raw,{"Departure",departure,PhaseExercise::Departure,enabled},summary,idle);
-            phaseRun(out,raw,{"Landing",landing,PhaseExercise::Landing,enabled},summary,idle);
-            phaseRun(out,raw,{"Bounce",landing,PhaseExercise::Bounce,enabled},summary,idle);
-            phaseRun(out,raw,{"GoAroundAir",landing,PhaseExercise::EarlyGoAround,enabled},summary,idle);
-            phaseRun(out,raw,{"GoAroundGround",landing,PhaseExercise::LateGoAround,enabled},summary,idle);
+            const auto execute=[&](QString name,const Input& input,PhaseExercise exercise) {
+                phaseRun(out,raw,{name,input,exercise,flareValidation || enabled,
+                    flareValidation ? std::optional<bool>(enabled) : std::nullopt},summary,idle);
+            };
+            execute("Departure",departure,PhaseExercise::Departure);
+            execute("Landing",landing,PhaseExercise::Landing);
+            execute("Bounce",landing,PhaseExercise::Bounce);
+            execute("GoAroundAir",landing,PhaseExercise::EarlyGoAround);
+            execute("GoAroundGround",landing,PhaseExercise::LateGoAround);
+            if (flareValidation)
+                continue;
             auto manual=landing;
             manual.altitudeFt=1300;
             phaseRun(out,raw,{"Manual",manual,PhaseExercise::Manual,enabled},summary,idle);

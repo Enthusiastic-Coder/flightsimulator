@@ -41,6 +41,56 @@ int main(int argc,char**)
         std::fprintf(stderr,"%s\n",description);
         ++failures;
     };
+    for (const auto* p:{&AirbusFBW::a320,&AirbusFBW::a380})
+    {
+        using AirbusFlare::Mode;
+        constexpr double dt=1./60;
+        AirbusFlare::Computer flare;
+        AirbusFlare::Input s{true,true,true,false,false,p->flare.entryMetres-1,-3,3,0,.15,-5.25,-1,75};
+        check(flare.update(dt,s,p->flare).mode==Mode::Standby,"Flare captured a low-altitude reset");
+        s.clearance=p->flare.entryMetres+8;
+        check(flare.update(dt,s,p->flare).mode==Mode::Armed,"Flare did not arm on the approach");
+        s.clearance=p->flare.entryMetres-.1;
+        const auto entry=flare.update(dt,s,p->flare);
+        check(entry.mode==Mode::Flare && entry.holdTrim && std::abs(entry.target-s.previous)<1.e-8,
+            "Flare entry did not preserve the pitch command");
+        s.clearance=p->flare.cueMetres-.1;
+        const auto cue=flare.update(dt,s,p->flare);
+        check(p->flare.pitchWashout ? cue.referencePitch<entry.entryPitch : cue.referencePitch==entry.entryPitch,
+            "Flare reference did not follow the aircraft-specific cue");
+        s.loaded=true;
+        check(flare.update(dt,s,p->flare).mode==Mode::Touchdown,"Flare did not transition at wheel contact");
+        s.loaded=false;
+        for (int i=0;i<80;++i)
+            check(flare.update(dt,s,p->flare).mode==Mode::Touchdown,"Flare recaptured during a low bounce");
+        s.goAround=true;
+        const auto exit=flare.update(dt,s,p->flare);
+        check(exit.mode==Mode::GoAround && exit.blend==0,"Bounce go-around retained flare authority");
+
+        AirbusFBW::Computer computer;
+        AirbusFBW::Settings settings;
+        settings.law=Law::Normal;
+        settings.flare=true;
+        AirbusFBW::State aircraft;
+        aircraft.valid=aircraft.alphaEnvelope=aircraft.flareLandingConfiguration=true;
+        aircraft.mass=p->mass; aircraft.pitchInertia=p->pitchInertia;
+        aircraft.rollInertia=p->rollInertia; aircraft.yawInertia=p->yawInertia;
+        aircraft.tas=75; aircraft.cas=140; aircraft.qbar=3200; aircraft.flap=25;
+        aircraft.alpha=4; aircraft.alphaProt=9; aircraft.alphaMax=11;
+        aircraft.verticalSpeed=-3;
+        aircraft.flareClearance=p->flare.entryMetres+10;
+        computer.update(dt,{},aircraft,*p,settings);
+        aircraft.flareClearance=p->flare.entryMetres-1;
+        for (int i=0;i<45;++i)
+            aircraft.actual=computer.update(dt,{},aircraft,*p,settings);
+        check(computer.diagnostics().flare.blend==1,"Airborne flare failed to blend into pitch control");
+        aircraft.alpha=12;
+        const auto before=aircraft.actual.pitch;
+        const auto after=computer.update(dt,{},aircraft,*p,settings);
+        check(computer.diagnostics().flare.protectionPriority && computer.diagnostics().pitchPriority==Alpha,
+            "Flare displaced the existing alpha protection");
+        check(std::abs(after.pitch-before)<=p->surfaceRate*dt+1.e-8,"Flare protection handover bypassed elevator slew");
+    }
     for (const auto& params:{AirbusAutoTrim::a320,AirbusAutoTrim::a380})
     {
         using AirbusAutoTrim::Status;

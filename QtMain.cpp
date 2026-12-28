@@ -9,10 +9,11 @@
 
 int main(int argc, char *argv[])
 {
-    if (argc==3 && std::strcmp(argv[1],"--airbus-trim-phases")==0)
+    if (argc==3 && (std::strcmp(argv[1],"--airbus-trim-phases")==0 ||
+                    std::strcmp(argv[1],"--airbus-flare-validation")==0))
     {
         QCoreApplication app(argc,argv);
-        return FlightCalibration::runAirbusTrimPhases(app.arguments().at(2));
+        return FlightCalibration::runAirbusTrimPhases(app.arguments().at(2),std::strcmp(argv[1],"--airbus-flare-validation")==0);
     }
     if (argc==3 && std::strcmp(argv[1],"--airbus-automatic-trim")==0)
     {
