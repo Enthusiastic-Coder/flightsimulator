@@ -508,14 +508,14 @@ void runFBWRefinement(const QDir& output,const QDir& raw)
                 capture.spoilers=true;
                 execute(capture,high,elevated);
             }
-            if (highEnvelope)
+            if (highEnvelope && highEnvelope->alphaMaxDeg > highEnvelope->alphaProtDeg)
                 for (const bool alpha:{false,true})
                 {
                     const auto suffix=alpha ? "_On" : "_Off";
-                    for (int variant=0;variant<7;++variant)
+                    for (int variant=0;variant<8;++variant)
                     {
                         static const char* names[]{"AlphaAftRamp","AlphaSustained","AlphaNearThreshold",
-                            "AlphaBeyondThreshold","AlphaForwardRecovery","AlphaBankPriority","LowEnergyRecovery"};
+                            "AlphaBeyondThreshold","AlphaForwardRecovery","AlphaBankPriority","LowEnergyRecovery","AlphaAboveMax"};
                         FBWTest test{QString::fromLatin1(names[variant])+suffix,{.95,0,0},11,29};
                         test.alphaOff=!alpha;
                         test.spoilers=true;
@@ -532,6 +532,8 @@ void runFBWRefinement(const QDir& output,const QDir& raw)
                             test.speedScale=.78;
                             test.input.pitch=.35;
                         }
+                        if (variant==7)
+                            test.initialAlpha=highEnvelope->alphaMaxDeg+.4;
                         test.record=alpha && variant==4 && i==3;
                         execute(test,high,elevated);
                     }
@@ -654,6 +656,113 @@ int FlightCalibration::runAirbusFlightControlBatch(const QString& directory,bool
     catch (const std::exception& error)
     {
         std::fprintf(stderr,"Airbus flight control calibration: %s\n",error.what());
+        return 2;
+    }
+}
+
+int FlightCalibration::runAirbusAlphaSweep(const QString& directory)
+{
+    try
+    {
+        const QDir output(directory);
+        if (!QDir().mkpath(output.absolutePath()))
+            return 2;
+        ValidationTable table(output, "AlphaThresholdSweep",
+            "aircraft,mach,altitude_m,mass_kg,configuration,flap_deg,slat_deg,tail_trim_deg,"
+            "body_aoa_deg,CL,CD,Cm,wing_section_min_deg,wing_section_max_deg,status");
+        for (const auto type : {Aircraft::A320, Aircraft::A380})
+        {
+            auto model = create(type);
+            if (!model || !model->ready())
+                return 2;
+            Evaluation evaluator(type, *model);
+            model->captureSections(true);
+            const bool a320 = type == Aircraft::A320;
+            const auto& configs = profile(type).configurations;
+            const double upperMach = a320 ? .82 : .89;
+            std::vector<double> flaps, slats;
+            for (const auto& config : configs)
+            {
+                if (flaps.empty() || flaps.back() != config.flap) flaps.push_back(config.flap);
+                if (slats.empty() || slats.back() != config.slat) slats.push_back(config.slat);
+            }
+            // Include midpoints independently. Slats and flaps have different slew rates.
+            const auto withMidpoints = [](const std::vector<double>& angles) {
+                std::vector<double> positions;
+                for (std::size_t i = 0; i < angles.size(); ++i)
+                {
+                    if (i) positions.push_back((angles[i-1] + angles[i]) / 2.);
+                    positions.push_back(angles[i]);
+                }
+                return positions;
+            };
+            for (const double mach : {.10, .15, .20, .25, .30, .40, .60, .78, upperMach})
+            {
+                for (double flap : withMidpoints(flaps))
+                for (double slat : withMidpoints(slats))
+                {
+                    if (mach > .40 && (flap != 0 || slat != 0))
+                        continue;
+                    int detent = 0;
+                    while (detent < 5 && (flap > configs[detent].flap || slat > configs[detent].slat))
+                        ++detent;
+                    const bool authored = flap == configs[detent].flap && slat == configs[detent].slat;
+                    for (const int bound : {0, 1})
+                    {
+                        if (bound && !authored)
+                            continue;
+                        A320TrimCondition c;
+                        c.massKg = a320 ? (bound ? 62500. : 42800.) : (bound ? 500000. : 400000.);
+                        c.altitudeM = mach >= .60 ? 11582.4 : mach >= .40 ? 3048. : 1981.2;
+                        c.mach = mach;
+                        c.tasMps = mach * AirProperties::SpeedOfSound(c.altitudeM, 0);
+                        c.iasKnots = AirProperties::Airspeed(c.tasMps / knot, c.altitudeM, 0);
+                        c.configuration = detent;
+                        c.flapDeg = flap;
+                        c.slatDeg = slat;
+                        c.gearDown = detent >= 4 && mach <= .30;
+                        Controls commands;
+                        commands.trim = bound ? -2. : 0.;
+                        A320TrimPoint point;
+                        point.trimDeg = commands.trim;
+                        point.throttlePercent = mach >= .60 ? 55. : 30.;
+                        for (int angle = -80; angle <= 100; ++angle)
+                        {
+                            point.pitchDeg = point.aoaDeg = angle * .25;
+                            const auto sample = evaluator.sample(c, point, commands, {}, true);
+                            QStringList row{QString::fromLatin1(a320 ? "A320" : "A380")};
+                            numbers(row, {mach, c.altitudeM, c.massKg, double(detent),
+                                          c.flapDeg, c.slatDeg, commands.trim, point.aoaDeg});
+                            if (sample)
+                            {
+                                double minimum = std::numeric_limits<double>::infinity();
+                                double maximum = -minimum;
+                                for (const auto& section : model->sections())
+                                    if (section.group == ForceGroup::LeftWing || section.group == ForceGroup::RightWing)
+                                    {
+                                        minimum = std::min(minimum, section.aoa);
+                                        maximum = std::max(maximum, section.aoa);
+                                    }
+                                numbers(row, {sample->cl, sample->cd, sample->cm, minimum, maximum});
+                                row << QStringLiteral("sampled");
+                            }
+                            else
+                            {
+                                row << QString() << QString() << QString() << QString() << QString()
+                                    << evaluator.rejection;
+                            }
+                            table.row(row);
+                        }
+                    }
+                }
+            }
+        }
+        table.finish();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr, "Airbus alpha sweep: %s\n", error.what());
         return 2;
     }
 }

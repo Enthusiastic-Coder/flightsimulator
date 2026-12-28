@@ -219,6 +219,7 @@ protected:
     void releaseGraphics();
 
 private:
+    friend int runRuntimeApproachSmoke(QtSimulatorWindow& simulator, const QString& airport);
     struct ApproachResetJob;
     std::vector<std::unique_ptr<ApproachResetJob>> _approachResets;
     double _approachResetDistanceNm = WorldSystem::defaultApproachDistanceNm;

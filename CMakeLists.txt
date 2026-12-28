@@ -281,7 +281,8 @@ add_dependencies(FlightSimulator FlightSimulatorShaders)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(FlightSimulatorAirbusFlightControlTest tests/AirbusFlightControlTest.cpp)
+    add_executable(FlightSimulatorAirbusFlightControlTest tests/AirbusFlightControlTest.cpp
+        FlightEnvelopeSpeeds.cpp A320FlightEnvelope.cpp A380FlightEnvelope.cpp)
     target_include_directories(FlightSimulatorAirbusFlightControlTest PRIVATE "${FLIGHTSIM_ROOT}")
     add_test(NAME FlightSimulator.AirbusFlightControl COMMAND FlightSimulatorAirbusFlightControlTest)
     add_test(NAME FlightSimulator.GroundPhysics COMMAND "$<TARGET_FILE:FlightSimulator>" --ground-physics-test)

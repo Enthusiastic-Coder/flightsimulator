@@ -85,6 +85,7 @@ Result run(const Input& input, bool trim, bool sweep);
 A320DynamicResult dynamics(const Input& input, A320Disturbance disturbance, const QString& directory, bool recordReplay);
 QString exportCsv(const Result& result, const QString& directory, QString& error);
 bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
+int runAirbusAlphaSweep(const QString& directory);
 int runAirbusFlightControlBatch(const QString& directory,bool refinement=false);
 int runValidationBatch(const QString& directory);
 int runGroundCalibration(const QString& directory,bool legacy=false,bool mathsOnly=false);

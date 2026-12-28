@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QString>
+#include "tests/RuntimeLifecycleSmoke.h"
 #include <cstring>
 
 int main(int argc, char *argv[])
@@ -13,6 +14,11 @@ int main(int argc, char *argv[])
     {
         QCoreApplication app(argc,argv);
         return FlightCalibration::runAirbusFlightControlBatch(app.arguments().at(2),std::strcmp(argv[1],"--airbus-fbw-refinement")==0);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--airbus-alpha-sweep") == 0)
+    {
+        QCoreApplication app(argc, argv);
+        return FlightCalibration::runAirbusAlphaSweep(app.arguments().at(2));
     }
     const bool groundTest = argc==2 && std::strcmp(argv[1],"--ground-physics-test")==0;
     const bool groundLegacy = argc==3 && std::strcmp(argv[1],"--ground-calibration-legacy")==0;
@@ -112,5 +118,9 @@ int main(int argc, char *argv[])
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;
+    if (argc == 3 && std::strcmp(argv[1], "--runtime-approach-test") == 0)
+        return runRuntimeApproachSmoke(win, app.arguments().at(2));
+    if (argc == 4 && std::strcmp(argv[1], "--runtime-lifecycle-test") == 0)
+        return runRuntimeLifecycleSmoke(win, app.arguments().at(2), app.arguments().at(3));
     return win.run("Flight Simulator") ? 0 : 1;
 }

@@ -1,4 +1,6 @@
 #include "AirbusFlightControl.h"
+#include "FlightEnvelopeSpeeds.h"
+#include <array>
 #include "MouseJoystickInput.h"
 
 #include <cstdio>
@@ -18,7 +20,7 @@ int main()
         State s;
         s.tas=130; s.cas=235; s.mach=.4; s.qbar=8100; s.valid=true;
         s.mass=p.mass; s.pitchInertia=p.pitchInertia; s.rollInertia=p.rollInertia; s.yawInertia=p.yawInertia;
-        s.alphaProt=12; s.alphaMax=16; s.vmax=330; s.envelope=true;
+        s.alphaProt=12; s.alphaMax=16; s.vmax=330; s.envelope=true; s.alphaEnvelope=true;
         Settings normal;
         normal.law=Law::Normal;
         constexpr auto dt=1./60;
@@ -125,6 +127,50 @@ int main()
               a.diagnostics().yawCoordinationTerm==0,"Damper-only test included coordination");
         a.update(dt,{{},{0,0,1},{0,0,25}},s,p,normal);
         check(a.diagnostics().damping.yaw==0,"Automatic yaw conflicted with full manual rudder");
+    }
+    for (const bool narrowBody : {true, false})
+    {
+        const auto calculate = narrowBody ? A320FlightEnvelope::calculate : A380FlightEnvelope::calculate;
+        const std::array<double, 6> flaps = narrowBody ? std::array<double, 6>{0, 0, 10, 15, 20, 35}
+                                                      : std::array<double, 6>{0, 0, 8, 17, 26, 33};
+        const std::array<double, 6> slats = narrowBody ? std::array<double, 6>{0, 18, 18, 22, 22, 27}
+                                                      : std::array<double, 6>{0, 20, 20, 20, 23, 23};
+        FlightEnvelope::State state{narrowBody ? 62500. : 400000., .25, 85000., 1.05, 332., 4.,
+                                    0, 0, 0., 0., false, true, true};
+        for (std::size_t i = 0; i < flaps.size(); ++i)
+        {
+            state.flapDeg = flaps[i];
+            state.slatDeg = slats[i];
+            const auto advisory = calculate(state, nullptr, 0.);
+            state.alphaAdvisory = false;
+            state.lever = 4; // Alpha comes from the actual surfaces, independently of selection.
+            const auto active = calculate(state, nullptr, 0.);
+            check(advisory && active && advisory->sampledPeakAlphaDeg &&
+                advisory->zeroLiftDeg < advisory->alphaProtDeg &&
+                advisory->alphaProtDeg < advisory->alphaMaxDeg &&
+                advisory->alphaMaxDeg < *advisory->sampledPeakAlphaDeg &&
+                advisory->alphaMaxDeg == active->alphaMaxDeg &&
+                advisory->tape.alphaMaxKnots && !active->tape.alphaMaxKnots,
+                "Invalid measured alpha envelope or advisory gating");
+            state.alphaAdvisory = true;
+            state.lever = 0;
+            if (!i)
+                continue;
+            state.flapDeg -= (flaps[i] - flaps[i-1]) * 1.e-4;
+            state.slatDeg -= (slats[i] - slats[i-1]) * 1.e-4;
+            const auto moving = calculate(state, nullptr, 0.);
+            check(moving && advisory && std::abs(moving->alphaProtDeg - advisory->alphaProtDeg) < .01,
+                  "Alpha discontinuity approaching an authored detent");
+        }
+        state.mach = .65;
+        const auto unsupported = calculate(state, nullptr, 0.);
+        check(unsupported && unsupported->vmaxKnots && !unsupported->sampledPeakAlphaDeg &&
+              !unsupported->tape.alphaProtKnots, "Unsupported alpha data disabled a non-alpha indication");
+        state.flapDeg = state.slatDeg = 0;
+        state.mach = narrowBody ? .78 : .85;
+        const auto cruise = calculate(state, nullptr, 0.);
+        check(cruise && cruise->sampledPeakAlphaDeg && cruise->alphaMaxDeg < *cruise->sampledPeakAlphaDeg,
+              "Missing clean cruise alpha envelope");
     }
     return failures!=0;
 }
