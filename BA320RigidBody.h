@@ -138,12 +138,14 @@ private:
     double highLiftAirspeed();
     bool mainGearOnGround() override;
     FlightControlSurfaces controlledSurfaces() override;
+    void setAutomaticStabiliser(const FlightControlSurfaces&,float left,float right) override;
     FlightControlConfiguration controlConfiguration() override;
     void setControlledElevator(const FlightControlSurfaces&,float target) override;
     AirbusSpoilers::MainContact spoilerMainContact() override;
     float _elevatorCommand = 0.0f;
     int _trimInput = 0;
     bool _trimReset = false;
+    std::optional<float> _automaticTrimTarget;
     bool _pitchGeometryDirty = false;
     A320HighLiftState _highLift;
     AircraftLandingGear _landingGear{&_front_wheel, &_left_wheel, &_right_wheel};

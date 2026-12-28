@@ -5,6 +5,7 @@
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AirProperties.h"
 #include "WorldSystem.h"
+#include <HeightData.h>
 #include "AircraftLandingGear.h"
 #include "FlightEnvelopeSpeeds.h"
 #include <QSettings>
@@ -207,16 +208,25 @@ void TrackerAirbusRigidBody::resetFlightControl()
     _fbw.reset();
     _fbwMeasurements={};
     _fbwPilot={};
+    _autoTrim.reset(getState()==STATE::PLAYBACK ? AirbusAutoTrim::Status::Replay :
+        (normalFlightControl() ? AirbusAutoTrim::Status::Off : AirbusAutoTrim::Status::Direct));
+    _manualTrimOverride=false;
+    _automaticStabiliserPending=false;
+    _trimClearanceEstablished=false;
+    _trimClearance=-1;
+    _trimClearanceSampleIn=0;
 }
 
 void TrackerAirbusRigidBody::reset()
 {
+    suspendAutomaticTrim();
     JSONRigidBody::reset();
     resetFlightControl();
 }
 
 void TrackerAirbusRigidBody::playbackStateChanged()
 {
+    suspendAutomaticTrim();
     resetSpoilers();
     resetFlightControl();
     if (getState()==STATE::PLAYBACK)
@@ -229,12 +239,53 @@ void TrackerAirbusRigidBody::setControlledElevator(const FlightControlSurfaces& 
     hydraulics().setDeflection(surfaces.elevatorR,target,0);
 }
 
+const AirbusAutoTrim::Parameters& TrackerAirbusRigidBody::automaticTrimParameters() const
+{
+    return &flightControlParameters()==&AirbusFBW::a380 ? AirbusAutoTrim::a380 : AirbusAutoTrim::a320;
+}
+
+std::array<float,2> TrackerAirbusRigidBody::stabiliserDeflections()
+{
+    const auto surfaces=controlledSurfaces();
+    return {surfaces.stabiliser->getDeflection(),surfaces.stabiliserR->getDeflection()};
+}
+
+void TrackerAirbusRigidBody::setAutomaticStabiliser(const FlightControlSurfaces& s,float left,float right)
+{
+    hydraulics().setDeflection(s.stabiliser,left,0);
+    hydraulics().setDeflection(s.stabiliserR,right,0);
+}
+
+void TrackerAirbusRigidBody::suspendAutomaticTrim()
+{
+    if (!_automaticStabiliserPending)
+        return;
+    const auto s=controlledSurfaces();
+    if (getState()==STATE::PLAYBACK)
+    {
+        hydraulics().clearDeflection(s.stabiliser);
+        hydraulics().clearDeflection(s.stabiliserR);
+    }
+    else
+        setAutomaticStabiliser(s,s.stabiliser->getDeflection(),s.stabiliserR->getDeflection());
+    _automaticStabiliserPending=false;
+}
+
+void TrackerAirbusRigidBody::manualPitchTrimRequested()
+{
+    if (!normalFlightControl() || !_fbwSettings.automaticTrim)
+        return;
+    suspendAutomaticTrim();
+    _manualTrimOverride=true;
+}
+
 void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings& settings)
 {
+    if (getState()==STATE::PLAYBACK)
+        return;
     if (_fbwSettings.law!=settings.law)
     {
-        if (getState()==STATE::PLAYBACK)
-            return;
+        suspendAutomaticTrim();
         // Seed the existing actuator targets at the current positions when
         // releasing the FBW writer. New manual input owns the next Direct target.
         if (settings.law==AirbusFBW::Law::Direct)
@@ -244,7 +295,22 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
             for (auto* axis:{s.aileronL,s.aileronR,s.rudder})
                 hydraulics().setDeflection(axis,axis->getDeflection(),0);
         }
+        const auto pilot=_fbwPilot;
+        const bool manualOverride=_manualTrimOverride;
         resetFlightControl();
+        _fbwPilot=pilot;
+        _manualTrimOverride=manualOverride;
+    }
+    if (_fbwSettings.automaticTrim!=settings.automaticTrim || _fbwSettings.law!=settings.law)
+    {
+        suspendAutomaticTrim();
+        if (_fbwSettings.automaticTrim!=settings.automaticTrim)
+            _manualTrimOverride=false;
+        _trimClearanceEstablished=false;
+        _trimClearance=-1;
+        _trimClearanceSampleIn=0;
+        _autoTrim.reset(settings.law==AirbusFBW::Law::Direct ? AirbusAutoTrim::Status::Direct :
+            (settings.automaticTrim ? AirbusAutoTrim::Status::Waiting : AirbusAutoTrim::Status::Off));
     }
     _fbwSettings=settings;
 }
@@ -257,7 +323,8 @@ void TrackerAirbusRigidBody::readFlightControlPreferences()
     _fbwSettings={settings.value(QStringLiteral("normal"),false).toBool() ? AirbusFBW::Law::Normal : AirbusFBW::Law::Direct,
         settings.value(QStringLiteral("alpha"),true).toBool(),settings.value(QStringLiteral("load"),true).toBool(),
         settings.value(QStringLiteral("pitch"),true).toBool(),settings.value(QStringLiteral("bank"),true).toBool(),
-        settings.value(QStringLiteral("yaw"),true).toBool(),settings.value(QStringLiteral("coordination"),true).toBool()};
+        settings.value(QStringLiteral("yaw"),true).toBool(),settings.value(QStringLiteral("coordination"),true).toBool(),
+        settings.value(QStringLiteral("automaticTrim"),false).toBool()};
     _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
 }
 
@@ -273,6 +340,7 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("bank"),_fbwSettings.bank);
     settings.setValue(QStringLiteral("yaw"),_fbwSettings.yaw);
     settings.setValue(QStringLiteral("coordination"),_fbwSettings.coordination);
+    settings.setValue(QStringLiteral("automaticTrim"),_fbwSettings.automaticTrim);
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
 
@@ -363,4 +431,59 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     hydraulics().setDeflection(surfaces.aileronR,static_cast<float>(-command.roll),0);
     hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);
     setSpoilerRollInputRange(params.aileronTravel);
+    if (_fbwSettings.automaticTrim)
+        updateAutomaticTrim(dt,surfaces,!selected || selected==this);
+}
+
+void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSurfaces& surfaces,bool selected)
+{
+    using Status=AirbusAutoTrim::Status;
+    const auto& s=_fbwMeasurements;
+    const auto& fast=_fbw.diagnostics();
+    AirbusAutoTrim::Input input{surfaces.elevatorL->getDeflection(),surfaces.elevatorR->getDeflection(),
+        s.stabiliser,surfaces.stabiliserR->getDeflection()};
+    if (!s.wow && s.gearOut)
+    {
+        _trimClearanceSampleIn-=dt;
+        if (_trimClearanceSampleIn<=0)
+        {
+            HeightData terrain;
+            _trimClearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1;
+            _trimClearanceSampleIn=.1;
+        }
+        _trimClearanceEstablished=std::isfinite(_trimClearance) &&
+            _trimClearance>=(_trimClearanceEstablished ? 15. : 25.);
+    }
+    else
+    {
+        _trimClearanceEstablished=false;
+        _trimClearance=-1;
+        _trimClearanceSampleIn=0;
+    }
+
+    input.protectNoseUp=_fbwSettings.alpha && s.alphaEnvelope &&
+        (fast.alphaWeight>0 || s.alpha>=s.alphaProt-.5);
+    if (_manualTrimOverride)
+        input.inhibit=Status::Manual;
+    else if (s.wow || (s.gearOut && !_trimClearanceEstablished) || fast.phase==AirbusFBW::Phase::Transition)
+        input.inhibit=Status::Ground;
+    else if (!selected || !s.valid || !s.loadMeasured || fast.phase!=AirbusFBW::Phase::Flight ||
+             s.qbar<1800 || (_fbwSettings.alpha && !s.alphaEnvelope))
+        input.inhibit=Status::AirData;
+    else if (fast.pitchPriority==AirbusFBW::Load || fast.pitchPriority==AirbusFBW::Pitch ||
+             s.nz<.35 || s.nz>1.8)
+        input.inhibit=Status::Protection;
+    else if (std::abs(s.pitchRate)>3 || std::abs(s.rollRate)>8 || std::abs(s.bank)>35)
+        input.inhibit=Status::Manoeuvre;
+
+    const auto delta=_autoTrim.update(dt,input,automaticTrimParameters());
+    _autoTrim.setClearance(_trimClearance);
+    if (delta)
+    {
+        const auto& trim=_autoTrim.diagnostics();
+        setAutomaticStabiliser(surfaces,static_cast<float>(trim.targetL),static_cast<float>(trim.targetR));
+        _automaticStabiliserPending=true;
+    }
+    else
+        suspendAutomaticTrim();
 }

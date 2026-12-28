@@ -506,6 +506,7 @@ void BAAirbus320JSONRigidBody::clearManualPitchInput()
     _elevatorCommand = 0.0f;
     _trimInput = 0;
     _trimReset = false;
+    _automaticTrimTarget.reset();
     if (getState() == STATE::PLAYBACK)
         _pitchGeometryDirty = true;
 }
@@ -519,11 +520,14 @@ void BAAirbus320JSONRigidBody::updatePitchControls(double dt)
     auto* stabiliser = _left_tail_wing.controlSurface0();
     auto* elevator = _left_tail_wing.element(0)->controlSurfaceN(0);
     const float actualTrim = stabiliser->getDeflection();
-    // Positive incidence command rotates the tail normal towards -Z, reducing
-    // tail lift. The aft moment arm makes that a nose-up command.
-    const float trim = std::clamp(_trimReset
+    // Force-only calibration probes confirm positive THS deflection is nose-down.
+    const float manualTrim = std::clamp(_trimReset
         ? advanceHighLiftSurface(actualTrim, 0.0f, stabiliserRate * step)
         : actualTrim + _trimInput * stabiliserRate * step, -stabiliserLimit, stabiliserLimit);
+    const float trim = _trimInput || _trimReset ? manualTrim : _automaticTrimTarget.value_or(manualTrim);
+    _automaticTrimTarget.reset();
+    const bool manualOwnsTrim=(_trimInput || _trimReset) && normalFlightControl() &&
+                              flightControlSettings().automaticTrim;
     const float pitch = advanceHighLiftSurface(elevator->getDeflection(), _elevatorCommand, elevatorRate * step);
     if (trim == 0.0f)
         _trimReset = false;
@@ -532,6 +536,8 @@ void BAAirbus320JSONRigidBody::updatePitchControls(double dt)
     {
         auto* trimSurface = tail->controlSurface0();
         auto* elevatorSurface = tail->element(0)->controlSurfaceN(0);
+        if (manualOwnsTrim)
+            hydraulics().clearDeflection(trimSurface);
         if (_pitchGeometryDirty || trimSurface->getDeflection() != trim)
             trimSurface->setDeflection(trim);
         if (_pitchGeometryDirty || elevatorSurface->getDeflection() != pitch)
@@ -569,7 +575,16 @@ TrackerAirbusRigidBody::FlightControlSurfaces BAAirbus320JSONRigidBody::controll
 {
     return {_left_tail_wing.element(0)->controlSurfaceN(0),_right_tail_wing.element(0)->controlSurfaceN(0),
             _left_wing.element(0)->controlSurfaceN(0),_right_wing.element(0)->controlSurfaceN(0),
-            _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0()};
+            _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0(),_right_tail_wing.controlSurface0()};
+}
+
+void BAAirbus320JSONRigidBody::setAutomaticStabiliser(const FlightControlSurfaces& surfaces,float left,float)
+{
+    // Force-only calibration can leave a hydraulic target for the same
+    // surfaces. The A320's native pitch actuator owns them after handover.
+    hydraulics().clearDeflection(surfaces.stabiliser);
+    hydraulics().clearDeflection(surfaces.stabiliserR);
+    _automaticTrimTarget=left;
 }
 
 TrackerAirbusRigidBody::FlightControlConfiguration BAAirbus320JSONRigidBody::controlConfiguration()
@@ -944,6 +959,8 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
     if (_trimInput != 0)
         _trimReset = false;
+    if (_trimInput || _trimReset)
+        manualPitchTrimRequested();
     if (!normal)
         _elevatorCommand = std::isfinite(elevatorCommand) ? std::clamp(elevatorCommand, -elevatorLimit, elevatorLimit) : 0.0f;
     if (normal)

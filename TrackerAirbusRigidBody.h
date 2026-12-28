@@ -5,6 +5,7 @@
 #include "AeroControlSurface.h"
 #include "AirbusSpoilerController.h"
 #include "AirbusFlightControl.h"
+#include "AirbusAutomaticPitchTrim.h"
 
 struct LandingGearState;
 class AeroForceGenerator;
@@ -38,6 +39,9 @@ public:
     const AirbusFBW::Diagnostic& flightControlDiagnostic() const { return _fbw.diagnostics(); }
     const AirbusFBW::State& flightControlMeasurements() const { return _fbwMeasurements; }
     const AirbusFBW::Parameters& flightControlParameters() const;
+    const AirbusAutoTrim::Parameters& automaticTrimParameters() const;
+    const AirbusAutoTrim::Diagnostic& automaticTrimDiagnostic() const { return _autoTrim.diagnostics(); }
+    std::array<float,2> stabiliserDeflections();
 
 protected:
     TrackerAirbusRigidBody(std::string name, TrackerAircraftExterior::Type type);
@@ -50,7 +54,7 @@ protected:
     virtual bool mainGearOnGround() = 0;
     struct FlightControlSurfaces
     {
-        AeroControlSurface *elevatorL,*elevatorR,*aileronL,*aileronR,*rudder,*stabiliser;
+        AeroControlSurface *elevatorL,*elevatorR,*aileronL,*aileronR,*rudder,*stabiliser,*stabiliserR;
     };
     struct FlightControlConfiguration
     {
@@ -61,12 +65,16 @@ protected:
     virtual FlightControlSurfaces controlledSurfaces() = 0;
     virtual FlightControlConfiguration controlConfiguration() = 0;
     virtual void setControlledElevator(const FlightControlSurfaces&,float target);
+    virtual void setAutomaticStabiliser(const FlightControlSurfaces&,float left,float right);
+    void manualPitchTrimRequested();
     bool normalFlightControl() const { return _fbwSettings.law==AirbusFBW::Law::Normal; }
 
 private:
     friend struct FlightCalibrationAccess;
     void playbackStateChanged() override;
     void resetFlightControl();
+    void updateAutomaticTrim(double dt,const FlightControlSurfaces&,bool selected);
+    void suspendAutomaticTrim();
     void initialiseGeometry() override;
     void releaseGraphics() override { _exterior.release(); }
     Matrix3x3F physicalInertia() const override;
@@ -78,6 +86,11 @@ private:
     AirbusFBW::Computer _fbw;
     AirbusFBW::Pilot _fbwPilot;
     AirbusFBW::State _fbwMeasurements;
+    AirbusAutoTrim::Computer _autoTrim;
+    bool _manualTrimOverride=false;
+    bool _automaticStabiliserPending=false;
+    bool _trimClearanceEstablished=false;
+    double _trimClearance=-1, _trimClearanceSampleIn=0;
     TrackerAircraftExterior::Type _type;
     TrackerAircraftExterior _exterior;
     AirbusSpoilers::Parameters _spoilerModel;

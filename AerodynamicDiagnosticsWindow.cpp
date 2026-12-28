@@ -2463,7 +2463,8 @@ namespace
 {
 constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
-    &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination
+    &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
+    nullptr,&AirbusFBW::Settings::automaticTrim
 };
 }
 
@@ -2487,7 +2488,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     });
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
-        tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance")};
+        tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -2511,6 +2512,8 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         });
     }
     root->addLayout(options);
+    _fbwOptions[7]->setToolTip(tr("Normal Law only. Manual pitch trim takes priority. "
+        "Switch automatic trim off and on to re-arm it after manual trim."));
     const QStringList barLabels{tr("Demand g"),tr("Measured g"),tr("Demand deg/s"),tr("Measured deg/s")};
     auto* response=new QGridLayout;
     for (int i=0;i<barLabels.size();++i)
@@ -2546,13 +2549,20 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     if (!aircraft || playback)
     {
         _fbwStatus->setText(playback ? tr("Replay uses recorded surfaces") : tr("Select an Airbus"));
-        _fbwTelemetry->setText({});
+        if (playback)
+        {
+            const auto trim=aircraft->stabiliserDeflections();
+            _fbwTelemetry->setText(tr("Recorded stabiliser L/R  %1 / %2 deg")
+                .arg(number(trim[0]),number(trim[1])));
+        }
+        else
+            _fbwTelemetry->clear();
         return;
     }
     const auto& settings=aircraft->flightControlSettings();
     const QSignalBlocker lawBlocker(_fbwLaw);
     _fbwLaw->setCurrentIndex(settings.law==AirbusFBW::Law::Normal);
-    for (int i=0;i<7;++i)
+    for (int i=0;i<int(std::size(_fbwOptions));++i)
     {
         const QSignalBlocker blocker(_fbwOptions[i]);
         _fbwOptions[i]->setChecked(i==6 ? aircraft->spoilerController().rollEnabled :
@@ -2601,7 +2611,19 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         d.pitchPriority==AirbusFBW::Pitch ? tr("Pitch attitude") :
         d.pitchPriority==AirbusFBW::Load ? tr("Load factor") : tr("None");
     QStringList rows;
-    rows<<tr("Pitch / roll / yaw                 Raw %1     Processed %2").arg(axes(p.raw),axes(p.processed))
+    const auto& trim=aircraft->automaticTrimDiagnostic();
+    const auto& trimParameters=aircraft->automaticTrimParameters();
+    const auto actualTrim=aircraft->stabiliserDeflections();
+    const auto targetL=settings.automaticTrim ? trim.targetL : actualTrim[0];
+    const auto targetR=settings.automaticTrim ? trim.targetR : actualTrim[1];
+    rows<<tr("Automatic trim                      %1").arg(QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)))
+        <<tr("THS actual L/R and target L/R       %1 / %2  |  %3 / %4 deg")
+            .arg(number(actualTrim[0]),number(actualTrim[1]),number(targetL),number(targetR))
+        <<tr("Elevator mean / filtered           %1 / %2 deg   THS rate %3 deg/s")
+            .arg(number(trim.elevator),number(trim.filtered),number(trim.rate))
+        <<tr("THS travel ±%1 deg                  Auto rate limit %2 deg/s   Saturated %3")
+            .arg(number(trimParameters.travel),number(trimParameters.rate,2),trim.atLimit ? tr("Yes") : tr("No"))
+        <<tr("Pitch / roll / yaw                 Raw %1     Processed %2").arg(axes(p.raw),axes(p.processed))
         <<tr("Roll pilot / limited / actual      %1 / %2 / %3 deg/s")
             .arg(number(d.pilotRollDemand),number(d.rollDemand),number(s.rollRate))
         <<tr("Load pilot / limited / measured     %1 / %2 / %3 g")

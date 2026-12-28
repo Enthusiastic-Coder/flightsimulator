@@ -12,6 +12,7 @@ public:
 	float getDeflection(AeroControlSurface* pAfg) const;
 	void setResponseRate(AeroControlSurface* pAfg, float fRate);
 	void setDeflection(AeroControlSurface* pAfg, float fDeflection, float tolerance = defaultTolerance);
+    void clearDeflection(AeroControlSurface* surface) { _controlSurfaces.erase(surface); }
 	void update(float dt);
 
 private:

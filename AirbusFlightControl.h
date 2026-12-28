@@ -14,6 +14,7 @@ struct Settings
 {
     Law law=Law::Direct;
     bool alpha=true, load=true, pitch=true, bank=true, yaw=true, coordination=true;
+    bool automaticTrim=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };

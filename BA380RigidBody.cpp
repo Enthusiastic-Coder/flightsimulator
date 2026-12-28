@@ -655,6 +655,7 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         {
             if (pitch)
             {
+                manualPitchTrimRequested();
                 const auto surfaces=controlledSurfaces();
                 const auto trim=std::clamp(surfaces.stabiliser->getDeflection()+pitch*dt,-10.f,10.f);
                 hydraulics().setDeflection(surfaces.stabiliser,trim,0);
@@ -822,7 +823,7 @@ TrackerAirbusRigidBody::FlightControlSurfaces BAAirbus380JSONRigidBody::controll
 {
     return {_left_tail_wing.element(0)->controlSurfaceN(0),_right_tail_wing.element(0)->controlSurfaceN(0),
             _left_wing.element(0)->controlSurfaceN(0),_right_wing.element(0)->controlSurfaceN(0),
-            _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0()};
+            _vertical_tail.element(0)->controlSurfaceN(0),_left_tail_wing.controlSurface0(),_right_tail_wing.controlSurface0()};
 }
 
 TrackerAirbusRigidBody::FlightControlConfiguration BAAirbus380JSONRigidBody::controlConfiguration()
