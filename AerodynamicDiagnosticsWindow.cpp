@@ -2585,9 +2585,34 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     for (int bit=0;bit<flagNames.size();++bit)
         if (d.flags & (1u<<bit))
             limits<<flagNames[bit];
+    const auto axisNames=[&](unsigned mask) {
+        QStringList names;
+        if (mask & AirbusFBW::Diagnostic::Elevator) names<<tr("Elevator");
+        if (mask & AirbusFBW::Diagnostic::Aileron) names<<tr("Aileron");
+        if (mask & AirbusFBW::Diagnostic::Rudder) names<<tr("Rudder");
+        return names.isEmpty() ? tr("None") : names.join(QStringLiteral(", "));
+    };
+    const auto& authority=aircraft->flightControlParameters();
+    const auto priority=d.pitchPriority==AirbusFBW::Alpha ? tr("Alpha") :
+        d.pitchPriority==AirbusFBW::Pitch ? tr("Pitch attitude") :
+        d.pitchPriority==AirbusFBW::Load ? tr("Load factor") : tr("None");
     QStringList rows;
     rows<<tr("Pitch / roll / yaw                 Raw %1     Processed %2").arg(axes(p.raw),axes(p.processed))
+        <<tr("Roll pilot / limited / actual      %1 / %2 / %3 deg/s")
+            .arg(number(d.pilotRollDemand),number(d.rollDemand),number(s.rollRate))
+        <<tr("Load pilot / limited / measured     %1 / %2 / %3 g")
+            .arg(number(d.requestedNz),number(d.nzDemand),d.loadMeasured ? number(s.nz) : unavailable)
         <<tr("Targets / actual (deg)             %1   |   %2").arg(axes(d.command),axes(s.actual))
+        <<tr("Remaining physical travel (deg)     %1")
+            .arg(axes({authority.elevatorTravel-std::abs(s.actual.pitch),authority.aileronTravel-std::abs(s.actual.roll),
+                       authority.rudderTravel-std::abs(s.actual.yaw)}))
+        <<tr("Position limit / command slew      %1   |   %2")
+            .arg(axisNames(d.positionAxes),axisNames(d.rateAxes))
+        <<tr("Pitch priority / anti-windup       %1   |   %2").arg(priority,axisNames(d.antiWindupAxes))
+        <<tr("Roll spoiler input / bank g bias    %1 / %2 g")
+            .arg(number(aircraft->spoilerController().rollDemand()),number(d.bankCompensation-1))
+        <<tr("Yaw rate / sideslip / turn (deg)     %1")
+            .arg(axes({d.yawRateTerm,d.yawBetaTerm,d.yawCoordinationTerm}))
         <<tr("Proportional / integral            %1   |   %2").arg(axes(d.proportional),axes(d.integral))
         <<tr("Damping / roll feedforward         %1").arg(axes(d.damping))
         <<tr("Gain scales                        %1 / %2 / %3").arg(number(d.pitchScale),number(d.rollScale),number(d.yawScale))
@@ -2596,7 +2621,8 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         <<tr("CAS / TAS (kt) and Mach            %1 / %2 / %3").arg(number(s.cas),number(s.tas/.514444),number(s.mach,3))
         <<tr("AoA / beta / alpha thresholds      %1 / %2 / %3 / %4 deg").arg(number(s.alpha),number(s.beta),
                 s.envelope ? number(s.alphaProt) : unavailable,s.envelope ? number(s.alphaMax) : unavailable)
-        <<tr("Manual stabiliser (deg)            %1").arg(number(s.stabiliser))
+        <<tr("Manual stabiliser / margin          %1 / %2 deg")
+            .arg(number(s.stabiliser),number(10-std::abs(s.stabiliser)))
         <<tr("Limiters                          %1%2").arg(limits.isEmpty() ? tr("None") : limits.join(QStringLiteral(", ")),
             d.antiWindup ? tr(" | Anti-windup") : QString{});
     for (std::size_t i=0;i<aircraft->spoilerCount();++i)

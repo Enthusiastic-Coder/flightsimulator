@@ -24,6 +24,8 @@ struct Pilot
 };
 struct State
 {
+    // Valid motion and valid previous force solve are independent at reset.
+    bool loadMeasured=true;
     double tas=0, cas=0, mach=0, pressure=0, qbar=0;
     double alpha=0, beta=0, pitch=0, bank=0;
     double pitchRate=0, rollRate=0, yawRate=0;
@@ -39,14 +41,14 @@ struct Parameters
     double mass, pitchInertia, rollInertia, yawInertia;
     double rollRate, bankHold, bankLimit, noseUp, noseDown;
     double pitchP, pitchI, pitchD, rollP, rollI, rollDampingClean, rollDampingFlap;
-    double yawD;
+    double yawD, approachYawRateScale, approachBetaScale, approachCoordinationScale;
     double elevatorTravel=35, aileronTravel=25, rudderTravel=25, surfaceRate=80;
 };
 
 inline constexpr Parameters a320{62500,5104543,2382769,6558638,
-    15,33,67,30,15, 5.5,2.2,.85, .62,.30,.69,.86,.75};
+    15,33,67,30,15, 5.5,2.2,.85, .62,.30,.59,.86,.75,1,1,1};
 inline constexpr Parameters a380{400000,115029264,99366464,179224928,
-    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.41,.82,.47};
+    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.33,.82,.47,1.25,.52,.55};
 
 struct Diagnostic
 {
@@ -54,8 +56,13 @@ struct Diagnostic
     unsigned flags=0;
     double blend=0, nzDemand=1, nzFiltered=1, rollDemand=0, bankTarget=0, yawDemand=0;
     double pitchScale=1, rollScale=1, yawScale=1, minNz=-1, maxNz=2.5;
+    double pilotRollDemand=0, requestedNz=1, protectedNz=1, alphaWeight=0, bankCompensation=1;
+    double spoilerDemand=0, yawRateTerm=0, yawBetaTerm=0, yawCoordinationTerm=0;
     Axes proportional, integral, damping, command;
-    bool antiWindup=false, inputLimited=false, wow=false;
+    enum Axis : unsigned { Elevator=1, Aileron=2, Rudder=4 };
+    unsigned positionAxes=0, rateAxes=0, antiWindupAxes=0;
+    Limiter pitchPriority=static_cast<Limiter>(0);
+    bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
 };
 
 inline double approach(double value,double target,double step)
@@ -66,6 +73,10 @@ inline double ramp(double value,double low,double high)
 {
     const auto x=std::clamp((value-low)/(high-low),0.0,1.0);
     return x*x*(3-2*x);
+}
+inline double lerp(double a,double b,double fraction)
+{
+    return a+(b-a)*fraction;
 }
 inline double filter(double value,double target,double dt,double tau)
 {
@@ -95,6 +106,9 @@ public:
         const Axes direct{std::clamp(input.directDegrees.pitch,-p.elevatorTravel,p.elevatorTravel),
             std::clamp(input.directDegrees.roll,-p.aileronTravel,p.aileronTravel),
             std::clamp(input.directDegrees.yaw,-p.rudderTravel,p.rudderTravel)};
+        const auto alphaAvailable=canUseAlpha(s,settings) && !s.wow;
+        const auto alphaWeight=alphaAvailable
+            ? ramp(s.alpha,s.alphaProt-1.5,s.alphaMax)*ramp(s.cas,42,68) : 0.;
         if (!_initialised)
         {
             _initialised=true;
@@ -106,12 +120,22 @@ public:
                 _trimmedLoop.pitch=std::clamp(s.actual.pitch,-8.0,8.0);
                 _trimmedLoop.roll=std::clamp(s.actual.roll,-5.0,5.0);
             }
-            _d.bankTarget=s.valid ? s.bank : 0;
-            _d.nzFiltered=s.valid ? s.nz : 1;
-            _reference=_d.nzFiltered;
+            _d.bankTarget=s.valid ? holdTarget(s.bank,p,settings) : 0;
+            _d.nzFiltered=s.loadMeasured && s.valid ? std::clamp(s.nz,-3.,5.) : 1.;
+            _reference=std::clamp(_d.nzFiltered,-1.,2.5);
+            _lastLoadMeasured=s.loadMeasured && s.valid;
         }
         _d.flags=0;
+        _d.positionAxes=_d.rateAxes=_d.antiWindupAxes=0;
+        _d.pitchPriority=static_cast<Limiter>(0);
         _d.antiWindup=false;
+        _d.alphaAvailable=alphaAvailable;
+        _d.alphaWeight=alphaWeight;
+        _d.loadMeasured=s.valid && s.loadMeasured;
+        _d.pilotRollDemand=pilot.roll*p.rollRate;
+        _d.requestedNz=_d.protectedNz=1;
+        _d.bankCompensation=1;
+        _d.spoilerDemand=_d.yawRateTerm=_d.yawBetaTerm=_d.yawCoordinationTerm=0;
         _d.inputLimited=pilot.pitch!=input.processed.pitch || pilot.roll!=input.processed.roll ||
             pilot.yaw!=input.processed.yaw;
         _d.wow=s.wow;
@@ -139,10 +163,11 @@ public:
             _d.proportional=_d.integral=_d.damping={};
             _d.nzDemand=1;
             _d.rollDemand=_d.yawDemand=0;
-            _d.nzFiltered=s.valid ? s.nz : 1;
-            _d.bankTarget=s.valid ? s.bank : 0;
+            _d.nzFiltered=_d.loadMeasured ? std::clamp(s.nz,-3.,5.) : 1.;
+            _lastLoadMeasured=_d.loadMeasured;
+            _d.bankTarget=s.valid ? holdTarget(s.bank,p,settings) : 0;
             _reference=1;
-            return move(direct,p,dt);
+            return move(lowSpeedCommand(direct,alphaWeight,p),p,dt);
         }
         _d.phase=_d.blend<1 ? Phase::Transition : Phase::Flight;
         const double highLift=std::clamp(std::max(s.flap/35,s.slat/40),0.0,1.0);
@@ -154,13 +179,26 @@ public:
             (1+.18*highLift),.55,2.3);
         _d.yawScale=std::clamp(dynamic*s.yawInertia/p.yawInertia,.4,2.3);
 
-        _d.nzFiltered=filter(_d.nzFiltered,std::clamp(s.nz,-3.0,5.0),dt,.15);
-        const double bankComp=1/std::max(.72,std::cos(s.bank*rad));
+        if (_d.loadMeasured)
+        {
+            const auto load=std::clamp(s.nz,-3.0,5.0);
+            _d.nzFiltered=_lastLoadMeasured ? filter(_d.nzFiltered,load,dt,.15) : load;
+        }
+        _lastLoadMeasured=_d.loadMeasured;
+        const auto absBank=std::abs(s.bank);
+        const auto bankAllowance=(1-ramp(absBank,55,78))*(1-alphaWeight);
+        const auto bankComp=1+(1/std::max(.72,std::cos(s.bank*rad))-1)*bankAllowance;
+        _d.bankCompensation=bankComp;
         _d.minNz=settings.load ? -1+highLift : -1;
         _d.maxNz=settings.load ? 2.5-.5*highLift : 3;
         const double requested=bankComp+pilot.pitch*(pilot.pitch>=0 ? 1.5 : 2.0);
+        _d.requestedNz=requested;
         double nz=std::clamp(requested,_d.minNz,_d.maxNz);
-        if (settings.load && nz!=requested) _d.flags|=Load;
+        if (settings.load && nz!=requested)
+        {
+            _d.flags|=Load;
+            _d.pitchPriority=Load;
+        }
         double ceiling=_d.maxNz;
         double floor=_d.minNz;
         if (settings.pitch)
@@ -169,52 +207,71 @@ public:
             const double lower=ramp(-s.pitch,p.noseDown-6,p.noseDown);
             ceiling+=(.68-ceiling)*upper;
             floor+=(1.32-floor)*lower;
-            if (ceiling<nz || floor>nz) _d.flags|=Pitch;
-        }
-        if (settings.alpha && s.envelope && s.cas>=70 && s.alphaMax>s.alphaProt)
-        {
-            const double severity=ramp(s.alpha,s.alphaProt-1.5,s.alphaMax);
-            // Limit aft demand first. A forward command remains available.
-            const double alphaCeiling=_d.maxNz+(.38-_d.maxNz)*severity;
-            if (alphaCeiling<ceiling)
+            if (ceiling<nz || floor>nz)
             {
-                if (alphaCeiling<nz) _d.flags|=Alpha;
-                ceiling=alphaCeiling;
+                _d.flags|=Pitch;
+                _d.pitchPriority=Pitch;
             }
         }
-        // A high-alpha nose-down ceiling takes precedence over a low-pitch floor.
+        if (alphaWeight>0)
+        {
+            const auto alphaCeiling=lerp(_d.maxNz,.38,alphaWeight);
+            // Fade the nose-low recovery floor as alpha protection takes over.
+            // At and above alpha max the forward pilot command is unopposed.
+            floor=lerp(floor,_d.minNz,alphaWeight);
+            if (alphaCeiling<std::max(floor,nz))
+            {
+                _d.flags|=Alpha;
+                if (alphaCeiling<=ceiling) _d.pitchPriority=Alpha;
+            }
+            ceiling=std::min(ceiling,alphaCeiling);
+        }
         nz=std::min(ceiling,std::max(floor,nz));
+        _d.protectedNz=nz;
         if (s.envelope && s.cas>s.vmax) _d.flags|=OverspeedAdvisory;
-        _reference=filter(_reference,nz,dt,.20);
+        _reference=std::clamp(filter(_reference,nz,dt,.20),_d.minNz,ceiling);
         _d.nzDemand=_reference;
 
-        const double absBank=std::abs(s.bank);
-        const double holdLimit=settings.bank ? p.bankHold : 80;
-        if (std::abs(pilot.roll)>.025 || _d.blend<.35)
-            _d.bankTarget=std::clamp(s.bank,-holdLimit,holdLimit);
-        double rate=std::abs(pilot.roll)>.025 ? pilot.roll*p.rollRate :
+        const bool lateralInput=std::abs(pilot.roll)>.025;
+        if (lateralInput || _d.blend<.35)
+            _d.bankTarget=holdTarget(s.bank,p,settings);
+        if (_wasRolling && !lateralInput)
+            _d.bankTarget=holdTarget(s.bank+std::clamp(s.rollRate*.32,-4.,4.),p,settings);
+        _wasRolling=lateralInput;
+        double rate=lateralInput ? _d.pilotRollDemand :
             std::clamp(.85*(_d.bankTarget-s.bank),-p.rollRate,p.rollRate);
-        if (settings.bank && rate*s.bank>0)
+        if (settings.bank)
         {
-            const auto remaining=1-ramp(absBank,p.bankLimit-12,p.bankLimit);
-            if (remaining<1) _d.flags|=Bank;
-            rate*=remaining;
+            const auto boundary=lerp(p.bankLimit,45.,alphaWeight);
+            if (rate*s.bank>0)
+            {
+                const auto remaining=1-ramp(absBank,boundary-12,boundary);
+                if (remaining<1) _d.flags|=Bank;
+                rate*=remaining;
+            }
+            if (absBank>boundary)
+            {
+                const auto inward=std::copysign(std::min(p.rollRate,1.2*(absBank-boundary)),s.bank);
+                rate=s.bank>0 ? std::min(rate,-inward) : std::max(rate,-inward);
+                _d.flags|=Bank;
+            }
+            if (!lateralInput && absBank>p.bankHold)
+                _d.flags|=Bank;
         }
-        if (settings.bank && absBank>p.bankLimit)
-        {
-            const auto inward=std::copysign(std::min(p.rollRate,1.2*(absBank-p.bankLimit)),s.bank);
-            rate=s.bank>0 ? std::min(rate,-inward) : std::max(rate,-inward);
-            _d.flags|=Bank;
-        }
-        if (settings.bank && std::abs(pilot.roll)<=.025 && absBank>p.bankHold)
-            _d.flags|=Bank;
         _d.rollDemand=rate;
-        const double coordinated=9.80665*std::sin(s.bank*rad)/std::max(60.0,s.tas)/rad;
+        // r = heading rate * cos(bank) * cos(pitch) for a steady turn.
+        const double coordinated=9.80665*std::sin(s.bank*rad)*std::cos(s.pitch*rad)/std::max(60.0,s.tas)/rad;
         _d.yawDemand=settings.coordination ? coordinated : 0;
-        const double assist=1-.70*std::abs(pilot.yaw);
-        const double yawAuto=assist*_d.yawScale*
-            ((settings.yaw ? .43*s.beta-p.yawD*s.yawRate : 0) +
-             (settings.coordination ? p.yawD*coordinated-1.5*s.lateralG : 0));
+        const auto approachScale=ramp(highLift,.20,.65);
+        const auto yawD=p.yawD*lerp(1.,p.approachYawRateScale,approachScale);
+        const auto betaP=.43*lerp(1.,p.approachBetaScale,approachScale);
+        const auto coordScale=lerp(1.,p.approachCoordinationScale,approachScale);
+        const double assist=(1-std::abs(pilot.yaw))*_d.yawScale;
+        _d.yawRateTerm=settings.yaw ? -assist*yawD*s.yawRate : 0;
+        _d.yawBetaTerm=settings.yaw ? assist*betaP*s.beta : 0;
+        _d.yawCoordinationTerm=settings.coordination
+            ? assist*coordScale*(yawD*coordinated-1.5*s.lateralG) : 0;
+        const double yawAuto=_d.yawRateTerm+_d.yawBetaTerm+_d.yawCoordinationTerm;
         const double nError=_reference-_d.nzFiltered;
         const double rError=rate-s.rollRate;
         _d.proportional={-p.pitchP*_d.pitchScale*nError,p.rollP*_d.rollScale*rError,0};
@@ -222,55 +279,104 @@ public:
             (p.rollDampingClean+(p.rollDampingFlap-p.rollDampingClean)*highLift)*rate,yawAuto};
 
         const auto integrate=[&](double error,double gain,double feed,double previous,double actual,
-                                  double limit,double travel) {
+                                  double limit,double travel,unsigned axis,bool measured) {
             const double target=feed+previous;
+            const double limited=std::clamp(target,-travel,travel);
             const bool blocked=std::abs(target)>=travel && error*target>0;
-            const bool lagging=std::abs(std::clamp(target,-travel,travel)-actual)>2.0 &&
-                               error*(target-actual)>0;
-            if (blocked || lagging || _d.blend<.85)
+            const bool lagging=std::abs(limited-actual)>2.0 && error*(limited-actual)>0;
+            if (blocked || lagging || _d.blend<.85 || !measured)
             {
+                _d.antiWindupAxes|=axis;
                 _d.antiWindup=true;
+                // Only back out the integral part that drives farther into the stop.
+                if (blocked && previous*target>0)
+                    return filter(previous,std::clamp(limited-feed,std::min(0.,previous),std::max(0.,previous)),dt,.35);
                 return previous;
             }
             return std::clamp(previous+gain*error*dt,-limit,limit);
         };
         _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch,
-                                  _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel);
+                                  _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
         _trimmedLoop.roll=integrate(rError,p.rollI*_d.rollScale,_d.proportional.roll+_d.damping.roll,
-                                 _trimmedLoop.roll,s.actual.roll,5,p.aileronTravel);
+                                 _trimmedLoop.roll,s.actual.roll,5,p.aileronTravel,Diagnostic::Aileron,true);
         _d.integral=_trimmedLoop;
         const double rudderLimit=p.rudderTravel*(1-.72*ramp(s.cas,145,330));
-        const Axes flight{_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch,
-                          _d.proportional.roll+_d.damping.roll+_d.integral.roll,
-                          std::clamp(std::clamp(direct.yaw,-rudderLimit,rudderLimit)+yawAuto,-rudderLimit,rudderLimit)};
-        if (std::abs(flight.pitch)>p.elevatorTravel || std::abs(flight.roll)>p.aileronTravel ||
-            std::abs(direct.yaw+yawAuto)>rudderLimit)
-            _d.flags|=Position;
-        const auto blend=[&](double from,double to) {return from+(to-from)*_d.blend;};
-        return move({blend(direct.pitch,std::clamp(flight.pitch,-p.elevatorTravel,p.elevatorTravel)),
-                     blend(direct.roll,std::clamp(flight.roll,-p.aileronTravel,p.aileronTravel)),
-                     blend(direct.yaw,flight.yaw)},p,dt);
+        const auto position=[&](double command,double limit,unsigned axis) {
+            if (std::abs(command)>limit)
+            {
+                _d.flags|=Position;
+                _d.positionAxes|=axis;
+            }
+            return std::clamp(command,-limit,limit);
+        };
+        const auto flight=Axes{
+            position(_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch,p.elevatorTravel,Diagnostic::Elevator),
+            position(_d.proportional.roll+_d.damping.roll+_d.integral.roll,p.aileronTravel,Diagnostic::Aileron),
+            position(position(direct.yaw,rudderLimit,Diagnostic::Rudder)+yawAuto,rudderLimit,Diagnostic::Rudder)};
+        if ((_d.positionAxes&Diagnostic::Aileron) && std::abs(rError)>2 && rError*flight.roll>0)
+            _d.flags|=LowAuthority;
+        const auto lowSpeed=lowSpeedCommand(direct,alphaWeight,p);
+        const auto command=move({lerp(lowSpeed.pitch,flight.pitch,_d.blend),
+                                 lerp(direct.roll,flight.roll,_d.blend),
+                                 lerp(direct.yaw,flight.yaw,_d.blend)},p,dt);
+        // Single shared scheduler. Shape partial assist only in high lift
+        // while the demanded rate and control effort agree. Endpoints stay
+        // unchanged, and manual speedbrakes and loaded-contact rules remain there.
+        const double effort=command.roll/p.aileronTravel;
+        const double magnitude=std::abs(effort);
+        const double assistScale=rError*effort>0 ? .60*highLift*ramp(std::abs(rError),2,8)*_d.blend : 0;
+        _d.spoilerDemand=std::copysign(magnitude+assistScale*magnitude*(1-magnitude),effort);
+        return command;
     }
 private:
+    static double holdTarget(double bank,const Parameters& p,const Settings& settings)
+    {
+        const auto limit=settings.bank ? p.bankHold : 80.;
+        return std::clamp(bank,-limit,limit);
+    }
+    static bool canUseAlpha(const State& state,const Settings& settings)
+    {
+        return settings.alpha && state.valid && state.envelope && state.cas>42 && state.alphaMax>state.alphaProt;
+    }
     static bool availableAirData(const State& state)
     {
         return state.valid && state.tas>=38 && state.qbar>=600;
+    }
+    Axes lowSpeedCommand(Axes direct,double alphaWeight,const Parameters& p)
+    {
+        if (alphaWeight<=0) return direct;
+        const auto recovery=lerp(-p.elevatorTravel,.35*p.elevatorTravel,alphaWeight);
+        if (direct.pitch<recovery)
+        {
+            if (_d.blend<1)
+            {
+                _d.flags|=Alpha;
+                _d.pitchPriority=Alpha;
+            }
+            direct.pitch=recovery;
+        }
+        return direct;
     }
     static constexpr double rad=.017453292519943295;
     Axes move(Axes target,const Parameters& p,double dt)
     {
         const double step=p.surfaceRate*dt;
-        const auto moveAxis=[&](double from,double to) {
-            if (std::abs(to-from)>step) _d.flags|=Rate;
+        const auto moveAxis=[&](double from,double to,unsigned axis) {
+            if (std::abs(to-from)>step)
+            {
+                _d.flags|=Rate;
+                _d.rateAxes|=axis;
+            }
             return approach(from,to,step);
         };
-        _d.command={moveAxis(_d.command.pitch,target.pitch),moveAxis(_d.command.roll,target.roll),
-                    moveAxis(_d.command.yaw,target.yaw)};
+        _d.command={moveAxis(_d.command.pitch,target.pitch,Diagnostic::Elevator),
+                    moveAxis(_d.command.roll,target.roll,Diagnostic::Aileron),
+                    moveAxis(_d.command.yaw,target.yaw,Diagnostic::Rudder)};
         return _d.command;
     }
     Diagnostic _d;
     Axes _trimmedLoop;
     double _contactTime=0,_reference=1;
-    bool _initialised=false,_contact=true;
+    bool _initialised=false,_contact=true,_wasRolling=false,_lastLoadMeasured=false;
 };
 }

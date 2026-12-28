@@ -78,7 +78,6 @@ private:
     AirbusFBW::Computer _fbw;
     AirbusFBW::Pilot _fbwPilot;
     AirbusFBW::State _fbwMeasurements;
-    bool _fbwHasSample=false;
     TrackerAircraftExterior::Type _type;
     TrackerAircraftExterior _exterior;
     AirbusSpoilers::Parameters _spoilerModel;

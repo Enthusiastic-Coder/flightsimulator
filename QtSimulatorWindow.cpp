@@ -1982,17 +1982,16 @@ void QtSimulatorWindow::updateInstruments(float dt)
             using Notice=PfdParameters::FlightControlNotice;
             const auto& settings=airbus->flightControlSettings();
             const auto& diagnostics=airbus->flightControlDiagnostic();
-            const auto& state=airbus->flightControlMeasurements();
             if (settings.law==AirbusFBW::Law::Direct)
                 parameters.flightControlNotice=Notice::Direct;
-            else if (diagnostics.phase!=AirbusFBW::Phase::Flight)
-                parameters.flightControlNotice=Notice::Limited;
             else if (diagnostics.flags & AirbusFBW::Alpha)
                 parameters.flightControlNotice=Notice::Alpha;
+            else if (diagnostics.phase!=AirbusFBW::Phase::Flight)
+                parameters.flightControlNotice=Notice::Limited;
             else if (diagnostics.flags & AirbusFBW::OverspeedAdvisory)
                 parameters.flightControlNotice=Notice::Overspeed;
             else
-                parameters.flightControlNotice=settings.alpha && state.envelope && state.cas>=70
+                parameters.flightControlNotice=diagnostics.alphaAvailable
                     ? Notice::AlphaAvailable : Notice::Normal;
         }
         parameters.pitchDegrees = -euler.x;

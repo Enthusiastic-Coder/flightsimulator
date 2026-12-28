@@ -88,7 +88,10 @@ void JSONRigidBody::setState(STATE state)
     const bool playbackChanged = (state == STATE::PLAYBACK) != (_state == STATE::PLAYBACK);
 	_state = state;
     if (playbackChanged)
+    {
+        _hasCompletedForceStep=false;
         playbackStateChanged();
+    }
     _playbackPaused = false;
     _playbackScrubbing = false;
 	
@@ -192,6 +195,7 @@ void JSONRigidBody::clear()
 
 void JSONRigidBody::reset()
 {
+    _hasCompletedForceStep=false;
 	_totalForceCache.Reset();
 	_totalTorqueCache.Reset();
 
@@ -324,6 +328,7 @@ void JSONRigidBody::onUpdate(double dt)
 	onUpdateHelper( _cookedMapList.begin(), dt, capture );
 	setForce( _totalForceCache );
 	setTorque( _totalTorqueCache );
+    _hasCompletedForceStep=true;
 	if( _state == STATE::RECORDING )
 	{
 		_euler = getEuler();

@@ -173,6 +173,7 @@ protected:
     virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
     virtual int calibrationEngineIndex(const GSForceGenerator&) const { return -1; }
     void recordCalibrationPose(double dt);
+    bool hasCompletedForceStep() const { return _hasCompletedForceStep; }
     virtual void readAerodynamicState(AerodynamicCapture&, double) {}
     virtual void publishAerodynamicCapture() {}
     virtual void hookAdditionalReplayChannels(FlightRecorder&) {}
@@ -205,6 +206,7 @@ private:
 	bool _bShow;
     bool _bDrivingByMouse;
 	Type _typeFlags;
+    bool _hasCompletedForceStep=false;
     Vector3D _totalForceCache;
     Vector3D _totalTorqueCache;
 	std::vector<GSForceGenerator::PivotObject*> _mesh_pivot_vector;

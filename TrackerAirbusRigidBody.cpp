@@ -143,7 +143,10 @@ void TrackerAirbusRigidBody::updateSpoilerScheduling(double dt,IWeather* weather
     }
     float roll=0,pitch=0;
     readRollPitchCommands(roll,pitch);
-    _spoilerController.setRollDemand(roll/_spoilerRollInputRange);
+    const auto& flight=_fbw.diagnostics();
+    const auto allocated=normalFlightControl() && flight.blend>0 ?
+        flight.spoilerDemand : roll/_spoilerRollInputRange;
+    _spoilerController.setRollDemand(allocated);
     const auto ground=QVRotate(~getQGps(),velocity());
     const auto air=velocityBody()-(weather ? toLocalGroundFrame(weather->getWindFromPosition(cg())) : Vector3D{});
     const double tas=air.Magnitude(), altitude=Height();
@@ -204,7 +207,6 @@ void TrackerAirbusRigidBody::resetFlightControl()
     _fbw.reset();
     _fbwMeasurements={};
     _fbwPilot={};
-    _fbwHasSample=false;
 }
 
 void TrackerAirbusRigidBody::reset()
@@ -291,6 +293,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     const auto gravityVector=toLocalFrame(position().Unit()*gravity().Magnitude());
     auto& s=_fbwMeasurements;
     s={};
+    s.loadMeasured=false;
     s.mass=getMass();
     s.tas=air.Magnitude();
     const auto altitude=Height();
@@ -318,10 +321,11 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         s.alpha=RadiansToDegrees(std::atan2(-air.y,-air.z));
         s.beta=RadiansToDegrees(std::asin(std::clamp(air.x/s.tas,-1.0,1.0)));
         const auto specific=(force/s.mass+gravityVector)/9.80665;
-        // Previous completed force step includes gravity. The first cycle
-        // after reset/trim has no force history, so start the filter at 1 g.
-        s.nz=_fbwHasSample ? specific.y : 1.0;
-        s.lateralG=_fbwHasSample ? specific.x : 0.0;
+        // Separate force validity from air data. A Direct or force-only
+        // update can provide the initial load for a Normal Law engagement.
+        s.loadMeasured=hasCompletedForceStep() && std::isfinite(specific.y) && std::isfinite(specific.x);
+        s.nz=s.loadMeasured ? specific.y : 1.0;
+        s.lateralG=s.loadMeasured ? specific.x : 0.0;
         const FlightEnvelope::State envelope{s.mass,s.mach,s.pressure,density,sound,s.alpha,
             configuration.lever,configuration.detent,s.flap,s.slat,s.gearOut,!s.wow,false};
         const auto reading=&flightControlParameters()==&AirbusFBW::a380 ?
@@ -339,7 +343,6 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             std::isfinite(s.pitchRate) && std::isfinite(s.rollRate) && std::isfinite(s.yawRate) &&
             s.pitchInertia>0 && s.rollInertia>0 && s.yawInertia>0;
     }
-    _fbwHasSample=true;
     // Isolated calibration worlds have no selected vehicle. In the live
     // world only the selected aircraft retains the player's input.
     auto* selected=_flightWorld->focusedRigidBody();
