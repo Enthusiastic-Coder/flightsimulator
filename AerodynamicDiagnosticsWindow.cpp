@@ -2680,6 +2680,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
             .arg(d.flare.clearance>=0 ? number(d.flare.clearance) : unavailable,
                  d.flare.holdTrim ? number(d.flare.referencePitch) : unavailable,
                  d.flare.protectionPriority ? tr("Yes") : tr("No"))
+        <<tr("Flare elevator seed / pilot / rate / cue  %1 / %2 / %3 / %4 deg")
+            .arg(number(d.flare.seed),number(d.flare.pilotTerm),number(d.flare.rateTerm),number(d.flare.restoringCue))
+        <<tr("Elevator Normal Law / flare / combined   %1 / %2 / %3 deg")
+            .arg(number(d.normalElevatorDemand),number(d.flare.target),number(d.command.pitch))
         <<tr("Automatic trim                      %1").arg(QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)))
         <<tr("THS actual L/R and target L/R       %1 / %2  |  %3 / %4 deg")
             .arg(number(actualTrim[0]),number(actualTrim[1]),number(targetL),number(targetR))

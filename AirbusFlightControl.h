@@ -72,6 +72,7 @@ struct Diagnostic
     Limiter pitchPriority=static_cast<Limiter>(0);
     bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
     AirbusFlare::Diagnostic flare;
+    double normalElevatorDemand=0;
 };
 
 inline double approach(double value,double target,double step)
@@ -326,6 +327,7 @@ public:
             return std::clamp(command,-limit,limit);
         };
         const double normalPitch=_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch;
+        _d.normalElevatorDemand=normalPitch;
         const auto flight=Axes{
             position(lerp(normalPitch,_d.flare.target,flareBlend),p.elevatorTravel,Diagnostic::Elevator),
             position(_d.proportional.roll+_d.damping.roll+_d.integral.roll,rollTravel,Diagnostic::Aileron),

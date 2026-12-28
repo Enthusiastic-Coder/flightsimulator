@@ -42,6 +42,7 @@ struct Diagnostic
     Mode mode=Mode::Off;
     double clearance=-1, entryPitch=0, referencePitch=0, blend=0, target=0;
     bool protectionPriority=false, holdTrim=false;
+    double seed=0, pilotTerm=0, rateTerm=0, restoringCue=0, speedCue=0;
 };
 
 class Computer
@@ -100,7 +101,14 @@ public:
             const double local=_seed-p.stickGain*s.stick+p.rateDamping*s.pitchRate+cue;
             const double fullAuthority=std::clamp((std::abs(s.stick)-.65)/.35,0.,1.);
             d.target=local+(s.direct-local)*fullAuthority;
+            d.seed=_seed;
+            d.pilotTerm=-p.stickGain*s.stick;
+            d.rateTerm=p.rateDamping*s.pitchRate;
+            d.restoringCue=cue;
+            d.speedCue=speedCue;
         }
+        else
+            d.seed=d.pilotTerm=d.rateTerm=d.restoringCue=d.speedCue=0;
         const double targetBlend=active ? 1. : 0.;
         d.blend+=std::clamp(targetBlend-d.blend,-dt/.45,dt/.6);
         d.holdTrim=active || d.blend>0;
