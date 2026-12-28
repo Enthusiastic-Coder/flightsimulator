@@ -1051,9 +1051,19 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
     const auto& point = r.sample->point;
     const auto controls = solutionControls(r.input.aircraft,point);
     const auto setup = [&](auto& aircraft) {
-        if (!FlightCalibrationAccess::ready(aircraft) ||
-            !FlightCalibrationAccess::canPlace(aircraft,position,point,heading,world))
+        if (!FlightCalibrationAccess::ready(aircraft))
             return false;
+        const auto priorCg=aircraft.cg();
+        const auto priorInertia=aircraft.inertiaMatrix();
+        // The solver uses the authored CG and tensor. Replay can leave a
+        // different recorded CG in the body, including during clearance checks.
+        static_cast<JSONRigidBody&>(aircraft).initialiseGeometry();
+        if (!FlightCalibrationAccess::canPlace(aircraft,position,point,heading,world))
+        {
+            aircraft.setCG(priorCg);
+            aircraft.setInertiaMatrix(priorInertia);
+            return false;
+        }
         aircraft.reset();
         setPose(aircraft,r.condition,point,position,heading,world.getWeather()->getWindFromPosition({}),{});
         if (!FlightCalibrationAccess::initialise(aircraft,r.condition,point.throttlePercent))

@@ -644,6 +644,9 @@ bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, c
         return false;
 
     reset();
+    // BIN replay can leave its recorded CG in the live body. Apply the
+    // same authored CG and inertia as the isolated calibration aircraft.
+    static_cast<JSONRigidBody&>(*this).initialiseGeometry();
     setWorldFrame();
     setForce({});
     setTorque({});

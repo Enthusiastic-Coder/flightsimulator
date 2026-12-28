@@ -29,7 +29,12 @@ void ForceGenerator::applyForce(Particle* particle, const Vector3D& force )
 	else
 	{
 		RigidBody *pRigidBody = static_cast<RigidBody*>(particle);
-		pRigidBody->applyForce( getContactPointCG( pRigidBody->cg()), f );
+        auto arm=getContactPointCG(pRigidBody->cg());
+        // Attachments are authored in body axes. Match the applied force's
+        // frame before the rigid body forms the cross product.
+        if (!pRigidBody->isLocalFrame() && arm*arm>0)
+            arm=pRigidBody->toNonLocalFrame(arm);
+        pRigidBody->applyForce(arm,f);
 
 		if( !pRigidBody->isLocalFrame() )
 			f = pRigidBody->toLocalFrame(force);
