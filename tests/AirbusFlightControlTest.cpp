@@ -1,4 +1,5 @@
 #include "AirbusFlightControl.h"
+#include "MouseJoystickInput.h"
 
 #include <cstdio>
 #include <limits>
@@ -57,6 +58,73 @@ int main()
         a.update(dt,pilot,s,p,normal);
         check(a.diagnostics().phase==Phase::Unavailable && a.diagnostics().inputLimited,
             "Invalid input did not report fallback");
+
+        const auto mouse=MouseJoystickSettings::defaultsFor(p.mass==a320.mass ? MouseJoystickProfile::A320 : MouseJoystickProfile::A380);
+        for (const auto direction:{-1.,1.})
+        {
+            double prior=0;
+            for (const double magnitude:{0.,.10,.25,.50,.75,1.})
+            {
+                const auto mapped=mouse.map({direction*magnitude,direction*magnitude});
+                check(mapped.roll*direction>=prior && mapped.pitch*direction>=0,"Mouse mapping reverses direction");
+                prior=mapped.roll*direction;
+            }
+            const auto mapped=mouse.map({direction,direction});
+            check(std::abs(mapped.roll-direction)<1e-12 && std::abs(mapped.pitch-direction)<1e-12,"Mouse mapping clips full authority");
+        }
+        s.valid=true; s.alpha=2; s.pitch=3; s.bank=0; s.cas=220; s.qbar=4000; s.tas=115;
+        s.nz=3.75; s.loadMeasured=false;
+        a.reset();
+        pilot={};
+        a.update(dt,pilot,s,p,normal);
+        check(!a.diagnostics().loadMeasured && a.diagnostics().nzFiltered==1,"Unsolved load was used");
+        s.loadMeasured=true;
+        a.update(dt,pilot,s,p,normal);
+        check(a.diagnostics().nzFiltered==3.75 && a.diagnostics().nzDemand<=2.5 &&
+            a.diagnostics().command.pitch>0,"First measured high load did not command unloading");
+        s.nz=1;
+        s.bank=42;
+        a.reset();
+        a.update(dt,pilot,s,p,normal);
+        check(a.diagnostics().bankTarget==33 && a.diagnostics().rollDemand<0,"Neutral engagement captured excessive bank");
+        pilot.processed.roll=1;
+        s.bank=71;
+        a.update(dt,pilot,s,p,normal);
+        check(a.diagnostics().pilotRollDemand==15 && a.diagnostics().rollDemand<0,"Pilot demand was hidden by the bank limit");
+        s.bank=0;
+        s.rollRate=-18;
+        s.qbar=730;
+        a.reset();
+        for (int i=0;i<180;++i) a.update(dt,pilot,s,p,normal);
+        check((a.diagnostics().positionAxes&Diagnostic::Aileron) &&
+            (a.diagnostics().antiWindupAxes&Diagnostic::Aileron) &&
+            a.diagnostics().integral.roll<1,"Saturated roll accumulated integral");
+        pilot.processed.roll=-1;
+        s.rollRate=0;
+        for (int i=0;i<40;++i) a.update(dt,pilot,s,p,normal);
+        check(a.diagnostics().command.roll<0,"Aileron did not reverse after saturation");
+        s.alpha=17; s.pitch=-20; s.cas=56; s.tas=34; s.qbar=700;
+        pilot.processed.pitch=-1;
+        pilot.directDegrees.pitch=35;
+        a.update(dt,pilot,s,p,normal);
+        check(a.diagnostics().alphaAvailable && a.diagnostics().command.pitch>0,"Low-speed fallback blocked nose-down recovery");
+
+        s.alpha=4; s.pitch=5; s.bank=25; s.cas=150; s.tas=80; s.qbar=3000;
+        s.beta=4; s.yawRate=2; s.lateralG=.14;
+        auto isolation=normal;
+        isolation.yaw=false;
+        isolation.coordination=true;
+        a.reset();
+        a.update(dt,{},s,p,isolation);
+        check(a.diagnostics().yawRateTerm==0 && a.diagnostics().yawBetaTerm==0 &&
+              a.diagnostics().yawCoordinationTerm!=0,"Coordination-only test included damper terms");
+        isolation.yaw=true;
+        isolation.coordination=false;
+        a.update(dt,{},s,p,isolation);
+        check(a.diagnostics().yawRateTerm!=0 && a.diagnostics().yawBetaTerm!=0 &&
+              a.diagnostics().yawCoordinationTerm==0,"Damper-only test included coordination");
+        a.update(dt,{{},{0,0,1},{0,0,25}},s,p,normal);
+        check(a.diagnostics().damping.yaw==0,"Automatic yaw conflicted with full manual rudder");
     }
     return failures!=0;
 }
