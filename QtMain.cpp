@@ -8,6 +8,14 @@
 
 int main(int argc, char *argv[])
 {
+    const bool groundTest = argc==2 && std::strcmp(argv[1],"--ground-physics-test")==0;
+    const bool groundLegacy = argc==3 && std::strcmp(argv[1],"--ground-calibration-legacy")==0;
+    if (groundTest || groundLegacy || (argc==3 && std::strcmp(argv[1],"--ground-calibration")==0))
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runGroundCalibration(groundTest ? QString() : app.arguments().at(2),
+                                                       groundLegacy,groundTest);
+    }
     if ((argc==3 && std::strcmp(argv[1],"--mass-properties-batch")==0) ||
         (argc==2 && std::strcmp(argv[1],"--mass-properties-test")==0))
     {

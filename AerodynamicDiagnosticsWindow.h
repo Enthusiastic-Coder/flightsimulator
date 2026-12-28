@@ -68,6 +68,8 @@ private:
     void buildPerformance();
     void buildSpoilers();
     void buildMassProperties();
+    void buildGroundPhysics();
+    void refreshGroundPhysics();
     void refreshMassProperties();
     void refreshActiveTab();
     void refreshOverview();
@@ -128,6 +130,9 @@ private:
     QCheckBox* _alphaAdvisory = nullptr;
     QComboBox *_massModel=nullptr, *_massPreset=nullptr, *_massDistribution=nullptr;
     QPlainTextEdit* _massReport=nullptr;
+    QTableWidget* _groundWheels=nullptr;
+    QLabel* _groundStatus=nullptr;
+    QCheckBox* _groundAntiSkid=nullptr;
     QString _lastMassReport;
     QWidget* _spoilerPanel = nullptr;
     QCheckBox *_spoilerRoll = nullptr, *_spoilerGround = nullptr, *_spoilerArmed = nullptr;

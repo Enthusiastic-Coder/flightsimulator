@@ -86,6 +86,7 @@ A320DynamicResult dynamics(const Input& input, A320Disturbance disturbance, cons
 QString exportCsv(const Result& result, const QString& directory, QString& error);
 bool apply(const Result& result, JSONRigidBody& body, WorldSystem& world, const GPSLocation& position, double heading);
 int runValidationBatch(const QString& directory);
+int runGroundCalibration(const QString& directory,bool legacy=false,bool mathsOnly=false);
 int runMassPropertiesBatch(const QString& directory, bool mathsOnly=false);
 int runA320GearDragBatch(const QString& directory, bool sensitivityOnly);
 int runA380CleanBatch(const QString& directory);

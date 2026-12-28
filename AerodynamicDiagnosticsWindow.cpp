@@ -3,6 +3,7 @@
 #include "A320CalibrationPanel.h"
 #include "FlightCalibrationPanel.h"
 #include "AircraftMassProperties.h"
+#include "AircraftWheelStaticSupport.h"
 #include "SR22RigidBody.h"
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -35,6 +36,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QProgressBar>
+#include <QCoreApplication>
+#include <QProcess>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QScrollArea>
@@ -322,7 +325,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -478,6 +481,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildPerformance();
     buildSpoilers();
     buildMassProperties();
+    buildGroundPhysics();
     auto* calibration = new QTabWidget(_tabs);
     const auto recordings = [this] { return _directory; };
     calibration->addTab(new A320CalibrationPanel(recordings, std::move(applyTrim)), QStringLiteral("A320"));
@@ -764,7 +768,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {keyText(a320TrimNeutral, Qt::ControlModifier), tr("Return A320 stabiliser trim to neutral at the actuator rate.")},
         {tr("[ / ]"), tr("SR22 manual nose-down / nose-up trim.")},
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
-        {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
+        {tr("7 / 8"), tr("Airbus rudder and nosewheel steering. SR22 rudder.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},
         {tr("Mouse · Relative Mouse"), tr("Click the joystick rectangle to capture at neutral. Middle-click to centre pitch and roll while keeping control engaged. Left-click again or press Escape to release.")},
         {tr("Mouse · Virtual Joystick"), tr("Click the joystick rectangle, then move the pointer to the crosshair to take control. Click it again or press Escape to release.")},
@@ -781,7 +785,8 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Shift+F3"), tr("Toggle the Airbus fixed half-travel symmetric diagnostic command.")},
         {tr("Shift+F4"), tr("Toggle Airbus diagnostic ground lift dump with both main gear sides on the ground and thrust at idle.")},
         {keyText(landingGear), tr("Command Airbus gear up or down. The cockpit gear lever issues the same command.")},
-        {tr("B / Shift+B"), tr("Progressive / full braking on Airbus, Harrier and Audi. On the SR22, B applies the brakes.")},
+        {tr("B / Shift+B"), tr("Partial / full braking on Airbus and SR22. Existing progressive / full brake controls on Harrier and Audi.")},
+        {tr("B+7 / B+8"), tr("Apply left / right differential braking on the SR22.")},
         {tr("Left click · BRAKES"), tr("Toggle the toolbar brake command for the focused vehicle.")},
     });
     bindings(tr("Camera, ILS and approach"), {
@@ -1557,6 +1562,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Performance: refreshPerformance(); break;
     case Spoilers: refreshSpoilers(); break;
     case MassPropertyTab: refreshMassProperties(); break;
+    case GroundPhysicsTab: refreshGroundPhysics(); break;
     }
 }
 
@@ -2317,4 +2323,130 @@ bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
         csv << ',' << relativeSeconds << '\n';
     }
     return csv.status() == QTextStream::Ok;
+}
+
+void AerodynamicDiagnosticsWindow::buildGroundPhysics()
+{
+    auto* root=page(_tabs,tr("Ground Physics"));
+    _groundStatus=new QLabel;
+    _groundStatus->setWordWrap(true);
+    root->addWidget(_groundStatus);
+    auto* controls=new QHBoxLayout;
+    _groundAntiSkid=new QCheckBox(tr("Airbus anti-skid"));
+    auto* run=new QPushButton(tr("Run Ground Tests"));
+    controls->addWidget(_groundAntiSkid);
+    controls->addWidget(run);
+    controls->addStretch();
+    root->addLayout(controls);
+    auto* result=new QLabel;
+    result->setWordWrap(true);
+    root->addWidget(result);
+    connect(_groundAntiSkid,&QCheckBox::toggled,this,[this](bool enabled) {
+        auto* body=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+        if (!body || body->getState()==JSONRigidBody::STATE::PLAYBACK)
+            return;
+        for (const auto& [name, force]:body->forceGeneratorMap())
+            if (auto* wheel=dynamic_cast<WheelSpringForceGenerator*>(force);
+                wheel && wheel->spring().usesAircraftWheelContact())
+                wheel->spring().setAircraftAntiSkid(enabled);
+    });
+    connect(run,&QPushButton::clicked,this,[this,run,result] {
+        if (!QDir().mkpath(_directory))
+        {
+            result->setText(tr("Could not create the recording folder."));
+            return;
+        }
+        const auto output=QDir(_directory).filePath(QStringLiteral("GroundCalibration_")+
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss_zzz")));
+        auto* process=new QProcess(this);
+        process->setWorkingDirectory(QDir::currentPath());
+        process->setProcessChannelMode(QProcess::ForwardedChannels);
+        run->setEnabled(false);
+        result->setText(tr("Running isolated A320, A380 and SR22 ground tests."));
+        connect(process,&QProcess::errorOccurred,result,[process,run,result](QProcess::ProcessError error) {
+            if (error==QProcess::FailedToStart)
+            {
+                result->setText(process->errorString());
+                run->setEnabled(true);
+                process->deleteLater();
+            }
+        });
+        connect(process,&QProcess::finished,result,[process,run,result,output](int code,QProcess::ExitStatus exit) {
+            run->setEnabled(true);
+            result->setText(exit==QProcess::NormalExit && code==0
+                ? tr("Ground test results saved to %1").arg(output)
+                : tr("Ground tests exited with code %1. Partial output folder: %2").arg(code).arg(output));
+            process->deleteLater();
+        });
+        process->start(QCoreApplication::applicationFilePath(),{QStringLiteral("--ground-calibration"),output});
+    });
+    _groundWheels=table(root,{tr("Assembly"),tr("Contact"),tr("Normal / static (N)"),
+         tr("Spring / damping (N)"),tr("Stroke (m)"),tr("Rate (m/s)"),tr("RPM"),tr("Radius (m)"),
+         tr("Slip"),tr("Side slip (m/s)"),tr("Long / side (N)"),tr("Brake / pressure (%)"),
+         tr("Brake (N m)"),tr("Steer req / act (deg)"),tr("Ground normal"),tr("Grip / rolling Crr")},5);
+    _groundWheels->setFixedHeight(185);
+    _groundWheels->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    root->addStretch();
+}
+
+void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
+{
+    auto* body=_focusedBody();
+    const bool replay=body && body->getState()==JSONRigidBody::STATE::PLAYBACK;
+    auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(body);
+    std::vector<WheelSpringForceGenerator*> wheels;
+    std::vector<QString> labels;
+    if (body)
+        for (const auto& [name,force]:body->forceGeneratorMap())
+            if (auto* wheel=dynamic_cast<WheelSpringForceGenerator*>(force);
+                wheel && wheel->spring().usesAircraftWheelContact())
+            {
+                wheels.push_back(wheel);
+                labels.push_back(QString::fromStdString(name));
+            }
+    _groundAntiSkid->setVisible(airbus!=nullptr);
+    _groundAntiSkid->setEnabled(!replay);
+    _groundWheels->setVisible(!wheels.empty() && !replay);
+    if (wheels.empty() || replay)
+    {
+        _groundStatus->setText(replay ? tr("Wheel load, slip and brake telemetry are live-only.")
+                                    : tr("Select an A320, A380 or SR22 for ground telemetry."));
+        return;
+    }
+    const QSignalBlocker antiSkidBlocker(_groundAntiSkid);
+    _groundAntiSkid->setChecked(wheels.front()->spring().aircraftAntiSkidEnabled());
+    const double weight=body->getMass()*9.80665;
+    const auto expected=AircraftWheel::staticSupport(wheels,body->cg(),weight);
+    const auto pair=[](double a,double b,int decimals=0) {
+        return QStringLiteral("%1 / %2").arg(a,0,'f',decimals).arg(b,0,'f',decimals);
+    };
+    double normal=0;
+    bool loaded=false;
+    for (int i=0;i<_groundWheels->rowCount();++i)
+    {
+        _groundWheels->setRowHidden(i,i>=static_cast<int>(wheels.size()));
+        if (i>=static_cast<int>(wheels.size()))
+            continue;
+        auto& spring=wheels[i]->spring();
+        const auto& state=spring.aircraftContact();
+        const auto axis=QVRotate(spring.getHeightData().qNormal().toDouble(),Vector3D(0,1,0));
+        const bool contact=spring.isGroundContact();
+        const double springLoad=contact ? AircraftWheel::normalLoad(state.compression*axis.y,spring.aircraftStroke(),
+            0,spring.aircraftSpringStiffness(),spring.aircraftDamping(),spring.channelMass()*9.80665) : 0;
+        loaded|=contact;
+        normal+=state.normal;
+        row(_groundWheels,i,{labels[i],contact ? tr("Loaded") : tr("Clear"),
+            expected.empty() ? number(state.normal,0) : pair(state.normal,expected[i].normal),
+            pair(springLoad,state.normal-springLoad),number(state.compression,3),number(state.compressionRate,2),
+            number(state.omega*60/(2*3.141592653589793),0),number(spring.getWheelRadius(),2),number(state.slip,3),
+            number(state.lateralSpeed,2),pair(state.longitudinal,state.lateral),
+            pair(state.brakeRequest*100,state.brakePressure*100),number(state.brakeTorque,0),
+            pair(spring.aircraftSteeringRequest(),spring.getSteeringAngle(),1),
+            QStringLiteral("%1 / %2 / %3").arg(axis.x,0,'f',2).arg(axis.y,0,'f',2).arg(axis.z,0,'f',2),
+            pair(state.surfaceFriction,spring.aircraftWheelParameters().rollingResistance,3)});
+    }
+    _groundStatus->setText(tr("Weight %1 N · Normal reaction %2 N · Weight on wheels %3%4")
+        .arg(number(weight,0),number(normal,0),loaded ? tr("YES") : tr("NO"),
+            airbus ? (airbus->spoilerController().groundEligible ? tr(" · Ground spoilers eligible")
+                : tr(" · Ground spoilers inhibited")) : QString{}));
 }

@@ -281,6 +281,8 @@ add_dependencies(FlightSimulator FlightSimulatorShaders)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_test(NAME FlightSimulator.GroundPhysics COMMAND "$<TARGET_FILE:FlightSimulator>" --ground-physics-test)
+    set_tests_properties(FlightSimulator.GroundPhysics PROPERTIES WORKING_DIRECTORY "${FLIGHTSIM_ROOT}")
 	add_test(NAME FlightSimulator.MassProperties
 		COMMAND "$<TARGET_FILE:FlightSimulator>" --mass-properties-test)
 	set_tests_properties(FlightSimulator.MassProperties PROPERTIES

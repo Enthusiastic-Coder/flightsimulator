@@ -498,11 +498,32 @@ struct FlightCalibrationAccess
 
 namespace
 {
+class IsolatedTerrain final : public WorldSystem
+{
+public:
+    void setGroundSlope(double pitch, double bank) { _groundSlope = {pitch,0,bank}; }
+
+    bool getHeightFromPosition(const GPSLocation& position, HeightData& data) const override
+    {
+        if (_groundSlope == Vector3D{})
+            return WorldSystem::getHeightFromPosition(position,data);
+        const auto rotation = MathSupport<double>::MakeQOrientation(_groundSlope);
+        const auto normal = QVRotate(rotation,Vector3D(0,1,0));
+        const auto offset = QVRotate(~testOrigin.makeQOrientation(),position.position()-testOrigin.position());
+        data.setData(static_cast<float>(normal*offset),rotation.toFloat());
+        return true;
+    }
+
+private:
+    Vector3D _groundSlope;
+};
+
 class TestAirframe
 {
 public:
     virtual ~TestAirframe() = default;
     virtual bool ready() const = 0;
+    virtual void setGroundSlope(double pitch,double bank) = 0;
     virtual JSONRigidBody& body() = 0;
     virtual Surfaces surfaces() = 0;
     virtual std::array<const AeroForceGenerator*, 4> geometry() const = 0;
@@ -535,6 +556,7 @@ public:
     }
 
     bool ready() const override { return _ready; }
+    void setGroundSlope(double pitch,double bank) override { _environment.setGroundSlope(pitch,bank); }
     JSONRigidBody& body() override { return *this; }
     Surfaces surfaces() override { return FlightCalibrationAccess::surfaces(*this); }
     std::array<const AeroForceGenerator*, 4> geometry() const override { return FlightCalibrationAccess::wings(*this); }
@@ -607,7 +629,7 @@ private:
         }
     }
 
-    WorldSystem _environment;
+    IsolatedTerrain _environment;
     AerodynamicCapture _capture;
     bool _ready = false;
 };
@@ -3083,3 +3105,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "AirbusSpoilerScheduling.inl"
 #include "SR22Calibration.inl"
 #include "MassPropertiesCalibration.inl"
+#include "GroundPhysicsCalibration.inl"
