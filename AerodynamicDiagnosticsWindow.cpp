@@ -757,6 +757,7 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {keyText(a320TrimDown, Qt::ControlModifier) + QStringLiteral(" / ") + keyText(a320TrimUp, Qt::ControlModifier),
             tr("A320 nose-down / nose-up stabiliser trim. On the A380 and Harrier, these keys retain their existing stabiliser controls.")},
         {keyText(a320TrimNeutral, Qt::ControlModifier), tr("Return A320 stabiliser trim to neutral at the actuator rate.")},
+        {tr("[ / ]"), tr("SR22 manual nose-down / nose-up trim.")},
         {tr("5 / 6"), tr("Airbus roll input. SR22 elevator input.")},
         {tr("7 / 8"), tr("Airbus and SR22 rudder and nosewheel steering.")},
         {tr("0"), tr("Centre Airbus controls and steering. A320 trim holds its setting. On the Harrier, select 0° nozzle angle.")},

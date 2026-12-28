@@ -6,6 +6,7 @@
 #include "GravityForceGenerator.h"
 #include "JSONRigidBody.h"
 #include "SR22Reference.h"
+#include "SR22Propeller.h"
 #include "TrackerAircraftExterior.h"
 #include "WheelSpringForceGenerator.h"
 
@@ -24,6 +25,15 @@ public:
     }
     double flapDegrees() const { return _flapDegrees; }
     int flapDetent(bool playback) const;
+    float manualTrim() const { return _manualTrim; }
+    float manualTrimCommand() const { return _trimCommand; }
+    float pilotPitchCommand() const { return _pilotPitch; }
+    const SR22Propeller::Loads& propellerLoads() const { return _propeller.loads; }
+    double bladePitch() const { return _propeller.state.pitch; }
+    double fixedGearDrag() const;
+    void setPitchCommands(float pilot,float trim,bool immediate);
+    static constexpr float aileronTravel=12.5f, noseUpTravel=25, noseDownTravel=15;
+    static constexpr float trimUp=17, trimDown=10.5f, trimRate=3;
 
     void initialiseGeometry() override;
     void releaseGraphics() override { _exterior.release(); }
@@ -45,12 +55,20 @@ public:
 
 private:
     friend struct FlightCalibrationAccess;
+    enum class CalibrationStage { LegacyHinges=-1, Hinges, CleanWing, FlapsAndDrag, Propulsion, Wake, Final };
     class Propeller final : public GSForceGenerator
     {
     public:
         FORCEGENERATOR_TYPE(Type_Custom)
         void onApplyForce(Particle* particle, double dt) override;
         void advance(GSRigidBody& body, double dt);
+        void settle(GSRigidBody& body);
+        double axialAirflow(GSRigidBody& body);
+        void publish();
+        SR22Propeller::State state;
+        SR22Propeller::Loads loads;
+        SR22Propeller::EngineMode mode=SR22Propeller::EngineMode::Running;
+        bool legacy=false, isolated=false;
         float throttle = 0.0f;
         float rpm = SR22Reference::idleRpm;
         double powerFraction = SR22Reference::idlePowerFraction;
@@ -58,22 +76,45 @@ private:
         int engineSample = 0;
         double phase = 0.0; // Unwrapped so replay interpolation crosses revolutions continuously.
     };
+    class AirframeDrag final : public GSForceGenerator
+    {
+    public:
+        FORCEGENERATOR_TYPE(Type_Custom)
+        void onApplyForce(Particle*,double) override;
+        double effectiveArea=0, dragN=0;
+    };
+    class Wing final : public AeroForceGenerator
+    {
+    public:
+        using AeroForceGenerator::AeroForceGenerator;
+        void onApplyForce(Particle* particle,double dt) override;
+        Vector3D tailWake;
+        bool estimateWake=true;
+    };
 
     AeroControlSurface* rollSurface(AeroForceGenerator& wing);
     AeroControlSurface* pitchSurface(AeroForceGenerator& tail);
+    void configureCalibrationStage(CalibrationStage stage);
+    void orderForceGroup(std::vector<GSForceGenerator*>& group) override;
+    ForceGroup aerodynamicGroup(const GSForceGenerator& generator) const override;
+    void playbackStateChanged() override;
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
     std::array<AoaClData, 3> _wingPolars;
     AoaClData _tailPolar;
-    AeroForceGenerator _leftWing{&_wingPolars[0], true}, _rightWing{&_wingPolars[0], true};
+    Wing _leftWing{&_wingPolars[0], true}, _rightWing{&_wingPolars[0], true};
     AeroForceGenerator _leftTail{&_tailPolar}, _rightTail{&_tailPolar}, _fin{&_tailPolar};
     GravityForceGenerator _gravity;
     Propeller _propeller;
+    std::array<AirframeDrag,3> _gearDrag;
+    AirframeDrag _parasite;
     std::array<WheelSpringForceGenerator, 3> _wheels;
     TrackerAircraftExterior _exterior{TrackerAircraftExterior::Type::SR22};
     int _flapDetent = 0;
     double _flapDegrees = 0.0;
     double _visualTime = 0.0;
+    float _pilotPitch=0, _trimCommand=0, _manualTrim=0;
+    CalibrationStage _stage=CalibrationStage::Final;
     bool _brakes = false;
 };

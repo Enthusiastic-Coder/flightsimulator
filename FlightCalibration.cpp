@@ -400,11 +400,7 @@ struct FlightCalibrationAccess
     }
     static ForceGroup group(const SR22RigidBody& b, const GSForceGenerator& g)
     {
-        if (&g == &b._fin) return ForceGroup::Fin;
-        if (&g == &b._gravity) return ForceGroup::Gravity;
-        if (&g == &b._propeller) return ForceGroup::LeftEngine;
-        if (dynamic_cast<const SpringForceGenerator*>(&g)) return ForceGroup::Ground;
-        return ForceGroup::Other;
+        return b.SR22RigidBody::aerodynamicGroup(g);
     }
     static int engineIndex(const BAAirbus380JSONRigidBody& b, const GSForceGenerator& g)
     {
@@ -434,7 +430,7 @@ struct FlightCalibrationAccess
         b._flapDetent = c.configuration;
         b._flapDegrees = c.flapDeg;
         b.setPower(static_cast<float>(throttle));
-        b._propeller.advance(b, 120.0);
+        b._propeller.settle(b);
         return true;
     }
     static void read(const BAAirbus380JSONRigidBody& b, AerodynamicSnapshot& s)
@@ -453,6 +449,7 @@ struct FlightCalibrationAccess
         s.flapLever = s.flapConfiguration = b._flapDetent;
         s.flap = b._flapDegrees;
         s.gearExtension = s.gearCommandedDown = 1;
+        s.trimLeft=s.trimRight=b.manualTrim();
     }
     static std::vector<Engine> engines(const BAAirbus380JSONRigidBody& b, const AerodynamicSnapshot& s)
     {
@@ -468,9 +465,11 @@ struct FlightCalibrationAccess
     static std::vector<Engine> engines(const SR22RigidBody& b, const AerodynamicSnapshot& s)
     {
         const auto& e = b._propeller;
-        const double hp = 310 * e.powerFraction * std::clamp(s.density / SR22Reference::rho0, 0.0, 1.0);
-        return {{e.throttle, e.thrustNewtons, s.calibrationEngineWrenches[0].moment.x,
-                 {}, {}, {}, {}, e.rpm, hp}};
+        const auto& p=e.loads;
+        const double hp=p.shaftPower/745.699872;
+        return {{e.throttle,e.thrustNewtons,s.calibrationEngineWrenches[0].moment.x,{},{},{},{},e.rpm,hp,{},
+                 p.shaftPower/1000,p.availablePower/1000,e.state.pitch,p.propTorque,p.advanceRatio,p.efficiency,
+                 std::max(0.,-p.thrust),p.diskInflow}};
     }
 };
 
@@ -529,7 +528,16 @@ public:
     {
         if constexpr (std::is_same_v<Body,BAAirbus320JSONRigidBody>)
             FlightCalibrationAccess::setElevatorCommand(*this, controls.elevator);
-        command(*this,surfaces(),controls,immediate);
+        if constexpr (std::is_same_v<Body,SR22RigidBody>)
+        {
+            auto bounded=controls;
+            bounded.aileron=std::clamp(bounded.aileron,-double(Body::aileronTravel),double(Body::aileronTravel));
+            bounded.rudder=std::clamp(bounded.rudder,-20.,20.);
+            command(*this,surfaces(),bounded,immediate);
+            this->setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),immediate);
+        }
+        else
+            command(*this,surfaces(),controls,immediate);
     }
     void step(double dt) override
     {
@@ -647,7 +655,7 @@ A320TrimPoint pointFor(const A320TrimCondition& c, const TrimCoordinates& x, Con
 }
 Controls solutionControls(Aircraft type, const A320TrimPoint& p)
 {
-    return {profile(type).independentTrim ? p.trimDeg : 0.0, p.elevatorDeg};
+    return {type==Aircraft::SR22 || profile(type).independentTrim ? p.trimDeg : 0.0, p.elevatorDeg};
 }
 
 class Evaluation
@@ -760,14 +768,16 @@ public:
 };
 
 A320TrimAttempt solve(Evaluation& eval, const A320TrimCondition& c, double heldElevator = 0,
-                      std::optional<double> heldThrottle = {})
+                      std::optional<double> heldThrottle = {}, bool useCirrusTrim=true)
 {
-    const bool stabiliser = eval.model.independentTrim;
-    const double limit = stabiliser ? 10 : 20;
-    const TrimSearchBounds bounds{{-8,-limit,0}, {23,limit,100}, {.05,.05,.2}};
+    const bool cirrus=&eval.model==&sr22;
+    const bool independent=eval.model.independentTrim || (cirrus && useCirrusTrim);
+    const double lower=cirrus ? (independent ? SR22RigidBody::trimDown : SR22RigidBody::noseDownTravel) : 10;
+    const double upper=cirrus ? (independent ? SR22RigidBody::trimUp : SR22RigidBody::noseUpTravel) : 10;
+    const TrimSearchBounds bounds{{-8,-lower,0}, {23,upper,100}, {.05,.05,.2}};
     const std::vector<TrimCoordinates> starts{{2,0,40},{6,2,25},{0,-3,65},{10,-6,75},{-4,6,20},{15,0,90}};
     return solveLongitudinalTrim([&](const TrimCoordinates& x) -> std::optional<A320TrimPoint> {
-        const Controls controls{stabiliser ? x[1] : 0, stabiliser ? heldElevator : x[1]};
+        const Controls controls{independent ? x[1] : 0, independent ? heldElevator : x[1]};
         auto coordinates=x;
         if (heldThrottle)
             coordinates[2]=*heldThrottle;
@@ -829,6 +839,8 @@ void derivatives(Evaluation& eval, Result& r, double scale = 1.0)
     control("Pitch moment vs elevator","Elevator",&Controls::elevator,.2,eval.model.independentTrim ? 35 : 20,pitch);
     if (eval.model.independentTrim)
         control("Pitch moment vs trim","Stabiliser",&Controls::trim,.1,10,pitch);
+    else if (&eval.model==&sr22)
+        control("Pitch moment vs trim","Manual pitch trim",&Controls::trim,.1,SR22RigidBody::trimUp,pitch);
     control("Roll moment vs aileron","Left aileron",&Controls::aileron,.2,20,roll);
     control("Yaw moment vs rudder","Rudder",&Controls::rudder,.2,25,yaw);
     const double betaStep=.25*scale;
@@ -1009,6 +1021,8 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
         if (!FlightCalibrationAccess::initialise(aircraft,r.condition,point.throttlePercent))
             return false;
         command(aircraft,FlightCalibrationAccess::surfaces(aircraft),controls,true);
+        if constexpr (std::is_same_v<std::decay_t<decltype(aircraft)>,SR22RigidBody>)
+            aircraft.setPitchCommands(static_cast<float>(controls.elevator),static_cast<float>(controls.trim),true);
         return true;
     };
     if (r.input.aircraft == Aircraft::A380)

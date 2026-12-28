@@ -316,6 +316,8 @@ void engine(QPainter& p, const SR22CockpitParameters& s)
     }
     label(p, QRectF(1274, 427, 232, 32),
           s.flapDegrees >= 0 ? QString::number(s.flapDegrees)+QChar(0x00b0) : QStringLiteral("---"), 25, cyan);
+    if (s.manualTrim)
+        label(p,QRectF(1274,457,232,22),QStringLiteral("PITCH TRIM %1°").arg(*s.manualTrim,0,'f',1),15,muted);
 }
 
 void power(QPainter& p, const ThrottleQuadrantParameters& throttle)

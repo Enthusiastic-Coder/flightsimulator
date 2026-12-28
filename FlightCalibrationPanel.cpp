@@ -70,7 +70,7 @@ FlightCalibrationPanel::FlightCalibrationPanel(Aircraft aircraft, std::function<
     controls->setContentsMargins(0,0,0,0);
     auto* description = new QLabel(settings.independentTrim
         ? tr("Four Trent 970 engines. Stabiliser trim with neutral elevator. Test masses use the existing inertia tensor.")
-        : tr("IO-550-N piston model with fixed gear. Trim solves a sustained elevator setting; the model has no independent pitch trim."));
+        : tr("IO-550-N with governed propeller and fixed gear. Manual trim sets the elevator neutral position."));
     description->setWordWrap(true);
     controls->addWidget(description);
 
@@ -153,8 +153,6 @@ FlightCalibrationPanel::FlightCalibrationPanel(Aircraft aircraft, std::function<
         else
         {
             _report->appendPlainText(tr("Trim applied. Simulator paused. Press R in the main window to resume."));
-            if (!profile(_aircraft).independentTrim)
-                _report->appendPlainText(tr("Hold the SR22 elevator setting with the flight controls after resuming."));
         }
     });
     connect(_export,&QPushButton::clicked,this,[this] {
@@ -320,6 +318,10 @@ QString FlightCalibrationPanel::describe(const Result& r) const
             .arg(formatCalibrationValue(p.aoaDeg),formatCalibrationValue(p.pitchDeg),formatCalibrationValue(p.elevatorDeg),formatCalibrationValue(p.throttlePercent)) << '\n';
         if (profile(_aircraft).independentTrim)
             out << tr("Stabiliser %1°").arg(formatCalibrationValue(p.trimDeg)) << '\n';
+        else if (_aircraft==Aircraft::SR22)
+            out << tr("Manual trim %1° · actual elevator %2° · fixed gear drag %3 N")
+                .arg(formatCalibrationValue(sample.loads.trimLeft),formatCalibrationValue(sample.loads.elevatorLeft),
+                     formatCalibrationValue(sample.gearDrag)) << '\n';
         out << tr("CL %1   CD %2   along %3 N   normal %4 N   pitch residual %5 N m")
             .arg(formatCalibrationValue(sample.cl,4),formatCalibrationValue(sample.cd,4),formatCalibrationValue(p.alongN),formatCalibrationValue(p.normalN),formatCalibrationValue(p.pitchNm)) << '\n';
         out << tr("Wing pitch L/R %1 / %2 N m  ·  tail pitch L/R %3 / %4 N m")
@@ -333,7 +335,11 @@ QString FlightCalibrationPanel::describe(const Result& r) const
             const auto& e=sample.engines[i];
             out << tr("Engine %1 · %2 N thrust · %3 N m pitch").arg(i+1).arg(formatCalibrationValue(e.thrust),formatCalibrationValue(e.pitch));
             if (e.rpm)
-                out << tr(" · %1 rpm · %2 estimated shaft hp").arg(formatCalibrationValue(e.rpm,0),formatCalibrationValue(e.horsepower,1));
+                out << tr(" · %1 rpm · %2 kW (%3 hp) of %4 kW available\nBlade pitch %5° · propeller torque %6 N m · J %7 · efficiency %8 · windmilling drag %9 N · disk inflow %10 m/s")
+                    .arg(formatCalibrationValue(e.rpm,0),formatCalibrationValue(e.shaftKw,1),formatCalibrationValue(e.horsepower,1),
+                         formatCalibrationValue(e.availableKw,1),formatCalibrationValue(e.bladePitch),formatCalibrationValue(e.propTorque),
+                         formatCalibrationValue(e.advanceRatio,3),formatCalibrationValue(e.efficiency,3),formatCalibrationValue(e.windmillDrag),
+                         formatCalibrationValue(e.diskInflow));
             else
                 out << tr(" · N1 %1% (command %2%) · N2 %3% · N3 %4%").arg(formatCalibrationValue(e.n1),formatCalibrationValue(e.commandedN1),formatCalibrationValue(e.n2),formatCalibrationValue(e.n3));
             out << '\n';

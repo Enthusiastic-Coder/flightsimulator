@@ -95,7 +95,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     auto* wing = parent()->parent()->parent();
     // Wing wake is actual air motion in body axes, so subtract it from the
     // surface velocity. The local angular-velocity term remains in that velocity.
-    const auto wake = wing->inducedAirflow();
+    const auto wake = wing->inducedAirflow(getContactPoint());
     velocityTotalLocal -= wake;
 
 	Vector3D velUnit = velocityTotalLocal.Unit();

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Airport.h"
 #include "PfdRenderer.h"
 #include "NavigationDisplayRenderer.h"
@@ -15,11 +17,12 @@ struct SR22CockpitParameters
     int flapDetent = 0;
     bool flightDataAvailable = false;
     Airport airport = Airport::EGLL;
+    std::optional<double> manualTrim;
 
     bool operator==(const SR22CockpitParameters& other) const noexcept
     {
         return rpm == other.rpm && flapDegrees == other.flapDegrees && flapDetent == other.flapDetent &&
-               flightDataAvailable == other.flightDataAvailable && airport == other.airport;
+               flightDataAvailable == other.flightDataAvailable && airport == other.airport && manualTrim==other.manualTrim;
     }
     bool operator!=(const SR22CockpitParameters& other) const noexcept { return !(*this == other); }
 };

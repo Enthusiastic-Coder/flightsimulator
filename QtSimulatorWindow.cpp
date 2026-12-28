@@ -549,7 +549,7 @@ void QtSimulatorWindow::pollApproachResets()
             }
             if (applied)
                 completeApproachReset(job->runway, dynamic_cast<SR22RigidBody*>(body)
-                    ? tr("SR22 approach trim applied. Hold the seeded elevator with the flight controls.")
+                    ? tr("SR22 approach and manual pitch trim applied.")
                     : tr("Approach trim applied."));
             else
                 showApproachStatus(tr("Aircraft position unchanged. %1").arg(error.isEmpty()
@@ -3368,7 +3368,8 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             std::isfinite(_sr22->rpm()) ? qRound(_sr22->rpm()) : -1,
             std::isfinite(_sr22->flapDegrees()) ? qRound(_sr22->flapDegrees()) : -1,
             _sr22->flapDetent(focus->getState() == JSONRigidBody::STATE::PLAYBACK),
-            _pfdBody == focus, _airport};
+            _pfdBody == focus, _airport, focus->getState()==JSONRigidBody::STATE::PLAYBACK ? std::nullopt :
+                std::optional<double>(std::round(_sr22->manualTrim()*10.)/10.)};
 
     auto& displays = cockpitDisplays();
     const bool useCachedDisplays = displays.ready() && dynamic_cast<const TrackerAirbusRigidBody*>(focus);

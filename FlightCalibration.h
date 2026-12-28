@@ -35,6 +35,7 @@ struct Engine
     double throttle = 0, thrust = 0, pitch = 0;
     std::optional<double> commandedN1, n1, n2, n3, rpm, horsepower;
     std::optional<double> availableThrust;
+    std::optional<double> shaftKw, availableKw, bladePitch, propTorque, advanceRatio, efficiency, windmillDrag, diskInflow;
 };
 struct Sample
 {

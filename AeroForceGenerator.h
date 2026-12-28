@@ -32,6 +32,13 @@ public:
     using InducedAirflow = std::function<Vector3D()>;
     void setInducedAirflow(InducedAirflow airflow) { _inducedAirflow = std::move(airflow); }
     Vector3D inducedAirflow() const { return _inducedAirflow ? _inducedAirflow() : Vector3D(); }
+    using LocalAirflow = std::function<Vector3D(const Vector3D&)>;
+    void setLocalAirflow(LocalAirflow airflow) { _localAirflow=std::move(airflow); }
+    Vector3D inducedAirflow(const Vector3D& point) const
+    {
+        const auto wake=inducedAirflow();
+        return _localAirflow ? wake+_localAirflow(point) : wake;
+    }
 
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
@@ -71,6 +78,7 @@ private:
                       AeroSectionElementForceGenerator,
                       AeroSectionSubElementForceGenerator> _applySchedule;
     InducedAirflow _inducedAirflow;
+    LocalAirflow _localAirflow;
     CoefficientModel _lookup;
     SectionFlowCorrection _flowCorrection;
     PanelPolarCorrection _panelPolarCorrection;
