@@ -89,6 +89,7 @@ private:
     AirbusFBW::Computer _fbw;
     AirbusFBW::Pilot _fbwPilot;
     AirbusFBW::State _fbwMeasurements;
+    const AirbusFlare::Parameters* _calibrationFlareParameters=nullptr;
     AirbusAutoTrim::Computer _autoTrim;
     bool _manualTrimOverride=false;
     bool _automaticStabiliserPending=false;

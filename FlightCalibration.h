@@ -90,6 +90,7 @@ int runAirbusFlightControlBatch(const QString& directory,bool refinement=false);
 int runAirbusAutomaticPitchTrim(const QString& directory);
 int runAirbusTrimPhases(const QString& directory,bool flareValidation=false,bool aileronValidation=false);
 int runA380AileronCalibration(const QString& directory);
+int runA380FlareResponse(const QString& directory);
 int runValidationBatch(const QString& directory);
 int runGroundCalibration(const QString& directory,bool legacy=false,bool mathsOnly=false);
 int runMassPropertiesBatch(const QString& directory, bool mathsOnly=false);

@@ -9,6 +9,11 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && std::strcmp(argv[1],"--a380-flare-response")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runA380FlareResponse(app.arguments().at(2));
+    }
     if (argc==3 && std::strcmp(argv[1],"--a380-aileron-calibration")==0)
     {
         QCoreApplication app(argc,argv);

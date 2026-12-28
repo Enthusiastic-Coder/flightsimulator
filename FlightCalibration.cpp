@@ -152,6 +152,10 @@ void readMotion(const JSONRigidBody& body, AerodynamicSnapshot& s)
 
 struct FlightCalibrationAccess
 {
+    static void setFlareParameters(TrackerAirbusRigidBody& body,const AirbusFlare::Parameters* parameters)
+    {
+        body._calibrationFlareParameters=parameters;
+    }
     static void requestManualTrim(TrackerAirbusRigidBody& body,int direction,double dt)
     {
         if (direction)
@@ -3130,4 +3134,5 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "GroundPhysicsCalibration.inl"
 #include "AirbusFlightControlCalibration.inl"
 #include "AirbusTrimPhaseCalibration.inl"
+#include "A380FlareResponse.inl"
 #include "A380AileronCalibration.inl"

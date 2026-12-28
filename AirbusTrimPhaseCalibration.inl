@@ -1,6 +1,7 @@
 namespace
 {
 enum class PhaseExercise { Departure, Landing, Bounce, EarlyGoAround, LateGoAround, AlphaRecovery, Manual, Idle };
+enum class DiagnosticPilot { Historical, Common, OpenLoop };
 
 struct PhaseScenario
 {
@@ -10,6 +11,14 @@ struct PhaseScenario
     bool automaticTrim;
     std::optional<bool> flare;
     std::optional<bool> independentAilerons;
+    bool fullRate=false, keepFixture=false, rollProbe=false, directLaw=false;
+    DiagnosticPilot pilot=DiagnosticPilot::Historical;
+    std::vector<double>* capturedPitch=nullptr;
+    const std::vector<double>* replayPitch=nullptr;
+    const AirbusFlare::Parameters* flareParameters=nullptr;
+    double cueHeightOffset=0, stickScale=1, releaseSeconds=2, flightPathOffset=0;
+    std::optional<double> goAroundClearance, goAroundAfterNose;
+    bool goAroundAfterBounce=false;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
@@ -41,7 +50,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     auto point=equilibrium.sample->point;
     const auto settingsBefore=airbus.flightControlSettings();
     auto settings=settingsBefore;
-    settings.law=AirbusFBW::Law::Normal;
+    settings.law=test.directLaw ? AirbusFBW::Law::Direct : AirbusFBW::Law::Normal;
     settings.automaticTrim=test.automaticTrim;
     settings.flare=test.flare.value_or(false);
     settings.independentAilerons=test.independentAilerons.value_or(false);
@@ -56,6 +65,8 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     }
     else if (test.exercise==PhaseExercise::Bounce)
         condition.flightPathDeg-=2.5;
+    condition.flightPathDeg+=test.flightPathOffset;
+    point.pitchDeg+=test.flightPathOffset;
 
     const double initialThrottle=departure ? 0 : point.throttlePercent;
     setPose(body,condition,point,GPSLocation(testOrigin,static_cast<float>(condition.altitudeM)),88,{}, {});
@@ -110,6 +121,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     for (const auto& [name,wheel]:wheels)
         wheel->spring().setWheelSpeed(-condition.tasMps);
     aircraft->step(0);
+    FlightCalibrationAccess::setFlareParameters(airbus,test.flareParameters);
     airbus.setFlightControlSettings(settings);
 
     if (idleCase)
@@ -152,8 +164,28 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         header+=",aileron_schedule_active,left_aileron_target_deg,right_aileron_target_deg,left_aileron_actual_deg,right_aileron_actual_deg";
     if (test.flare.has_value())
         header+=",flare_mode,flare_agl_m,flare_pitch_ref_deg,flare_blend,flare_priority,flare_trim_hold";
+    const std::array groups{ForceGroup::LeftWing,ForceGroup::RightWing,ForceGroup::LeftTail,ForceGroup::RightTail,
+                           ForceGroup::Fin,ForceGroup::GearDrag,ForceGroup::Other};
+    if (test.fullRate)
+    {
+        header+=",mass_kg,cg_x_m,cg_y_m,cg_z_m,law,processed_pitch,flare_seed_deg,flare_pilot_term_deg,"
+            "flare_rate_term_deg,flare_total_cue_deg,flare_speed_cue_deg,flare_target_deg,normal_pitch_demand_deg,"
+            "vertical_speed_mps,pitch_accel_degps2,aero_pitch_Nm,thrust_pitch_Nm,ground_pitch_Nm,rigid_body_pitch_Nm,"
+            "wing_lift_N,tail_lift_N,tail_wake_y_weighted_mps,bank_deg,sideslip_deg,roll_rate_degps,"
+            "go_around,lowest_gear_clearance_m";
+        for (const auto name:{"wing_L","wing_R","tail_L","tail_R","fin","gear_drag","other"})
+            header+=QStringLiteral(",%1_pitch_Nm").arg(QString::fromLatin1(name));
+        for (const auto& [name,wheel]:wheels)
+        {
+            const auto prefix=QStringLiteral(",wheel_")+QString::fromStdString(name);
+            for (const auto suffix:{"_unloaded_x_m","_unloaded_y_m","_unloaded_z_m","_clearance_m","_compression_m",
+                                    "_compression_rate_mps","_unloaded_vertical_mps","_loaded"})
+                header+=prefix+QString::fromLatin1(suffix);
+        }
+    }
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
-    const bool fixture=test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
+    const bool fixture=test.fullRate ? test.keepFixture :
+        test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
     if (fixture)
     {
         body.getFlightRecorder().reset();
@@ -224,7 +256,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             const double idleHeight=test.exercise==PhaseExercise::Bounce ? 12. : 6.;
             if (mainClearance<idleHeight || firstMain>=0)
                 throttle=0;
-            const double flareHeight=test.exercise==PhaseExercise::Bounce ? 3.5 : narrow ? 10 : 17;
+            const double flareHeight=(test.exercise==PhaseExercise::Bounce ? 3.5 : narrow ? 10 : 17)+test.cueHeightOffset;
             if (mainClearance<flareHeight && flare<0)
                 flare=t;
             if (flare>=0 && firstMain<0)
@@ -233,7 +265,15 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 if (test.exercise!=PhaseExercise::Bounce)
                 {
                     const double target=narrow ? 4. : 5.;
-                    if (test.flare.has_value())
+                    if (test.pilot==DiagnosticPilot::Common)
+                    {
+                        const auto& snapshot=aircraft->snapshot();
+                        const double weight=AirbusFBW::ramp(t-flare,0,.85);
+                        const double ease=AirbusFBW::ramp(t-flare,3.,3.+test.releaseSeconds);
+                        const double correction=.043*(target-snapshot.attitudeDeg.x)-.035*pitchRate;
+                        pitch=weight*std::clamp(test.stickScale*(.045+(1-.82*ease)*correction),.018,.32);
+                    }
+                    else if (test.flare.has_value())
                     {
                         // Matched diagnostic pilot procedure: ease back-pressure
                         // during a float and keep a small pull until contact.
@@ -253,9 +293,11 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     pitch=main && !noseLoaded ? -.045 : 0;
                 }
             }
-            const double missedApproachHeight=test.flare.has_value() && narrow ? 12. : 22.;
+            const double missedApproachHeight=test.goAroundClearance.value_or(test.flare.has_value() && narrow ? 12. : 22.);
+            const bool lateGo=test.goAroundAfterNose ? firstNose>=0 && t-firstNose>=*test.goAroundAfterNose :
+                test.goAroundAfterBounce ? bounce>=0 && t-bounce>=.1 : firstMain>=0 && t-firstMain>=.65;
             if (go<0 && ((test.exercise==PhaseExercise::EarlyGoAround && mainClearance<missedApproachHeight) ||
-                         (test.exercise==PhaseExercise::LateGoAround && firstMain>=0 && t-firstMain>=.65)))
+                         (test.exercise==PhaseExercise::LateGoAround && lateGo)))
                 go=t;
             if (go>=0)
             {
@@ -267,8 +309,16 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 if (agl>30) throttle=85;
             }
         }
-        const AirbusFBW::Axes axes{pitch,0,0};
+        if (test.replayPitch)
+            pitch=tick<test.replayPitch->size() ? (*test.replayPitch)[tick] : 0.;
+        if (test.capturedPitch)
+            test.capturedPitch->push_back(pitch);
+        const double roll=test.rollProbe && t>4 && t<7 ? .35 : 0.;
+        const AirbusFBW::Axes axes{pitch,roll,0};
         airbus.setFlightControlPilot({axes,axes,{}});
+        if (test.directLaw)
+            for (auto* elevator:{surfaces.elevatorL,surfaces.elevatorR})
+                body.hydraulics().setDeflection(elevator,static_cast<float>(-pitch*35),0);
         body.setPower(static_cast<float>(throttle));
         for (const auto& [name,wheel]:wheels)
         {
@@ -336,7 +386,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         if (!departure && !idleCase && !manual && !recovery && go<0 && main && s.groundSpeed<1.5 &&
             firstMain>=0 && elapsed-firstMain>4) lowSpeedTime+=dt;
         if (fixture && tick%3==0) aircraft->record(.05);
-        if (tick%3==0 || wasLoaded!=(main || noseLoaded))
+        if (test.fullRate || tick%3==0 || wasLoaded!=(main || noseLoaded))
         {
             const auto along=pathAlong(s);
             const double prop=propulsion(s)*along;
@@ -374,6 +424,34 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 row<<QString::fromLatin1(AirbusFlare::modeName(flare.mode));
                 numbers(row,{flare.clearance,flare.referencePitch,flare.blend,double(flare.protectionPriority),
                     double(flare.holdTrim)});
+            }
+            if (test.fullRate)
+            {
+                const auto pitchMoment=[&](ForceGroup group) { return load(s,group).wrench.moment.x; };
+                const double thrustPitch=pitchMoment(ForceGroup::LeftEngine)+pitchMoment(ForceGroup::RightEngine);
+                const auto& f=law.flare;
+                const auto& leftTail=load(s,ForceGroup::LeftTail);
+                const auto& rightTail=load(s,ForceGroup::RightTail);
+                numbers(row,{s.mass,s.cg.x,s.cg.y,s.cg.z,double(settings.law),pitch,f.seed,f.pilotTerm,f.rateTerm,
+                    f.restoringCue,f.speedCue,f.target,law.normalElevatorDemand,s.verticalSpeedMps,
+                    (RadiansToDegrees(body.angularVelocity().x)-pitchRate)/dt,
+                    s.beforeIntegration.moment.x-thrustPitch-pitchMoment(ForceGroup::Ground)-pitchMoment(ForceGroup::Gravity),
+                    thrustPitch,pitchMoment(ForceGroup::Ground),s.total.moment.x,
+                    load(s,ForceGroup::LeftWing).lift+load(s,ForceGroup::RightWing).lift,
+                    leftTail.lift+rightTail.lift,(leftTail.wakeSum.y+rightTail.wakeSum.y)/
+                        std::max(1.e-9,leftTail.area+rightTail.area),
+                    s.attitudeDeg.y,s.sideslip,RadiansToDegrees(-body.angularVelocity().z),double(m.goAround),
+                    std::min(mainClearance,wheelClearance(nose))});
+                for (const auto group:groups) row<<decimal(pitchMoment(group));
+                for (const auto& [name,wheel]:wheels)
+                {
+                    auto& spring=wheel->spring();
+                    const auto pos=spring.aircraftUnloadedPoint(wheel->getContactPoint());
+                    const auto velocity=body.toNonLocalFrame(body.getTotalBodyVelocity(pos));
+                    const auto up=QVRotate(body.getGPSLocation().makeQOrientation(),Vector3D(0,1,0));
+                    numbers(row,{pos.x,pos.y,pos.z,wheelClearance(wheel),spring.aircraftContact().compression,
+                        spring.aircraftContact().compressionRate,velocity*up,double(spring.isGroundContact())});
+                }
             }
             telemetry.row(row);
             ++rows;

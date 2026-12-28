@@ -447,7 +447,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     pilot.directDegrees.roll=AirbusFBW::stick(pilot.processed.roll)*params.aileronTravel;
     pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
     prepareRollAllocation(surfaces,s);
-    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings);
+    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
     setControlledAilerons(surfaces,static_cast<float>(command.roll));
     hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);

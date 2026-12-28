@@ -103,7 +103,8 @@ public:
     void reset() { *this=Computer{}; }
     const Diagnostic& diagnostics() const { return _d; }
     void inhibit(Phase phase) { reset(); _d.phase=phase; }
-    Axes update(double dt,const Pilot& input,const State& s,const Parameters& p,const Settings& settings)
+    Axes update(double dt,const Pilot& input,const State& s,const Parameters& p,const Settings& settings,
+                const AirbusFlare::Parameters* flareOverride=nullptr)
     {
         if (settings.law==Law::Direct)
         {
@@ -165,7 +166,8 @@ public:
         const bool available=availableAirData(s);
         _d.blend=approach(_d.blend,!_contact && available ? 1 : 0,dt/(s.wow ? .55 : .70));
         _d.flare=_flare.update(dt,{settings.flare,available,s.flareLandingConfiguration,s.wow,s.goAround,
-            s.flareClearance,s.verticalSpeed,s.pitch,s.pitchRate,pilot.pitch,direct.pitch,_d.command.pitch,s.groundSpeed},p.flare);
+            s.flareClearance,s.verticalSpeed,s.pitch,s.pitchRate,pilot.pitch,direct.pitch,_d.command.pitch,s.groundSpeed},
+            flareOverride ? *flareOverride : p.flare);
         if (_d.blend==0 || !available)
         {
             _d.phase=s.wow ? Phase::Ground : (available ? Phase::Transition : Phase::Unavailable);

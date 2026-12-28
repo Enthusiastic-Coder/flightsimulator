@@ -25,6 +25,7 @@ struct Parameters
 {
     double entryMetres, cueMetres, stickGain, rateDamping, stabilityGain;
     bool pitchWashout;
+    double speedCueGain=.10;
 };
 
 // Public phase heights with provisional simulator control gains.
@@ -93,7 +94,7 @@ public:
         }
         // The A380 adds a speed-dependent restoring cue near the runway.
         const double nearGround=valid ? std::clamp(1-s.clearance/p.cueMetres,0.,1.) : 0;
-        const double speedCue=p.pitchWashout ? 0 : .10*std::clamp(_groundSpeed-s.groundSpeed,0.,12.)*nearGround;
+        const double speedCue=p.pitchWashout ? 0 : p.speedCueGain*std::clamp(_groundSpeed-s.groundSpeed,0.,12.)*nearGround;
         const double stability=p.stabilityGain*(p.pitchWashout ? 1 : nearGround);
         if ((active || d.blend>0) && std::isfinite(s.pitch) && std::isfinite(s.pitchRate) && std::isfinite(s.groundSpeed))
         {

@@ -59,6 +59,15 @@ int main(int argc,char**)
         const auto cue=flare.update(dt,s,p->flare);
         check(p->flare.pitchWashout ? cue.referencePitch<entry.entryPitch : cue.referencePitch==entry.entryPitch,
             "Flare reference did not follow the aircraft-specific cue");
+        s.pitch=4;
+        s.pitchRate=1.1;
+        s.groundSpeed=70;
+        s.clearance=p->flare.cueMetres*.5;
+        const auto terms=flare.update(dt,s,p->flare);
+        check(std::abs(terms.target-(terms.seed+terms.pilotTerm+terms.rateTerm+terms.restoringCue))<1.e-8,
+            "Flare diagnostic terms did not reconcile with the elevator target");
+        check(p->flare.pitchWashout ? terms.speedCue==0 : std::abs(terms.speedCue-.25)<1.e-8,
+            "Incorrect speed-cue diagnostic or A320 speed-cue leakage");
         s.loaded=true;
         check(flare.update(dt,s,p->flare).mode==Mode::Touchdown,"Flare did not transition at wheel contact");
         s.loaded=false;
