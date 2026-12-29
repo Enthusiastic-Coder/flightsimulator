@@ -514,12 +514,21 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 
 void HarrierJSONRigidBody::setNozzleAngle(float fNozzleAngle)
 {
-    fNozzleAngle = std::max(std::min(100.0f, fNozzleAngle), 0.0f);
+    if (!std::isfinite(fNozzleAngle))
+        return;
+    fNozzleAngle=std::clamp(fNozzleAngle,minimumNozzleDegrees,maximumNozzleDegrees);
 	_leftEngineFrontBleed.setDirection(-fNozzleAngle, 0, 0);
 	_rightEngineFrontBleed.setDirection(-fNozzleAngle, 0, 0);
 	_leftEngineBackBleed.setDirection(-fNozzleAngle, 0, 0);
 	_rightEngineBackBleed.setDirection(-fNozzleAngle, 0, 0);
-    _engineFG.setEnergy(sin(std::min(90.0f, fNozzleAngle) / 180.0f * M_PI));
+}
+
+bool HarrierJSONRigidBody::commandLiveNozzleDegrees(float degrees)
+{
+    if (getState()==STATE::PLAYBACK || !std::isfinite(degrees))
+        return false;
+    setNozzleAngle(degrees);
+    return true;
 }
 
 bool HarrierJSONRigidBody::onMouseWheel(int wheelDelta)

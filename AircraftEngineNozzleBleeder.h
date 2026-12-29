@@ -16,6 +16,9 @@ public:
 	void setDw(Vector3F);
 	void setThrustPercentage(float);
     float pitch() const { return _currentRotation.x; }
+    float commandedPitch() const { return _desiredRotation.x; }
+    float pitchRateLimit() const { return _rateOfRotation.x; }
+    float actualPitchRate() const { return _actualPitchRate; }
     void setPitch(float pitch);
 
 protected:
@@ -33,4 +36,5 @@ private:
 
 	Vector3F _currentDirection;
 	Vector3F _dW;
+    float _actualPitchRate=0;
 };

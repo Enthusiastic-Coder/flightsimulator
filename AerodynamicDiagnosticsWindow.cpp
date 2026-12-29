@@ -664,6 +664,31 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     _engineTable = table(panel, {tr("Engine"), tr("Lever (%)"), tr("Target N1 (%)"), tr("N1 (%)"), tr("N2 (%)"),
         tr("N3 (%)"), tr("RPM"), tr("Thrust (kN)"), tr("Mx (kN·m)")}, 4, 95, 96);
     note(tr("Pitch moment comes from the live A320 aerodynamic snapshot. An em dash indicates unavailable or inapplicable data."), panel);
+    auto* propulsion=section(root,tr("Harrier propulsion"));
+    _harrierPropulsionPanel=propulsion->parentWidget();
+    _harrierPropulsionStatus=note({},propulsion);
+    _harrierPropulsionStatus->setObjectName("harrierPropulsionStatus");
+    _harrierPropulsionStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto* command=new QHBoxLayout;
+    propulsion->addLayout(command);
+    _harrierNozzleCommand=new QDoubleSpinBox;
+    _harrierNozzleCommand->setObjectName("harrierNozzleCommand");
+    _harrierNozzleCommand->setRange(HarrierJSONRigidBody::minimumNozzleDegrees,HarrierJSONRigidBody::maximumNozzleDegrees);
+    _harrierNozzleCommand->setSuffix(tr("°"));
+    _harrierNozzleApply=new QPushButton(tr("Command nozzle angle"));
+    _harrierNozzleApply->setObjectName("harrierNozzleApply");
+    command->addWidget(_harrierNozzleCommand);
+    command->addWidget(_harrierNozzleApply);
+    command->addStretch();
+    connect(_harrierNozzleApply,&QPushButton::clicked,this,[this] {
+        if (auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(_focusedBody()))
+            harrier->commandLiveNozzleDegrees(float(_harrierNozzleCommand->value()));
+        refreshEngines();
+    });
+    _harrierNozzles=table(propulsion,{tr("Nozzle"),tr("Station XYZ (m)"),tr("Thrust (kN)"),
+        tr("Force XYZ (kN)"),tr("Moment XYZ (kN·m)")},4,98,118);
+    _harrierNozzles->setObjectName("harrierNozzleForces");
+    _harrierPropulsionPanel->hide();
     root->addStretch();
 }
 
@@ -1916,6 +1941,8 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
 {
     auto* body = _focusedBody();
     const bool replay = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
+    auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(body);
+    _harrierPropulsionPanel->setVisible(harrier!=nullptr);
     QString name;
     int count = 0;
     const auto spoolRow = [&](int index, const TurbofanDynamics::State& state, bool n3, bool proxy = false,
@@ -1953,11 +1980,64 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
         for (int i = 0; i < count; ++i)
             spoolRow(i, a380->engineState(i, replay), true);
     }
-    else if (const auto* harrier = dynamic_cast<const HarrierJSONRigidBody*>(body))
+    else if (harrier)
     {
         name = tr("Harrier · Pegasus");
         count = 1;
-        spoolRow(0, harrier->engineState(replay), false);
+        const auto engine=harrier->engineState(replay);
+        spoolRow(0,engine,false);
+        _harrierNozzleCommand->setEnabled(!replay);
+        _harrierNozzleApply->setEnabled(!replay);
+        _harrierNozzles->setVisible(!replay);
+        if (replay)
+            _harrierPropulsionStatus->setText(engine.recorded
+                ? tr("Recorded actual nozzle: %1°. Live command and per-nozzle loads are unavailable in this replay.")
+                      .arg(number(harrier->nozzleDegrees(true),1))
+                : tr("Extended nozzle and engine diagnostics are unavailable in this legacy replay."));
+        else
+        {
+            const auto target=harrier->commandedNozzleDegrees(),actual=harrier->nozzleDegrees();
+            const auto movement=std::abs(target-actual)<.01f ? tr("Holding") :
+                target>actual ? tr("Deploying") : tr("Retracting");
+            auto telemetry=tr("Command %1° · actual %2° · %3\nTravel %4–%5° · rate %6°/s · limit %7°/s\n"
+                              "Available %8 kN · engine output %9 kN")
+                .arg(number(target,1),number(actual,1),movement,
+                     number(HarrierJSONRigidBody::minimumNozzleDegrees,0),number(HarrierJSONRigidBody::maximumNozzleDegrees,0),
+                     signedNumber(harrier->actualNozzleRate(),1),number(harrier->nozzleRateLimit(),0),
+                     number(engine.availableThrustNewtons*.001,2),
+                     number(engine.thrustNewtons*.001,2));
+            const auto components=[](const Vector3D& v) {
+                return QStringLiteral("%1 / %2 / %3").arg(signedNumber(v.x),signedNumber(v.y),signedNumber(v.z));
+            };
+            const QStringList names{tr("Front left"),tr("Front right"),tr("Rear left"),tr("Rear right")};
+            // Sample the next production force pass while the tab is active.
+            harrier->requestFlowFrame();
+            const auto frame=harrier->flowFrame();
+            Vector3D force,moment;
+            int index=0;
+            double applied=0;
+            if (frame && !frame->recorded)
+                for (const auto& load:frame->loads)
+                    if (load.resolvedNozzle && index<4)
+                    {
+                        force+=load.force;
+                        moment+=load.moment;
+                        applied+=load.force.Magnitude();
+                        row(_harrierNozzles,index,{names[index],components(load.position),
+                            number(load.force.Magnitude()*.001,2),components(load.force*.001),components(load.moment*.001)});
+                        ++index;
+                    }
+            for (int i=index;i<4;++i)
+                row(_harrierNozzles,i,{names[i],unavailable,unavailable,unavailable,unavailable});
+            if (index==4)
+                telemetry+=tr("\nMain nozzles %1 kN · forward %2 · up %3 · right %4 kN\n"
+                              "Main moment XYZ %5 kN·m · CG XYZ %6 m\nNet force XYZ %7 kN · net moment XYZ %8 kN·m")
+                    .arg(number(applied*.001,2),signedNumber(-force.z*.001),signedNumber(force.y*.001),
+                         signedNumber(force.x*.001),components(moment*.001),components(frame->cg),
+                         components(frame->totalForce*.001),components(frame->totalMoment*.001));
+            else telemetry+=tr("\nLive nozzle loads appear after the next simulation step.");
+            _harrierPropulsionStatus->setText(telemetry);
+        }
     }
     else if (auto* sr22 = dynamic_cast<SR22RigidBody*>(body))
     {

@@ -440,14 +440,46 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
         const bool resolvedNozzles=std::any_of(frame.loads.begin(),frame.loads.end(),[](const Load& g){return g.resolvedNozzle;});
         const double totalScale=options.automaticScale ? ref.length*.17*options.arrowScale/
             std::max(200.,frame.totalForce.Magnitude()) : forceScale;
+        Vector3D nozzleForce,nozzleMoment;
         for (const auto& load:frame.loads)
         {
             const auto group=static_cast<ForceGroup>(load.group);
+            if (load.resolvedNozzle)
+            {
+                nozzleForce+=load.force;
+                nozzleMoment+=load.moment;
+            }
             if ((options.layers&Thrust) && (group==ForceGroup::LeftEngine || group==ForceGroup::RightEngine) &&
                 (!resolvedNozzles || load.resolvedNozzle))
                 arrow(s.lines,load.position,bounded(load.force*totalScale,ref.length*.42),yellow,alpha);
             if ((options.layers&Gravity) && group==ForceGroup::Gravity)
                 arrow(s.lines,frame.cg,bounded(load.force*totalScale,ref.length*.42),gray,alpha);
+        }
+        if (resolvedNozzles && (options.layers&(NozzleResultant|NozzleComponents|NozzleMoments)) &&
+            nozzleForce.Magnitude()>1.)
+        {
+            const auto scale=options.automaticScale
+                ? ref.length*.28*options.arrowScale/std::max(200.,nozzleForce.Magnitude()) : forceScale;
+            if (options.layers&NozzleResultant)
+            {
+                const auto point=frame.cg+(nozzleForce^nozzleMoment)/(nozzleForce*nozzleForce);
+                const auto extension=nozzleForce.Unit()*ref.length*.3;
+                segment(s.lines,point-extension,point+extension,yellow,alpha*.45);
+                arrow(s.lines,point,bounded(nozzleForce*scale,ref.length*.45),yellow,alpha);
+            }
+            if (options.layers&NozzleComponents)
+            {
+                arrow(s.lines,frame.cg,bounded(Vector3D(0,0,nozzleForce.z)*scale,ref.length*.4),cyan,alpha);
+                arrow(s.lines,frame.cg,bounded(Vector3D(0,nozzleForce.y,0)*scale,ref.length*.4),green,alpha);
+            }
+            if (options.layers&NozzleMoments)
+            {
+                const double mscale=scale/(ref.length*.25);
+                const Vector3D axes[]{Vector3D(nozzleMoment.x,0,0),Vector3D(0,nozzleMoment.y,0),Vector3D(0,0,nozzleMoment.z)};
+                for (unsigned i=0;i<3;++i)
+                    if (options.momentAxes&(1u<<i))
+                        arrow(s.lines,frame.cg,bounded(axes[i]*mscale,ref.length*.25),violet,alpha);
+            }
         }
         if (options.aggregate)
         {

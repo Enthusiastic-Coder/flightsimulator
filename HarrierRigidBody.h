@@ -76,6 +76,12 @@ public:
     int flapDetent() const { return _flapDetent; }
     float flapDegrees() const;
     float nozzleDegrees(bool playback = false) const;
+    static constexpr float minimumNozzleDegrees=0;
+    static constexpr float maximumNozzleDegrees=100;
+    float commandedNozzleDegrees() const { return -_leftEngineFrontBleed.commandedPitch(); }
+    float nozzleRateLimit() const { return _leftEngineFrontBleed.pitchRateLimit(); }
+    float actualNozzleRate() const { return -_leftEngineFrontBleed.actualPitchRate(); }
+    bool commandLiveNozzleDegrees(float degrees);
     TurbofanDynamics::State engineState(bool playback) const { return _engineFG.turbofanState(playback); }
     void readRollPitchCommands(float& roll, float& pitch) override;
     std::optional<FlightControlDeflections> flightControlDeflections() override;

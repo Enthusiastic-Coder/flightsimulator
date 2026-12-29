@@ -280,7 +280,10 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
         {Panels,"Panel boundaries"}, {Normals,"Panel normals and chords"}, {Lift,"Lift (green)"}, {Drag,"Drag (orange)"},
         {ProfileDrag,"Profile drag (amber)"}, {Side,"Body side force (pink)"}, {Resultant,"Resultant (cyan)"}, {Moments,"Moments (violet)"},
         {Wake,"Model-local wake (violet) and slipstream (yellow)"}, {Thrust,"Thrust (yellow)"}, {Gravity,"Gravity (gray)"},
-        {Total,"Total force (pink)"}, {AeroTotal,"Whole-aircraft aerodynamic resultant (cyan)"}, {Axes,"Body axes and CG"}};
+        {Total,"Total force (pink)"}, {AeroTotal,"Whole-aircraft aerodynamic resultant (cyan)"}, {Axes,"Body axes and CG"},
+        {NozzleResultant,"Harrier main-nozzle resultant and line of action"},
+        {NozzleComponents,"Harrier forward and vertical thrust"},
+        {NozzleMoments,"Harrier main-nozzle moments (violet)"}};
     for (auto [flag,name]:layerList)
     {
         auto* box=new QCheckBox(tr(name));
@@ -586,6 +589,18 @@ void AeroFlowPanel::refresh()
                         .arg((*cs)[3],0,'f',3).arg((*cs)[4],0,'f',3).arg((*cs)[5],0,'f',2);
                 else totals+=tr("\nIntegrated coefficients unavailable at this reference condition.");
             }
+            Vector3D nozzleForce,nozzleMoment;
+            int nozzleCount=0;
+            for (const auto& load:frame->loads)
+                if (load.resolvedNozzle)
+                {
+                    nozzleForce+=load.force;
+                    nozzleMoment+=load.moment;
+                    ++nozzleCount;
+                }
+            if (nozzleCount)
+                totals+=tr("\n%1 main nozzles · force XYZ %2 kN · moment XYZ %3 kN·m")
+                    .arg(nozzleCount).arg(vec(nozzleForce*.001),vec(nozzleMoment*.001));
             _totals->setText(totals);
             FlowChart::Points left,right;
             const int group=_spanGroup->currentIndex(), metric=_spanMetric->currentIndex();

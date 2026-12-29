@@ -3,6 +3,7 @@
 #include "JSONRigidBody.h"
 #include "AircraftEngineNozzleFeeder.h"
 #include "AerodynamicDiagnostics.h"
+#include <cmath>
 
 AircraftEngineNozzleBleeder::AircraftEngineNozzleBleeder() :
     _pNozzleFeeder(nullptr),
@@ -31,6 +32,7 @@ void AircraftEngineNozzleBleeder::setDirection(float x, float y, float z)
 void AircraftEngineNozzleBleeder::setPitch(float pitch)
 {
     _currentRotation.x = pitch;
+    _actualPitchRate = 0;
     _currentDirection = QVRotate(MathSupport<float>::MakeQOrientation(_currentRotation), Vector3F(0, 0, -1));
 }
 
@@ -49,8 +51,6 @@ void AircraftEngineNozzleBleeder::onApplyForce(Particle* p, double dt)
 		return;
 
 	JSONRigidBody * pBody = (JSONRigidBody*)p;
-	updateNozzleAngle(float(dt));
-
 	float forceApplied(0.0f);
 
 	float fSpeed = (float)p->velocity().Magnitude();
@@ -78,9 +78,13 @@ void AircraftEngineNozzleBleeder::onApplyForce(Particle* p, double dt)
 
 void AircraftEngineNozzleBleeder::updateNozzleAngle(float dt)
 {
-	if (_currentRotation == _desiredRotation)
+	if (!(dt > 0.0f) || !std::isfinite(dt))
 		return;
+    _actualPitchRate=0;
+    if (_currentRotation==_desiredRotation)
+        return;
 
+    const float oldPitch=_currentRotation.x;
 	Vector3F rateRot = _rateOfRotation * dt;
 	Vector3F diffRot = _desiredRotation - _currentRotation;
 
@@ -116,5 +120,6 @@ void AircraftEngineNozzleBleeder::updateNozzleAngle(float dt)
 
 	QuarternionF q = MathSupport<float>::MakeQOrientation(_currentRotation);
 	_currentDirection = QVRotate(q, Vector3F(0,0,-1));
+    _actualPitchRate=(_currentRotation.x-oldPitch)/dt;
 }
 

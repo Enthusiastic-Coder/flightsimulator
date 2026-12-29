@@ -13,8 +13,7 @@ public:
 	void attachBleeder(AircraftEngineNozzleBleeder* bleeder);
 	float availableThrust();
 	bool bleedOn();
-	void setEnergy(float f);
-	float getEnergy();
+	float getEnergy() const;
 
 protected:
 	float requestThrust(float fThrust);

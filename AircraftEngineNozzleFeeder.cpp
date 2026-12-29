@@ -2,6 +2,8 @@
 #include "AircraftEngineNozzleBleeder.h"
 #include "AircraftEngineNozzleFeeder.h"
 #include "GSRigidBody.h"
+#include <algorithm>
+#include <cmath>
 
 AircraftEngineNozzleFeeder::AircraftEngineNozzleFeeder() :
     AircraftEngineForceGenerator(ThrustResponse::HarrierPegasus408),
@@ -17,6 +19,18 @@ void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
     // Each solver evaluation has a fresh budget. The rotating nozzles decide
     // where this thrust acts, while reaction controls consume a share.
     _fThrustLeft = static_cast<float>(advanceTurbofan(body, dt));
+    // Resolve actuator motion once before any bleed consumes thrust. The
+    // first proportional nozzle follows the shared main-nozzle command.
+    const AircraftEngineNozzleBleeder* mainNozzle=nullptr;
+    for (auto* nozzle:_nozzles)
+    {
+        nozzle->updateNozzleAngle(float(dt));
+        if (!mainNozzle && nozzle->_bThrustPercentage)
+            mainNozzle=nozzle;
+    }
+    _fEnergy=mainNozzle
+        ? float(std::sin(std::clamp(-mainNozzle->pitch(),0.0f,90.0f)/180.0f*M_PI))
+        : 0.0f;
 	_bBleedOn = true;
 	for (auto&it : _nozzles)
 	{
@@ -33,12 +47,7 @@ bool AircraftEngineNozzleFeeder::bleedOn()
 	return _bBleedOn;
 }
 
-void AircraftEngineNozzleFeeder::setEnergy(float f)
-{
-    _fEnergy = std::max(std::min(1.0f, f), 0.0f);
-}
-
-float AircraftEngineNozzleFeeder::getEnergy()
+float AircraftEngineNozzleFeeder::getEnergy() const
 {
 	return _fEnergy;
 }
