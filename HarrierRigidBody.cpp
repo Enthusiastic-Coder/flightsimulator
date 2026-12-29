@@ -62,6 +62,16 @@ void configureHarrierSurface(AeroForceGenerator& surface,bool wing,bool vertical
     if (!(ar>0 && efficiency>0 && slope>0 && peak>0 && cd90>0))
         return;
 
+    if (wing || vertical)
+    {
+        // The boundary supplies the chord-weighted deflection. Restore the
+        // built panel normal and skip the legacy second hinge rotation.
+        auto* control=surface.element(0)->controlSurfaceN(0);
+        control->preservePanelNeutralNormals();
+        control->useBoundaryHingeRotation();
+        control->setDeflection(control->getDeflection());
+    }
+
     AeroControlSurface* flap=nullptr;
     if (wing)
     {
