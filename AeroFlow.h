@@ -15,7 +15,7 @@ enum class Colour { Speed, Ambient, Vertical, Turbulence, AoA, Pressure, LiftCoe
 enum Layer : unsigned {
     Streams=1u, Particles=2u, LocalVectors=4u, Panels=8u, Lift=16u, Drag=32u, Side=64u,
     Resultant=128u, Moments=256u, Wake=512u, Thrust=1024u, Gravity=2048u, Total=4096u,
-    Axes=8192u, Normals=16384u, AeroTotal=32768u
+    Axes=8192u, Normals=16384u, AeroTotal=32768u, ProfileDrag=65536u
 };
 enum Seed : unsigned {
     Frontal=1u, Vertical=2u, Horizontal=4u, LeftWing=8u, RightWing=16u,
@@ -29,7 +29,7 @@ struct Panel
     int surface=-1;
     std::array<Vector3D,4> corners;
     Vector3D position, chord, normal, pointVelocity, ambient, relative, downwash, slipstream;
-    Vector3D lift, drag, intrinsic, armMoment;
+    Vector3D lift, drag, profileDrag, intrinsic, armMoment;
     double area=0, span=0, aoa=0, beta=0, q=0, cl=0, cd=0, cm=0;
     double deflection=0;
     bool moving=false;

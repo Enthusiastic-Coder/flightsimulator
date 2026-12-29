@@ -424,6 +424,7 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
             {
                 if (options.layers&Lift) arrow(s.lines,p.position,bounded(p.lift*forceScale,ref.length*.38),green,alpha);
                 if (options.layers&Drag) arrow(s.lines,p.position,bounded(p.drag*forceScale,ref.length*.38),orange,alpha);
+                if (options.layers&ProfileDrag) arrow(s.lines,p.position,bounded(p.profileDrag*forceScale,ref.length*.38),yellow,alpha);
                 if (options.layers&Side) arrow(s.lines,p.position,bounded(Vector3D(p.lift.x+p.drag.x,0,0)*forceScale,ref.length*.38),pink,alpha);
                 if (options.layers&Resultant) arrow(s.lines,p.position,bounded((p.lift+p.drag)*forceScale,ref.length*.38),cyan,alpha);
                 if (options.layers&Moments)
@@ -450,13 +451,13 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
         }
         if (options.aggregate)
         {
-            struct Sum { Vector3D lift,drag,arm,centre; unsigned n=0; };
+            struct Sum { Vector3D lift,drag,profileDrag,arm,centre; unsigned n=0; };
             std::array<Sum,5> groups{};
             for (const auto& p:frame.panels)
                 if (p.group>=0 && p.group<int(groups.size()))
                 {
                     auto& g=groups[std::size_t(p.group)];
-                    g.lift+=p.lift; g.drag+=p.drag; g.arm+=p.armMoment+p.intrinsic; g.centre+=p.position; ++g.n;
+                    g.lift+=p.lift; g.drag+=p.drag; g.profileDrag+=p.profileDrag; g.arm+=p.armMoment+p.intrinsic; g.centre+=p.position; ++g.n;
                 }
             for (const auto& g:groups)
                 if (g.n)
@@ -464,6 +465,7 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
                     const auto centre=g.centre/double(g.n);
                     if (options.layers&Lift) arrow(s.lines,centre,bounded(g.lift*totalScale,ref.length*.42),green,alpha);
                     if (options.layers&Drag) arrow(s.lines,centre,bounded(g.drag*totalScale,ref.length*.42),orange,alpha);
+                    if (options.layers&ProfileDrag) arrow(s.lines,centre,bounded(g.profileDrag*totalScale,ref.length*.42),yellow,alpha);
                     if (options.layers&Side) arrow(s.lines,centre,bounded(Vector3D(g.lift.x+g.drag.x,0,0)*totalScale,ref.length*.42),pink,alpha);
                     if (options.layers&Resultant) arrow(s.lines,centre,bounded((g.lift+g.drag)*totalScale,ref.length*.42),cyan,alpha);
                     if (options.layers&Moments) arrow(s.lines,centre,bounded(g.arm*totalScale/ref.length,ref.length*.42),violet,alpha);

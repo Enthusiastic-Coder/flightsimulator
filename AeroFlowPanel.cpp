@@ -178,17 +178,22 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     for (const auto* name:aircraftNames) _aircraft->addItem(QString::fromLatin1(name));
     _stateFields->addRow(tr("Aircraft"),_aircraft);
     _speed=value(_stateFields,tr("True airspeed (m/s)"),0,310,95);
+    _speed->setObjectName("aeroFlowSpeed");
     _height=value(_stateFields,tr("Altitude (m MSL)"),100,15000,1000,0);
+    _height->setObjectName("aeroFlowAltitude");
     _mass=value(_stateFields,tr("Mass (kg, 0 = nominal)"),0,500000,0,0);
     _cg=new QComboBox; _cg->addItems({tr("Authored CG"),tr("Forward diagnostic preset"),tr("Aft diagnostic preset")});
     _stateFields->addRow(tr("CG"),_cg);
     _aoa=value(_stateFields,tr("Body AoA (°)"),-45,45,4);
+    _aoa->setObjectName("aeroFlowAlpha");
     _beta=value(_stateFields,tr("Sideslip (°)"),-40,40,0);
+    _beta->setObjectName("aeroFlowBeta");
     _heading=value(_stateFields,tr("Heading (° true)"),-180,360,0);
     _wx=value(_stateFields,tr("Pitch rate (rad/s)"),-2,2,0,3);
     _wy=value(_stateFields,tr("Yaw rate (rad/s)"),-2,2,0,3);
     _wz=value(_stateFields,tr("Roll rate (rad/s)"),-2,2,0,3);
-    _configuration=new QComboBox; _stateFields->addRow(tr("Flap / slat detent"),_configuration);
+    _configuration=new QComboBox; _configuration->setObjectName("aeroFlowConfiguration");
+    _stateFields->addRow(tr("Flap / slat detent"),_configuration);
     _customAngles=new QCheckBox; _stateFields->addRow(tr("Set actual high-lift angles"),_customAngles);
     _flap=value(_stateFields,tr("Actual flap (°)"),0,62,0);
     _slat=value(_stateFields,tr("Actual slat (°)"),0,30,0);
@@ -199,6 +204,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _aileron=value(_stateFields,tr("Linked aileron (°)"),-25,25,0);
     _rudder=value(_stateFields,tr("Rudder (°)"),-30,30,0);
     _nozzle=value(_stateFields,tr("Shared actual nozzle angle (°)"),0,100,0);
+    _nozzle->setObjectName("aeroFlowNozzle");
     _spoilerL=value(_stateFields,tr("Left spoilers (%)"),0,100,0);
     _spoilerR=value(_stateFields,tr("Right spoilers (%)"),0,100,0);
     _independent=new QCheckBox; _stateFields->addRow(tr("Individual A380 ailerons"),_independent);
@@ -220,7 +226,8 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _totals=new QLabel; _totals->setWordWrap(true); readout->addWidget(_totals);
     _performance=new QLabel; _performance->setWordWrap(true); readout->addWidget(_performance);
     auto* panelRow=new QHBoxLayout; readout->addLayout(panelRow); panelRow->addWidget(new QLabel(tr("Panel ID")));
-    _panelId=new QSpinBox; _panelId->setRange(0,0); panelRow->addWidget(_panelId);
+    _panelId=new QSpinBox; _panelId->setObjectName("aeroFlowPanelId");
+    _panelId->setRange(0,0); panelRow->addWidget(_panelId);
     auto* panelExport=button(panelRow,tr("Export panel CSV"));
     _detail=new QLabel; _detail->setWordWrap(true); readout->addWidget(_detail);
     const auto sizeReadout=[](QLabel& label,int lines) {
@@ -231,7 +238,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     sizeReadout(*_notice,2);
     sizeReadout(*_totals,4);
     sizeReadout(*_performance,3);
-    sizeReadout(*_detail,10);
+    sizeReadout(*_detail,11);
     auto* charts=section(data,tr("Spanwise loading"));
     auto* chartRow=new QHBoxLayout; charts->addLayout(chartRow);
     _spanMetric=new QComboBox; for (const auto* name:spanNames) _spanMetric->addItem(QString::fromUtf8(name));
@@ -264,7 +271,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _legend=new QLabel; _legend->setWordWrap(true); visuals->addWidget(_legend);
     const std::pair<unsigned,const char*> layerList[]={{Streams,"Streamlines"}, {Particles,"Particles"}, {LocalVectors,"Model-local airflow"},
         {Panels,"Panel boundaries"}, {Normals,"Panel normals and chords"}, {Lift,"Lift (green)"}, {Drag,"Drag (orange)"},
-        {Side,"Body side force (pink)"}, {Resultant,"Resultant (cyan)"}, {Moments,"Moments (violet)"},
+        {ProfileDrag,"Profile drag (amber)"}, {Side,"Body side force (pink)"}, {Resultant,"Resultant (cyan)"}, {Moments,"Moments (violet)"},
         {Wake,"Model-local wake (violet) and slipstream (yellow)"}, {Thrust,"Thrust (yellow)"}, {Gravity,"Gravity (gray)"},
         {Total,"Total force (pink)"}, {AeroTotal,"Whole-aircraft aerodynamic resultant (cyan)"}, {Axes,"Body axes and CG"}};
     for (auto [flag,name]:layerList)
@@ -366,6 +373,10 @@ void AeroFlowPanel::chooseAircraft(bool reset)
 {
     const auto type=static_cast<Aircraft>(_aircraft->currentIndex());
     const bool harrier=type==Aircraft::Harrier, airbus=type==Aircraft::A320||type==Aircraft::A380;
+    _aoa->setDecimals(harrier ? 6 : 2);
+    _aoa->setRange(harrier ? -180 : -45, harrier ? 180 : 45);
+    _speed->setDecimals(harrier ? 6 : 2);
+    _beta->setDecimals(harrier ? 6 : 2);
     const auto previous=_configuration->currentIndex();
     {
         const QSignalBlocker block(_configuration);
@@ -545,7 +556,9 @@ void AeroFlowPanel::refresh()
                 .arg(p.area,0,'f',3).arg(p.aoa,0,'f',2).arg(p.beta,0,'f',2).arg(p.q,0,'f',1)
                 .arg(p.cl,0,'f',3).arg(p.cd,0,'f',3).arg(p.cm,0,'f',3)
                 .arg(vec(p.relative),vec(p.ambient),vec(p.lift),vec(p.drag),vec(p.intrinsic),vec(p.armMoment),
-                     vec(p.downwash),vec(p.slipstream)).arg(p.spoilerLiftLoss,0,'f',3));
+                     vec(p.downwash),vec(p.slipstream)).arg(p.spoilerLiftLoss,0,'f',3)
+                +tr("\nProfile drag %1 N · air-relative power %2 W")
+                     .arg(vec(p.profileDrag)).arg(p.profileDrag*p.relative,0,'f',3));
             QString totals=tr("Pre-limiter force %1 N · moment %2 N m\nDiagnostic reconciliation residual %3 N / %4 N m")
                 .arg(vec(frame->totalForce),vec(frame->totalMoment))
                 .arg(frame->forceResidual.Magnitude(),0,'g',3).arg(frame->momentResidual.Magnitude(),0,'g',3);
@@ -676,14 +689,16 @@ void AeroFlowPanel::exportPanels()
     if (!file.open(QIODevice::WriteOnly|QIODevice::Text)) { _notice->setText(file.errorString()); return; }
     QTextStream out(&file); out.setRealNumberPrecision(16);
     out<<"panel,group,aileron,x_m,y_m,z_m,area_m2,span_m,aoa_deg,beta_deg,q_pa,cl,cd,cm,deflection_deg,"
-          "lift_x_n,lift_y_n,lift_z_n,drag_x_n,drag_y_n,drag_z_n,downwash_x_mps,downwash_y_mps,downwash_z_mps,slipstream_x_mps,slipstream_y_mps,slipstream_z_mps\n";
+          "lift_x_n,lift_y_n,lift_z_n,drag_x_n,drag_y_n,drag_z_n,downwash_x_mps,downwash_y_mps,downwash_z_mps,slipstream_x_mps,slipstream_y_mps,slipstream_z_mps,"
+          "profile_drag_x_n,profile_drag_y_n,profile_drag_z_n,profile_drag_power_w\n";
     auto write=[&](const Vector3D& v){out<<','<<v.x<<','<<v.y<<','<<v.z;};
     for (const auto& p:_displayed->panels)
     {
         out<<p.id<<','<<p.group<<','<<p.surface;
         write(p.position);
         out<<','<<p.area<<','<<p.span<<','<<p.aoa<<','<<p.beta<<','<<p.q<<','<<p.cl<<','<<p.cd<<','<<p.cm<<','<<p.deflection;
-        write(p.lift); write(p.drag); write(p.downwash); write(p.slipstream); out<<'\n';
+        write(p.lift); write(p.drag); write(p.downwash); write(p.slipstream);
+        write(p.profileDrag); out<<','<<(p.profileDrag*p.relative)<<'\n';
     }
     out.flush();
     if (!file.commit()) _notice->setText(file.errorString());

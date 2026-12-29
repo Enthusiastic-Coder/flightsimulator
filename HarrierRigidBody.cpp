@@ -925,6 +925,9 @@ void HarrierJSONRigidBody::addForceGenerators()
 	if( !_elevatorAoaData.load( path + "horiz root.afl" ) )
         std::cout << "Failed to load horiz root.afl : Aerofoil Loading";
 
+    for (auto* surface : {&_left_wing, &_right_wing, &_left_tail_wing, &_right_tail_wing, &_vertical_tail})
+        surface->useDissipativeProfileDrag();
+
 	addForceGenerator( "gravityFG", &_gravityFG, 15 );
 
 	for (size_t i = 0; i < _engines.size(); ++i)

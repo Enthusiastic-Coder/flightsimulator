@@ -63,7 +63,8 @@ bool supported(const Condition& c)
         finite(c.rates) && c.rates.Magnitude()<=3 &&
         c.height>=100 && c.height<=15000 && c.speed>=0 &&
         c.speed<.95*AirProperties::SpeedOfSound(c.height,0) &&
-        std::abs(c.alpha)<=45 && std::abs(c.beta)<=40 && c.throttle>=0 && c.throttle<=100 &&
+        std::abs(c.alpha)<=(c.aircraft==Aircraft::Harrier ? 180 : 45) && std::abs(c.beta)<=40 &&
+        c.throttle>=0 && c.throttle<=100 &&
         std::abs(c.elevator)<=25 && std::abs(c.trim)<=17 && std::abs(c.aileron)<=25 && std::abs(c.rudder)<=30 &&
         c.flap>=0 && c.flap<=62 && c.slat>=0 && c.slat<=30 && c.nozzle>=0 && c.nozzle<=100 &&
         c.spoilerLeft>=0 && c.spoilerLeft<=1 && c.spoilerRight>=0 && c.spoilerRight<=1 &&

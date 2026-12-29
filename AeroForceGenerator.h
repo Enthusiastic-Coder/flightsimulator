@@ -44,6 +44,9 @@ public:
         return wake+local;
     }
 
+    void useDissipativeProfileDrag() { _dissipativeProfileDrag = true; }
+    bool hasDissipativeProfileDrag() const { return _dissipativeProfileDrag; }
+
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
     struct SectionCoefficients { double cl, cd, cm; };
@@ -90,5 +93,6 @@ private:
 	AeroControlSurface* _controlSurface0;
 	double _fAspectRatio;
 	bool _bIsWashing;
+    bool _dissipativeProfileDrag = false;
 };
 

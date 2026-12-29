@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "HarrierProfileDrag.h"
 #include <limits>
 #include "GSRigidBody.h"
 #include "AeroControlSurfaceBoundary.h"
@@ -145,16 +146,24 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	double spdOfSound = AirProperties::SpeedOfSound(pBody->Height(), 0 );
     double fVelSpdSoundRatio = std::min(1.0,trueSpeed/spdOfSound);
 	double spdOfSoundFactor = sqrt(1 - pow(fVelSpdSoundRatio, 2 ));
-	double factor = M_PI * dAspectRatio * dEfficiency * ((cl > 0) ? 1 : -1);
-
-	if( fabs(spdOfSoundFactor) > std::numeric_limits<double>::epsilon())
-	{
-		cl = cl/ ( 1.0 + cl/factor ) / spdOfSoundFactor;
-		cd = cd/ ( 1.0 + cd/factor ) / spdOfSoundFactor;
-		cm = cm/ ( 1.0 + cm/factor ) / spdOfSoundFactor;
-	}
-	else
-		cl = cd = cm = 0.0;
+    const double sectionScale = M_PI * dAspectRatio * dEfficiency;
+    const double factor = sectionScale * ((cl > 0) ? 1 : -1);
+    const bool dissipativeDrag = wing->hasDissipativeProfileDrag();
+    if (fabs(spdOfSoundFactor) > std::numeric_limits<double>::epsilon())
+    {
+        cl = cl / (1.0 + cl / factor) / spdOfSoundFactor;
+        if (!dissipativeDrag)
+            cd = cd / (1.0 + cd / factor) / spdOfSoundFactor;
+        cm = cm / (1.0 + cm / factor) / spdOfSoundFactor;
+    }
+    else
+    {
+        cl = cm = 0.0;
+        if (!dissipativeDrag)
+            cd = 0.0;
+    }
+    if (dissipativeDrag)
+        cd = HarrierProfileDrag::coefficient(cd, sectionScale, fVelSpdSoundRatio);
 
     double wakeReferenceCl=std::numeric_limits<double>::quiet_NaN();
     wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cleanSource, cl, cd, cm,wakeReferenceCl);
@@ -216,6 +225,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
             panel.slipstream=slipstream;
             panel.lift=fForce*liftNormal;
             panel.drag=(profileDrag+inducedDrag+controlDrag)*dragUnit;
+            panel.profileDrag=profileDrag*dragUnit;
             panel.intrinsic=intrinsic;
             panel.armMoment=(panel.position-pBody->cg())^aerodynamicForce;
             panel.area=dArea;
