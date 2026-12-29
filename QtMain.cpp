@@ -12,6 +12,23 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==3 && std::strcmp(argv[1],"--harrier-stage8-timing")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::timeHarrierTransition(app.arguments().at(2));
+    }
+    if (argc==2 && std::strcmp(argv[1],"--harrier-transition-test")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::testHarrierTransition();
+    }
+    if (argc==3 && (std::strcmp(argv[1],"--harrier-stage8")==0 ||
+                   std::strcmp(argv[1],"--harrier-stage8-baseline")==0))
+    {
+        const bool enabled=std::strcmp(argv[1],"--harrier-stage8")==0;
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runHarrierStage8(app.arguments().at(2),enabled);
+    }
     if (argc==2 && std::strcmp(argv[1],"--harrier-hover-test")==0)
     {
         QCoreApplication app(argc,argv);
