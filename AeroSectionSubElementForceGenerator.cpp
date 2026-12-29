@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "HarrierProfileDrag.h"
+#include "HarrierConventionalAerodynamics.h"
 #include <limits>
 #include "GSRigidBody.h"
 #include "AeroControlSurfaceBoundary.h"
@@ -129,7 +130,9 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	
     tmp = std::max( std::min( tmp, 1.0 ), -1.0 );
 
-	double fAoa = RadiansToDegrees(asin( tmp ));
+    const bool harrier=wing->hasHarrierConventionalAerodynamics();
+    const double fAoa=harrier ? HarrierConventionalAerodynamics::incidence(chordwiseSpeed,normalSpeed)
+                              : RadiansToDegrees(asin(tmp));
 
 	double cl(0.0), cd(0.0), cm(0.0);
     wing->lookupSection(fAoa, cl, cd, cm);
@@ -149,21 +152,24 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     const double sectionScale = M_PI * dAspectRatio * dEfficiency;
     const double factor = sectionScale * ((cl > 0) ? 1 : -1);
     const bool dissipativeDrag = wing->hasDissipativeProfileDrag();
-    if (fabs(spdOfSoundFactor) > std::numeric_limits<double>::epsilon())
+    if (!harrier)
     {
-        cl = cl / (1.0 + cl / factor) / spdOfSoundFactor;
-        if (!dissipativeDrag)
-            cd = cd / (1.0 + cd / factor) / spdOfSoundFactor;
-        cm = cm / (1.0 + cm / factor) / spdOfSoundFactor;
+        if (fabs(spdOfSoundFactor) > std::numeric_limits<double>::epsilon())
+        {
+            cl = cl / (1.0 + cl / factor) / spdOfSoundFactor;
+            if (!dissipativeDrag)
+                cd = cd / (1.0 + cd / factor) / spdOfSoundFactor;
+            cm = cm / (1.0 + cm / factor) / spdOfSoundFactor;
+        }
+        else
+        {
+            cl = cm = 0.0;
+            if (!dissipativeDrag)
+                cd = 0.0;
+        }
+        if (dissipativeDrag)
+            cd = HarrierProfileDrag::coefficient(cd, sectionScale, fVelSpdSoundRatio);
     }
-    else
-    {
-        cl = cm = 0.0;
-        if (!dissipativeDrag)
-            cd = 0.0;
-    }
-    if (dissipativeDrag)
-        cd = HarrierProfileDrag::coefficient(cd, sectionScale, fVelSpdSoundRatio);
 
     double wakeReferenceCl=std::numeric_limits<double>::quiet_NaN();
     wing->correctSectionFlow(*this, fAoa, fVelSpdSoundRatio, sectionSource, cleanSource, cl, cd, cm,wakeReferenceCl);
@@ -186,7 +192,8 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 	double fForce = fDynamicPressureArea * cl ;
 
 	const double profileDrag = fDynamicPressureArea * cd;
-    const double inducedDrag = fDynamicPressureArea * cl*cl / (M_PI * dAspectRatio * dEfficiency);
+    const double circulation=harrier ? cl*HarrierConventionalAerodynamics::circulationWeight(fAoa) : cl;
+    const double inducedDrag = fDynamicPressureArea * circulation*circulation / (M_PI * dAspectRatio * dEfficiency);
     double controlDrag = 0;
     for (const auto* boundary : _controlSurfaceBoundaries)
         controlDrag += boundary->incrementalDrag(dynamicPressure);
@@ -281,7 +288,7 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
             const double angle = 2 * sectionCl / dAspectRatio / M_PI;
             return -projectedSpeed * (liftNormal * sin(angle) + velUnit * (1 - cos(angle)));
         };
-        _downWash = wakeForLift(cl);
+        _downWash = wakeForLift(circulation);
         if (hasPanelPolar)
         {
             // Preserve the existing high-lift wake split. The spoiler loss

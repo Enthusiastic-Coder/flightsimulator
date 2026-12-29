@@ -31,6 +31,8 @@ public:
 	const Vector3D& getDownWash() const;
     const Vector3D& additionalDownwash() const { return _additionalDownwash; }
     double controlArea() const;
+    void setHarrierFlapChord(double fraction) { _harrierFlapChord = fraction; }
+    double harrierFlapChord() const { return _harrierFlapChord; }
     struct SpoilerBinding
     {
         const AeroControlSurface* surface;
@@ -49,4 +51,5 @@ private:
 	Vector3D _downWash;
     Vector3D _additionalDownwash;
 	float _clAdjustRatio;
+    double _harrierFlapChord=0;
 };

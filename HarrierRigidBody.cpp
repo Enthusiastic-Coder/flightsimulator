@@ -2,6 +2,7 @@
 #include "AerodynamicDiagnostics.h"
 #include "QtKeyState.h"
 #include "HarrierRigidBody.h"
+#include "HarrierConventionalAerodynamics.h"
 #include "AirProperties.h"
 #include "OpenGLPipeline.h"
 #include <QDir>
@@ -13,6 +14,102 @@
 namespace
 {
 constexpr float mouseAileronLimit = 6.25f;
+
+struct SurfaceGeometry
+{
+    Vector3D centre;
+    double semispan=0,sweep=0;
+};
+
+SurfaceGeometry sectionGeometry(AeroForceGenerator& surface,bool vertical=false)
+{
+    Vector3D centre;
+    double area=0,sweep=0,semispan=0;
+    for (std::size_t i=0;i<surface.size();++i)
+    {
+        const auto& strip=*surface.element(i);
+        const auto first=(strip.getBoundary(0)+strip.getBoundary(3)).toDouble()*.5;
+        const auto second=(strip.getBoundary(1)+strip.getBoundary(2)).toDouble()*.5;
+        const auto ds=second-first;
+        const auto width=std::abs(vertical?ds.y:ds.x);
+        const auto stripArea=static_cast<double>(strip.getArea());
+        semispan+=width;
+        centre+=(first+second)*(.5*stripArea);
+        area+=stripArea;
+        sweep+=stripArea*RadiansToDegrees(std::atan2(std::abs(ds.z),width));
+    }
+    return area>0?SurfaceGeometry{centre/area,semispan,sweep/area}:SurfaceGeometry{};
+}
+
+void configureHarrierSurface(AeroForceGenerator& surface,bool wing,bool vertical)
+{
+    namespace HA=HarrierConventionalAerodynamics;
+    const auto geometry=sectionGeometry(surface,vertical);
+    const double ar=surface.getAspectRatio();
+    const double efficiency=surface.element(0)->getEfficiency();
+    auto* polar=surface.getClCdCm();
+    double positive=0,negative=0,cd=0,cm=0,cd0=0,cd90=0,peak=0;
+    polar->ClCdCm(3,positive,cd,cm);
+    polar->ClCdCm(-3,negative,cd,cm);
+    const double slope=(positive-negative)/6.;
+    polar->ClCdCm(0,positive,cd0,cm);
+    polar->ClCdCm(90,positive,cd90,cm);
+    for (int a=-16;a<=16;++a)
+    {
+        polar->ClCdCm(a,positive,cd,cm);
+        peak=std::max(peak,std::abs(positive));
+    }
+    if (!(ar>0 && efficiency>0 && slope>0 && peak>0 && cd90>0))
+        return;
+
+    AeroControlSurface* flap=nullptr;
+    if (wing)
+    {
+        flap=surface.element(1)->controlSurfaceN(0);
+        const auto a=flap->getBoundary(0).toDouble(), b=flap->getBoundary(1).toDouble();
+        const auto c=flap->getBoundary(2).toDouble(), d=flap->getBoundary(3).toDouble();
+        for (auto* panel : flap->panels())
+        {
+            const double u=std::clamp((panel->getContactPoint().x-a.x)/(b.x-a.x),0.,1.);
+            const auto flapChord=(d-a)*(1-u)+(c-b)*u;
+            const double fraction=std::clamp(std::abs(flapChord*panel->getNormalFlow())/panel->getChord(),0.,1.);
+            panel->setHarrierFlapChord(fraction);
+        }
+        // Translation is still available to the authored visual hierarchy.
+        flap->useExternalAerodynamics();
+    }
+    if (auto* stabilator=surface.controlSurface0())
+    {
+        for (std::size_t i=0;i<surface.size();++i)
+            for (std::size_t j=0;j<surface.element(i)->size();++j)
+                for (std::size_t k=0;k<surface.element(i)->element(j)->size();++k)
+                    stabilator->includePanel(surface.element(i)->element(j)->element(k));
+        stabilator->preservePanelNeutralNormals();
+    }
+    const HA::Surface model{{ar,geometry.sweep,slope/SweptWingAerodynamics::radians,slope,peak,peak,.78},
+                                efficiency,cd0,cd90};
+    surface.useHarrierConventionalAerodynamics();
+    surface.setSectionFlowCorrection([model,flap](const auto& panel,double alpha,double mach,
+                                                    auto source,auto,double& cl,double& cd,double& cm,double&) {
+        const auto result=HA::coefficients(model,{source.cl,source.cd,source.cm},alpha,mach,
+                                           flap?flap->getDeflection():0.,panel.harrierFlapChord());
+        cl=result.cl;
+        cd=result.cd;
+        cm=result.cm;
+    });
+}
+
+void connectHarrierTailWake(AeroForceGenerator& wing,AeroForceGenerator& tail)
+{
+    const auto w=sectionGeometry(wing), t=sectionGeometry(tail);
+    const double x=t.centre.z-w.centre.z;
+    if (!(x>0 && w.semispan>0)) return;
+    const double height=(t.centre.y-w.centre.y)/w.semispan;
+    // Semi-infinite trailing vortices develop downstream. Attenuate the
+    // mean at an offset tail and use the local wing's already-computed wash.
+    const double factor=.5*(1+x/std::hypot(x,w.semispan))/(1+height*height);
+    tail.setInducedAirflow([&wing,factor] { return factor*wing.harrierWingWake(); });
+}
 }
 
 HarrierCustomForceGenerator::HarrierCustomForceGenerator()  {}
@@ -916,13 +1013,13 @@ void HarrierJSONRigidBody::addForceGenerators()
 {
     std::string path = getPath();
 
-	if( !_wingAoaData.load( path + "main root.afl" ) )
+	if( !_wingAoaData.loadTabulated( path + "main root.afl" ) )
         std::cout << "Failed to load WingData : Aerofoil Loading";
 
-	if( !_rudderAoaData.load( path + "vert.afl" ) )
+	if( !_rudderAoaData.loadTabulated( path + "vert.afl" ) )
         std::cout << "Failed to load vert.afl : Aerofoil Loading";
 
-	if( !_elevatorAoaData.load( path + "horiz root.afl" ) )
+	if( !_elevatorAoaData.loadTabulated( path + "horiz root.afl" ) )
         std::cout << "Failed to load horiz root.afl : Aerofoil Loading";
 
     for (auto* surface : {&_left_wing, &_right_wing, &_left_tail_wing, &_right_tail_wing, &_vertical_tail})
@@ -992,7 +1089,14 @@ void HarrierJSONRigidBody::addForceGenerators()
 
 	try
 	{
-		body.build(path + "setup.json");
+        body.build(path + "setup.json");
+        for (auto* wing : {&_left_wing,&_right_wing})
+            configureHarrierSurface(*wing,true,false);
+        for (auto* tail : {&_left_tail_wing,&_right_tail_wing})
+            configureHarrierSurface(*tail,false,false);
+        configureHarrierSurface(_vertical_tail,false,true);
+        connectHarrierTailWake(_left_wing,_left_tail_wing);
+        connectHarrierTailWake(_right_wing,_right_tail_wing);
 
 		float fResponseRate = 160.0f;
 		hydraulics().setResponseRate( _vertical_tail.element(0)->controlSurfaceN(0), fResponseRate );

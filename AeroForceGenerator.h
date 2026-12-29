@@ -47,6 +47,10 @@ public:
     void useDissipativeProfileDrag() { _dissipativeProfileDrag = true; }
     bool hasDissipativeProfileDrag() const { return _dissipativeProfileDrag; }
 
+    void useHarrierConventionalAerodynamics() { _harrierConventionalAerodynamics = true; }
+    bool hasHarrierConventionalAerodynamics() const { return _harrierConventionalAerodynamics; }
+    const Vector3D& harrierWingWake() const { return _harrierWingWake; }
+
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
     struct SectionCoefficients { double cl, cd, cm; };
@@ -94,5 +98,7 @@ private:
 	double _fAspectRatio;
 	bool _bIsWashing;
     bool _dissipativeProfileDrag = false;
+    bool _harrierConventionalAerodynamics = false;
+    Vector3D _harrierWingWake;
 };
 

@@ -6,6 +6,7 @@
 #include "A380CleanAerodynamics.h"
 #include "A320CleanAerodynamics.h"
 #include "A320HighLiftReference.h"
+#include "HarrierConventionalAerodynamics.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,7 +22,8 @@ References references(Aircraft type)
     case Aircraft::A320: return {A320HighLiftReference::referenceAreaM2,A320CleanAerodynamics::wingSpanMetres,4.1733285952,37.57};
     case Aircraft::A380: return {A380CleanAerodynamics::referenceArea,A380CleanAerodynamics::span,13.2336256812,72.73};
     case Aircraft::SR22: return {SR22Reference::area,SR22Reference::span,1.2216291382,7.92};
-    case Aircraft::Harrier: return {0,0,0,13.46};
+    case Aircraft::Harrier: return {HarrierConventionalAerodynamics::referenceArea,
+        HarrierConventionalAerodynamics::referenceSpan,HarrierConventionalAerodynamics::referenceChord,13.46};
     }
     return {};
 }

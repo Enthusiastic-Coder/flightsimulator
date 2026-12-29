@@ -24,6 +24,21 @@ void AeroForceGenerator::onApplyForce(Particle* p, double dt)
 {
     _applySchedule.apply(*this, p, dt);
     refreshAggregateOnly();
+    if (_harrierConventionalAerodynamics && _bIsWashing)
+    {
+        Vector3D sum;
+        double area=0;
+        for (std::size_t i=0;i<size();++i)
+            for (std::size_t j=0;j<element(i)->size();++j)
+                for (std::size_t k=0;k<element(i)->element(j)->size();++k)
+                {
+                    const auto& panel=*element(i)->element(j)->element(k);
+                    const double weight=panel.getArea();
+                    sum+=panel.getDownWash()*weight;
+                    area+=weight;
+                }
+        _harrierWingWake=area>0 ? sum/area : Vector3D{};
+    }
 }
 
 void AeroForceGenerator::clearControlSurface0()
