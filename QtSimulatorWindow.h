@@ -422,6 +422,8 @@ private:
     std::array<bool, mouseJoystickProfileNames.size()> _relativeMouseIndicators{true, true, true, true};
     std::array<RelativeMouseSettings, mouseJoystickProfileNames.size()> _relativeMouseSettings{};
     JSONRigidBody* _relativeMouseBody = nullptr;
+    // Set only by the Stage 7 runtime performance harness.
+    HarrierJSONRigidBody* _hoverBenchmarkPilot=nullptr;
     JSONRigidBody* _relativeMousePressed = nullptr;
     MouseJoystickAxes _relativeMouseCounts;
     QElapsedTimer _relativeMouseIdleClock;

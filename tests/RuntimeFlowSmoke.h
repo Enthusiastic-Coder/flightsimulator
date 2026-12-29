@@ -46,6 +46,10 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool harrierStage4=recordings.contains(QStringLiteral("--harrier-stage4-visual"));
     const bool harrierStage5=recordings.contains(QStringLiteral("--harrier-stage5-visual"));
     const bool harrierStage6=recordings.contains(QStringLiteral("--harrier-stage6-visual"));
+    const bool harrierStage7=recordings.contains(QStringLiteral("--harrier-stage7-visual"));
+    const bool hoverUiRecheck=harrierStage7 && recordings.contains(QStringLiteral("--hover-ui-recheck"));
+    const bool stage7LiveBenchmark=recordings.contains(QStringLiteral("--harrier-stage7-live-benchmark"));
+    const bool stage7Heathrow=harrierStage7 && recordings.contains(QStringLiteral("--heathrow"));
     const bool harrierBenchmark=recordings.contains(QStringLiteral("--harrier-stage6-benchmark"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
     const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
@@ -59,13 +63,15 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     QElapsedTimer elapsed;
     elapsed.start();
     qint64 phaseStart=0;
-    int aircraft=harrierStage1 || harrierBenchmark ? 3 : 0, phase=0, variant=0, videoIndex=0, legacy=4;
+    int aircraft=harrierStage1 || harrierBenchmark || stage7LiveBenchmark ? 3 : 0;
+    int phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
     QString videoError;
     QString mp4Path;
     QMap<QString,QVariant> videoPreferences;
     bool savedVideoPreferences=false;
     JSONRigidBody* body=nullptr;
+    GPSLocation liveBenchmarkPosition;
     AeroFlow::Options options;
     options.estimated=true;
     options.layers=Streams|Particles|LocalVectors|Panels|Lift|Drag|Wake|Thrust|Axes;
@@ -269,7 +275,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             {
                 const char* probe=harrierStage4?propulsionProbes[harrierProbe]:harrierProbes[harrierProbe];
                 report(probe,sim.flowStatistics().vertices>30 && shot("_"+QString::fromLatin1(probe)));
-                if (++harrierProbe<(harrierStage4?int(std::size(propulsionProbes)):
+                if (++harrierProbe<(hoverUiRecheck?1:harrierStage4?int(std::size(propulsionProbes)):
                                     harrierStage3?int(std::size(harrierProbes)):harrierStage2?13:9)) { next(0); return; }
             }
             else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
@@ -298,8 +304,36 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             body=sim._WorldSystem.focusedRigidBody();
             sim.seekPlayback(*body,1);
             body->setState(JSONRigidBody::STATE::NORMAL);
+            if (stage7Heathrow)
+            {
+                const bool loaded=sim.switchAirport(Airport::EGLL) && sim._harrier &&
+                                  sim._WorldSystem.focusReplayVehicle(sim._harrier);
+                report("heathrow_harrier_selection",loaded);
+                if (!loaded) { timer.stop(); sim.close(); return; }
+                body=sim._harrier;
+                const GPSLocation start(51.4706,-0.4619,300.f);
+                body->setShowState(true);
+                body->setWorldFrame();
+                body->setPosition(start);
+                body->setOrientation(start.makeQOrientation());
+                body->setVelocity({});
+                body->GSRigidBody::update(0);
+                body->setPower(80);
+                report("heathrow_airborne_fixture_position",body->getGPSLocation().offSetTo(start).Magnitude()<1.);
+            }
             sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Chase);
             sim.refreshActiveCamera(true);
+            if (stage7LiveBenchmark)
+            {
+                sim.aerodynamicWindow().hide();
+                liveBenchmarkPosition=GPSLocation(body->getGPSLocation(),300.f);
+                sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Cockpit);
+                sim.refreshActiveCamera(true);
+                sim.requestActivate();
+                sim.setGpuPerformanceEnabled(true);
+                next(15);
+                return;
+            }
             sim.setFlowMode(Mode::Live);
             if (harrierStage1) body->startRecording();
             if (harrierStage4)
@@ -440,6 +474,68 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                             f11.hide();
                         }
                     }
+                    if (harrierStage7)
+                    {
+                        auto* modes=f11.findChild<QComboBox*>("harrierAssistanceMode");
+                        auto* target=f11.findChild<QDoubleSpinBox*>("harrierVerticalTarget");
+                        auto* landing=f11.findChild<QCheckBox*>("harrierLandingArmed");
+                        auto* cancel=f11.findChild<QPushButton*>("harrierCancelLanding");
+                        const bool widgets=modes && modes->count()==7 && target && landing && cancel;
+                        report("F11_hover_controls",widgets);
+                        if (widgets)
+                        {
+                            using HarrierHover::Mode;
+                            using HarrierHover::Status;
+                            jet->commandLiveNozzleDegrees(90);
+                            advanceIsolatedFlightStep(*jet,.5);
+                            jet->setWorldFrame();
+                            jet->setVelocity({});
+                            jet->setAngularVelocity(0,0,0);
+                            jet->GSRigidBody::update(0);
+                            const auto step=[&](MouseJoystickAxes axes={}) {
+                                sim._mouseFlightInput.suppressed=false;
+                                sim._mouseFlightInput.processed=axes;
+                                jet->onAsyncKeyPress(&sim,0.f);
+                                advanceIsolatedFlightStep(*jet,1./60.);
+                                return jet->_engineFG.hoverState();
+                            };
+                            modes->setCurrentIndex(3);
+                            target->setValue(.5);
+                            const auto vs=step();
+                            report("F11_vertical_speed_hold",vs.activeMode==Mode::VerticalSpeed &&
+                                vs.drivingThrottle && vs.verticalDemand==.5);
+                            modes->setCurrentIndex(4);
+                            const auto altitude=step();
+                            report("F11_altitude_capture",altitude.altitudeCaptured && altitude.activeMode==Mode::Altitude);
+                            modes->setCurrentIndex(5);
+                            const auto hold=step();
+                            report("F11_hover_position_capture",hold.activeMode==Mode::Hover &&
+                                hold.positionCaptured && hold.attitudeCommand);
+                            const auto moving=step({.4,-.3});
+                            report("F11_hover_mouse_movement",moving.attitudeCommand && !moving.positionCaptured &&
+                                moving.velocityDemand.Magnitude()>.001);
+                            const auto centred=step();
+                            report("F11_hover_recentred",centred.positionCaptured);
+                            jet->setPower(jet->getPower(0)>50. ? 25. : 80.);
+                            report("F11_hover_manual_throttle",step().status==Status::Manual);
+                            modes->setCurrentIndex(6);
+                            landing->setChecked(true);
+                            const auto land=step();
+                            report("F11_vertical_landing_armed",land.activeMode==Mode::Landing &&
+                                   land.verticalDemand<0 && land.ground.valid);
+                            f11.show();
+                            auto* reading=f11.findChild<QLabel*>("harrierHoverStatus");
+                            QCoreApplication::sendPostedEvents(nullptr,QEvent::LayoutRequest);
+                            for (auto* scroll:f11.findChildren<QScrollArea*>())
+                                if (reading && scroll->isVisible() && scroll->isAncestorOf(modes))
+                                    scroll->ensureWidgetVisible(reading);
+                            report("F11_hover_screenshot",reading && reading->text().contains(QStringLiteral("Automatic")) &&
+                                f11.grab().save(output.filePath("Harrier_F11_Hover.png")));
+                            cancel->click();
+                            report("F11_vertical_landing_cancel",step().activeMode==Mode::Off);
+                            f11.hide();
+                        }
+                    }
                     sim._mouseFlightInput=oldInput;
                     jet->setUsingMouse(oldMode);
                 }
@@ -456,7 +552,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 path=harrierRecording;
             }
             const auto error=sim.loadReplayEntry(ReplayLibrary::inspect(path));
-            if (!error.isEmpty()) { report("reopen_replay",false); timer.stop(); sim.close(); return; }
+            if (!error.isEmpty())
+            {
+                qWarning("%s",qPrintable(error));
+                report("reopen_replay",false);
+                timer.stop(); sim.close(); return;
+            }
             body=sim._WorldSystem.focusedRigidBody();
             sim.setRunning(false);
             sim.seekPlayback(*body,1);
@@ -484,6 +585,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     const auto& controller=jet->_engineFG.reactionState().assistance;
                     report("replay_assistance_inactive",!controller.captured && controller.blend==0.);
                 }
+                if (harrierStage7 && jet)
+                    report("replay_hover_inactive",jet->_engineFG.hoverState().activeMode==HarrierHover::Mode::Off &&
+                        !jet->_engineFG.hoverState().drivingThrottle);
                 report("replay_nozzle_pose",jet && std::abs(jet->exteriorPose().nozzleAngle-jet->nozzleDegrees(true))<1.e-5 &&
                     shot("_ReplayExterior"));
                 sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Cockpit);
@@ -601,6 +705,69 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         else if (phase==14)
         {
             ended=true; timer.stop(); sim.close(); return;
+        }
+        else if (phase==15)
+        {
+            auto& jet=*static_cast<HarrierJSONRigidBody*>(body);
+            jet.setWorldFrame();
+            jet.setPosition(liveBenchmarkPosition);
+            jet.setOrientation(liveBenchmarkPosition.makeQOrientation());
+            jet.setForce({}); jet.setTorque({});
+            jet.setVelocity({}); jet.setAngularVelocity(0,0,0);
+            jet.GSRigidBody::update(0);
+            jet.setPower(82);
+            jet.commandLiveNozzleDegrees(90);
+            for (auto* nozzle:{&jet._leftEngineFrontBleed,&jet._rightEngineFrontBleed,
+                               &jet._leftEngineBackBleed,&jet._rightEngineBackBleed})
+                nozzle->setPitch(-90);
+            jet._engineFG.initialiseFlightSpools(jet);
+            jet._engineFG.resetAssistance();
+            jet._engineFG.resetHover();
+            jet._engineFG.assistanceMode=HarrierAssistance::Mode::Attitude;
+            jet._engineFG.manageReactionBudget=true;
+            jet._engineFG.hoverSettings={};
+            if (variant%2)
+                jet._engineFG.hoverSettings.mode=HarrierHover::Mode::Hover;
+            sim.requestActivate();
+            sim.setRunning(true);
+            jet.setUsingMouse(true);
+            sim._hoverBenchmarkPilot=&jet;
+            next(16);
+        }
+        else if (phase==16 && age>1000)
+        {
+            const auto& feeder=static_cast<HarrierJSONRigidBody*>(body)->_engineFG;
+            if (!feeder.reactionState().enabled)
+                qWarning("Live benchmark variant %d input inactive (window %d, shown %d, pilot mouse %d, neutral %d)",
+                         variant,sim.isActive(),body->getShowState(),body->isUsingMouse(),sim.mouseControlNeutral());
+            report("live_benchmark_control_active",feeder.reactionState().enabled &&
+                   (variant%2==0 || feeder.hoverState().activeMode==HarrierHover::Mode::Hover));
+            sim.performanceCapture().startCapture();
+            next(17);
+        }
+        else if (phase==17 && age>3000)
+        {
+            sim.performanceCapture().drainCapture();
+            next(18);
+        }
+        else if (phase==18 && (!sim.performanceCapture().captureGpuPending() || age>1800))
+        {
+            QString error;
+            const auto path=output.filePath(QString("Harrier_LivePerformance_%1.csv").arg(variant));
+            const auto frames=sim.performanceCapture().takeCapture();
+            const auto& feeder=static_cast<HarrierJSONRigidBody*>(body)->_engineFG;
+            report("live_benchmark_capture",frames.size()>8 && FramePerformance::saveCapture(frames,path,error) &&
+                   feeder.reactionState().enabled &&
+                   (variant%2==0 || feeder.hoverState().activeMode==HarrierHover::Mode::Hover));
+            if (variant%2)
+                report("live_hover_cockpit_screenshot",shot("_HoverCockpit_"+QString::number(variant)));
+            if (++variant<4) next(15);
+            else
+            {
+                sim._hoverBenchmarkPilot=nullptr;
+                sim.setVirtualMouseControl(*body,false);
+                next(14);
+            }
         }
         else if (phase==5)
         {

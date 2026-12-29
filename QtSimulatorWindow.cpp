@@ -2001,6 +2001,11 @@ void QtSimulatorWindow::onUpdate()
             focus->setUsingMouse(true);
 
         sampleMouseFlightInput();
+        if (_hoverBenchmarkPilot && focus==_hoverBenchmarkPilot && isActive() && !playback)
+        {
+            _mouseFlightInput={};
+            _mouseFlightInput.suppressed=false;
+        }
         if (!playback)
         {
             // Keep the mouse input centred for a full update before disabling it.

@@ -12,6 +12,21 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--harrier-hover-test")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::testHarrierHover();
+    }
+    if (argc==3 && std::strcmp(argv[1],"--harrier-stage7")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runHarrierStage7(app.arguments().at(2));
+    }
+    if (argc==3 && std::strcmp(argv[1],"--harrier-hover-authority")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runHarrierHoverAuthority(app.arguments().at(2));
+    }
     if (argc==2 && std::strcmp(argv[1],"--harrier-assistance-test")==0)
     {
         QCoreApplication app(argc,argv);
