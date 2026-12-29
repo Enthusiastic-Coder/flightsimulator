@@ -24,6 +24,7 @@ public:
     Tunnel();
     ~Tunnel();
     TunnelResult evaluate(const Condition&);
+    std::vector<double> diagnosticTrajectory(const Condition&,unsigned visualLayers);
 private:
     struct State;
     std::unique_ptr<State> _state;

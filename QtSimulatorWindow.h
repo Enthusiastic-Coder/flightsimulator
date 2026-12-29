@@ -235,6 +235,7 @@ protected:
     void releaseGraphics();
 
 private:
+    friend int runRuntimeFlowSmoke(QtSimulatorWindow&, const QString&, const QStringList&);
     friend int runRuntimeAtmosphereSmoke(QtSimulatorWindow&, const QString&, const QString&, const QStringList&);
     friend int runRuntimeApproachSmoke(QtSimulatorWindow& simulator, const QString& airport);
     struct ApproachResetJob;

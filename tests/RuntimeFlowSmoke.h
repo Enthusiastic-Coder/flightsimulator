@@ -1,0 +1,251 @@
+#pragma once
+
+#include "AerodynamicDiagnosticsWindow.h"
+#include "ReplayLibrary.h"
+
+#include <QComboBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QPushButton>
+#include <QTextStream>
+#include <QTimer>
+
+inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,const QStringList& recordings)
+{
+    const QDir output(directory);
+    if (recordings.size()<4 || !QDir().mkpath(output.absolutePath())) return 2;
+    QFile file(output.filePath("VisualVerification.csv"));
+    if (!file.open(QIODevice::WriteOnly|QIODevice::NewOnly|QIODevice::Text)) return 2;
+    QTextStream csv(&file);
+    QFile replayFile(output.filePath("ReplayCompatibility.csv"));
+    if (!replayFile.open(QIODevice::WriteOnly|QIODevice::NewOnly|QIODevice::Text)) return 2;
+    QTextStream replay(&replayFile);
+    replay<<"version,aircraft,ambient_available,panel_count,status\n";
+    csv<<"aircraft,test,result,panel_count,vertices,queries,integration_ms,snapshot_and_force_ms\n";
+    constexpr const char* names[]={"A320","A380","SR22","Harrier"};
+    using namespace AeroFlow;
+    const bool screenshotsOnly=recordings.contains(QStringLiteral("--ui-only"));
+    QTimer timer;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    qint64 phaseStart=0;
+    int aircraft=0, phase=0, variant=0, videoIndex=0, legacy=4;
+    bool passed=true, ended=false, capturing=false, draining=false;
+    QString videoError;
+    JSONRigidBody* body=nullptr;
+    AeroFlow::Options options;
+    options.estimated=true;
+    options.layers=Streams|Particles|LocalVectors|Panels|Lift|Drag|Wake|Thrust|Axes;
+    const auto report=[&](const char* test,bool ok)
+    {
+        const auto frame=sim.displayedFlowFrame();
+        const auto& stat=sim.flowStatistics();
+        csv<<names[std::min(aircraft,3)]<<','<<test<<','<<(ok?"PASS":"FAIL")<<','<<(frame?frame->panels.size():0)
+           <<','<<stat.vertices<<','<<stat.queries<<','<<stat.integrationMs<<','<<(frame?frame->sampleMs:0)<<'\n';
+        csv.flush();
+        passed&=ok;
+    };
+    const auto next=[&](int p) { phase=p; phaseStart=elapsed.elapsed(); sim.update(); };
+    const auto shot=[&](const QString& tag)
+    {
+        const auto image=sim.grabFramebuffer();
+        return !image.isNull() && image.save(output.filePath(QString::fromLatin1(names[aircraft])+tag+".png"));
+    };
+    QObject::connect(&timer,&QTimer::timeout,&sim,[&]
+    {
+        if (elapsed.elapsed()>420000)
+        {
+            sim.endVideoCapture();
+            report("runtime_timeout",false);
+            timer.stop(); sim.close(); return;
+        }
+        if (sim.performanceSample().id<2) { sim.update(); return; }
+        const auto age=elapsed.elapsed()-phaseStart;
+        if (phase==0)
+        {
+            auto& f11=sim.aerodynamicWindow();
+            f11.showWindTunnel();
+            auto* mode=f11.findChild<QComboBox*>("aeroFlowMode");
+            auto* choice=f11.findChild<QComboBox*>("aeroFlowAircraft");
+            auto* evaluate=f11.findChild<QPushButton*>("aeroFlowEvaluate");
+            if (!mode || !choice || !evaluate) { report("F11_widgets",false); timer.stop(); sim.close(); return; }
+            mode->setCurrentIndex(int(Mode::Tunnel));
+            choice->setCurrentIndex(aircraft);
+            evaluate->click();
+            auto condition=Condition{};
+            condition.aircraft=Aircraft(aircraft);
+            condition.alpha=5; condition.beta=4; condition.throttle=55; condition.nozzle=35;
+            condition.configuration=aircraft<2?4:1;
+            condition.gearDown=aircraft<2;
+            condition.wind=15; condition.from=90; condition.gust=5; condition.turbulence=.5; condition.seconds=3;
+            condition.independentAilerons=aircraft==1;
+            condition.ailerons={1,2,3,-1,-2,-3};
+            Tunnel tunnel;
+            const auto result=tunnel.evaluate(condition);
+            sim.setTunnelPreview(condition.aircraft,result);
+            options.animateTunnel=true;
+            sim.setFlowOptions(options);
+            report("F11_isolated_mode_and_configured_frame",sim.flowMode()==Mode::Tunnel && bool(result.frame));
+            f11.grab().save(output.filePath(QString::fromLatin1(names[aircraft])+"_F11.png"));
+            f11.hide();
+            next(1);
+        }
+        else if (phase==1 && age>3500)
+        {
+            report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
+            if (screenshotsOnly)
+            {
+                Condition baseline;
+                baseline.aircraft=Aircraft(aircraft);
+                baseline.speed=aircraft==2?60:95;
+                baseline.alpha=5;
+                baseline.throttle=aircraft==2?0:25;
+                Tunnel tunnel;
+                const auto result=tunnel.evaluate(baseline);
+                sim.setTunnelPreview(baseline.aircraft,result);
+                report("reference_condition_frame",bool(result.frame));
+                next(8);
+                return;
+            }
+            sim.setFlowMode(Mode::Off);
+            const auto error=sim.loadReplayEntry(ReplayLibrary::inspect(recordings[aircraft]));
+            if (!error.isEmpty())
+            {
+                qWarning("%s",qPrintable(error));
+                report("load_replay",false);
+                timer.stop(); sim.close(); return;
+            }
+            body=sim._WorldSystem.focusedRigidBody();
+            sim.seekPlayback(*body,1);
+            body->setState(JSONRigidBody::STATE::NORMAL);
+            sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Chase);
+            sim.refreshActiveCamera(true);
+            sim.setFlowMode(Mode::Live);
+            sim.setRunning(true);
+            next(2);
+        }
+        else if (phase==8 && age>1200)
+        {
+            report("reference_condition_screenshot",shot("_TunnelReference"));
+            sim.setFlowMode(Mode::Off);
+            if (++aircraft<4) next(0);
+            else { ended=true; timer.stop(); sim.close(); }
+            return;
+        }
+        else if (phase==2 && age>2400)
+        {
+            const auto frame=sim.displayedFlowFrame();
+            report("live_panel_capture_and_render",frame && !frame->recorded && frame->panels.size()>10 && shot("_Live"));
+            const auto error=sim.loadReplayEntry(ReplayLibrary::inspect(recordings[aircraft]));
+            if (!error.isEmpty()) { report("reopen_replay",false); timer.stop(); sim.close(); return; }
+            body=sim._WorldSystem.focusedRigidBody();
+            sim.setRunning(false);
+            sim.seekPlayback(*body,1);
+            variant=0;
+            next(3);
+        }
+        else if (phase==3 && age>700)
+        {
+            const auto frame=sim.displayedFlowFrame();
+            const auto meta=ReplayLibrary::inspect(recordings[aircraft]);
+            const bool replayValid=meta.native && frame && frame->recorded && frame->panels.empty() &&
+                                   (meta.native->version<8 || frame->ambientAvailable);
+            report("replay_forward_backward_seek",replayValid);
+            replay<<(meta.native?meta.native->version:0)<<','<<names[aircraft]<<','<<(frame && frame->ambientAvailable)<<','
+                  <<(frame?frame->panels.size():0)<<','<<(replayValid?"PASS":"FAIL")<<'\n';
+            replay.flush();
+            sim.seekPlayback(*body,2);
+            sim.seekPlayback(*body,1);
+            ReplayVideoOptions capture;
+            capture.start=1; capture.end=2; capture.fps=15; capture.size={960,540};
+            capture.camera=WorldSystem::CameraMode::Chase;
+            capture.flow=true;
+            videoIndex=0;
+            videoError=sim.beginVideoCapture(capture);
+            next(5);
+        }
+        else if (phase==5)
+        {
+            QImage image;
+            if (videoError.isEmpty()) image=sim.captureVideoFrame(1.15+videoIndex/15.,WorldSystem::CameraMode::Chase,videoError);
+            if (image.isNull() && videoError.isEmpty() && age<45000) return;
+            if (!image.isNull())
+            {
+                const auto prefix=QString::fromLatin1(names[aircraft])+"_Offscreen";
+                if (!image.save(output.filePath(prefix+QString("_%1.png").arg(videoIndex,2,10,QChar('0')))))
+                    videoError=QStringLiteral("Could not save the offscreen frame.");
+                if (++videoIndex<10 && videoError.isEmpty()) return;
+            }
+            sim.endVideoCapture();
+            if (!videoError.isEmpty()) qWarning("%s",qPrintable(videoError));
+            report("offscreen_replay_frame_with_option",videoError.isEmpty() && videoIndex==10);
+            sim.setGpuPerformanceEnabled(true);
+            next(4);
+        }
+        else if (phase==4 && !capturing && !draining)
+        {
+            const auto setting=variant%7;
+            const bool moving=variant>=7;
+            options.layers=setting==1?Lift|Drag|Thrust:setting==5?Particles:setting==6?Streams|Particles|Axes:Streams;
+            options.quality=setting==2?Quality::Low:setting==4?Quality::High:Quality::Medium;
+            options.animateTunnel=false;
+            sim.setFlowMode(setting==0?Mode::Off:Mode::Live);
+            sim.setFlowOptions(options);
+            sim._WorldSystem.selectCamera(moving?WorldSystem::CameraMode::Cockpit:WorldSystem::CameraMode::Chase);
+            sim.refreshActiveCamera(true);
+            sim.seekPlayback(*body,1);
+            body->setPlaybackSpeed(1);
+            body->setPlaybackPaused(true);
+            sim.setRunning(true);
+            next(6);
+        }
+        else if (phase==6 && age>800)
+        {
+            body->setPlaybackPaused(variant<7);
+            sim.performanceCapture().startCapture();
+            capturing=true;
+            next(4);
+        }
+        else if (phase==4 && capturing && age>2000)
+        {
+            sim.performanceCapture().drainCapture();
+            capturing=false; draining=true;
+            phaseStart=elapsed.elapsed();
+        }
+        else if (phase==4 && draining && (!sim.performanceCapture().captureGpuPending() || age>1800))
+        {
+            QString error;
+            const auto path=output.filePath(QString::fromLatin1(names[aircraft])+QString("_Performance_%1.csv").arg(variant));
+            const auto frames=sim.performanceCapture().takeCapture();
+            report("performance_capture",frames.size()>5 && FramePerformance::saveCapture(frames,path,error));
+            draining=false;
+            if (++variant<14) return;
+            sim.setFlowMode(Mode::Off);
+            if (++aircraft<4) { next(0); return; }
+            next(7);
+        }
+        else if (phase==7)
+        {
+            if (legacy>=recordings.size())
+            {
+                ended=true; timer.stop(); sim.close(); return;
+            }
+            const auto entry=ReplayLibrary::inspect(recordings[legacy++]);
+            const auto error=sim.loadReplayEntry(entry);
+            body=sim._WorldSystem.focusedRigidBody();
+            const bool good=error.isEmpty() && entry.native && entry.native->version<8;
+            if (good) sim.seekPlayback(*body,.5);
+            const auto frame=good ? ambientFrame(*body,sim.atmosphere()) : nullptr;
+            const bool withheld=frame && frame->recorded && !frame->ambientAvailable && frame->panels.empty();
+            replay<<(entry.native?entry.native->version:0)<<','<<entry.aircraft<<','<<(frame && frame->ambientAvailable)<<','
+                  <<(frame?frame->panels.size():0)<<','<<(withheld?"PASS":"FAIL")<<'\n';
+            replay.flush();
+            passed&=withheld;
+        }
+        if (!sim.isRunning()) sim.update();
+    });
+    timer.start(70);
+    const bool ran=sim.run(QStringLiteral("Aerodynamic flow runtime verification"));
+    return ran && ended && passed ? 0 : 1;
+}

@@ -1,4 +1,5 @@
 #include "VirtualWindTunnel.h"
+#include "VirtualWindTunnelTests.h"
 
 namespace AeroFlow
 {
@@ -186,6 +187,50 @@ TunnelResult Tunnel::evaluate(const Condition& input)
         result.issue=QStringLiteral("Production force evaluation returned an invalid or limited diagnostic point.");
     }
     return result;
+}
+
+std::vector<double> Tunnel::diagnosticTrajectory(const Condition& condition,unsigned layers)
+{
+    if (!evaluate(condition).frame) return {};
+    const auto harrier=condition.aircraft==Aircraft::Harrier;
+    auto& state=*_state;
+    auto& body=harrier ? static_cast<JSONRigidBody&>(*state.harrier) : state.standard->body();
+    auto& weather=harrier ? state.harrier->world.atmosphere() : state.standard->testAtmosphere();
+    std::vector<double> trajectory;
+    trajectory.reserve(120*35);
+    const auto append=[&](const Vector3D& v) { trajectory.insert(trajectory.end(),{v.x,v.y,v.z}); };
+    Vector3D particle{0,3,-8};
+    for (unsigned i=0;i<120;++i)
+    {
+        weather.advance(1./60.);
+        if (layers && i%3==0) body.requestFlowFrame();
+        advanceIsolatedFlightStep(body,1./60.);
+        if (layers && i%3==0)
+            if (const auto frame=body.flowFrame())
+            {
+                const auto point=Vector3D{0,3,-8};
+                if (layers&Streams)
+                {
+                    const auto a=sample(*frame,point,frame->seconds);
+                    const auto b=sample(*frame,point+0.5*a.incoming.Unit(),frame->seconds);
+                    if (a.valid && b.valid) midpoint(point,a.incoming,b.incoming,1,true);
+                }
+                if (layers&Particles)
+                {
+                    const auto a=sample(*frame,particle,frame->seconds);
+                    const auto b=sample(*frame,particle+a.incoming/40.,frame->seconds+.025);
+                    if (a.valid && b.valid) particle=midpoint(particle,a.incoming,b.incoming,.05,false);
+                }
+            }
+        append(body.position()); append(body.velocity()); append(body.getEuler());
+        append(body.angularVelocity()); append(body.getForce()); append(body.getTorque());
+        append(weather.windVelocityWorld(body.position()));
+        const auto exterior=poseFor(body);
+        trajectory.insert(trajectory.end(),{exterior.elevatorLeft,exterior.elevatorRight,exterior.aileronLeft,
+            exterior.aileronRight,exterior.stabiliserLeft,exterior.flapLeft,exterior.slatLeft,exterior.rudder,
+            exterior.gear,body.getPower(0),weather.seconds()});
+    }
+    return trajectory;
 }
 
 std::shared_ptr<const Frame> ambientFrame(const JSONRigidBody& body,const Weather& weather)

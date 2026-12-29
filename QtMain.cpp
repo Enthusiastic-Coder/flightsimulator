@@ -1,15 +1,23 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "FlightCalibration.h"
+#include "VirtualWindTunnelTests.h"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QString>
 #include "tests/RuntimeLifecycleSmoke.h"
 #include "tests/RuntimeAtmosphereSmoke.h"
+#include "tests/RuntimeFlowSmoke.h"
 #include <cstring>
 
 int main(int argc, char *argv[])
 {
+    if (argc>=2 && std::strcmp(argv[1],"--wind-tunnel-test")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return runVirtualWindTunnelTests(argc==3?app.arguments().at(2):QString());
+    }
+
     if (argc==3 && std::strcmp(argv[1],"--a380-flare-response")==0)
     {
         QCoreApplication app(argc,argv);
@@ -146,6 +154,8 @@ int main(int argc, char *argv[])
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;
+    if (argc>=7 && std::strcmp(argv[1],"--runtime-flow-test")==0)
+        return runRuntimeFlowSmoke(win,app.arguments().at(2),app.arguments().mid(3));
     if (argc >= 4 && std::strcmp(argv[1],"--runtime-atmosphere-test")==0)
         return runRuntimeAtmosphereSmoke(win,app.arguments().at(2),app.arguments().at(3),app.arguments().mid(4));
     if (argc == 3 && std::strcmp(argv[1], "--runtime-approach-test") == 0)
