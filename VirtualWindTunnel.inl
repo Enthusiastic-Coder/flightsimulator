@@ -124,7 +124,9 @@ TunnelResult Tunnel::evaluate(const Condition& input)
     const GPSLocation position(testOrigin,static_cast<float>(input.height));
     body.reset();
     body.setCG(state.nominalCG);
-    if (!isHarrier && input.cgPreset)
+    if (isHarrier && input.cgPreset==-1)
+        body.setCG({0,state.nominalCG.y,state.nominalCG.z});
+    else if (!isHarrier && input.cgPreset)
     {
         const auto model=type==FlightCalibration::Aircraft::A320 ? MassProperties::Aircraft::A320 :
             type==FlightCalibration::Aircraft::A380 ? MassProperties::Aircraft::A380 : MassProperties::Aircraft::SR22;

@@ -92,6 +92,8 @@ int runAirbusTrimPhases(const QString& directory,bool flareValidation=false,bool
 int runA380AileronCalibration(const QString& directory);
 int runHarrierStage1(const QString& directory);
 int runHarrierStage2(const QString& directory);
+int runHarrierStage3(const QString& directory);
+int testHarrierLateralEquilibrium();
 int testHarrierConventionalAerodynamics();
 int runHarrierProfileDragTest(const QString& directory = {});
 int runAtmosphereValidation(const QString& directory, bool fieldOnly);

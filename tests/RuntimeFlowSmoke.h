@@ -31,9 +31,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool screenshotsOnly=recordings.contains(QStringLiteral("--ui-only"));
     const bool harrierStage1=recordings.contains(QStringLiteral("--harrier-stage1"));
     const bool harrierStage2=recordings.contains(QStringLiteral("--harrier-stage2-visual"));
+    const bool harrierStage3=recordings.contains(QStringLiteral("--harrier-stage3-visual"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
     const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
-                                 "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown"};
+                                 "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown",
+                                 "CentredCG","AileronLeft","AileronRight","RudderLeft","RudderRight","BetaPlus","BetaMinus",
+                                 "RollRate","YawRate","CruiseTrimControls","ApproachTrimControls"};
     int harrierProbe=0;
     QTimer timer;
     QElapsedTimer elapsed;
@@ -95,13 +98,33 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             {
                 constexpr double alpha[]={4,7,-80.6851,-80.68492844,-80.6847,75,-75,-80.68,0,-6,6,4,4};
                 constexpr double speed[]={95,80,2.88465734,2.88465734,2.88465734,30,30,.01,0,95,80,95,95};
-                condition.alpha=alpha[harrierProbe];
-                condition.speed=speed[harrierProbe];
+                condition.alpha=harrierProbe<13?alpha[harrierProbe]:4.;
+                condition.speed=harrierProbe<13?speed[harrierProbe]:100.;
                 condition.height=300;
                 condition.beta=condition.wind=condition.gust=condition.turbulence=0;
                 condition.configuration=(harrierProbe==0 || harrierProbe>=9)?0:harrierProbe==1?1:2;
                 condition.nozzle=(harrierProbe<=1 || harrierProbe>=9)?0:90;
                 condition.elevator=harrierProbe==11?8:harrierProbe==12?-8:0;
+                if (harrierProbe==13) condition.cgPreset=-1;
+                if (harrierProbe==14 || harrierProbe==15) condition.aileron=harrierProbe==14?-5:5;
+                if (harrierProbe==16 || harrierProbe==17) condition.rudder=harrierProbe==16?-10:10;
+                if (harrierProbe==18 || harrierProbe==19) condition.beta=harrierProbe==18?5:-5;
+                if (harrierProbe==20) condition.rates.z=-.1;
+                if (harrierProbe==21) condition.rates.y=-.1;
+                if (harrierProbe>=22)
+                {
+                    const auto inputs=qEnvironmentVariable(harrierProbe==22?"FLIGHTSIM_TEST_HARRIER_CRUISE":
+                                                                           "FLIGHTSIM_TEST_HARRIER_APPROACH").split(',');
+                    if (inputs.size()==6)
+                    {
+                        condition.alpha=inputs[0].toDouble(); condition.elevator=inputs[1].toDouble();
+                        condition.throttle=inputs[2].toDouble(); condition.beta=inputs[3].toDouble();
+                        condition.aileron=inputs[4].toDouble(); condition.rudder=inputs[5].toDouble();
+                    }
+                    condition.height=harrierProbe==22?1500:1000;
+                    condition.speed=harrierProbe==22?100:90;
+                    condition.configuration=harrierProbe==22?0:1;
+                }
                 if (harrierProbe>=2 && harrierProbe<=4)
                 {
                     const auto sample=tunnel.evaluate(condition);
@@ -139,6 +162,20 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     altitude->setValue(condition.height);
                     nozzle->setValue(condition.nozzle);
                     if (elevator) elevator->setValue(condition.elevator);
+                    if (harrierStage3)
+                    {
+                        const auto set=[&](const char* name,double value) {
+                            auto* field=f11.findChild<QDoubleSpinBox*>(name);
+                            if (field) field->setValue(value);
+                            return field!=nullptr;
+                        };
+                        const bool controls=set("aeroFlowAileron",condition.aileron) &&
+                            set("aeroFlowRudder",condition.rudder) && set("aeroFlowThrottle",condition.throttle) &&
+                            set("aeroFlowYawRate",condition.rates.y) && set("aeroFlowRollRate",condition.rates.z);
+                        auto* cg=f11.findChild<QComboBox*>("aeroFlowCg");
+                        if (cg) cg->setCurrentIndex(condition.cgPreset==-1?1:0);
+                        report("F11_lateral_controls",controls && cg);
+                    }
                     config->setCurrentIndex(condition.configuration);
                     evaluate->click();
                     panel->setValue(21);
@@ -166,7 +203,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             {
                 report(harrierProbes[harrierProbe],sim.flowStatistics().vertices>30 &&
                     shot("_"+QString::fromLatin1(harrierProbes[harrierProbe])));
-                if (++harrierProbe<(harrierStage2?int(std::size(harrierProbes)):9)) { next(0); return; }
+                if (++harrierProbe<(harrierStage3?int(std::size(harrierProbes)):harrierStage2?13:9)) { next(0); return; }
             }
             else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
             if (screenshotsOnly)

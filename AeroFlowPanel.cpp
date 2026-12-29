@@ -183,6 +183,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _height->setObjectName("aeroFlowAltitude");
     _mass=value(_stateFields,tr("Mass (kg, 0 = nominal)"),0,500000,0,0);
     _cg=new QComboBox; _cg->addItems({tr("Authored CG"),tr("Forward diagnostic preset"),tr("Aft diagnostic preset")});
+    _cg->setObjectName("aeroFlowCg");
     _stateFields->addRow(tr("CG"),_cg);
     _aoa=value(_stateFields,tr("Body AoA (°)"),-45,45,4);
     _aoa->setObjectName("aeroFlowAlpha");
@@ -192,6 +193,8 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _wx=value(_stateFields,tr("Pitch rate (rad/s)"),-2,2,0,3);
     _wy=value(_stateFields,tr("Yaw rate (rad/s)"),-2,2,0,3);
     _wz=value(_stateFields,tr("Roll rate (rad/s)"),-2,2,0,3);
+    _wy->setObjectName("aeroFlowYawRate");
+    _wz->setObjectName("aeroFlowRollRate");
     _configuration=new QComboBox; _configuration->setObjectName("aeroFlowConfiguration");
     _stateFields->addRow(tr("Flap / slat detent"),_configuration);
     _customAngles=new QCheckBox; _stateFields->addRow(tr("Set actual high-lift angles"),_customAngles);
@@ -199,11 +202,14 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _slat=value(_stateFields,tr("Actual slat (°)"),0,30,0);
     _down=new QCheckBox; _stateFields->addRow(tr("Gear down"),_down);
     _throttle=value(_stateFields,tr("Throttle / engine power (%)"),0,100,25);
+    _throttle->setObjectName("aeroFlowThrottle");
     _elevator=value(_stateFields,tr("Elevator command (°)"),-25,25,0);
     _elevator->setObjectName("aeroFlowElevator");
     _trim=value(_stateFields,tr("Stabiliser / manual pitch trim (°)"),-17,17,0);
     _aileron=value(_stateFields,tr("Linked aileron (°)"),-25,25,0);
     _rudder=value(_stateFields,tr("Rudder (°)"),-30,30,0);
+    _aileron->setObjectName("aeroFlowAileron");
+    _rudder->setObjectName("aeroFlowRudder");
     _nozzle=value(_stateFields,tr("Shared actual nozzle angle (°)"),0,100,0);
     _nozzle->setObjectName("aeroFlowNozzle");
     _spoilerL=value(_stateFields,tr("Left spoilers (%)"),0,100,0);
@@ -387,7 +393,16 @@ void AeroFlowPanel::chooseAircraft(bool reset)
         else _configuration->addItems({tr("UP"),tr("HALF"),tr("FULL")});
         _configuration->setCurrentIndex(reset ? 0 : std::clamp(previous,0,_configuration->count()-1));
     }
-    visibleRow(_cg,!harrier);
+    if ((harrier && _cg->count()!=2) || (!harrier && _cg->count()!=3))
+    {
+        const QSignalBlocker block(_cg);
+        _cg->clear();
+        _cg->addItem(tr("Authored CG"));
+        if (harrier)
+            _cg->addItem(tr("Centre lateral CG (diagnostic)"));
+        else
+            _cg->addItems({tr("Forward diagnostic preset"),tr("Aft diagnostic preset")});
+    }
     visibleRow(_down,airbus);
     visibleRow(_nozzle,harrier);
     visibleRow(_spoilerL,airbus);
