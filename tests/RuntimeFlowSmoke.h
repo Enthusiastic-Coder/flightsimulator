@@ -2,10 +2,13 @@
 
 #include "AerodynamicDiagnosticsWindow.h"
 #include "ReplayLibrary.h"
+#include "HarrierRigidBody.h"
 
 #include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QFile>
 #include <QPushButton>
 #include <QTextStream>
@@ -26,11 +29,15 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     constexpr const char* names[]={"A320","A380","SR22","Harrier"};
     using namespace AeroFlow;
     const bool screenshotsOnly=recordings.contains(QStringLiteral("--ui-only"));
+    const bool harrierStage1=recordings.contains(QStringLiteral("--harrier-stage1"));
+    const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
+    const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative","VerySlow","VerticalNozzle"};
+    int harrierProbe=0;
     QTimer timer;
     QElapsedTimer elapsed;
     elapsed.start();
     qint64 phaseStart=0;
-    int aircraft=0, phase=0, variant=0, videoIndex=0, legacy=4;
+    int aircraft=harrierStage1?3:0, phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
     QString videoError;
     JSONRigidBody* body=nullptr;
@@ -82,18 +89,80 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             condition.independentAilerons=aircraft==1;
             condition.ailerons={1,2,3,-1,-2,-3};
             Tunnel tunnel;
+            if (harrierStage1)
+            {
+                constexpr double alpha[]={4,7,-80.6851,-80.68492844,-80.6847,75,-75,-80.68,0};
+                constexpr double speed[]={95,80,2.88465734,2.88465734,2.88465734,30,30,.01,0};
+                condition.alpha=alpha[harrierProbe];
+                condition.speed=speed[harrierProbe];
+                condition.height=300;
+                condition.beta=condition.wind=condition.gust=condition.turbulence=0;
+                condition.configuration=harrierProbe==0?0:harrierProbe==1?1:2;
+                condition.nozzle=harrierProbe<=1?0:90;
+                if (harrierProbe>=2 && harrierProbe<=4)
+                {
+                    const auto sample=tunnel.evaluate(condition);
+                    if (sample.frame && sample.frame->panels.size()>21)
+                    {
+                        const auto& panel=sample.frame->panels[21];
+                        const double incidence=DegreesToRadians(alpha[harrierProbe]);
+                        const auto direction=(panel.chord*std::cos(incidence)-panel.normal*std::sin(incidence)).Unit();
+                        condition.alpha=RadiansToDegrees(std::atan2(-direction.y,-direction.z));
+                        condition.beta=RadiansToDegrees(std::asin(std::clamp(direction.x,-1.,1.)));
+                    }
+                }
+                options.layers=LocalVectors|Panels|Lift|ProfileDrag|Resultant|Moments|Thrust|Axes;
+                options.aggregate=false;
+                options.arrowScale=1;
+            }
             const auto result=tunnel.evaluate(condition);
             sim.setTunnelPreview(condition.aircraft,result);
-            options.animateTunnel=true;
+            if (harrierStage1)
+            {
+                auto* alpha=f11.findChild<QDoubleSpinBox*>("aeroFlowAlpha");
+                auto* beta=f11.findChild<QDoubleSpinBox*>("aeroFlowBeta");
+                auto* speed=f11.findChild<QDoubleSpinBox*>("aeroFlowSpeed");
+                auto* altitude=f11.findChild<QDoubleSpinBox*>("aeroFlowAltitude");
+                auto* nozzle=f11.findChild<QDoubleSpinBox*>("aeroFlowNozzle");
+                auto* config=f11.findChild<QComboBox*>("aeroFlowConfiguration");
+                auto* panel=f11.findChild<QSpinBox*>("aeroFlowPanelId");
+                if (alpha && beta && speed && altitude && nozzle && config && panel)
+                {
+                    alpha->setValue(condition.alpha);
+                    beta->setValue(condition.beta);
+                    speed->setValue(condition.speed);
+                    altitude->setValue(condition.height);
+                    nozzle->setValue(condition.nozzle);
+                    config->setCurrentIndex(condition.configuration);
+                    evaluate->click();
+                    panel->setValue(21);
+                }
+                report("F11_panel_widgets",alpha && beta && speed && altitude && nozzle && config && panel && panel->value()==21);
+                if (harrierProbe>=2 && harrierProbe<=4)
+                {
+                    constexpr double expected[]={-80.6851,-80.68492844,-80.6847};
+                    report("F11_pole_local_incidence",result.frame && result.frame->panels.size()>21 &&
+                        std::abs(result.frame->panels[21].aoa-expected[harrierProbe-2])<1.e-5);
+                }
+            }
+            options.animateTunnel=!harrierStage1;
             sim.setFlowOptions(options);
             report("F11_isolated_mode_and_configured_frame",sim.flowMode()==Mode::Tunnel && bool(result.frame));
-            f11.grab().save(output.filePath(QString::fromLatin1(names[aircraft])+"_F11.png"));
+            const auto prefix=QString::fromLatin1(names[aircraft]);
+            const auto f11Suffix=harrierStage1 ? "_F11_"+QString::fromLatin1(harrierProbes[harrierProbe]) : "_F11";
+            f11.grab().save(output.filePath(prefix+f11Suffix+".png"));
             f11.hide();
             next(1);
         }
         else if (phase==1 && age>3500)
         {
-            report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
+            if (harrierStage1)
+            {
+                report(harrierProbes[harrierProbe],sim.flowStatistics().vertices>30 &&
+                    shot("_"+QString::fromLatin1(harrierProbes[harrierProbe])));
+                if (++harrierProbe<int(std::size(harrierProbes))) { next(0); return; }
+            }
+            else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
             if (screenshotsOnly)
             {
                 Condition baseline;
@@ -122,6 +191,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Chase);
             sim.refreshActiveCamera(true);
             sim.setFlowMode(Mode::Live);
+            if (harrierStage1) body->startRecording();
             sim.setRunning(true);
             next(2);
         }
@@ -137,7 +207,18 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         {
             const auto frame=sim.displayedFlowFrame();
             report("live_panel_capture_and_render",frame && !frame->recorded && frame->panels.size()>10 && shot("_Live"));
-            const auto error=sim.loadReplayEntry(ReplayLibrary::inspect(recordings[aircraft]));
+            QString path=recordings[aircraft];
+            if (harrierStage1)
+            {
+                body->setState(JSONRigidBody::STATE::NORMAL);
+                QString failure;
+                const bool saved=ReplayLibrary::save(*body,harrierRecording,
+                    sim._airport==Airport::LXGB?QStringLiteral("LXGB"):QStringLiteral("EGLL"),{},&failure);
+                report("native_live_recording_save",saved);
+                if (!saved) { qWarning("%s",qPrintable(failure)); timer.stop(); sim.close(); return; }
+                path=harrierRecording;
+            }
+            const auto error=sim.loadReplayEntry(ReplayLibrary::inspect(path));
             if (!error.isEmpty()) { report("reopen_replay",false); timer.stop(); sim.close(); return; }
             body=sim._WorldSystem.focusedRigidBody();
             sim.setRunning(false);
@@ -148,7 +229,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         else if (phase==3 && age>700)
         {
             const auto frame=sim.displayedFlowFrame();
-            const auto meta=ReplayLibrary::inspect(recordings[aircraft]);
+            const auto meta=ReplayLibrary::inspect(harrierStage1?harrierRecording:recordings[aircraft]);
             const bool replayValid=meta.native && frame && frame->recorded && frame->panels.empty() &&
                                    (meta.native->version<8 || frame->ambientAvailable);
             report("replay_forward_backward_seek",replayValid);
@@ -157,6 +238,16 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             replay.flush();
             sim.seekPlayback(*body,2);
             sim.seekPlayback(*body,1);
+            if (harrierStage1)
+            {
+                auto* jet=dynamic_cast<HarrierJSONRigidBody*>(body);
+                report("replay_nozzle_pose",jet && std::abs(jet->exteriorPose().nozzleAngle-jet->nozzleDegrees(true))<1.e-5 &&
+                    shot("_ReplayExterior"));
+                sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Cockpit);
+                sim.refreshActiveCamera(true);
+                next(9);
+                return;
+            }
             ReplayVideoOptions capture;
             capture.start=1; capture.end=2; capture.fps=15; capture.size={960,540};
             capture.camera=WorldSystem::CameraMode::Chase;
@@ -164,6 +255,27 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             videoIndex=0;
             videoError=sim.beginVideoCapture(capture);
             next(5);
+        }
+        else if (phase==9 && age>500)
+        {
+            report("replay_cockpit_render",shot("_Cockpit"));
+            sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Chase);
+            sim.refreshActiveCamera(true);
+            variant=0;
+            static_cast<HarrierJSONRigidBody*>(body)->exterior().cycleForcedLod();
+            next(10);
+        }
+        else if (phase==10)
+        {
+            auto& exterior=static_cast<HarrierJSONRigidBody*>(body)->exterior();
+            const auto label=QString::fromStdString(exterior.diagnosticLabel(true));
+            const bool ready=label.contains(QStringLiteral("LOD %1  FORCED").arg(variant)) && !label.contains("LOADING");
+            if (!ready && age<12000) { sim.update(); return; }
+            const auto lodName=QStringLiteral("_LOD%1").arg(variant);
+            report(qPrintable(lodName),ready && shot(lodName));
+            exterior.cycleForcedLod();
+            if (++variant<6) { next(10); return; }
+            ended=true; timer.stop(); sim.close(); return;
         }
         else if (phase==5)
         {
