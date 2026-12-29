@@ -30,8 +30,10 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     using namespace AeroFlow;
     const bool screenshotsOnly=recordings.contains(QStringLiteral("--ui-only"));
     const bool harrierStage1=recordings.contains(QStringLiteral("--harrier-stage1"));
+    const bool harrierStage2=recordings.contains(QStringLiteral("--harrier-stage2-visual"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
-    const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative","VerySlow","VerticalNozzle"};
+    const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
+                                 "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown"};
     int harrierProbe=0;
     QTimer timer;
     QElapsedTimer elapsed;
@@ -91,14 +93,15 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             Tunnel tunnel;
             if (harrierStage1)
             {
-                constexpr double alpha[]={4,7,-80.6851,-80.68492844,-80.6847,75,-75,-80.68,0};
-                constexpr double speed[]={95,80,2.88465734,2.88465734,2.88465734,30,30,.01,0};
+                constexpr double alpha[]={4,7,-80.6851,-80.68492844,-80.6847,75,-75,-80.68,0,-6,6,4,4};
+                constexpr double speed[]={95,80,2.88465734,2.88465734,2.88465734,30,30,.01,0,95,80,95,95};
                 condition.alpha=alpha[harrierProbe];
                 condition.speed=speed[harrierProbe];
                 condition.height=300;
                 condition.beta=condition.wind=condition.gust=condition.turbulence=0;
-                condition.configuration=harrierProbe==0?0:harrierProbe==1?1:2;
-                condition.nozzle=harrierProbe<=1?0:90;
+                condition.configuration=(harrierProbe==0 || harrierProbe>=9)?0:harrierProbe==1?1:2;
+                condition.nozzle=(harrierProbe<=1 || harrierProbe>=9)?0:90;
+                condition.elevator=harrierProbe==11?8:harrierProbe==12?-8:0;
                 if (harrierProbe>=2 && harrierProbe<=4)
                 {
                     const auto sample=tunnel.evaluate(condition);
@@ -112,6 +115,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     }
                 }
                 options.layers=LocalVectors|Panels|Lift|ProfileDrag|Resultant|Moments|Thrust|Axes;
+                if (harrierStage2) options.layers|=Wake|Normals|AeroTotal;
                 options.aggregate=false;
                 options.arrowScale=1;
             }
@@ -124,6 +128,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 auto* speed=f11.findChild<QDoubleSpinBox*>("aeroFlowSpeed");
                 auto* altitude=f11.findChild<QDoubleSpinBox*>("aeroFlowAltitude");
                 auto* nozzle=f11.findChild<QDoubleSpinBox*>("aeroFlowNozzle");
+                auto* elevator=f11.findChild<QDoubleSpinBox*>("aeroFlowElevator");
                 auto* config=f11.findChild<QComboBox*>("aeroFlowConfiguration");
                 auto* panel=f11.findChild<QSpinBox*>("aeroFlowPanelId");
                 if (alpha && beta && speed && altitude && nozzle && config && panel)
@@ -133,6 +138,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     speed->setValue(condition.speed);
                     altitude->setValue(condition.height);
                     nozzle->setValue(condition.nozzle);
+                    if (elevator) elevator->setValue(condition.elevator);
                     config->setCurrentIndex(condition.configuration);
                     evaluate->click();
                     panel->setValue(21);
@@ -160,7 +166,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             {
                 report(harrierProbes[harrierProbe],sim.flowStatistics().vertices>30 &&
                     shot("_"+QString::fromLatin1(harrierProbes[harrierProbe])));
-                if (++harrierProbe<int(std::size(harrierProbes))) { next(0); return; }
+                if (++harrierProbe<(harrierStage2?int(std::size(harrierProbes)):9)) { next(0); return; }
             }
             else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
             if (screenshotsOnly)
@@ -275,6 +281,25 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             report(qPrintable(lodName),ready && shot(lodName));
             exterior.cycleForcedLod();
             if (++variant<6) { next(10); return; }
+            if (harrierStage2)
+            {
+                ReplayVideoOptions capture;
+                capture.start=.5;capture.end=1.5;capture.fps=15;capture.size={960,540};
+                capture.camera=WorldSystem::CameraMode::Chase;
+                videoError=sim.beginVideoCapture(capture);
+                next(11);
+                return;
+            }
+            ended=true; timer.stop(); sim.close(); return;
+        }
+        else if (phase==11)
+        {
+            QImage frame;
+            if (videoError.isEmpty()) frame=sim.captureVideoFrame(1.0,WorldSystem::CameraMode::Chase,videoError);
+            if (frame.isNull() && videoError.isEmpty() && age<30000) return;
+            sim.endVideoCapture();
+            report("offscreen_replay_frame",videoError.isEmpty() && !frame.isNull() &&
+                   frame.save(output.filePath(QStringLiteral("HarrierStage2Offscreen.png"))));
             ended=true; timer.stop(); sim.close(); return;
         }
         else if (phase==5)

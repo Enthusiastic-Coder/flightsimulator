@@ -200,6 +200,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _down=new QCheckBox; _stateFields->addRow(tr("Gear down"),_down);
     _throttle=value(_stateFields,tr("Throttle / engine power (%)"),0,100,25);
     _elevator=value(_stateFields,tr("Elevator command (°)"),-25,25,0);
+    _elevator->setObjectName("aeroFlowElevator");
     _trim=value(_stateFields,tr("Stabiliser / manual pitch trim (°)"),-17,17,0);
     _aileron=value(_stateFields,tr("Linked aileron (°)"),-25,25,0);
     _rudder=value(_stateFields,tr("Rudder (°)"),-30,30,0);

@@ -91,6 +91,8 @@ int runAirbusAutomaticPitchTrim(const QString& directory);
 int runAirbusTrimPhases(const QString& directory,bool flareValidation=false,bool aileronValidation=false);
 int runA380AileronCalibration(const QString& directory);
 int runHarrierStage1(const QString& directory);
+int runHarrierStage2(const QString& directory);
+int testHarrierConventionalAerodynamics();
 int runHarrierProfileDragTest(const QString& directory = {});
 int runAtmosphereValidation(const QString& directory, bool fieldOnly);
 int runA380FlareResponse(const QString& directory);

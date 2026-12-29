@@ -121,6 +121,9 @@ struct BaselineCase
     double targetThrottle=-1;
     float heldElevator=0;
     int hz=60;
+    double initialPitchRate=0, initialSpeedDelta=0, initialAoADelta=0;
+    int stepFlap=-1;
+    bool gust=false;
 };
 
 double hoverThrottle(double height)
@@ -192,7 +195,14 @@ void harrierDynamicBaseline(const QDir& out,ValidationTable& manifest,const Base
     if (c.approach)
         windRequire(b.initialiseForwardApproach(GPSLocation(testOrigin,float(c.height)),0,-3),"Forward approach seed rejected");
     else
-        b.seed(c.height,c.tas,c.pitch,c.gamma,c.throttle,c.nozzle,c.flap);
+        b.seed(c.height,c.tas+c.initialSpeedDelta,c.pitch+c.initialAoADelta,c.gamma,c.throttle,c.nozzle,c.flap);
+    b.setAngularVelocity(c.initialPitchRate,0,0);
+    if (c.gust)
+    {
+        auto settings=uniformTestWind({});
+        settings.gust={{0,3,0},2,4,0};
+        b.world.atmosphere().field().configure(settings,testOrigin,0);
+    }
     ValidationTable raw(out,c.name,
         "t_s,alt_m,east_m,south_m,tas_mps,ias_proxy_kt,horiz_mps,vertical_mps,aoa_deg,beta_deg,pitch_deg,roll_deg,heading_deg,pitch_rate_radps,yaw_rate_radps,roll_rate_radps,throttle_pct,n1_pct,n2_pct,steady_max_available_n,engine_thrust_n,nozzle_command_deg,nozzle_fl_deg,nozzle_fr_deg,nozzle_rl_deg,nozzle_rr_deg,flap_l_deg,flap_r_deg,elevator_target_deg,aileron_target_deg,rudder_target_deg,elevator_l_deg,elevator_r_deg,aileron_l_deg,aileron_r_deg,rudder_deg,wheel_front,wheel_main,wheel_left,wheel_right,engine_fx_n,engine_fy_n,engine_fz_n,engine_mx_nm,engine_my_nm,engine_mz_nm,left_wing_fy_n,right_wing_fy_n,ground_fy_n,net_fx_n,net_fy_n,net_fz_n,net_mx_nm,net_my_nm,net_mz_nm,torque_adjustment_nm,force_residual_n,moment_residual_nm");
     for (auto* tail : {&b._left_tail_wing,&b._right_tail_wing})
@@ -217,6 +227,7 @@ void harrierDynamicBaseline(const QDir& out,ValidationTable& manifest,const Base
             {
                 if (c.targetNozzle>=0) b.commandNozzle(c.targetNozzle);
                 if (c.targetThrottle>=0) b.setPower(static_cast<float>(c.targetThrottle));
+                if (c.stepFlap>=0) b.airFlapIncr(c.stepFlap-c.flap);
             }
             b.advance(1./c.hz);
         }
@@ -534,14 +545,18 @@ int FlightCalibration::runHarrierProfileDragTest(const QString& directory)
             }
             windRequire(error<1.e-8,"Profile drag visualisation does not match the production component");
             ++evaluations;
-            return std::pair{samples[21].profileDrag,harrierLegacyDenominator(samples[21])};
+            return std::pair{samples[21].profileDrag,samples[21].aoa};
         };
         const auto poleBefore=probe("panel_pole",-80.6851,0,2.8846573407240705,2,0,true);
         const auto pole=probe("panel_pole",-80.684928440074685,0,2.8846573407240705,2,0,true);
         const auto poleAfter=probe("panel_pole",-80.6847,0,2.8846573407240705,2,0,true);
-        windRequire(poleBefore.second*poleAfter.second<0 && std::abs(pole.second)<1.e-4 &&
+        // Check the archived incidence on both sides. With the independent
+        // flap polar the Stage 2 raw CD is no longer an input to that pole.
+        constexpr double archivedIncidence=-80.684928440074685;
+        windRequire(poleBefore.second<archivedIncidence && poleAfter.second>archivedIncidence &&
+                    std::abs(pole.second-archivedIncidence)<1.e-4 &&
                     std::abs(poleBefore.first-poleAfter.first)<.01,
-                    "Production force probes did not cross the former denominator pole continuously");
+                    "Production forces were not continuous about the archived pole incidence");
         const double still=probe("low_speed",-80.684928440074685,0,0,2,0,true).first;
         const double slow=probe("low_speed",-80.684928440074685,0,.01,2,0,true).first;
         const double faster=probe("low_speed",-80.684928440074685,0,.1,2,0,true).first;
