@@ -10,6 +10,7 @@ struct HarrierCondition
     double height, speed, gamma;
     int flap;
     HarrierState initial;
+    float nozzle=0;
 };
 
 const std::array<HarrierCondition,10> harrierConditions{{
@@ -52,7 +53,7 @@ struct HarrierLateralProbe
         const double b=bankInsteadOfBeta ? 0. : x[3]*radians;
         const double bank=bankDisturbance+(bankInsteadOfBeta ? x[3] : 0.);
         const double pitch=x[0]+std::asin(std::sin(c.gamma*radians)/std::cos(b))/radians;
-        body.seed(c.height,c.speed,pitch,c.gamma,x[2],0,c.flap);
+        body.seed(c.height,c.speed,pitch,c.gamma,x[2],c.nozzle,c.flap);
         if (c.flap==2)
             for (auto* wing : {&body._left_wing,&body._right_wing})
             {

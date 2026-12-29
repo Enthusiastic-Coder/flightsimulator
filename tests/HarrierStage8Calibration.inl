@@ -58,40 +58,49 @@ void transitionAuthoritySamples(const QDir& directory)
             }
 }
 
-void transitionTrajectories(const QDir& directory, bool enabled)
+struct Stage8TransitionCase
 {
-    struct Case
-    {
-        const char* name;
-        double speed, height, mass, power, duration;
-        float start, target, reverse;
-        Vector3D wind;
-        bool hover=false, gust=false, throttleOverride=false;
-    };
-    const Case cases[]{
-        {"Conventional",100,1000,8000,68,18,0,0,0,{}},
-        {"ForwardToVTOL",65,1000,8000,87,25,0,90,90,{}},
-        {"VTOLToForward",0,300,8000,87,20,90,0,0,{}},
-        {"Intermediate",45,750,8000,87,20,0,55,55,{}},
-        {"Reversal",37,750,8000,87,20,20,90,25,{}},
-        {"Crosswind",37,750,8000,87,20,20,85,85,{8,0,0}},
-        {"Headwind",37,750,8000,87,20,20,85,85,{0,0,8}},
-        {"Tailwind",37,750,8000,87,20,20,85,85,{0,0,-8}},
-        {"VerticalWind",37,750,8000,87,20,20,85,85,{0,3,0}},
-        {"InsufficientThrust",0,3000,8800,100,20,90,90,90,{}},
-        {"LongTransition",30,1500,8000,87,60,25,75,75,{}},
-        {"GustTurbulence",37,750,8000,87,20,20,85,85,{3,0,0},false,true},
-        {"HoverCapture",0,300,8000,87,20,90,90,90,{},true},
-        {"HoverTooFast",22,500,8000,87,20,90,90,90,{},true},
-        {"HoverNozzleTakeover",0,300,8000,87,20,90,55,90,{},true},
-        {"HoverThrottleTakeover",0,300,8000,87,20,90,90,90,{},true,false,true}
-    };
+    const char* name;
+    double speed, height, mass, power, duration;
+    float start, target, reverse;
+    Vector3D wind;
+    bool hover=false, gust=false, throttleOverride=false;
+};
+const Stage8TransitionCase stage8TransitionCases[]{
+    {"Conventional",100,1000,8000,68,18,0,0,0,{}},
+    {"ForwardToVTOL",65,1000,8000,87,25,0,90,90,{}},
+    {"VTOLToForward",0,300,8000,87,20,90,0,0,{}},
+    {"Intermediate",45,750,8000,87,20,0,55,55,{}},
+    {"Reversal",37,750,8000,87,20,20,90,25,{}},
+    {"Crosswind",37,750,8000,87,20,20,85,85,{8,0,0}},
+    {"Headwind",37,750,8000,87,20,20,85,85,{0,0,8}},
+    {"Tailwind",37,750,8000,87,20,20,85,85,{0,0,-8}},
+    {"VerticalWind",37,750,8000,87,20,20,85,85,{0,3,0}},
+    {"InsufficientThrust",0,3000,8800,100,20,90,90,90,{}},
+    {"LongTransition",30,1500,8000,87,60,25,75,75,{}},
+    {"GustTurbulence",37,750,8000,87,20,20,85,85,{3,0,0},false,true},
+    {"HoverCapture",0,300,8000,87,20,90,90,90,{},true},
+    {"HoverTooFast",22,500,8000,87,20,90,90,90,{},true},
+    {"HoverNozzleTakeover",0,300,8000,87,20,90,55,90,{},true},
+    {"HoverThrottleTakeover",0,300,8000,87,20,90,90,90,{},true,false,true}
+};
+void transitionTrajectories(const QDir& directory, bool enabled, const QDir* diagnostics=nullptr)
+{
+    std::unique_ptr<ValidationTable> supplemental;
+    if (diagnostics)
+        supplemental=std::make_unique<ValidationTable>(*diagnostics,"VerticalForceBalance",
+            "case,hz,command_t_s,state_t_s,vertical_speed,main_up_n,reaction_up_n,aero_up_n,gravity_up_n,"
+            "wheel_aero_up_n,contact_up_n,other_up_n,total_up_n,estimated_up_n,support_sample,budget_scale,budget_error_n,"
+            "hover_ref,inner_captured,reference_error_x,reference_error_y,reference_error_z,"
+            "request_x,request_y,request_z,allocated_x,allocated_y,allocated_z,"
+            "estimated_delivery_x,estimated_delivery_y,estimated_delivery_z,"
+            "reaction_mx,reaction_my,reaction_mz,main_mx,main_my,main_mz,aero_mx,aero_my,aero_mz");
     ValidationTable summary(directory,"DynamicTransitionSummary",
         "case,hz,status,time_s,height_m,tas_m_s,max_rate_rad_s,peak_moment_change_nm,"
         "min_vertical_margin_n,max_budget_error_n,maximum_nozzle_rate_deg_s,mode_changes,hover_steps,saturated_s");
     QDir telemetry(directory.filePath("Telemetry"));
     directory.mkpath("Telemetry");
-    for (const auto& c:cases)
+    for (const auto& c:stage8TransitionCases)
         for (int hz:{30,60,120,240})
         {
             HarrierBaselineBody body;
@@ -172,6 +181,30 @@ void transitionTrajectories(const QDir& directory, bool enabled)
                     const auto engine=body.engineState(false);
                     numbers(row,{body.getPower(0),engine.n1,engine.n2});
                     trace.row(row);
+                    if (supplemental)
+                    {
+                        const auto up=frame->worldCG.Unit();
+                        const auto vertical=[&](const Vector3D& force) {
+                            return QVRotate(frame->bodyToWorld,force)*up;
+                        };
+                        const auto& snapshot=body.capture.snapshot;
+                        const auto gravity=load(snapshot,ForceGroup::Gravity).wrench.force;
+                        const auto wheel=load(snapshot,ForceGroup::GearDrag).wrench.force;
+                        const auto contact=load(snapshot,ForceGroup::Ground).wrench.force;
+                        const auto aero=frame->aerodynamicForce-wheel;
+                        const auto other=frame->totalForce-main.engineForce-aero-gravity-contact-wheel;
+                        row={c.name};
+                        numbers(row,{double(hz),time,time+1./hz,body.velocityBody()*body.toLocalFrame(up),
+                            vertical(main.force),vertical(reaction.force),vertical(aero),vertical(gravity),
+                            vertical(wheel),vertical(contact),vertical(other),margin,transition.verticalMargin,
+                            double(state.supportSample),state.scale,reaction.budgetError,
+                            double(feeder.hoverState().attitudeCommand),double(state.assistance.captured)});
+                        vectorFields(row,state.assistance.error); vectorFields(row,transition.requested);
+                        vectorFields(row,transition.allocated); vectorFields(row,transition.delivered);
+                        vectorFields(row,reaction.moment); vectorFields(row,main.moment);
+                        vectorFields(row,transitionAeroMoment(body));
+                        supplemental->row(row);
+                    }
                 }
                 if (!std::isfinite(margin) || !std::isfinite(rates.Magnitude())) { status="nonfinite"; break; }
                 if (body.Height()<30) { status="ground buffer"; break; }

@@ -105,6 +105,8 @@ int runHarrierStage7(const QString& directory);
 int runHarrierStage8(const QString& directory, bool enabled);
 int testHarrierTransition();
 int timeHarrierTransition(const QString& directory);
+int runHarrierStage8B(const QString& directory);
+int testHarrierStage8BHandover();
 int testHarrierHover();
 int testHarrierConventionalAerodynamics();
 int runHarrierProfileDragTest(const QString& directory = {});
