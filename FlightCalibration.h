@@ -96,6 +96,8 @@ int runHarrierStage3(const QString& directory);
 int testHarrierLateralEquilibrium();
 int runHarrierStage4(const QString& directory);
 int testHarrierPropulsion();
+int runHarrierStage5(const QString& directory);
+int testHarrierReactionControl();
 int testHarrierConventionalAerodynamics();
 int runHarrierProfileDragTest(const QString& directory = {});
 int runAtmosphereValidation(const QString& directory, bool fieldOnly);

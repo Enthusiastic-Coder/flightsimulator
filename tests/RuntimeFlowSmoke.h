@@ -3,8 +3,11 @@
 #include "AerodynamicDiagnosticsWindow.h"
 #include "ReplayLibrary.h"
 #include "HarrierRigidBody.h"
+#include "A320DynamicValidation.h"
+#include "ReplayVideoExportDialog.h"
 
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QDoubleSpinBox>
@@ -13,6 +16,9 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextStream>
@@ -37,6 +43,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool harrierStage2=recordings.contains(QStringLiteral("--harrier-stage2-visual"));
     const bool harrierStage3=recordings.contains(QStringLiteral("--harrier-stage3-visual"));
     const bool harrierStage4=recordings.contains(QStringLiteral("--harrier-stage4-visual"));
+    const bool harrierStage5=recordings.contains(QStringLiteral("--harrier-stage5-visual"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
     const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
                                  "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown",
@@ -52,6 +59,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     int aircraft=harrierStage1?3:0, phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
     QString videoError;
+    QString mp4Path;
+    QMap<QString,QVariant> videoPreferences;
+    bool savedVideoPreferences=false;
     JSONRigidBody* body=nullptr;
     AeroFlow::Options options;
     options.estimated=true;
@@ -157,6 +167,15 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     condition.configuration=harrierProbe>=6?2:0;
                     condition.cgPreset=harrierProbe==8?-1:0;
                     options.layers=Thrust|Axes|NozzleResultant|NozzleComponents|NozzleMoments;
+                    if (harrierStage5)
+                    {
+                        condition.harrierReaction=true;
+                        condition.elevator=harrierProbe==6?0:-6;
+                        condition.aileron=harrierProbe==6?0:2;
+                        condition.rudder=harrierProbe==6?0:5;
+                        if (harrierProbe==6) condition.rates={.06,-.06,.06};
+                        options.layers|=ReactionThrust;
+                    }
                 }
                 options.aggregate=false;
                 options.arrowScale=1;
@@ -194,6 +213,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                         auto* cg=f11.findChild<QComboBox*>("aeroFlowCg");
                         if (cg) cg->setCurrentIndex(condition.cgPreset==-1?1:0);
                         report("F11_lateral_controls",controls && cg);
+                        if (harrierStage5)
+                        {
+                            auto* reaction=f11.findChild<QCheckBox*>("aeroFlowHarrierReaction");
+                            if (reaction) reaction->setChecked(true);
+                            report("F11_reaction_wind_tunnel_control",reaction && reaction->isChecked());
+                        }
                     }
                     config->setCurrentIndex(condition.configuration);
                     evaluate->click();
@@ -218,6 +243,15 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 report("F11_four_main_nozzles_pose_and_cg",resolved==4 &&
                        std::abs(result.exterior.nozzleAngle-condition.nozzle)<1.e-5 &&
                        std::isfinite(cg) && (condition.cgPreset ? std::abs(cg)<1.e-8 : cg<-.02));
+                if (harrierStage5)
+                {
+                    Vector3D moment;
+                    if (result.frame)
+                        for (const auto& jet:result.frame->reactionLoads) moment+=jet.moment;
+                    report("wind_tunnel_reaction_wrench",result.frame && result.frame->hasReactionLoads &&
+                           ((condition.nozzle==0 || condition.speed>=50) ? moment.Magnitude()<1.e-8 : moment.Magnitude()>1) &&
+                           (harrierProbe!=6 || moment*condition.rates<0));
+                }
             }
             const auto prefix=QString::fromLatin1(names[aircraft]);
             const auto f11Suffix=harrierStage1 ? "_F11_"+QString::fromLatin1(
@@ -327,6 +361,32 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                         f11.grab().save(output.filePath("Harrier_F11_Propulsion.png")));
                 f11.hide();
             }
+            if (harrierStage5)
+            {
+                auto& f11=sim.aerodynamicWindow();
+                const auto* table=f11.findChild<QTableWidget*>("harrierReactionForces");
+                const auto* status=f11.findChild<QLabel*>("harrierReactionStatus");
+                report("F11_reaction_readout",table && table->rowCount()==5 && table->item(4,4) && status &&
+                       status->text().contains(QStringLiteral("Neutral-input damping")));
+                if (auto* jet=dynamic_cast<HarrierJSONRigidBody*>(body))
+                {
+                    const auto oldInput=sim._mouseFlightInput;
+                    const bool oldMode=jet->isUsingMouse();
+                    jet->setUsingMouse(true);
+                    sim._mouseFlightInput.suppressed=false;
+                    sim._mouseFlightInput.processed={.35,-.25};
+                    jet->onAsyncKeyPress(&sim,0.f);
+                    advanceIsolatedFlightStep(*jet,0.);
+                    const auto pilot=jet->_engineFG.reactionState().pilot;
+                    report("scripted_mouse_reaction_route",std::abs(pilot.x-.25)<1.e-6 && std::abs(pilot.z-.35)<1.e-6);
+                    sim._mouseFlightInput.suppressed=true;
+                    jet->onAsyncKeyPress(&sim,0.f);
+                    advanceIsolatedFlightStep(*jet,0.);
+                    report("suppressed_mouse_reaction_inhibited",!jet->_engineFG.reactionState().enabled);
+                    sim._mouseFlightInput=oldInput;
+                    jet->setUsingMouse(oldMode);
+                }
+            }
             QString path=recordings[aircraft];
             if (harrierStage1)
             {
@@ -414,6 +474,69 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             sim.endVideoCapture();
             report("offscreen_replay_frame",videoError.isEmpty() && !frame.isNull() &&
                    frame.save(output.filePath(QStringLiteral("HarrierStage2Offscreen.png"))));
+            if (harrierStage5)
+            {
+                QSettings settings(QStringLiteral("FlightSimulator"),QStringLiteral("ReplayVideo"));
+                for (const auto& key:settings.allKeys()) videoPreferences.insert(key,settings.value(key));
+                savedVideoPreferences=true;
+                variant=0;
+                next(12);
+                return;
+            }
+            ended=true; timer.stop(); sim.close(); return;
+        }
+        else if (phase==12)
+        {
+            sim.showVideoExport();
+            auto* dialog=sim._videoDialog.get();
+            if (!dialog) { report("mp4_export_dialog",false); next(14); return; }
+            auto* camera=dialog->findChild<QComboBox*>("replayVideoCamera");
+            auto* size=dialog->findChild<QComboBox*>("replayVideoResolution");
+            auto* width=dialog->findChild<QSpinBox*>("replayVideoWidth");
+            auto* height=dialog->findChild<QSpinBox*>("replayVideoHeight");
+            auto* fps=dialog->findChild<QComboBox*>("replayVideoRate");
+            auto* encoder=dialog->findChild<QComboBox*>("replayVideoEncoder");
+            auto* start=dialog->findChild<QDoubleSpinBox*>("replayVideoStart");
+            auto* stop=dialog->findChild<QDoubleSpinBox*>("replayVideoEnd");
+            auto* destination=dialog->findChild<QLineEdit*>("replayVideoDestination");
+            auto* ffmpeg=dialog->findChild<QLineEdit*>("replayVideoFFmpeg");
+            auto* cockpit=dialog->findChild<QCheckBox*>("replayVideoCockpit");
+            auto* encode=dialog->findChild<QPushButton*>("primary");
+            if (!(camera&&size&&width&&height&&fps&&encoder&&start&&stop&&destination&&ffmpeg&&encode))
+            { report("mp4_export_controls",false); next(14); return; }
+            camera->setCurrentIndex(int(variant==0?WorldSystem::CameraMode::Cockpit:WorldSystem::CameraMode::Chase));
+            size->setCurrentIndex(size->count()-1);
+            width->setValue(960);
+            height->setValue(540);
+            fps->setCurrentIndex(fps->findData(24));
+            encoder->setCurrentIndex(encoder->findData(QStringLiteral("libx264")));
+            start->setValue(.4);
+            stop->setValue(1.4);
+            mp4Path=output.filePath(variant==0?QStringLiteral("Harrier_Cockpit.mp4"):QStringLiteral("Harrier_Exterior.mp4"));
+            destination->setText(mp4Path);
+            emit destination->textEdited(mp4Path);
+            ffmpeg->setText(QStandardPaths::findExecutable(QStringLiteral("ffmpeg")));
+            if (cockpit) cockpit->setChecked(variant==0);
+            encode->click();
+            next(13);
+        }
+        else if (phase==13)
+        {
+            const bool saved=QFileInfo(mp4Path).size()>0;
+            if (!saved && age<45000) return;
+            report(variant==0?"cockpit_mp4_export":"exterior_mp4_export",saved);
+            if (auto* dialog=sim._videoDialog.get())
+            {
+                if (!saved)
+                    if (auto* label=dialog->findChild<QLabel*>("replayVideoStatus"))
+                        qWarning("%s",qPrintable(label->text()));
+                dialog->reject();
+            }
+            if (++variant<2) { next(12); return; }
+            next(14);
+        }
+        else if (phase==14)
+        {
             ended=true; timer.stop(); sim.close(); return;
         }
         else if (phase==5)
@@ -498,5 +621,13 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     });
     timer.start(70);
     const bool ran=sim.run(QStringLiteral("Aerodynamic flow runtime verification"));
+    if (savedVideoPreferences)
+    {
+        QSettings settings(QStringLiteral("FlightSimulator"),QStringLiteral("ReplayVideo"));
+        for (const auto& key:settings.allKeys())
+            if (!videoPreferences.contains(key)) settings.remove(key);
+        for (auto i=videoPreferences.cbegin();i!=videoPreferences.cend();++i)
+            settings.setValue(i.key(),i.value());
+    }
     return ran && ended && passed ? 0 : 1;
 }

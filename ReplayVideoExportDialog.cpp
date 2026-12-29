@@ -115,10 +115,13 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
         return container;
     };
     _destination = new QLineEdit;
+    _destination->setObjectName(QStringLiteral("replayVideoDestination"));
     auto* browse = new QPushButton(tr("Browse…"));
     form->addRow(tr("MP4 file"), row({_destination, browse}));
     _start = new QDoubleSpinBox;
     _end = new QDoubleSpinBox;
+    _start->setObjectName(QStringLiteral("replayVideoStart"));
+    _end->setObjectName(QStringLiteral("replayVideoEnd"));
     for (auto* field : {_start, _end})
     {
         field->setDecimals(6);
@@ -129,11 +132,14 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     _end->setValue(duration);
     form->addRow(tr("Replay start / end"), row({_start, _end}));
     _resolution = new QComboBox;
+    _resolution->setObjectName(QStringLiteral("replayVideoResolution"));
     for (const auto& preset : resolutions)
         _resolution->addItem(tr(preset.label));
     _resolution->setCurrentIndex(std::clamp(settings.value(QStringLiteral("preset"), 0).toInt(), 0, 5));
     _width = new QSpinBox;
     _height = new QSpinBox;
+    _width->setObjectName(QStringLiteral("replayVideoWidth"));
+    _height->setObjectName(QStringLiteral("replayVideoHeight"));
     for (auto* dimension : {_width, _height})
     {
         dimension->setRange(64, 8192);
@@ -145,6 +151,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     form->addRow(tr("Width × height"), row({_width, _height}));
 
     _fps = new QComboBox;
+    _fps->setObjectName(QStringLiteral("replayVideoRate"));
     for (int fps : {24, 25, 30, 50, 60})
         _fps->addItem(tr("%1 fps").arg(fps), fps);
     _fps->setCurrentIndex(std::max(0, _fps->findData(settings.value(QStringLiteral("fps"), 60).toInt())));
@@ -156,6 +163,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     form->addRow(tr("Frame rate / quality"), row({_fps, _quality}));
 
     _camera = new QComboBox;
+    _camera->setObjectName(QStringLiteral("replayVideoCamera"));
     for (int i = 0; i < static_cast<int>(WorldSystem::CameraMode::Count); ++i)
     {
         const auto mode = static_cast<WorldSystem::CameraMode>(i);
@@ -175,6 +183,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     form->addRow(tr("Camera"), _camera);
     form->addRow(tr("Portrait framing"), _framing);
     _cockpit = new QCheckBox(tr("Cockpit instruments"));
+    _cockpit->setObjectName(QStringLiteral("replayVideoCockpit"));
     _info = new QCheckBox(tr("INFO overlay"));
     _cockpit->setChecked(settings.value(QStringLiteral("cockpit"), true).toBool());
     _info->setChecked(settings.value(QStringLiteral("info"), false).toBool());
@@ -194,6 +203,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     auto* audio = new QLabel(tr("Silent video · replay audio is unavailable"));
     form->addRow(tr("Audio"), audio);
     _encoder = new QComboBox;
+    _encoder->setObjectName(QStringLiteral("replayVideoEncoder"));
     _encoder->addItem(tr("Software · H.264 (libx264)"), QStringLiteral("libx264"));
     _encoder->addItem(tr("NVIDIA · H.264 (NVENC)"), QStringLiteral("h264_nvenc"));
     _encoder->addItem(tr("Intel · H.264 (Quick Sync)"), QStringLiteral("h264_qsv"));
@@ -203,6 +213,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
                             "Hardware modes use the closest supported quality control."));
     form->addRow(tr("Encoder"), _encoder);
     _ffmpeg = new QLineEdit(settings.value(QStringLiteral("ffmpeg")).toString());
+    _ffmpeg->setObjectName(QStringLiteral("replayVideoFFmpeg"));
     _ffmpeg->setPlaceholderText(tr("Use ffmpeg from PATH"));
     auto* locate = new QPushButton(tr("Browse…"));
     form->addRow(tr("FFmpeg executable"), row({_ffmpeg, locate}));
@@ -215,6 +226,7 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     _progress = new QProgressBar;
     _progress->setRange(0, 100);
     _status = new QLabel;
+    _status->setObjectName(QStringLiteral("replayVideoStatus"));
     _status->setTextFormat(Qt::PlainText);
     _status->setWordWrap(true);
     layout->addWidget(_progress);
