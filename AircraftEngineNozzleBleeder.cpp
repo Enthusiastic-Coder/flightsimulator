@@ -2,6 +2,7 @@
 #include "AircraftEngineNozzleBleeder.h"
 #include "JSONRigidBody.h"
 #include "AircraftEngineNozzleFeeder.h"
+#include "AerodynamicDiagnostics.h"
 
 AircraftEngineNozzleBleeder::AircraftEngineNozzleBleeder() :
     _pNozzleFeeder(nullptr),
@@ -68,7 +69,11 @@ void AircraftEngineNozzleBleeder::onApplyForce(Particle* p, double dt)
 	}
 
 	pBody->setBodyFrame();
-	applyForce(p, (forceApplied * _currentDirection).toDouble());
+    const auto force=(forceApplied * _currentDirection).toDouble();
+    if (auto* capture=pBody->aerodynamicCapture(); capture && capture->collectFlow && _bThrustPercentage)
+        capture->flow.loads.push_back({static_cast<int>(ForceGroup::LeftEngine),getContactPoint(),force,
+                                       (getContactPoint()-pBody->cg())^force,true});
+	applyForce(p, force);
 }
 
 void AircraftEngineNozzleBleeder::updateNozzleAngle(float dt)

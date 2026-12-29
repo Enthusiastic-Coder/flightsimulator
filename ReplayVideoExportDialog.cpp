@@ -178,7 +178,9 @@ ReplayVideoExportDialog::ReplayVideoExportDialog(QString prefix, double duration
     _info = new QCheckBox(tr("INFO overlay"));
     _cockpit->setChecked(settings.value(QStringLiteral("cockpit"), true).toBool());
     _info->setChecked(settings.value(QStringLiteral("info"), false).toBool());
+    _flow = new QCheckBox(tr("Aerodynamic visualisation (recorded ambient wind)"));
     form->addRow(tr("Overlays"), row({_cockpit, _info}));
+    form->addRow(_flow);
     if (supportsInstrumentOverlays)
     {
         const QString labels[] = {tr("Enlarged PFD"), tr("Enlarged ND"), tr("Enlarged EWD")};
@@ -318,6 +320,7 @@ void ReplayVideoExportDialog::startExport()
     for (int i = 0; i < 3; ++i)
         _options.instrumentOverlays[i] = _instrumentOverlays[i] && _instrumentOverlays[i]->isEnabled() && _instrumentOverlays[i]->isChecked();
     _options.info = _info->isChecked();
+    _options.flow = _flow->isChecked();
     const auto [width, height] = std::pair{_options.size.width(), _options.size.height()};
     if (width % 2 || height % 2 || qint64(width) * height > 8192LL * 4320)
     {

@@ -2,6 +2,9 @@
 #include "AtmospherePersistence.h"
 #include "JSONRigidBody.h"
 #include "AerodynamicDiagnostics.h"
+#include "AirProperties.h"
+#include "GravityForceGenerator.h"
+#include "SpringForceGenerator.h"
 #include "JsonState.h"
 #include <QJsonObject>
 #include <QtLogging>
@@ -33,6 +36,8 @@ JSONRigidBody::JSONRigidBody(std::string sName, JSONRigidBody::Type typeFlags) :
         _sID = sName;
     }
 }
+
+JSONRigidBody::~JSONRigidBody() = default;
 
 void JSONRigidBody::initialiseGeometry()
 {
@@ -240,7 +245,13 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     }
 
     const auto before = AerodynamicCapture::worldWrench(*this);
-    capture->select(aerodynamicGroup(generator), calibrationEngineIndex(generator));
+    auto group=aerodynamicGroup(generator);
+    if (capture->collectFlow && group==ForceGroup::Other)
+    {
+        if (dynamic_cast<const GravityForceGenerator*>(&generator)) group=ForceGroup::Gravity;
+        if (dynamic_cast<const SpringForceGenerator*>(&generator)) group=ForceGroup::Ground;
+    }
+    capture->select(group, calibrationEngineIndex(generator));
     // Shared leaf generators can observe only the owning body's serial force pass.
     struct RestoreObserver
     {
@@ -253,7 +264,11 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     _aerodynamicCaptureBody = this;
     _aerodynamicCapture = capture;
     generator.onApplyForce(this, dt);
-    capture->finishGenerator(AerodynamicCapture::worldWrench(*this) - before, generator.getContactPoint());
+    const auto wrench=AerodynamicCapture::worldWrench(*this)-before;
+    capture->finishGenerator(wrench,generator.getContactPoint());
+    if (capture->collectFlow && capture->flow.loads.size()<512)
+        capture->flow.loads.push_back({static_cast<int>(capture->group()),generator.getContactPoint(),
+                                       toLocalFrame(wrench.force),toLocalFrame(wrench.moment)});
 }
 
 void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
@@ -267,6 +282,21 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         // Resolve using the orientation used to evaluate the loads. Integration
         // updates orientation and may limit the accumulated torque.
         capture->resolveComponents(*this);
+        if (capture->collectFlow)
+        {
+            auto& frame=capture->flow;
+            frame.worldCG=position();
+            frame.bodyToWorld=getOrientation();
+            frame.cg=cg();
+            frame.velocity=velocityBody();
+            frame.rates=angularVelocity();
+            frame.density=AirProperties::Density(Height());
+            if (_atmosphere)
+            {
+                frame.seconds=_atmosphere->seconds();
+                frame.atmosphere=_atmosphere->field();
+            }
+        }
     }
 	update( dt );
     if (capture)
@@ -331,9 +361,55 @@ void JSONRigidBody::onUpdate(double dt)
     setTorque(Vector3D());
     setForce(Vector3D());
     auto* capture = takeAerodynamicCapture();
+    const bool publishNormal=capture!=nullptr;
+    const bool flowRequested=std::exchange(_flowRequested,false);
+    if (flowRequested && !capture)
+    {
+        if (!_flowCapture) _flowCapture=std::make_unique<AerodynamicCapture>();
+        capture=_flowCapture.get();
+    }
+    std::chrono::steady_clock::time_point started;
     if (capture)
+    {
         capture->begin();
+        capture->collectFlow=flowRequested;
+        if (flowRequested)
+        {
+            capture->flowControls=flowControlIdentifiers();
+            capture->flow.panels.clear();
+            capture->flow.loads.clear();
+            started=std::chrono::steady_clock::now();
+        }
+    }
 	onUpdateHelper( _cookedMapList.begin(), dt, capture );
+    if (flowRequested && capture)
+    {
+        auto& frame=capture->flow;
+        frame.totalForce=capture->snapshot.beforeIntegration.force;
+        frame.totalMoment=capture->snapshot.beforeIntegration.moment;
+        for (auto group : {ForceGroup::LeftWing,ForceGroup::RightWing,ForceGroup::LeftTail,ForceGroup::RightTail,
+                           ForceGroup::Fin,ForceGroup::GearDrag,ForceGroup::Parasite})
+        {
+            const auto& load=capture->snapshot.components[static_cast<std::size_t>(group)].wrench;
+            frame.aerodynamicForce+=load.force;
+            frame.aerodynamicMoment+=load.moment;
+        }
+        auto forceResidual=frame.totalForce;
+        auto momentResidual=frame.totalMoment;
+        for (const auto& load : frame.loads)
+            if (!load.resolvedNozzle)
+            {
+                forceResidual-=load.force;
+                momentResidual-=load.moment;
+            }
+        frame.forceResidual=forceResidual;
+        frame.momentResidual=momentResidual;
+        frame.rejected=capture->snapshot.integrationAdjustment.moment.Magnitude()>1;
+        frame.sampleMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+        _flowFrame=std::make_shared<const AeroFlow::Frame>(std::move(frame));
+        capture->flow={};
+        capture->collectFlow=false;
+    }
 	setForce( _totalForceCache );
 	setTorque( _totalTorqueCache );
     _hasCompletedForceStep=true;
@@ -346,7 +422,7 @@ void JSONRigidBody::onUpdate(double dt)
 		_flightRecorder.record( dt );
         _recordedMouseJoystick = {};
 	}
-    if (capture)
+    if (publishNormal)
         publishAerodynamicCapture();
 }
 

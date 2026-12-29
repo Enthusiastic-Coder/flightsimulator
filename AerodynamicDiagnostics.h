@@ -1,6 +1,7 @@
 #pragma once
 
 #include "A320EngineModel.h"
+#include "AeroFlow.h"
 
 #include <array>
 #include <cstddef>
@@ -60,6 +61,7 @@ struct AerodynamicSnapshot
 };
 
 class GSRigidBody;
+class AeroControlSurface;
 class AeroSectionSubElementForceGenerator;
 
 struct SectionAerodynamicSample
@@ -89,6 +91,9 @@ public:
     void finishStep(const GSRigidBody& body);
     AerodynamicSnapshot snapshot;
     bool collectSections = false;
+    bool collectFlow = false;
+    AeroFlow::Frame flow;
+    std::array<const AeroControlSurface*,6> flowControls{};
     std::vector<SectionAerodynamicSample> sections;
     ForceGroup group() const { return _group; }
 

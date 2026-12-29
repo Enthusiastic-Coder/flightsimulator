@@ -85,11 +85,13 @@ public:
 	float getPowerOutput(int engine) override;
     void onInitialise(WorldSystem*pWorldSystem) override;
     void releaseExterior();
+    AircraftExteriorPose exteriorPose();
     TrackerAircraftExterior& exterior() { return _trackerExterior; }
     void releaseGraphics() override { releaseExterior(); }
 
 protected:
 	void setNozzleAngle(float fNozzleAngle);
+    void initialiseMassGeometry();
 
  
 private:
@@ -99,7 +101,7 @@ private:
     void renderMesh(Renderer* renderer, unsigned int shadowMaps) override;
     void hookAdditionalReplayChannels(FlightRecorder& recorder) override;
 
-    AircraftExteriorPose exteriorPose();
+    ForceGroup aerodynamicGroup(const GSForceGenerator&) const override;
     void releaseLegacyExterior();
     TrackerAircraftExterior _trackerExterior{TrackerAircraftExterior::Type::Harrier};
     AircraftObj::Textures _exteriorTextures;

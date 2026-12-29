@@ -19,6 +19,7 @@ public:
     bool transfer(AeroControlSurface& source, AeroControlSurface& destination);
     void rotateNormal( Vector3F & v );
     double incrementalDrag(double dynamicPressure) const;
+    const AeroControlSurface* controlSurface() const { return _pControlSurface; }
     void drawNormalBoundaryLines(GSRigidBody* b, Renderer* r);
 
 private:

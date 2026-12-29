@@ -59,6 +59,9 @@ set(FLIGHTSIM_SOURCES
 	FlightCalibrationPanel.cpp
 	AircraftEngineNozzleBleeder.cpp
 	AircraftEngineNozzleFeeder.cpp
+	AeroFlow.cpp
+	AeroFlowDisplay.cpp
+	AeroFlowPanel.cpp
 	AircraftObjMesh.cpp
 	AirProperties.cpp
 	AoaClData.cpp

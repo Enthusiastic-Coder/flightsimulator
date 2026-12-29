@@ -29,9 +29,11 @@ namespace ReplayLibrary { struct Entry; }
 struct A320TrimCondition;
 struct A320TrimPoint;
 
+class AeroFlowPanel;
 class AerodynamicDiagnosticsWindow final : public QWidget
 {
 public:
+    void showWindTunnel();
     // Pass an empty ID for the currently focused aircraft.
     using Aircraft = std::function<BAAirbus320JSONRigidBody*(const std::string&)>;
     using ApplyTrim = std::function<QString(const A320TrimCondition&, const A320TrimPoint&, bool)>;
@@ -57,6 +59,7 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    AeroFlowPanel* _flowPage=nullptr;
     void poll();
     void updatePolling();
     void buildOverview();

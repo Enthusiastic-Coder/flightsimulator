@@ -1,0 +1,34 @@
+#pragma once
+
+#include "AeroFlow.h"
+#include "TrackerAircraftExterior.h"
+
+#include <QString>
+#include <memory>
+#include <optional>
+
+class JSONRigidBody;
+
+namespace AeroFlow
+{
+struct TunnelResult
+{
+    std::shared_ptr<const Frame> frame;
+    AircraftExteriorPose exterior;
+    QString issue;
+};
+
+class Tunnel
+{
+public:
+    Tunnel();
+    ~Tunnel();
+    TunnelResult evaluate(const Condition&);
+private:
+    struct State;
+    std::unique_ptr<State> _state;
+};
+
+std::optional<Condition> conditionFromAircraft(JSONRigidBody&);
+std::shared_ptr<const Frame> ambientFrame(const JSONRigidBody&,const Weather&);
+}

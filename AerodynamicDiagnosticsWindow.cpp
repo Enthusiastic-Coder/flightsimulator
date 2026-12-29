@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "AeroFlowPanel.h"
 #include "A320CalibrationPanel.h"
 #include "FlightCalibrationPanel.h"
 #include "AircraftMassProperties.h"
@@ -492,6 +493,8 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     calibration->addTab(new FlightCalibrationPanel(FlightCalibration::Aircraft::SR22, recordings, _simulator), QStringLiteral("SR22"));
     _tabs->addTab(calibration, tr("Flight Calibration"));
     buildAtmosphere();
+    _flowPage=new AeroFlowPanel(_simulator,_tabs);
+    _tabs->addTab(_flowPage,tr("Wind Tunnel"));
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         _simulator.setGpuPerformanceEnabled(isVisible() && index == Performance);
         refreshActiveTab();
@@ -813,7 +816,8 @@ void AerodynamicDiagnosticsWindow::buildControls()
         {tr("Alt+R"), tr("Open the Recording Library. Also available as PLAYBACK.")},
         {tr("Left click or drag · replay"), tr("Seek on the timeline. Panel buttons play or pause, jump to either end, skip five seconds or change playback speed.")},
         {keyText(diagnostics), tr("Open or focus diagnostics from the simulator. Press again in diagnostics to hide it.")},
-        {tr("Esc"), tr("Release aircraft mouse control when active. Otherwise, close the simulator window.")},
+        {keyText(windTunnel, windTunnelModifiers), tr("Toggle the isolated Wind Tunnel.")},
+        {tr("Esc"), tr("Exit the Wind Tunnel or release aircraft mouse control when active. Otherwise, close the simulator window.")},
     });
     bindings(tr("Environment and rendering"), {
         {keyText(landingLights), tr("Toggle the A320 landing lights. The LAND LIGHTS switch does the same.")},
@@ -1320,7 +1324,7 @@ void AerodynamicDiagnosticsWindow::refreshPerformance()
         tr("  Aircraft exteriors"), tr("  Other vehicles"), tr("  Main ocean surface"), tr("  Runway and aircraft lights"),
         tr("  Clouds"), tr("  Particles and decals"), tr("  GL state and setup"), tr("Cockpit (inclusive)"),
         tr("  Instrument updates"), tr("UI (inclusive)"), tr("  Enlarged instrument quads"), tr("  Unclassified scene"),
-        tr("  Cockpit composition (exclusive)"), tr("  Other UI (exclusive)")
+        tr("  Cockpit composition (exclusive)"), tr("  Other UI (exclusive)"), tr("  Aerodynamic flow")
     };
     static_assert(std::size(stages) == FramePerformance::StageCount);
     int timingRow = 6;
@@ -1329,6 +1333,7 @@ void AerodynamicDiagnosticsWindow::refreshPerformance()
     };
     for (int stage = FramePerformance::Scene; stage <= FramePerformance::GlState; ++stage)
         addStage(static_cast<FramePerformance::Stage>(stage));
+    addStage(FramePerformance::AerodynamicFlow);
     addStage(FramePerformance::SceneRemainder);
     addStage(FramePerformance::Cockpit);
     addStage(FramePerformance::InstrumentUpdate);
@@ -2920,4 +2925,13 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         rows<<tr("Spoiler %1 target / actual (deg)     %2 / %3").arg(i+1)
                 .arg(number(aircraft->spoilerTarget(i)),number(aircraft->spoilerAngle(i)));
     _fbwTelemetry->setText(rows.join(QLatin1Char('\n')));
+}
+
+void AerodynamicDiagnosticsWindow::showWindTunnel()
+{
+    _tabs->setCurrentWidget(_flowPage);
+    show();
+    raise();
+    activateWindow();
+    _flowPage->activate();
 }

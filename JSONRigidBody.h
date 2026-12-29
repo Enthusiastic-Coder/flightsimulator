@@ -1,5 +1,7 @@
 #pragma once
 
+namespace AeroFlow { struct Frame; }
+
 #include <QJsonObject>
 
 #include "GSRigidBody.h"
@@ -54,7 +56,7 @@ public:
 	
 	JSONRigidBody(std::string sName, JSONRigidBody::Type typeFlags = JSONRigidBody::Type::NORMAL );
 
-	virtual ~JSONRigidBody() = default;
+	virtual ~JSONRigidBody();
 
 	bool typeMask(Type t);
 	std::string getID();
@@ -175,6 +177,18 @@ public:
 
 protected:
     friend class WorldSystem;
+public:
+    // Requested and consumed on the simulator owner thread. Published data owns
+    // all its values and survives an aircraft or scenery change.
+    void requestFlowFrame() { _flowRequested=true; }
+    const std::shared_ptr<const AeroFlow::Frame>& flowFrame() const { return _flowFrame; }
+    void clearFlowFrame() { _flowRequested=false; _flowFrame.reset(); }
+private:
+    bool _flowRequested=false;
+    std::unique_ptr<AerodynamicCapture> _flowCapture;
+    std::shared_ptr<const AeroFlow::Frame> _flowFrame;
+protected:
+    virtual std::array<const AeroControlSurface*,6> flowControlIdentifiers() const { return {}; }
     virtual AerodynamicCapture* takeAerodynamicCapture() { return nullptr; }
     virtual ForceGroup aerodynamicGroup(const GSForceGenerator&) const;
     virtual int calibrationEngineIndex(const GSForceGenerator&) const { return -1; }

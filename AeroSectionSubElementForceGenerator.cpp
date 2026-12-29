@@ -102,7 +102,11 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     auto* wing = parent()->parent()->parent();
     // Wing wake is actual air motion in body axes, so subtract it from the
     // surface velocity. The local angular-velocity term remains in that velocity.
-    const auto wake = wing->inducedAirflow(getContactPoint());
+    auto* capture=pBody->aerodynamicCapture();
+    const bool collectFlow=capture && capture->collectFlow;
+    Vector3D downwash, slipstream;
+    const auto wake = wing->inducedAirflow(getContactPoint(),collectFlow ? &downwash : nullptr,
+                                          collectFlow ? &slipstream : nullptr);
     velocityTotalLocal -= wake;
 
 	Vector3D velUnit = velocityTotalLocal.Unit();
@@ -190,12 +194,67 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
     const auto momentAxis = (chordwise ^ normal).Unit();
     const auto intrinsic = fDynamicPressureArea * getChord() * cm * momentAxis;
     pBody->setTorque(pBody->getTorque() + intrinsic);
-    if (auto* capture = pBody->aerodynamicCapture())
+    if (capture)
     {
         capture->addPanel(*pBody, getContactPoint(), intrinsic, wake, dArea, fAoa,
                           aerodynamicForce * liftNormal.Unit(), aerodynamicForce * dragUnit,
                           dArea * std::abs(normal.y), fDynamicPressureArea, dragUnit,
                           profileDrag, inducedDrag, controlDrag);
+        if (capture->collectFlow)
+        {
+            AeroFlow::Panel panel;
+            panel.id=static_cast<unsigned>(capture->flow.panels.size());
+            panel.group=static_cast<int>(capture->group());
+            panel.position=getContactPoint();
+            for (int i=0;i<4;++i) panel.corners[i]=getBoundary(i).toDouble();
+            panel.chord=chordwise;
+            panel.normal=normal;
+            panel.pointVelocity=pBody->getTotalBodyVelocity(panel.position);
+            panel.ambient=panel.pointVelocity-(velocityTotalLocal+wake);
+            panel.relative=velocityTotalLocal;
+            panel.downwash=downwash;
+            panel.slipstream=slipstream;
+            panel.lift=fForce*liftNormal;
+            panel.drag=(profileDrag+inducedDrag+controlDrag)*dragUnit;
+            panel.intrinsic=intrinsic;
+            panel.armMoment=(panel.position-pBody->cg())^aerodynamicForce;
+            panel.area=dArea;
+            panel.span=span();
+            panel.aoa=fAoa;
+            panel.beta=trueSpeed>0 ? RadiansToDegrees(std::asin(std::clamp(velUnit.x,-1.,1.))) : 0;
+            panel.q=dynamicPressure;
+            panel.cl=cl; panel.cd=cd; panel.cm=cm;
+            panel.spoilerLiftLoss=spoiler.liftLoss;
+            panel.spoilerPressureDrag=fDynamicPressureArea*spoiler.profileCd;
+            for (auto* boundary : _controlSurfaceBoundaries)
+            {
+                if (auto* control=boundary->controlSurface())
+                {
+                    panel.moving=true;
+                    const double deflection=control->getDeflection();
+                    const auto& controls=capture->flowControls;
+                    const auto id=std::find(controls.begin(),controls.end(),control);
+                    // Some strips overlap multiple boundaries. Prefer the identified
+                    // A380 aileron, then report the greatest absolute deflection.
+                    // The boundary container's pointer order can vary by process.
+                    if (id!=controls.end())
+                    {
+                        const auto surface=int(id-controls.begin());
+                        if (panel.surface<0 || surface<panel.surface)
+                        {
+                            panel.surface=surface;
+                            panel.deflection=deflection;
+                        }
+                    }
+                    else if (panel.surface<0 &&
+                             (std::abs(deflection)>std::abs(panel.deflection) ||
+                              (std::abs(deflection)==std::abs(panel.deflection) && deflection>panel.deflection)))
+                        panel.deflection=deflection;
+                }
+            }
+            if (capture->flow.panels.size()<12000)
+                capture->flow.panels.push_back(panel);
+        }
         if (capture->collectSections)
             capture->sections.push_back({this,capture->group(),velocityTotalLocal,wake,aerodynamicForce,intrinsic,
                 (getContactPoint() - pBody->cg()) ^ aerodynamicForce, fAoa, fVelSpdSoundRatio, dynamicPressure,

@@ -7,6 +7,8 @@
 #include "ReplayVideoExportDialog.h"
 
 #include "WorldSystem.h"
+#include "VirtualWindTunnel.h"
+#include "AeroFlowDisplay.h"
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLTexture>
@@ -64,6 +66,15 @@ class QtSimulatorWindow : public QtGameLoop
 {
 public:
     void toggleFlightRecording();
+    AeroFlow::Mode flowMode() const { return _flowMode; }
+    void setFlowMode(AeroFlow::Mode mode);
+    void setFlowOptions(const AeroFlow::Options& options);
+    void setTunnelPreview(AeroFlow::Aircraft aircraft,const AeroFlow::TunnelResult& result);
+    void flowView(int view) { _flowView.setView(view); update(); }
+    void selectFlowPanel(int index) { _flowView.selectPanel(index); update(); }
+    const AeroFlow::Statistics& flowStatistics() const { return _flowView.statistics(); }
+    std::optional<AeroFlow::Condition> copyFlowCondition();
+    std::shared_ptr<const AeroFlow::Frame> displayedFlowFrame() const { return _shownFlow; }
     const Weather& atmosphere() const { return _WorldSystem.atmosphere(); }
     void configureAtmosphere(const Atmosphere::Settings& settings);
     Atmosphere::Settings manualWxWind() const;
@@ -267,6 +278,18 @@ private:
     std::unique_ptr<ReplayVideoExportDialog> _videoDialog;
     QSize _videoViewport;
 
+    void syncFlowRequest(JSONRigidBody*);
+    void renderLiveFlow(JSONRigidBody*);
+    AeroFlow::Mode _flowMode=AeroFlow::Mode::Off;
+    AeroFlow::Options _flowOptions;
+    AeroFlow::Display _flowView;
+    AeroFlow::TunnelResult _flowPreview;
+    AeroFlow::Aircraft _flowAircraft=AeroFlow::Aircraft::A320;
+    std::shared_ptr<const AeroFlow::Frame> _shownFlow;
+    JSONRigidBody* _flowFocus=nullptr;
+    double _flowLastRequest=-1;
+    bool _flowWasRunning=false;
+    QPointF _flowDrag;
     Airport _airport = Airport::EGLL;
     struct GibraltarGraphics
     {

@@ -34,10 +34,14 @@ public:
     Vector3D inducedAirflow() const { return _inducedAirflow ? _inducedAirflow() : Vector3D(); }
     using LocalAirflow = std::function<Vector3D(const Vector3D&)>;
     void setLocalAirflow(LocalAirflow airflow) { _localAirflow=std::move(airflow); }
-    Vector3D inducedAirflow(const Vector3D& point) const
+    Vector3D inducedAirflow(const Vector3D& point, Vector3D* downwash=nullptr, Vector3D* slipstream=nullptr) const
     {
         const auto wake=inducedAirflow();
-        return _localAirflow ? wake+_localAirflow(point) : wake;
+        if (downwash) *downwash=wake;
+        if (!_localAirflow) return wake;
+        const auto local=_localAirflow(point);
+        if (slipstream) *slipstream=local;
+        return wake+local;
     }
 
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;

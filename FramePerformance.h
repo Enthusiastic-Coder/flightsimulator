@@ -16,7 +16,7 @@ public:
     enum Stage {
         Scene, Sky, Environment, ReplayEffects, AircraftPreparation, Reflection, Shadows, Terrain,
         Pavement, Scenery, Aircraft, Vehicles, Ocean, Lighting, Clouds, Particles, GlState,
-        Cockpit, InstrumentUpdate, Ui, InstrumentOverlays, SceneRemainder, CockpitComposition, UiRemainder, StageCount
+        Cockpit, InstrumentUpdate, Ui, InstrumentOverlays, SceneRemainder, CockpitComposition, UiRemainder, AerodynamicFlow, StageCount
     };
     using Timings = std::array<std::optional<double>, StageCount>;
     struct Sample

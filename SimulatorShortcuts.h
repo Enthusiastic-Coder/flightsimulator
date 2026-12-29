@@ -5,6 +5,8 @@
 namespace SimulatorShortcuts
 {
 inline constexpr Qt::Key diagnostics = Qt::Key_F11;
+inline constexpr Qt::Key windTunnel = Qt::Key_W;
+inline constexpr auto windTunnelModifiers = Qt::ControlModifier | Qt::ShiftModifier;
 inline constexpr Qt::Key csvRecord = Qt::Key_R;
 inline constexpr Qt::KeyboardModifier csvModifier = Qt::ControlModifier;
 inline constexpr Qt::Key landingLights = Qt::Key_F12;

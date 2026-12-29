@@ -151,6 +151,12 @@ struct QtSimulatorWindow::ApproachResetJob
 
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+
+        e->accept();
+        return;
+    }
     if (benchmarkRunning())
         return;
     if (_relativeMouseBody && e->button() == Qt::MiddleButton)
@@ -240,6 +246,13 @@ void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 
 void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 {
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+        _flowView.zoom(std::exp(e->angleDelta().y()/940.));
+        update();
+        e->accept();
+        return;
+    }
     if (benchmarkRunning())
         return;
     if (mouseOverInstrumentControls(e->position()))
@@ -261,6 +274,16 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
 
 void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
 {
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+        const QPointF movement=e->position()-_flowDrag;
+        _flowDrag=e->position();
+        if (e->buttons() & Qt::LeftButton) _flowView.orbit(-movement.x()*.35,movement.y()*.35);
+        if (e->buttons() & Qt::RightButton) _flowView.pan(-movement.x()*.002,movement.y()*.002);
+        if (e->buttons()) update();
+        e->accept();
+        return;
+    }
     if (benchmarkRunning())
         return;
     if (_relativeMouseBody)
@@ -596,6 +619,12 @@ void QtSimulatorWindow::showApproachStatus(const QString& message)
 
 void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
 {
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+        _flowDrag=e->position();
+        e->accept();
+        return;
+    }
     if (benchmarkRunning())
         return;
     if (_relativeMouseBody && e->button() == Qt::MiddleButton)
@@ -1191,6 +1220,10 @@ bool QtSimulatorWindow::loadAirportScene(Airport airport)
     if (airport == Airport::EGLL)
         _gibraltarGraphics.reset();
     _flightEffects.clear();
+    _flowFocus=nullptr;
+    _flowLastRequest=-1;
+    _shownFlow.reset();
+    _flowView.reset();
     _trackerAircraft.clear();
     _sr22 = nullptr;
     _harrier = nullptr;
@@ -1416,6 +1449,7 @@ void QtSimulatorWindow::onUnInitialise()
 
 void QtSimulatorWindow::releaseGraphics()
 {
+    _flowView.release();
     releaseRelativeMouse();
     _renderer->releaseProgram();
     _renderer->unBindTexture();
@@ -1666,6 +1700,18 @@ void QtSimulatorWindow::toggleMemoryReplay()
 void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
 {
     const int key = e->key();
+    if (key==SimulatorShortcuts::windTunnel && e->modifiers()==SimulatorShortcuts::windTunnelModifiers && !e->isAutoRepeat())
+    {
+        if (_flowMode==AeroFlow::Mode::Tunnel) setFlowMode(AeroFlow::Mode::Off);
+        else
+        {
+            setFlowMode(AeroFlow::Mode::Tunnel);
+            aerodynamicWindow().showWindTunnel();
+        }
+        return;
+    }
+    if (_flowMode==AeroFlow::Mode::Tunnel && key!=SimulatorShortcuts::diagnostics)
+        return;
     if (benchmarkRunning() && key != SimulatorShortcuts::diagnostics)
         return;
     if (key == SimulatorShortcuts::csvRecord)
@@ -1884,7 +1930,10 @@ void QtSimulatorWindow::onUpdate()
         return;
     }
 
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+        return;
     JSONRigidBody *focus = _WorldSystem.focusedRigidBody();
+    if (_flowMode==AeroFlow::Mode::Live) syncFlowRequest(focus);
     refreshAtmosphericWeather();
     if (_playbackPanelBody && (_playbackPanelBody != focus || focus->getState() != JSONRigidBody::STATE::PLAYBACK
         || !QGuiApplication::mouseButtons().testFlag(Qt::LeftButton)))
@@ -2671,6 +2720,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     }
 
     RenderScene();
+    if ((_videoCapture && _videoCapture->options.flow) || (!_videoCapture && _flowMode==AeroFlow::Mode::Live))
+        renderLiveFlow(cameraBody);
 
     FramePerformance::Scope lightingState(performance, FramePerformance::GlState);
     GLboolean writeDepth;
@@ -2754,6 +2805,28 @@ void QtSimulatorWindow::onRender()
     GetScreenDims(cx, cy);
     if (cx <= 0 || cy <= 0)
         return;
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+        _renderer->setPerformance(_performance.detailed() ? &_performance : nullptr);
+        _performance.recordView(QStringLiteral("Wind Tunnel"),{cx,cy},{cx,cy},{},devicePixelRatio(),{},
+                                redrawIntervalMilliseconds(),format().swapInterval());
+        _performance.beginGpuFrame();
+        if (_flowPreview.frame)
+        {
+            FramePerformance::Scope timing(_renderer->performance(),FramePerformance::AerodynamicFlow);
+            _flowView.preview(*_renderer,*_flowPreview.frame,_flowAircraft,_flowPreview.exterior,_flowOptions,cx,cy);
+            if (_flowView.previewLoading() || _flowOptions.animateTunnel)
+                QTimer::singleShot(25,this,[this]{update();});
+        }
+        else
+        {
+            glClearColor(.038f,.062f,.087f,1);
+            glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        }
+        _performance.endFrame();
+        _renderer->setPerformance(nullptr);
+        return;
+    }
     _renderer->setPerformance(_performance.detailed() ? &_performance : nullptr);
     const auto frame = qScopeGuard([this] {
         _performance.endFrame();
@@ -3011,6 +3084,7 @@ void QtSimulatorWindow::seekPlayback(JSONRigidBody& body, double seconds)
 {
     if (!body.seekPlayback(seconds))
         return;
+    if (_flowMode!=AeroFlow::Mode::Off || (_videoCapture && _videoCapture->options.flow)) _flowView.reset();
     _airbusDisplays.invalidate();
 
     _flightEffects.resetReplay();
@@ -4381,6 +4455,11 @@ void QtSimulatorWindow::releaseRelativeMouse()
 
 bool QtSimulatorWindow::handleEscape()
 {
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+    {
+        setFlowMode(AeroFlow::Mode::Off);
+        return true;
+    }
     if (benchmarkRunning())
     {
         cancelPerformanceBenchmark();
@@ -4649,4 +4728,86 @@ void QtSimulatorWindow::OnRenderSkyBox()
     glDepthMask(GL_TRUE);
     if (culling)
         glEnable(GL_CULL_FACE);
+}
+
+void QtSimulatorWindow::setFlowMode(AeroFlow::Mode mode)
+{
+    if (mode==_flowMode || _videoCapture || benchmarkRunning())
+        return;
+    if (_flowMode==AeroFlow::Mode::Tunnel)
+        setRunning(_flowWasRunning);
+    if (mode==AeroFlow::Mode::Tunnel)
+    {
+        _flowWasRunning=isRunning();
+        releaseRelativeMouse();
+        releaseInstrumentOverlays();
+        setRunning(false);
+    }
+    if (_flowFocus)
+        _flowFocus->clearFlowFrame();
+    _flowFocus=nullptr;
+    _flowLastRequest=-1;
+    _shownFlow.reset();
+    _flowMode=mode;
+    _flowView.reset();
+    update();
+}
+
+void QtSimulatorWindow::setFlowOptions(const AeroFlow::Options& options)
+{
+    _flowOptions=options;
+    _flowView.reset();
+    update();
+}
+
+void QtSimulatorWindow::setTunnelPreview(AeroFlow::Aircraft aircraft,const AeroFlow::TunnelResult& result)
+{
+    _flowAircraft=aircraft;
+    _flowPreview=result;
+    _flowView.reset();
+    update();
+}
+
+std::optional<AeroFlow::Condition> QtSimulatorWindow::copyFlowCondition()
+{
+    if (auto* body=_WorldSystem.focusedRigidBody()) return AeroFlow::conditionFromAircraft(*body);
+    return {};
+}
+
+void QtSimulatorWindow::syncFlowRequest(JSONRigidBody* focus)
+{
+    if (_flowFocus!=focus)
+    {
+        if (_flowFocus) _flowFocus->clearFlowFrame();
+        _flowFocus=focus;
+        _flowLastRequest=-1;
+        _flowView.reset();
+    }
+    if (!focus || focus->getState()==JSONRigidBody::STATE::PLAYBACK || !activeMouseJoystickProfile())
+        return;
+    const double now=atmosphere().seconds();
+    if (_flowLastRequest<0 || now-_flowLastRequest>=.99/AeroFlow::updateRate(_flowOptions.quality))
+    {
+        focus->requestFlowFrame();
+        _flowLastRequest=now;
+    }
+}
+
+void QtSimulatorWindow::renderLiveFlow(JSONRigidBody* body)
+{
+    if (!body) return;
+    std::optional<AeroFlow::Aircraft> aircraft;
+    if (dynamic_cast<BAAirbus320JSONRigidBody*>(body)) aircraft=AeroFlow::Aircraft::A320;
+    else if (dynamic_cast<BAAirbus380JSONRigidBody*>(body)) aircraft=AeroFlow::Aircraft::A380;
+    else if (dynamic_cast<SR22RigidBody*>(body)) aircraft=AeroFlow::Aircraft::SR22;
+    else if (dynamic_cast<HarrierJSONRigidBody*>(body)) aircraft=AeroFlow::Aircraft::Harrier;
+    if (!aircraft) { _shownFlow.reset(); return; }
+    const bool replay=body->getState()==JSONRigidBody::STATE::PLAYBACK;
+    const auto captured=replay ? nullptr : body->flowFrame();
+    _shownFlow=captured ? captured : AeroFlow::ambientFrame(*body,atmosphere());
+    auto options=_flowOptions;
+    if (replay)
+        options.layers&=AeroFlow::Streams|AeroFlow::Particles|AeroFlow::Axes;
+    FramePerformance::Scope timing(_renderer->performance(),FramePerformance::AerodynamicFlow);
+    _flowView.draw(*_renderer,*_shownFlow,*aircraft,options,false);
 }

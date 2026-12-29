@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "AerodynamicDiagnostics.h"
 #include "QtKeyState.h"
 #include "HarrierRigidBody.h"
 #include "AirProperties.h"
@@ -79,13 +80,17 @@ HarrierJSONRigidBody::HarrierJSONRigidBody(std::string name) :
 	setMass(8000);
 }
 
-void HarrierJSONRigidBody::initialiseGeometry()
+void HarrierJSONRigidBody::initialiseMassGeometry()
 {
     // The 8,000 kg body properties match both the original text mesh and its
     // deployed binary cache, including the legacy 3x inertia factor.
     setCG(Vector3F(-0.0216314923f, 1.9121238f, 0.0547661632f).toDouble());
     setInertiaMatrix(physicalInertia().toDouble());
+}
 
+void HarrierJSONRigidBody::initialiseGeometry()
+{
+    initialiseMassGeometry();
     const QDir root(QString::fromStdString(getPath()));
     const auto resolve = [&root](const QString& name) {
         const auto path = root.absoluteFilePath(name);
@@ -1008,3 +1013,14 @@ void HarrierJSONRigidBody::addForceGenerators()
 	}
 }
 
+
+ForceGroup HarrierJSONRigidBody::aerodynamicGroup(const GSForceGenerator& generator) const
+{
+    if (&generator==&_left_wing) return ForceGroup::LeftWing;
+    if (&generator==&_right_wing) return ForceGroup::RightWing;
+    if (&generator==&_left_tail_wing) return ForceGroup::LeftTail;
+    if (&generator==&_right_tail_wing) return ForceGroup::RightTail;
+    if (&generator==&_vertical_tail) return ForceGroup::Fin;
+    if (&generator==&_engineFG) return ForceGroup::LeftEngine;
+    return JSONRigidBody::aerodynamicGroup(generator);
+}

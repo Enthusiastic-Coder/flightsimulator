@@ -901,6 +901,11 @@ bool TrackerAircraftExterior::isLoading() const
     return _state->pending.valid();
 }
 
+bool TrackerAircraftExterior::loading() const
+{
+    return _state->pending.valid();
+}
+
 bool TrackerAircraftExterior::hasModel() const
 {
     return _state->active != nullptr;

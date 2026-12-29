@@ -66,6 +66,7 @@ public:
     std::optional<std::array<AircraftSpotlight, 2>> landingSpotlights() const;
     bool isLoading() const;
     bool hasModel() const;
+    bool loading() const;
     void release();
     std::string diagnosticLabel(bool includeWhenHidden = false) const;
     double projectionDiameter() const;

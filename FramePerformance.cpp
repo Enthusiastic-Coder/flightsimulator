@@ -42,6 +42,8 @@ void deriveExclusiveTimings(FramePerformance::Timings& times)
         times[remainder] = std::max(0.0, *times[parent] - classified);
     };
     subtract(P::Scene, P::Sky, P::GlState, P::SceneRemainder);
+    if (times[P::SceneRemainder] && times[P::AerodynamicFlow])
+        times[P::SceneRemainder] = std::max(0.,*times[P::SceneRemainder]-*times[P::AerodynamicFlow]);
     subtract(P::Cockpit, P::InstrumentUpdate, P::InstrumentUpdate, P::CockpitComposition);
     subtract(P::Ui, P::InstrumentOverlays, P::InstrumentOverlays, P::UiRemainder);
 }
@@ -66,7 +68,7 @@ const char* FramePerformance::stageName(Stage stage)
         "static_airport_scenery", "aircraft_exteriors", "other_vehicles", "main_ocean",
         "runway_aircraft_lights", "clouds", "particles_decals", "scene_gl_state",
         "cockpit_inclusive", "instrument_updates", "ui_inclusive", "instrument_overlays", "scene_unclassified",
-        "cockpit_composition_exclusive", "ui_without_overlay_quads"
+        "cockpit_composition_exclusive", "ui_without_overlay_quads", "aerodynamic_flow"
     };
     return names[stage];
 }

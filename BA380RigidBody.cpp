@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "AerodynamicDiagnostics.h"
 #include "AirProperties.h"
 #include "A380HighLiftAerodynamics.h"
 #include "AeroSectionElementForceGenerator.h"
@@ -1407,3 +1408,22 @@ void BAAirbus380JSONRigidBody::addForceGenerators(const std::string& calibration
 
 /////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+std::array<const AeroControlSurface*,6> BAAirbus380JSONRigidBody::flowControlIdentifiers() const
+{
+    std::array<const AeroControlSurface*,6> result{};
+    std::copy(_ailerons.begin(),_ailerons.end(),result.begin());
+    return result;
+}
+
+ForceGroup BAAirbus380JSONRigidBody::aerodynamicGroup(const GSForceGenerator& generator) const
+{
+    if (&generator==&_left_wing) return ForceGroup::LeftWing;
+    if (&generator==&_right_wing) return ForceGroup::RightWing;
+    if (&generator==&_left_tail_wing) return ForceGroup::LeftTail;
+    if (&generator==&_right_tail_wing) return ForceGroup::RightTail;
+    if (&generator==&_vertical_tail) return ForceGroup::Fin;
+    for (std::size_t i=0;i<4;++i)
+        if (&generator==&_engine[i]) return i<2 ? ForceGroup::LeftEngine : ForceGroup::RightEngine;
+    return JSONRigidBody::aerodynamicGroup(generator);
+}

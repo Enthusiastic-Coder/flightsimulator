@@ -73,6 +73,8 @@ public:
     };
     std::array<AileronState,6> aileronStates();
     AeroControlSurface* aileron(std::size_t index) const { return _ailerons[index]; }
+    std::array<const AeroControlSurface*,6> flowControlIdentifiers() const override;
+    ForceGroup aerodynamicGroup(const GSForceGenerator&) const override;
     bool hasSixAilerons() const { return _ailerons[1]!=nullptr; }
     void commandLinkedAilerons(float left,float right,float tolerance=0,bool immediate=false);
 

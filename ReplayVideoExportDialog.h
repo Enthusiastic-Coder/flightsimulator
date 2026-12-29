@@ -30,7 +30,7 @@ struct ReplayVideoOptions
     WorldSystem::CameraMode camera = WorldSystem::CameraMode::Chase;
     bool mix = false;
     Framing framing = Framing::Native;
-    bool cockpit = true, info = false;
+    bool cockpit = true, info = false, flow = false;
     std::array<bool, 3> instrumentOverlays{};
 };
 
@@ -70,7 +70,7 @@ private:
     QComboBox *_framing = nullptr, *_encoder = nullptr;
     QSpinBox *_width = nullptr, *_height = nullptr;
     QDoubleSpinBox *_start = nullptr, *_end = nullptr;
-    QCheckBox *_cockpit = nullptr, *_info = nullptr;
+    QCheckBox *_cockpit = nullptr, *_info = nullptr, *_flow = nullptr;
     std::array<QCheckBox*, 3> _instrumentOverlays{};
     QLabel* _status = nullptr;
     QProgressBar* _progress = nullptr;

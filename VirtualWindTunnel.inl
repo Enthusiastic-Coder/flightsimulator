@@ -1,0 +1,268 @@
+#include "VirtualWindTunnel.h"
+
+namespace AeroFlow
+{
+namespace
+{
+FlightCalibration::Aircraft calibrationAircraft(Aircraft type)
+{
+    switch (type)
+    {
+    case Aircraft::A320: return FlightCalibration::Aircraft::A320;
+    case Aircraft::A380: return FlightCalibration::Aircraft::A380;
+    default: return FlightCalibration::Aircraft::SR22;
+    }
+}
+
+class TunnelHarrier final : public HarrierJSONRigidBody
+{
+public:
+    TunnelHarrier() : HarrierJSONRigidBody("Harrier:Harrier_EGLL")
+    {
+        initialiseMassGeometry();
+        onInitialise(&world);
+    }
+
+    void configure(const Condition& c)
+    {
+        airFlapIncr(c.configuration);
+        const float nozzle=static_cast<float>(c.nozzle);
+        const double flap=c.overrideSurfaces ? c.flap : c.configuration==0 ? 5. :
+            25.+(c.configuration==2 && c.speed/knot<165 ? 37*std::clamp((c.nozzle-25)/25,0.,1.) : 0.);
+        setNozzleAngle(nozzle);
+        for (auto* n : {&_leftEngineFrontBleed,&_rightEngineFrontBleed,&_leftEngineBackBleed,&_rightEngineBackBleed})
+            n->setPitch(-nozzle);
+        for (auto* wing : {&_left_wing,&_right_wing})
+            setSurface(*this,wing->element(1)->controlSurfaceN(0),flap,true);
+        const Surfaces surfaces{_left_tail_wing.controlSurface0(),_right_tail_wing.controlSurface0(),
+            _left_wing.element(0)->controlSurfaceN(0),_right_wing.element(0)->controlSurfaceN(0),
+            _vertical_tail.element(0)->controlSurfaceN(0),nullptr,nullptr};
+        command(*this,surfaces,Controls{0,c.elevator,c.aileron,c.rudder},true);
+        setPower(static_cast<float>(c.throttle));
+        _engineFG.initialiseFlightSpools(*this);
+    }
+    IsolatedTerrain world;
+};
+
+AircraftExteriorPose poseFor(JSONRigidBody& body)
+{
+    if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(&body)) return airbus->exteriorPose();
+    if (auto* cirrus=dynamic_cast<SR22RigidBody*>(&body)) return cirrus->exteriorPose();
+    if (auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(&body)) return harrier->exteriorPose();
+    return {};
+}
+
+bool supported(const Condition& c)
+{
+    const double values[]={c.speed,c.height,c.alpha,c.beta,c.mass,c.heading,c.throttle,c.elevator,c.trim,c.aileron,
+        c.rudder,c.spoilerLeft,c.spoilerRight,c.nozzle,c.flap,c.slat,c.wind,c.from,c.vertical,c.turbulence,
+        c.gust,c.gustDuration,c.gustPropagation,c.seconds};
+    return std::all_of(std::begin(values),std::end(values),[](double x){return std::isfinite(x);}) &&
+        std::all_of(c.ailerons.begin(),c.ailerons.end(),[](double x){return std::isfinite(x)&&std::abs(x)<=25;}) &&
+        finite(c.rates) && c.rates.Magnitude()<=3 &&
+        c.height>=100 && c.height<=15000 && c.speed>=0 &&
+        c.speed<.95*AirProperties::SpeedOfSound(c.height,0) &&
+        std::abs(c.alpha)<=45 && std::abs(c.beta)<=40 && c.throttle>=0 && c.throttle<=100 &&
+        std::abs(c.elevator)<=25 && std::abs(c.trim)<=17 && std::abs(c.aileron)<=25 && std::abs(c.rudder)<=30 &&
+        c.flap>=0 && c.flap<=62 && c.slat>=0 && c.slat<=30 && c.nozzle>=0 && c.nozzle<=100 &&
+        c.spoilerLeft>=0 && c.spoilerLeft<=1 && c.spoilerRight>=0 && c.spoilerRight<=1 &&
+        c.wind>=0 && c.wind<=180 && std::abs(c.vertical)<=30 && c.turbulence>=0 && c.turbulence<=15 &&
+        c.gust>=0 && c.gust<=60 && c.gustDuration>=.1 && c.gustDuration<=120 &&
+        c.gustPropagation>=0 && c.gustPropagation<=80 && c.seconds>=0 && c.seconds<=10000;
+}
+}
+
+struct Tunnel::State
+{
+    std::optional<Aircraft> selected;
+    std::unique_ptr<TestAirframe> standard;
+    std::unique_ptr<TunnelHarrier> harrier;
+    Vector3D nominalCG;
+};
+
+Tunnel::Tunnel() : _state(std::make_unique<State>()) {}
+Tunnel::~Tunnel() = default;
+
+TunnelResult Tunnel::evaluate(const Condition& input)
+{
+    TunnelResult result;
+    if (!supported(input))
+    {
+        result.issue=QStringLiteral("Condition outside the supported diagnostic range.");
+        return result;
+    }
+    auto& state=*_state;
+    const bool isHarrier=input.aircraft==Aircraft::Harrier;
+    const auto type=calibrationAircraft(input.aircraft);
+    if (state.selected!=input.aircraft)
+    {
+        state.standard.reset();
+        state.harrier.reset();
+        state.selected=input.aircraft;
+        if (isHarrier) state.harrier=std::make_unique<TunnelHarrier>();
+        else state.standard=create(type);
+        if (isHarrier || (state.standard && state.standard->ready()))
+            state.nominalCG=isHarrier ? state.harrier->cg() : state.standard->body().cg();
+    }
+    if (!isHarrier && (!state.standard || !state.standard->ready()))
+    {
+        result.issue=QStringLiteral("Aircraft force geometry unavailable.");
+        return result;
+    }
+    auto& body=isHarrier ? static_cast<JSONRigidBody&>(*state.harrier) : state.standard->body();
+    auto& atmosphere=isHarrier ? state.harrier->world.atmosphere() : state.standard->testAtmosphere();
+    const int configurations=isHarrier ? 3 : int(profile(type).configurations.size());
+    const double mass=input.mass>0 ? input.mass : isHarrier ? 8000 : profile(type).runtimeMass;
+    if (input.configuration<0 || input.configuration>=configurations ||
+        (isHarrier ? (mass<7000 || mass>11000) : (mass<profile(type).minimumMass || mass>profile(type).maximumMass)))
+    {
+        result.issue=QStringLiteral("Mass or configuration out of range for this aircraft.");
+        return result;
+    }
+    const GPSLocation position(testOrigin,static_cast<float>(input.height));
+    body.reset();
+    body.setCG(state.nominalCG);
+    if (!isHarrier && input.cgPreset)
+    {
+        const auto model=type==FlightCalibration::Aircraft::A320 ? MassProperties::Aircraft::A320 :
+            type==FlightCalibration::Aircraft::A380 ? MassProperties::Aircraft::A380 : MassProperties::Aircraft::SR22;
+        const auto loading=MassProperties::loading(model,mass,input.cgPreset<0 ? MassProperties::Distribution::Forward :
+                                                                                MassProperties::Distribution::Aft);
+        if (!loading.state)
+        {
+            result.issue=QStringLiteral("The selected loading preset cannot represent this mass.");
+            return result;
+        }
+        body.setCG(loading.state->cg);
+    }
+    atmosphere=Weather{};
+    Atmosphere::Settings weather;
+    weather.source=Atmosphere::Source::Manual;
+    weather.layerCount=1;
+    weather.layers[0]={0,Atmosphere::fromMeteorological(input.from,input.wind,input.vertical)};
+    weather.turbulenceRms=input.turbulence;
+    weather.gust={Atmosphere::fromMeteorological(input.from,input.gust),2,input.gustDuration,input.gustPropagation};
+    atmosphere.field().configure(weather,position,0);
+    atmosphere.advance(input.seconds);
+    A320TrimCondition condition;
+    condition.massKg=mass; condition.altitudeM=input.height; condition.tasMps=input.speed;
+    condition.gearDown=input.gearDown || input.aircraft==Aircraft::SR22 || isHarrier;
+    A320TrimPoint point;
+    point.aoaDeg=input.alpha; point.pitchDeg=input.alpha; point.throttlePercent=input.throttle;
+    // Wind velocity is included once, so the requested TAS and angles describe
+    // the air-relative condition at the CG, independently of the wind setting.
+    setPose(body,condition,point,position,input.heading,atmosphere.windVelocityWorld(position.position()),
+            {input.beta,input.rates});
+    if (isHarrier)
+        state.harrier->configure(input);
+    else
+    {
+        configureCondition(condition,type,input.configuration);
+        if (input.overrideSurfaces)
+        {
+            condition.flapDeg=input.flap;
+            condition.slatDeg=input.aircraft==Aircraft::SR22 ? 0 : input.slat;
+        }
+        if (!state.standard->configure(condition,input.throttle))
+        {
+            result.issue=QStringLiteral("Aircraft configuration rejected by the production adapter.");
+            return result;
+        }
+        Controls commands{input.trim,input.elevator,input.aileron,input.rudder};
+        if (input.aircraft==Aircraft::A380 && input.independentAilerons) commands.individualAilerons=input.ailerons;
+        state.standard->applyControls(commands,true);
+        if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(&body))
+            for (std::size_t i=0;i<airbus->spoilerCount();++i)
+                FlightCalibrationAccess::setSpoilerTest(*airbus,i,i<airbus->spoilerCount()/2 ? input.spoilerLeft : input.spoilerRight,true);
+    }
+    body.requestFlowFrame();
+    advanceIsolatedFlightStep(body,0.);
+    result.frame=body.flowFrame();
+    result.exterior=poseFor(body);
+    if (!result.frame || !finite(result.frame->totalForce) || !finite(result.frame->totalMoment) ||
+        result.frame->rejected)
+    {
+        result.frame.reset();
+        result.issue=QStringLiteral("Production force evaluation returned an invalid or limited diagnostic point.");
+    }
+    return result;
+}
+
+std::shared_ptr<const Frame> ambientFrame(const JSONRigidBody& body,const Weather& weather)
+{
+    auto frame=std::make_shared<Frame>();
+    frame->cg=body.cg();
+    frame->worldCG=body.position();
+    frame->bodyToWorld=body.getOrientation();
+    frame->velocity=body.toLocalFrame(body.velocity());
+    frame->rates=body.angularVelocity();
+    frame->density=AirProperties::Density(body.Height());
+    frame->recorded=body.getState()==JSONRigidBody::STATE::PLAYBACK;
+    if (frame->recorded)
+    {
+        const auto recorded=body.instrumentWindWorld();
+        frame->ambientAvailable=recorded.has_value();
+        frame->recordedAmbient=recorded.value_or(Vector3D{});
+        frame->seconds=body.recordedAtmosphereSeconds();
+    }
+    else
+    {
+        frame->atmosphere=weather.field();
+        frame->seconds=weather.seconds();
+    }
+    return frame;
+}
+
+std::optional<Condition> conditionFromAircraft(JSONRigidBody& body)
+{
+    auto pose=poseFor(body);
+    Condition c;
+    if (auto* a=dynamic_cast<BAAirbus320JSONRigidBody*>(&body))
+    {
+        c.aircraft=Aircraft::A320;
+        c.configuration=a->highLiftState().configuration;
+    }
+    else if (auto* a=dynamic_cast<BAAirbus380JSONRigidBody*>(&body))
+    {
+        c.aircraft=Aircraft::A380;
+        c.configuration=a->highLiftState().configuration;
+        c.ailerons={pose.a380Ailerons[0],pose.a380Ailerons[1],pose.a380Ailerons[2],pose.a380Ailerons[3],pose.a380Ailerons[4],pose.a380Ailerons[5]};
+        c.independentAilerons=a->hasSixAilerons();
+    }
+    else if (auto* cirrus=dynamic_cast<SR22RigidBody*>(&body))
+    {
+        c.aircraft=Aircraft::SR22;
+        c.configuration=cirrus->flapDetent(body.getState()==JSONRigidBody::STATE::PLAYBACK);
+        c.trim=cirrus->manualTrim();
+    }
+    else if (auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(&body))
+    {
+        c.aircraft=Aircraft::Harrier;
+        c.configuration=harrier->flapDetent();
+        c.nozzle=harrier->nozzleDegrees(body.getState()==JSONRigidBody::STATE::PLAYBACK);
+    }
+    else return {};
+    AerodynamicSnapshot motion;
+    readMotion(body,motion);
+    c.speed=motion.tas; c.height=std::max(100.,motion.altitude);
+    c.alpha=std::clamp(motion.aoa,-45.,45.); c.beta=std::clamp(motion.sideslip,-40.,40.);
+    c.rates=motion.rates; c.mass=motion.mass; c.heading=motion.attitudeDeg.z;
+    c.throttle=body.getPower(0);
+    c.gearDown=pose.gear>.5;
+    c.elevator=pose.elevatorLeft;
+    if (c.aircraft==Aircraft::A320 || c.aircraft==Aircraft::A380)
+        c.trim=pose.stabiliserLeft;
+    c.aileron=pose.aileronLeft;
+    c.rudder=pose.rudder;
+    c.overrideSurfaces=true;
+    c.flap=std::max(0.f,pose.flapLeft); c.slat=std::max(0.f,pose.slatLeft);
+    if (const auto wind=body.instrumentWindWorld())
+    {
+        const auto local=Atmosphere::toGeographic(body.position(),*wind);
+        c.wind=std::hypot(local.x,local.z)/Atmosphere::metresPerSecondPerKnot;
+        c.from=RadiansToDegrees(std::atan2(-local.x,local.z));
+        c.vertical=local.y;
+    }
+    return c;
+}
+}
