@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QScrollArea>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -44,6 +45,8 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool harrierStage3=recordings.contains(QStringLiteral("--harrier-stage3-visual"));
     const bool harrierStage4=recordings.contains(QStringLiteral("--harrier-stage4-visual"));
     const bool harrierStage5=recordings.contains(QStringLiteral("--harrier-stage5-visual"));
+    const bool harrierStage6=recordings.contains(QStringLiteral("--harrier-stage6-visual"));
+    const bool harrierBenchmark=recordings.contains(QStringLiteral("--harrier-stage6-benchmark"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
     const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
                                  "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown",
@@ -56,7 +59,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     QElapsedTimer elapsed;
     elapsed.start();
     qint64 phaseStart=0;
-    int aircraft=harrierStage1?3:0, phase=0, variant=0, videoIndex=0, legacy=4;
+    int aircraft=harrierStage1 || harrierBenchmark ? 3 : 0, phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
     QString videoError;
     QString mp4Path;
@@ -383,6 +386,60 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     jet->onAsyncKeyPress(&sim,0.f);
                     advanceIsolatedFlightStep(*jet,0.);
                     report("suppressed_mouse_reaction_inhibited",!jet->_engineFG.reactionState().enabled);
+                    if (harrierStage6)
+                    {
+                        auto* modes=f11.findChild<QComboBox*>("harrierAssistanceMode");
+                        auto* manage=f11.findChild<QCheckBox*>("harrierThrustManagement");
+                        auto* reset=f11.findChild<QPushButton*>("harrierAssistanceReset");
+                        report("F11_assistance_controls",modes && manage && reset && modes->currentIndex()==0);
+                        if (modes && manage && reset)
+                        {
+                            using HarrierAssistance::Mode;
+                            modes->setCurrentIndex(int(Mode::Rate));
+                            report("F11_rate_mode_selected",jet->_engineFG.assistanceMode==Mode::Rate);
+                            modes->setCurrentIndex(int(Mode::Attitude));
+                            manage->setChecked(true);
+                            reset->click();
+                            jet->setWorldFrame();
+                            jet->setVelocity({});
+                            jet->setAngularVelocity(0,0,0);
+                            jet->GSRigidBody::update(0);
+                            sim._mouseFlightInput.suppressed=false;
+                            sim._mouseFlightInput.processed={};
+                            jet->onAsyncKeyPress(&sim,0.f);
+                            advanceIsolatedFlightStep(*jet,1./60.);
+                            const auto captured=jet->_engineFG.reactionState().assistance;
+                            report("mouse_neutral_attitude_capture",captured.captured && captured.error.Magnitude()<.01 &&
+                                   captured.managementBlend>0 && jet->_engineFG.assistanceMode==Mode::Attitude);
+                            sim._mouseFlightInput.processed={.35,-.25};
+                            jet->onAsyncKeyPress(&sim,0.f);
+                            advanceIsolatedFlightStep(*jet,1./60.);
+                            const auto active=jet->_engineFG.reactionState().assistance;
+                            report("mouse_attitude_manual_takeover",active.commandedRate.x>0 &&
+                                   active.commandedRate.z<0 && active.neutral.x==0 && active.neutral.z==0);
+                            sim._mouseFlightInput.processed={};
+                            jet->onAsyncKeyPress(&sim,0.f);
+                            advanceIsolatedFlightStep(*jet,1./60.);
+                            report("mouse_attitude_reference_recapture",
+                                   std::abs(jet->_engineFG.reactionState().assistance.error.x)<1.e-9);
+                            f11.show();
+                            auto* assistance=f11.findChild<QLabel*>("harrierAssistanceStatus");
+                            for (auto* scroll:f11.findChildren<QScrollArea*>())
+                                if (assistance && scroll->isVisible() && scroll->isAncestorOf(modes))
+                                    scroll->ensureWidgetVisible(assistance);
+                            report("F11_assistance_screenshot",assistance &&
+                                   assistance->text().contains(QStringLiteral("Vertical support")) &&
+                                   f11.grab().save(output.filePath("Harrier_F11_Assistance.png")));
+                            QFocusEvent focusLost(QEvent::FocusOut);
+                            QCoreApplication::sendEvent(&sim,&focusLost);
+                            sim._mouseFlightInput.suppressed=true;
+                            jet->onAsyncKeyPress(&sim,0.f);
+                            advanceIsolatedFlightStep(*jet,1./60.);
+                            report("focus_loss_resets_assistance",!jet->_engineFG.reactionState().assistance.captured &&
+                                   !jet->_engineFG.reactionState().enabled);
+                            f11.hide();
+                        }
+                    }
                     sim._mouseFlightInput=oldInput;
                     jet->setUsingMouse(oldMode);
                 }
@@ -421,6 +478,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             if (harrierStage1)
             {
                 auto* jet=dynamic_cast<HarrierJSONRigidBody*>(body);
+                if (harrierStage6 && jet)
+                {
+                    jet->setReactionPilotInput({1,1,1},true);
+                    const auto& controller=jet->_engineFG.reactionState().assistance;
+                    report("replay_assistance_inactive",!controller.captured && controller.blend==0.);
+                }
                 report("replay_nozzle_pose",jet && std::abs(jet->exteriorPose().nozzleAngle-jet->nozzleDegrees(true))<1.e-5 &&
                     shot("_ReplayExterior"));
                 sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Cockpit);
@@ -559,8 +622,8 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         }
         else if (phase==4 && !capturing && !draining)
         {
-            const auto setting=variant%7;
-            const bool moving=variant>=7;
+            const auto setting=harrierBenchmark ? 0 : variant%7;
+            const bool moving=harrierBenchmark ? variant%2!=0 : variant>=7;
             options.layers=setting==1?Lift|Drag|Thrust:setting==5?Particles:setting==6?Streams|Particles|Axes:Streams;
             options.quality=setting==2?Quality::Low:setting==4?Quality::High:Quality::Medium;
             options.animateTunnel=false;
@@ -576,7 +639,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         }
         else if (phase==6 && age>800)
         {
-            body->setPlaybackPaused(variant<7);
+            body->setPlaybackPaused(harrierBenchmark ? variant%2==0 : variant<7);
             sim.performanceCapture().startCapture();
             capturing=true;
             next(4);
@@ -594,8 +657,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             const auto frames=sim.performanceCapture().takeCapture();
             report("performance_capture",frames.size()>5 && FramePerformance::saveCapture(frames,path,error));
             draining=false;
-            if (++variant<14) return;
+            if (++variant<(harrierBenchmark?6:14)) return;
             sim.setFlowMode(Mode::Off);
+            if (harrierBenchmark) { next(14); return; }
             if (++aircraft<4) { next(0); return; }
             next(7);
         }

@@ -3165,3 +3165,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "tests/HarrierStage3Calibration.inl"
 #include "tests/HarrierStage4Calibration.inl"
 #include "tests/HarrierStage5Calibration.inl"
+#include "tests/HarrierStage6Calibration.inl"
