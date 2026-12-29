@@ -49,6 +49,13 @@ protected:
 	float getCurrentThrust(Particle* p);
 	void updateRotorVelPos(double dt);
     double advanceTurbofan(GSRigidBody& body, double dt);
+    struct TurbofanInverse
+    {
+        const TurbofanDynamics::Profile* profile=nullptr;
+        double available=0, ratedN1=0, idleN1=0;
+        double throttle(double requiredThrust) const;
+    };
+    TurbofanInverse estimateTurbofanInverse(const GSRigidBody& body);
 
 private:
     const TurbofanDynamics::Profile* engineProfile() const;

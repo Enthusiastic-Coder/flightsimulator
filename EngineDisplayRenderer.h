@@ -3,6 +3,7 @@
 #include <array>
 #include <optional>
 #include <QRectF>
+#include <QString>
 
 class QPainter;
 
@@ -27,9 +28,12 @@ struct EngineDisplaySet
     Layout layout = Layout::AirbusTwin;
     std::array<EngineDisplayReading, 4> values{};
     int nozzleTenths = 0;
+    QString assistance;
+    bool assistanceLimited=false;
     bool operator==(const EngineDisplaySet& other) const
     {
-        return layout == other.layout && values == other.values && nozzleTenths == other.nozzleTenths;
+        return layout == other.layout && values == other.values && nozzleTenths == other.nozzleTenths &&
+            assistance==other.assistance && assistanceLimited==other.assistanceLimited;
     }
     bool operator!=(const EngineDisplaySet& other) const { return !(*this == other); }
 };

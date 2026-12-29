@@ -142,6 +142,11 @@ private:
     QComboBox* _harrierAssistanceMode = nullptr;
     QCheckBox* _harrierThrustManagement = nullptr;
     QPushButton* _harrierAssistanceReset = nullptr;
+    QWidget* _harrierHoverPanel = nullptr;
+    QLabel* _harrierHoverStatus = nullptr;
+    QDoubleSpinBox *_harrierVerticalTarget=nullptr, *_harrierAltitudeTarget=nullptr, *_harrierDescentRate=nullptr;
+    QCheckBox *_harrierPositionHold=nullptr, *_harrierLandingArmed=nullptr;
+    QPushButton *_harrierCaptureHover=nullptr, *_harrierCancelLanding=nullptr;
     QTableWidget* _harrierReactionJets = nullptr;
     QDoubleSpinBox* _harrierNozzleCommand = nullptr;
     QPushButton* _harrierNozzleApply = nullptr;

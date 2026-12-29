@@ -239,7 +239,10 @@ void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
     if (focus && focus->isUsingMouse() && activeMouseJoystickProfile())
         _mouseNeutralBody = focus;
     if (auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(focus))
+    {
         harrier->_engineFG.resetAssistance();
+        harrier->_engineFG.suspendHover();
+    }
     if (auto* audi = dynamic_cast<AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
         if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
             audi->clearDriveInput();
@@ -2045,7 +2048,10 @@ void QtSimulatorWindow::onUpdate()
     else
     {
         if (_harrier)
+        {
             _harrier->_engineFG.resetAssistance();
+            _harrier->_engineFG.suspendHover();
+        }
         sampleMouseFlightInput();
     }
 
@@ -3499,6 +3505,28 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
         if (playback && spool.recorded)
             throttle.command = qRound(spool.throttlePercent);
         engines->nozzleTenths = qRound(harrier->nozzleDegrees(playback) * 10);
+        if (!playback)
+        {
+            const auto& feeder=harrier->_engineFG;
+            const auto& hover=feeder.hoverState();
+            using HarrierHover::Mode;
+            using HarrierHover::Status;
+            if (feeder.hoverSettings.mode!=Mode::Off || hover.drivingThrottle)
+            {
+                const auto mode=hover.activeMode;
+                const auto caption=mode==Mode::VerticalSpeed?tr("V/S HOLD"):
+                    mode==Mode::Altitude?tr("ALT HOLD"):mode==Mode::Hover?tr("HOVER"):
+                    mode==Mode::Landing?tr("VERT LAND"):hover.status==Status::Touchdown?tr("TOUCHDOWN"):
+                    hover.status==Status::Manual?tr("OVERRIDE"):tr("HOVER ARMED");
+                engines->assistance=caption+(hover.drivingThrottle?tr(" · AUTO THR"):tr(" · MANUAL"));
+                engines->assistanceLimited=hover.status!=Status::Active;
+                if (hover.status==Status::Limited)
+                    engines->assistance+=tr(" · LIMITED");
+            }
+            else if (feeder.reactionState().assistance.blend>0.)
+                engines->assistance=feeder.assistanceMode==HarrierAssistance::Mode::Attitude?
+                    tr("ATT HOLD · MANUAL"):tr("RATE · MANUAL");
+        }
         highLift = HighLiftDisplayReading{engine.available ? harrier->flapDetent() : -1,
             qRound(harrier->flapDegrees() * 10), 0, 0, 0, false};
     }

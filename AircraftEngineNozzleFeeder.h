@@ -3,6 +3,7 @@
 #include "AircraftEngineForceGenerator.h"
 #include "HarrierReactionControl.h"
 #include "HarrierAssistance.h"
+#include "HarrierHover.h"
 
 class AircraftEngineNozzleBleeder;
 
@@ -27,6 +28,11 @@ public:
     void resetAssistance() { _controller.reset(); }
     HarrierAssistance::Mode assistanceMode=HarrierAssistance::Mode::Stage5;
     bool manageReactionBudget=false;
+    HarrierHover::Settings hoverSettings;
+    const HarrierHover::Output& hoverState() const { return _hover.output(); }
+    void resetHover() { _hover.reset(); }
+    void suspendHover() { _hover.suspend(); }
+    void clearAssistanceForReplay();
 
 	void attachBleeder(AircraftEngineNozzleBleeder* bleeder);
 	float availableThrust();
@@ -40,6 +46,8 @@ protected:
 
 private:
     void prepareReaction(GSRigidBody& body,double dt);
+    void prepareHover(GSRigidBody& body,double dt);
+    Vector3D mainDirection();
 	float _fThrustLeft;
 	bool _bBleedOn;
 	float _fEnergy;
@@ -49,4 +57,5 @@ private:
     bool _reactionEnabled=false;
     ReactionState _reactionState;
     HarrierAssistance::Controller _controller;
+    HarrierHover::Controller _hover;
 };

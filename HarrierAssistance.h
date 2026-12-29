@@ -49,7 +49,7 @@ public:
     const Output& output() const { return _output; }
 
     const Output& step(Mode mode,bool manage,bool available,QuarternionD attitude,
-                       const Vector3D& rates,const Vector3D& pilot,double dt)
+                       const Vector3D& rates,const Vector3D& pilot,double dt,const QuarternionD* outerReference=nullptr)
     {
         const double norm=attitude.Magnitude();
         if (!std::isfinite(norm) || norm<.5 || !finite(rates) || !finite(pilot) || !std::isfinite(dt))
@@ -71,6 +71,11 @@ public:
         const bool hold=mode==Mode::Attitude && available;
         _holdBlend=available ? approach(_holdBlend,hold) : 0.;
         const bool retain=available && (hold || _holdBlend>0.);
+        if (retain && outerReference)
+        {
+            _output.reference=*outerReference;
+            _output.captured=true;
+        }
         auto error=retain && _output.captured ? rotationError(attitude,_output.reference) : Vector3D{};
         const auto pilotMix=[](double p) {
             const double u=std::clamp((std::abs(p)-.05)/.05,0.,1.);

@@ -601,6 +601,7 @@ void HarrierJSONRigidBody::update(double dt)
 void HarrierJSONRigidBody::reset()
 {
     setReactionPilotInput({},false);
+    _engineFG.resetHover();
     JSONRigidBody::reset();
     _flapDetent = 0;
     for (auto* wing : {&_left_wing, &_right_wing})
@@ -609,6 +610,42 @@ void HarrierJSONRigidBody::reset()
         flap->setDeflection(5);
         hydraulics().setDeflection(flap, 5);
     }
+}
+
+HarrierHover::Ground HarrierJSONRigidBody::hoverGroundState()
+{
+    HarrierHover::Ground ground;
+    auto* world=_engineFG.getWorld();
+    ground.valid=world!=nullptr;
+    ground.clearance=1.e9;
+    AeroWheelSpringForceGenerator* wheels[]{&_front_wheel,&_middle_wheel,&_left_wheel,&_right_wheel};
+    for (std::size_t i=0;i<std::size(wheels);++i)
+    {
+        auto& wheel=*wheels[i];
+        auto& spring=wheel.spring();
+        const bool calibrated=spring.usesAircraftWheelContact();
+        const auto patch=calibrated?spring.aircraftUnloadedPoint(wheel.getContactPoint()):
+                                    spring.separatorPosition(wheel.getContactPoint());
+        const double load=calibrated?spring.aircraftContact().normal:spring.springForce();
+        if (spring.isGroundContact() && std::isfinite(load) && load>50.)
+        {
+            ground.loads[i]=load;
+            ++ground.contacts;
+        }
+        HeightData surface;
+        if (!world || !world->getHeightFromPosition(toNonLocalTranslateFrame(patch),surface) ||
+            !std::isfinite(surface.Height()) || surface.Velocity().Magnitude()>.2 ||
+            (QVRotate(surface.qNormal().toDouble(),Vector3D(0,1,0))).y<.99)
+        {
+            ground.valid=false;
+            continue;
+        }
+        ground.clearance=std::min(ground.clearance,double(surface.Height())+
+                                  (calibrated?AircraftWheel::legacyHeightBias:0.));
+    }
+    if (!ground.valid)
+        ground.clearance=0;
+    return ground;
 }
 
 bool HarrierJSONRigidBody::initialiseForwardApproach(const GPSLocation& position, double heading, double flightPathDeg)
@@ -683,8 +720,12 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
 
 void HarrierJSONRigidBody::setReactionPilotInput(const Vector3F& pilot,bool enabled)
 {
-    _engineFG.setReactionInput(pilot,enabled && getState()!=STATE::PLAYBACK);
-    if (!enabled)
+    const bool playback=getState()==STATE::PLAYBACK;
+    if (playback)
+        _engineFG.clearAssistanceForReplay();
+    else
+        _engineFG.setReactionInput(pilot,enabled);
+    if (!enabled || playback)
         for (auto* jet:{&_leftWingBleed,&_rightWingBleed,&_frontPitchBleed,&_rearPitchBleed,&_rearYawBleed})
             jet->setDw({});
 }

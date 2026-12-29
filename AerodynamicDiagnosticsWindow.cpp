@@ -659,11 +659,14 @@ void AerodynamicDiagnosticsWindow::buildForces()
 void AerodynamicDiagnosticsWindow::buildEngines()
 {
     auto* root = page(_tabs, tr("Engines"));
+    root->setSizeConstraint(QLayout::SetMinimumSize);
     auto* panel = section(root, tr("Engine state"));
     _engineStatus = heading({}, panel);
     _engineTable = table(panel, {tr("Engine"), tr("Lever (%)"), tr("Target N1 (%)"), tr("N1 (%)"), tr("N2 (%)"),
         tr("N3 (%)"), tr("RPM"), tr("Thrust (kN)"), tr("Mx (kN·m)")}, 4, 95, 96);
     note(tr("Pitch moment comes from the live A320 aerodynamic snapshot. An em dash indicates unavailable or inapplicable data."), panel);
+    auto* hover=section(root,tr("Harrier Hover Assistance"));
+    _harrierHoverPanel=hover->parentWidget();
     auto* propulsion=section(root,tr("Harrier propulsion"));
     _harrierPropulsionPanel=propulsion->parentWidget();
     _harrierPropulsionStatus=note({},propulsion);
@@ -700,7 +703,8 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     _harrierAssistanceMode=new QComboBox;
     _harrierAssistanceMode->setObjectName("harrierAssistanceMode");
     _harrierAssistanceMode->setAccessibleName(tr("Harrier assistance mode"));
-    _harrierAssistanceMode->addItems({tr("Stage 5"),tr("Rate Stabilisation"),tr("Attitude Hold")});
+    _harrierAssistanceMode->addItems({tr("Stage 5"),tr("Rate Stabilisation"),tr("Attitude Hold"),
+        tr("Vertical Speed Hold"),tr("Altitude Hold"),tr("Hover Assistance"),tr("Vertical Landing")});
     _harrierThrustManagement=new QCheckBox(tr("Manage main-nozzle thrust budget"));
     _harrierThrustManagement->setObjectName("harrierThrustManagement");
     _harrierAssistanceReset=new QPushButton(tr("Reset assistance state"));
@@ -718,7 +722,13 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     };
     connect(_harrierAssistanceMode,&QComboBox::currentIndexChanged,this,[this,liveHarrier](int mode) {
         if (auto* harrier=liveHarrier(); harrier && mode>=0)
-            harrier->_engineFG.assistanceMode=HarrierAssistance::Mode(mode);
+        {
+            auto& feeder=harrier->_engineFG;
+            feeder.assistanceMode=HarrierAssistance::Mode(std::min(mode,2));
+            feeder.hoverSettings.mode=HarrierHover::Mode(std::max(0,mode-2));
+            if (mode!=6)
+                feeder.hoverSettings.landingArmed=false;
+        }
         refreshEngines();
     });
     connect(_harrierThrustManagement,&QCheckBox::toggled,this,[liveHarrier](bool enabled) {
@@ -727,9 +737,76 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     });
     connect(_harrierAssistanceReset,&QPushButton::clicked,this,[liveHarrier] {
         if (auto* harrier=liveHarrier())
+        {
             harrier->_engineFG.resetAssistance();
+            harrier->_engineFG.resetHover();
+            harrier->_engineFG.hoverSettings.altitude.reset();
+        }
+    });
+    auto* hoverControls=new QHBoxLayout;
+    hover->addLayout(hoverControls);
+    const auto target=[&](QString title,const char* name,double low,double high,QString suffix,double value) {
+        hoverControls->addWidget(new QLabel(title));
+        auto* spin=new QDoubleSpinBox;
+        spin->setObjectName(name);
+        spin->setRange(low,high);
+        spin->setSuffix(suffix);
+        spin->setValue(value);
+        hoverControls->addWidget(spin);
+        return spin;
+    };
+    _harrierVerticalTarget=target(tr("Vertical speed"),"harrierVerticalTarget",-1.5,1.5,tr(" m/s"),0);
+    _harrierAltitudeTarget=target(tr("Altitude MSL"),"harrierAltitudeTarget",-100,6000,tr(" m"),0);
+    _harrierDescentRate=target(tr("Landing descent"),"harrierDescentRate",.25,1.,tr(" m/s"),.5);
+    auto* hoverActions=new QHBoxLayout;
+    hover->addLayout(hoverActions);
+    _harrierPositionHold=new QCheckBox(tr("Position hold"));
+    _harrierPositionHold->setObjectName("harrierPositionHold");
+    _harrierLandingArmed=new QCheckBox(tr("Arm landing descent"));
+    _harrierLandingArmed->setObjectName("harrierLandingArmed");
+    _harrierCaptureHover=new QPushButton(tr("Capture current position and altitude"));
+    _harrierCaptureHover->setObjectName("harrierCaptureHover");
+    _harrierCancelLanding=new QPushButton(tr("Cancel landing"));
+    _harrierCancelLanding->setObjectName("harrierCancelLanding");
+    hoverActions->addWidget(_harrierPositionHold);
+    hoverActions->addWidget(_harrierLandingArmed);
+    hoverActions->addWidget(_harrierCaptureHover);
+    hoverActions->addWidget(_harrierCancelLanding);
+    hoverActions->addStretch();
+    _harrierHoverStatus=note({},hover);
+    _harrierHoverStatus->setObjectName("harrierHoverStatus");
+    _harrierHoverStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    for (auto* reading:{_harrierPropulsionStatus,_harrierReactionStatus,_harrierAssistanceStatus,_harrierHoverStatus})
+        reading->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Minimum);
+    connect(_harrierVerticalTarget,&QDoubleSpinBox::valueChanged,this,[liveHarrier](double value) {
+        if (auto* jet=liveHarrier()) jet->_engineFG.hoverSettings.verticalSpeed=value;
+    });
+    connect(_harrierAltitudeTarget,&QDoubleSpinBox::valueChanged,this,[liveHarrier](double value) {
+        if (auto* jet=liveHarrier()) jet->_engineFG.hoverSettings.altitude=value;
+    });
+    connect(_harrierDescentRate,&QDoubleSpinBox::valueChanged,this,[liveHarrier](double value) {
+        if (auto* jet=liveHarrier()) jet->_engineFG.hoverSettings.descentSpeed=value;
+    });
+    connect(_harrierPositionHold,&QCheckBox::toggled,this,[liveHarrier](bool value) {
+        if (auto* jet=liveHarrier()) jet->_engineFG.hoverSettings.positionHold=value;
+    });
+    connect(_harrierLandingArmed,&QCheckBox::toggled,this,[liveHarrier](bool value) {
+        if (auto* jet=liveHarrier(); jet && jet->_engineFG.hoverSettings.mode==HarrierHover::Mode::Landing)
+            jet->_engineFG.hoverSettings.landingArmed=value;
+    });
+    connect(_harrierCaptureHover,&QPushButton::clicked,this,[liveHarrier] {
+        if (auto* jet=liveHarrier())
+        {
+            jet->_engineFG.hoverSettings.altitude.reset();
+            jet->_engineFG.suspendHover();
+        }
+    });
+    connect(_harrierCancelLanding,&QPushButton::clicked,this,[this,liveHarrier] {
+        if (auto* jet=liveHarrier(); jet && jet->_engineFG.hoverSettings.mode==HarrierHover::Mode::Landing)
+            _harrierAssistanceMode->setCurrentIndex(2);
     });
     _harrierPropulsionPanel->hide();
+    _harrierHoverPanel->hide();
     root->addStretch();
 }
 
@@ -1984,6 +2061,8 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
     const bool replay = body && body->getState() == JSONRigidBody::STATE::PLAYBACK;
     auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(body);
     _harrierPropulsionPanel->setVisible(harrier!=nullptr);
+    if (!harrier)
+        _harrierHoverPanel->hide();
     QString name;
     int count = 0;
     const auto spoolRow = [&](int index, const TurbofanDynamics::State& state, bool n3, bool proxy = false,
@@ -2033,12 +2112,35 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
         _harrierReactionJets->setVisible(!replay);
         {
             const QSignalBlocker modeBlocker(_harrierAssistanceMode), budgetBlocker(_harrierThrustManagement);
-            const auto mode=harrier->_engineFG.assistanceMode;
-            _harrierAssistanceMode->setCurrentIndex(int(mode));
+            const auto& feeder=harrier->_engineFG;
+            const auto mode=feeder.assistanceMode;
+            const auto& settings=feeder.hoverSettings;
+            const auto& hover=feeder.hoverState();
+            const bool selected=settings.mode!=HarrierHover::Mode::Off;
+            const bool landing=settings.mode==HarrierHover::Mode::Landing;
+            _harrierAssistanceMode->setCurrentIndex(selected?2+int(settings.mode):int(mode));
             _harrierAssistanceMode->setEnabled(!replay);
-            _harrierThrustManagement->setChecked(harrier->_engineFG.manageReactionBudget);
-            _harrierThrustManagement->setEnabled(!replay && mode!=HarrierAssistance::Mode::Stage5);
+            _harrierThrustManagement->setChecked(selected || feeder.manageReactionBudget);
+            _harrierThrustManagement->setEnabled(!replay && !selected && mode!=HarrierAssistance::Mode::Stage5);
             _harrierAssistanceReset->setEnabled(!replay);
+            _harrierHoverPanel->setVisible(selected || replay || hover.drivingThrottle);
+            const QSignalBlocker verticalBlock(_harrierVerticalTarget), altitudeBlock(_harrierAltitudeTarget),
+                descentBlock(_harrierDescentRate), positionBlock(_harrierPositionHold), landingBlock(_harrierLandingArmed);
+            _harrierVerticalTarget->setEnabled(!replay && settings.mode==HarrierHover::Mode::VerticalSpeed);
+            _harrierVerticalTarget->setValue(settings.verticalSpeed);
+            _harrierAltitudeTarget->setEnabled(!replay && (settings.mode==HarrierHover::Mode::Altitude ||
+                                                           settings.mode==HarrierHover::Mode::Hover));
+            if (!_harrierAltitudeTarget->hasFocus())
+                _harrierAltitudeTarget->setValue(settings.altitude.value_or(hover.altitudeCaptured?
+                                                hover.altitudeTarget:harrier->Height()));
+            _harrierDescentRate->setEnabled(!replay && landing);
+            _harrierDescentRate->setValue(settings.descentSpeed);
+            _harrierPositionHold->setEnabled(!replay && HarrierHover::isHorizontal(settings.mode));
+            _harrierPositionHold->setChecked(settings.positionHold);
+            _harrierLandingArmed->setEnabled(!replay && landing);
+            _harrierLandingArmed->setChecked(settings.landingArmed);
+            _harrierCaptureHover->setEnabled(!replay && selected);
+            _harrierCancelLanding->setEnabled(!replay && landing);
         }
         if (replay)
         {
@@ -2048,6 +2150,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                 : tr("Extended nozzle and engine diagnostics are unavailable in this legacy replay."));
             _harrierReactionStatus->setText(tr("Historical reaction-control forces and pilot demands are unavailable."));
             _harrierAssistanceStatus->setText(tr("Historical assistance state is unavailable."));
+            _harrierHoverStatus->setText(tr("Historical hover and landing telemetry is unavailable."));
         }
         else
         {
@@ -2154,6 +2257,39 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                          number(reaction.propulsionUp*.001,2),number(support*.001,2),
                          signedNumber((support-reaction.weight)*.001),limits));
             }
+            const auto& hover=harrier->_engineFG.hoverState();
+            using HarrierHover::Status;
+            QString state;
+            switch (hover.status)
+            {
+                case Status::WaitingInput: state=tr("Armed · engage mouse or joystick"); break;
+                case Status::Nozzle: state=tr("Inhibited · nozzle angle or thrust projection"); break;
+                case Status::Airspeed: state=tr("Inhibited · airspeed"); break;
+                case Status::Surface: state=tr("Armed · landing switch or surface unavailable"); break;
+                case Status::Ground: state=tr("Inhibited · wheel contact · rearm after manual liftoff"); break;
+                case Status::Manual: state=tr("Manual throttle override · reset or reselect to rearm"); break;
+                case Status::Active: state=hover.activeMode!=HarrierHover::Mode::Off?tr("Active"):tr("Armed"); break;
+                case Status::Limited: state=tr("Limited · thrust or vertical acceleration"); break;
+                case Status::Touchdown: state=tr("Touchdown latched · throttle returning to idle"); break;
+                default: state=tr("Armed"); break;
+            }
+            _harrierHoverStatus->setText(tr(
+                "%1 · %2 throttle %3% · manual %4%\n"
+                "Altitude MSL %5 m · terrain clearance %6 m · vertical speed %7 / %8 m/s\n"
+                "Altitude target %9 m · error %10 m · loaded wheels %11\n"
+                "Ground velocity XYZ %12 m/s · demand %13 m/s\n"
+                "Position error XYZ %14 m · maximum projected vertical margin %15 kN\n"
+                "TAS %16 m/s · pitch / heading / bank XYZ %17°")
+                .arg(state,hover.drivingThrottle?tr("Automatic"):tr("Manual"),number(hover.throttle,1),
+                     number(harrier->getPower(0),1),number(harrier->Height(),1),
+                     hover.ground.valid?number(hover.ground.clearance,2):unavailable,
+                     signedNumber(hover.verticalSpeed),signedNumber(hover.verticalDemand),
+                     hover.altitudeCaptured?number(hover.altitudeTarget,1):unavailable,
+                     hover.altitudeCaptured?signedNumber(hover.altitudeTarget-hover.altitude):unavailable,
+                     QString::number(hover.ground.contacts),components(hover.groundVelocity),
+                     components(hover.velocityDemand),components(hover.positionError),signedNumber(hover.maximumMargin*.001),
+                     number(harrier->relativeAirflow(harrier->_engineFG.getWeather(),harrier->cg()).Magnitude(),1),
+                     components(harrier->getEuler())));
         }
     }
     else if (auto* sr22 = dynamic_cast<SR22RigidBody*>(body))

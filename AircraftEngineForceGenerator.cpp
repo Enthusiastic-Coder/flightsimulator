@@ -78,6 +78,34 @@ double AircraftEngineForceGenerator::advanceTurbofan(GSRigidBody& body, double d
     return _engineState.thrustNewtons;
 }
 
+AircraftEngineForceGenerator::TurbofanInverse
+AircraftEngineForceGenerator::estimateTurbofanInverse(const GSRigidBody& body)
+{
+    const auto* profile=engineProfile();
+    if (!profile)
+        return {};
+    const double altitude=body.Height();
+    const double temperature=AirProperties::Temperature(std::clamp(altitude,0.,11000.));
+    const double speed=body.relativeAirflow(getWeather(),getContactPoint()).Magnitude();
+    TurbofanDynamics::State full;
+    TurbofanDynamics::advance(full,*profile,100.,_flightIdle,0.,AirProperties::Pressure(altitude),
+                              temperature,speed,_max_thrust);
+    return {profile,full.availableThrustNewtons,full.commandedN1,
+            _flightIdle?profile->fan.flightIdle:profile->fan.groundIdle};
+}
+
+double AircraftEngineForceGenerator::TurbofanInverse::throttle(double requiredThrust) const
+{
+    if (!profile || available<=0 || ratedN1<=idleN1 || !std::isfinite(requiredThrust))
+        return 0;
+    const double exponent=profile->fanExponent;
+    const double idleWork=std::pow(profile->fan.groundIdle,exponent);
+    const double work=std::clamp((requiredThrust/available-profile->idleThrust)/(1.-profile->idleThrust),0.,1.);
+    const double desiredN1=std::pow(idleWork+(std::pow(ratedN1,exponent)-idleWork)*work,1./exponent);
+    const double lever=std::clamp((desiredN1-idleN1)/(ratedN1-idleN1),0.,1.);
+    return 100.*std::pow(lever,1./profile->leverExponent);
+}
+
 void AircraftEngineForceGenerator::initialiseFlightSpools(GSRigidBody& body)
 {
     if (_thrustResponse != ThrustResponse::Linear)

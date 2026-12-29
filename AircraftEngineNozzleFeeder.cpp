@@ -4,6 +4,7 @@
 #include "GSRigidBody.h"
 #include "JSONRigidBody.h"
 #include "AerodynamicDiagnostics.h"
+#include "HarrierRigidBody.h"
 #include <algorithm>
 #include <cmath>
 
@@ -28,7 +29,24 @@ void AircraftEngineNozzleFeeder::setReactionInput(const Vector3F& pilot,bool ena
     _reactionEnabled=enabled && std::isfinite(pilot.x) && std::isfinite(pilot.y) && std::isfinite(pilot.z);
     _pilot=_reactionEnabled?pilot.toDouble():Vector3D{};
     if (!_reactionEnabled)
+    {
         resetAssistance();
+        if (hoverSettings.mode!=HarrierHover::Mode::Off)
+            suspendHover();
+    }
+}
+
+void AircraftEngineNozzleFeeder::clearAssistanceForReplay()
+{
+    if (_reactionEnabled || _reactionState.enabled || _reactionState.assistance.blend>0. ||
+        _hover.output().drivingThrottle || _hover.output().activeMode!=HarrierHover::Mode::Off)
+    {
+        _reactionEnabled=false;
+        _pilot={};
+        _controller.reset();
+        _hover.reset();
+        _reactionState={};
+    }
 }
 
 void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
@@ -39,10 +57,18 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
     if (!_reactionEnabled)
         return;
 
+    const auto& hover=_hover.output();
+    if (hover.status==HarrierHover::Status::Ground || hover.status==HarrierHover::Status::Touchdown)
+    {
+        for (auto* jet:_reactionJets)
+            jet->_pilotReactionRequest=0;
+        return;
+    }
+
     const auto rates=body.angularVelocity();
-    const auto pitch=R::demand(_pilot.x,rates.x,R::referenceHz/4.,R::referenceHz*R::maximumPilotRate*.5);
+    const auto pitch=R::demand(hover.attitudeCommand?0.:_pilot.x,rates.x,R::referenceHz/4.,R::referenceHz*R::maximumPilotRate*.5);
     const auto yaw=R::demand(_pilot.y,rates.y,R::referenceHz/4.,R::referenceHz*R::maximumPilotRate*.5);
-    const auto roll=R::demand(-_pilot.z,rates.z,R::referenceHz/16.,R::referenceHz*R::maximumPilotRate);
+    const auto roll=R::demand(hover.attitudeCommand?0.:-_pilot.z,rates.z,R::referenceHz/16.,R::referenceHz*R::maximumPilotRate);
     const auto airspeed=body.relativeAirflow(getWeather(),body.cg()).Magnitude();
     _reactionState.enabled=true;
     _reactionState.pilot=_pilot;
@@ -59,10 +85,13 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
         (inertia*Vector3D(0,0,roll.acceleration)).z};
     const double authority=_reactionState.speedFactor*_reactionState.nozzleFactor;
     using HarrierAssistance::Mode;
-    if (assistanceMode!=Mode::Stage5 || _controller.output().blend>0.)
+    const bool activeHover=hover.activeMode!=HarrierHover::Mode::Off;
+    if (activeHover || assistanceMode!=Mode::Stage5 || _controller.output().blend>0.)
     {
-        const auto& assistance=_controller.step(assistanceMode,manageReactionBudget,
-            authority>1.e-4 && _fThrustLeft>0,body.getOrientation(),rates,{_pilot.x,_pilot.y,-_pilot.z},dt);
+        const Vector3D pilot{hover.attitudeCommand?0.:_pilot.x,_pilot.y,hover.attitudeCommand?0.:-_pilot.z};
+        const auto& assistance=_controller.step(activeHover?Mode::Attitude:assistanceMode,activeHover || manageReactionBudget,
+            authority>1.e-4 && _fThrustLeft>0,body.getOrientation(),rates,pilot,dt,
+            hover.attitudeCommand?&hover.reference:nullptr);
         _reactionState.assistance=assistance;
         const auto& a=assistance.acceleration;
         const Vector3D assistedTarget{(inertia*Vector3D(a.x,0,0)).x,(inertia*Vector3D(0,a.y,0)).y,
@@ -115,17 +144,7 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
     _reactionState.aeroUp=before*worldUp+_reactionState.weight;
     _reactionState.supportSample=true;
     _reactionState.normalScale=_reactionState.scale;
-    Vector3D mainDirection;
-    double remainder=1.;
-    for (const auto* jet:_nozzles)
-        if (jet->_bThrustPercentage)
-        {
-            const double share=remainder*jet->_dW.x;
-            mainDirection+=jet->_currentDirection.toDouble()*share;
-            remainder-=share;
-        }
-    mainDirection+=getEngineDir().toDouble()*remainder;
-    const double mainUp=mainDirection*up;
+    const double mainUp=mainDirection()*up;
     const double noBleedUp=_reactionState.aeroUp+_fThrustLeft*mainUp;
     const double loss=demand*mainUp-gatedForce*up;
     const auto managed=HarrierAssistance::managedScale(_reactionState.scale,demand,_fThrustLeft,
@@ -136,12 +155,72 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
     _reactionState.achievableMoment=gatedMoment*_reactionState.scale;
 }
 
+Vector3D AircraftEngineNozzleFeeder::mainDirection()
+{
+    Vector3D direction;
+    double remainder=1.;
+    for (const auto* jet:_nozzles)
+        if (jet->_bThrustPercentage)
+        {
+            const double share=remainder*jet->_dW.x;
+            direction+=jet->_currentDirection.toDouble()*share;
+            remainder-=share;
+        }
+    direction+=getEngineDir().toDouble()*remainder;
+    return direction;
+}
+
+void AircraftEngineNozzleFeeder::prepareHover(GSRigidBody& body,double dt)
+{
+    HarrierHover::Input in;
+    in.manualThrottle=_thrust_percent;
+    in.pilotAvailable=_reactionEnabled;
+    if (hoverSettings.mode!=HarrierHover::Mode::Off)
+    {
+        auto& harrier=static_cast<HarrierJSONRigidBody&>(body);
+        in.nozzle=harrier.nozzleDegrees();
+        in.nozzleCommand=harrier.commandedNozzleDegrees();
+        in.altitude=body.Height();
+        in.position=body.position();
+        in.up=in.position.Unit();
+        in.attitude=body.getOrientation();
+        in.velocity=QVRotate(in.attitude,body.velocityBody());
+        in.levelHeading=body.getGPSLocation().makeQOrientation()*MathSupport<double>::MakeQHeading(body.getEuler().y);
+        in.mainDirection=mainDirection();
+        in.upFraction=QVRotate(in.attitude,in.mainDirection)*in.up;
+        in.tas=body.relativeAirflow(getWeather(),body.cg()).Magnitude();
+        in.mass=body.getMass();
+        in.gravity=body.gravity().Magnitude();
+        in.aero=AerodynamicCapture::worldWrench(body).force+in.up*(in.mass*in.gravity);
+        in.aeroUp=in.aero*in.up;
+        in.pilot=_pilot;
+        in.ground=harrier.hoverGroundState();
+        if (_reactionState.supportSample)
+        {
+            in.bleedLoss=std::clamp(_reactionState.budget*in.upFraction-_reactionState.propulsionUp,
+                                    -.2*_reactionState.budget,.35*_reactionState.budget);
+            in.verticalAcceleration=(_reactionState.aeroUp+_reactionState.propulsionUp-_reactionState.weight)/in.mass;
+        }
+    }
+    const auto inverse=hoverSettings.mode!=HarrierHover::Mode::Off?estimateTurbofanInverse(body):TurbofanInverse{};
+    in.available=inverse.available;
+    _hover.step(hoverSettings,in,dt,[&](double force) { return inverse.throttle(force); });
+}
+
 void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
 {
     auto& body = *static_cast<GSRigidBody*>(p);
     // Each solver evaluation has a fresh budget. The rotating nozzles decide
     // where this thrust acts, while reaction controls consume a share.
+    const float manual=_thrust_percent;
+    if (_hover.needsStep(hoverSettings.mode))
+    {
+        prepareHover(body,dt);
+        if (_hover.output().drivingThrottle)
+            _thrust_percent=float(_hover.output().throttle);
+    }
     _fThrustLeft = static_cast<float>(advanceTurbofan(body, dt));
+    _thrust_percent=manual;
     // Resolve actuator motion once before any bleed consumes thrust. The
     // first proportional nozzle follows the shared main-nozzle command.
     const AircraftEngineNozzleBleeder* mainNozzle=nullptr;

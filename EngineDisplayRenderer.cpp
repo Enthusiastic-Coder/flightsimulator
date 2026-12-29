@@ -174,6 +174,9 @@ void drawPegasus(QPainter& painter, const EngineDisplaySet& engines,
         label(painter, QRectF(66, 335, 380, 32),
               QStringLiteral("FLAPS %1   %2°").arg(mode).arg(highLift->flapTenths / 10.0, 0, 'f', 1), 23, green);
     }
+    if (!engines.assistance.isEmpty())
+        label(painter,QRectF(30,407,452,33),engines.assistance,19,
+              engines.assistanceLimited?QColor(251,192,96):cyan);
 }
 
 }
