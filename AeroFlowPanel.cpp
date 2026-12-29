@@ -212,6 +212,9 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _rudder->setObjectName("aeroFlowRudder");
     _nozzle=value(_stateFields,tr("Shared actual nozzle angle (°)"),0,100,0);
     _nozzle->setObjectName("aeroFlowNozzle");
+    _harrierReaction=new QCheckBox;
+    _harrierReaction->setObjectName("aeroFlowHarrierReaction");
+    _stateFields->addRow(tr("Apply Harrier reaction demand from controls"),_harrierReaction);
     _spoilerL=value(_stateFields,tr("Left spoilers (%)"),0,100,0);
     _spoilerR=value(_stateFields,tr("Right spoilers (%)"),0,100,0);
     _independent=new QCheckBox; _stateFields->addRow(tr("Individual A380 ailerons"),_independent);
@@ -283,7 +286,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
         {Total,"Total force (pink)"}, {AeroTotal,"Whole-aircraft aerodynamic resultant (cyan)"}, {Axes,"Body axes and CG"},
         {NozzleResultant,"Harrier main-nozzle resultant and line of action"},
         {NozzleComponents,"Harrier forward and vertical thrust"},
-        {NozzleMoments,"Harrier main-nozzle moments (violet)"}};
+        {NozzleMoments,"Harrier main-nozzle moments (violet)"}, {ReactionThrust,"Harrier reaction thrust (orange)"}};
     for (auto [flag,name]:layerList)
     {
         auto* box=new QCheckBox(tr(name));
@@ -408,6 +411,7 @@ void AeroFlowPanel::chooseAircraft(bool reset)
     }
     visibleRow(_down,airbus);
     visibleRow(_nozzle,harrier);
+    visibleRow(_harrierReaction,harrier);
     visibleRow(_spoilerL,airbus);
     visibleRow(_spoilerR,airbus);
     visibleRow(_trim,!harrier);
@@ -457,6 +461,7 @@ AeroFlow::Condition AeroFlowPanel::readCondition() const
     c.configuration=_configuration->currentIndex(); c.gearDown=_down->isChecked();
     c.elevator=_elevator->value(); c.rudder=_rudder->value(); c.aileron=_aileron->value();
     c.trim=_trim->value(); c.throttle=_throttle->value(); c.nozzle=_nozzle->value();
+    c.harrierReaction=c.aircraft==Aircraft::Harrier && _harrierReaction->isChecked();
     c.spoilerLeft=_spoilerL->value()/100; c.spoilerRight=_spoilerR->value()/100;
     c.independentAilerons=_independent->isChecked(); c.overrideSurfaces=_customAngles->isChecked();
     c.flap=_flap->value(); c.slat=_slat->value();
@@ -471,6 +476,7 @@ void AeroFlowPanel::applyCondition(const AeroFlow::Condition& c)
     _updating=true;
     _aircraft->setCurrentIndex(int(c.aircraft));
     _customAngles->setChecked(c.overrideSurfaces); _independent->setChecked(c.independentAilerons);
+    _harrierReaction->setChecked(c.harrierReaction);
     chooseAircraft(false);
     _speed->setValue(c.speed); _height->setValue(c.height); _mass->setValue(c.mass);
     _aoa->setValue(c.alpha); _beta->setValue(c.beta); _heading->setValue(c.heading);
@@ -601,6 +607,12 @@ void AeroFlowPanel::refresh()
             if (nozzleCount)
                 totals+=tr("\n%1 main nozzles · force XYZ %2 kN · moment XYZ %3 kN·m")
                     .arg(nozzleCount).arg(vec(nozzleForce*.001),vec(nozzleMoment*.001));
+            if (frame->hasReactionLoads)
+            {
+                Vector3D force,moment;
+                for (const auto& jet:frame->reactionLoads) { force+=jet.force; moment+=jet.moment; }
+                totals+=tr("\nReaction force XYZ %1 kN · moment XYZ %2 kN·m").arg(vec(force*.001),vec(moment*.001));
+            }
             _totals->setText(totals);
             FlowChart::Points left,right;
             const int group=_spanGroup->currentIndex(), metric=_spanMetric->currentIndex();

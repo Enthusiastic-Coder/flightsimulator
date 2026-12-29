@@ -2020,6 +2020,8 @@ void QtSimulatorWindow::onUpdate()
                 }
             }
         }
+        if (_harrier && (focus!=_harrier || !isActive() || playback || !focus->getShowState()))
+            _harrier->setReactionPilotInput({},false);
         QElapsedTimer physicsTimer;
         physicsTimer.start();
         _WorldSystem.update(dt);

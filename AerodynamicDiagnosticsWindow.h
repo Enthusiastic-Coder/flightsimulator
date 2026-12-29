@@ -137,6 +137,8 @@ private:
     QWidget* _harrierPropulsionPanel = nullptr;
     QLabel* _harrierPropulsionStatus = nullptr;
     QTableWidget* _harrierNozzles = nullptr;
+    QLabel* _harrierReactionStatus = nullptr;
+    QTableWidget* _harrierReactionJets = nullptr;
     QDoubleSpinBox* _harrierNozzleCommand = nullptr;
     QPushButton* _harrierNozzleApply = nullptr;
     QTableWidget *_flight = nullptr, *_atmosphere = nullptr, *_configuration = nullptr;

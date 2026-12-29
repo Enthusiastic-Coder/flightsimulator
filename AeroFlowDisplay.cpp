@@ -481,6 +481,14 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
                         arrow(s.lines,frame.cg,bounded(axes[i]*mscale,ref.length*.25),violet,alpha);
             }
         }
+        if ((options.layers&ReactionThrust) && frame.hasReactionLoads)
+        {
+            double peak=0;
+            for (const auto& jet:frame.reactionLoads) peak=std::max(peak,jet.force.Magnitude());
+            const double scale=options.automaticScale ? ref.length*.22*options.arrowScale/std::max(100.,peak) : forceScale;
+            for (const auto& jet:frame.reactionLoads)
+                arrow(s.lines,jet.position,bounded(jet.force*scale,ref.length*.38),orange,alpha);
+        }
         if (options.aggregate)
         {
             struct Sum { Vector3D lift,drag,profileDrag,arm,centre; unsigned n=0; };

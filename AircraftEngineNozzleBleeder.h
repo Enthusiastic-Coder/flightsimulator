@@ -10,9 +10,17 @@ class AircraftEngineNozzleBleeder : public GSForceGenerator
 	FORCEGENERATOR_TYPE(Type_AircraftEngine)
 public:
 
+    struct ReactionLoad
+    {
+        float requested=0, delivered=0;
+        Vector3D direction, force, moment;
+    };
+    const ReactionLoad& reactionLoad() const { return _reactionLoad; }
+
 	AircraftEngineNozzleBleeder();
 	
 	void setDirection(float x, float y, float z);
+    void setFixedDirection(float x,float y,float z);
 	void setDw(Vector3F);
 	void setThrustPercentage(float);
     float pitch() const { return _currentRotation.x; }
@@ -37,4 +45,6 @@ private:
 	Vector3F _currentDirection;
 	Vector3F _dW;
     float _actualPitchRate=0;
+    ReactionLoad _reactionLoad;
+    float _pilotReactionRequest=0;
 };

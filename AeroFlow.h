@@ -16,7 +16,7 @@ enum Layer : unsigned {
     Streams=1u, Particles=2u, LocalVectors=4u, Panels=8u, Lift=16u, Drag=32u, Side=64u,
     Resultant=128u, Moments=256u, Wake=512u, Thrust=1024u, Gravity=2048u, Total=4096u,
     Axes=8192u, Normals=16384u, AeroTotal=32768u, ProfileDrag=65536u,
-    NozzleResultant=131072u, NozzleComponents=262144u, NozzleMoments=524288u
+    NozzleResultant=131072u, NozzleComponents=262144u, NozzleMoments=524288u, ReactionThrust=1048576u
 };
 enum Seed : unsigned {
     Frontal=1u, Vertical=2u, Horizontal=4u, LeftWing=8u, RightWing=16u,
@@ -52,6 +52,8 @@ struct Frame
     bool recorded=false, ambientAvailable=true, rejected=false;
     std::vector<Panel> panels;
     std::vector<Load> loads;
+    std::array<Load,5> reactionLoads{};
+    bool hasReactionLoads=false;
     Vector3D totalForce,totalMoment,forceResidual,momentResidual, aerodynamicForce, aerodynamicMoment;
     double density=0, sampleMs=0;
 };
@@ -64,7 +66,7 @@ struct Condition
     int configuration=0, cgPreset=0;
     bool gearDown=false;
     double throttle=25, elevator=0, trim=0, aileron=0, rudder=0, spoilerLeft=0, spoilerRight=0, nozzle=0;
-    bool independentAilerons=false, overrideSurfaces=false;
+    bool independentAilerons=false, overrideSurfaces=false, harrierReaction=false;
     std::array<double,6> ailerons{};
     double flap=0, slat=0;
     double wind=0, from=0, vertical=0, turbulence=0, gust=0, gustDuration=8, gustPropagation=0, seconds=0;

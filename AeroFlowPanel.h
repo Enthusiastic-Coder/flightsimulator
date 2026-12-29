@@ -49,6 +49,7 @@ private:
         *_gustPropagation=nullptr,*_fieldTime=nullptr,*_sweepMin=nullptr,*_sweepMax=nullptr;
     std::array<QDoubleSpinBox*,6> _aileronSix{};
     QCheckBox *_down=nullptr,*_independent=nullptr,*_customAngles=nullptr;
+    QCheckBox* _harrierReaction=nullptr;
     QLabel *_notice=nullptr,*_totals=nullptr,*_detail=nullptr,*_performance=nullptr,*_legend=nullptr;
     QSpinBox* _panelId=nullptr;
     FlowChart *_span=nullptr,*_sweepChart=nullptr;

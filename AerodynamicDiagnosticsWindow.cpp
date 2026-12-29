@@ -688,6 +688,12 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     _harrierNozzles=table(propulsion,{tr("Nozzle"),tr("Station XYZ (m)"),tr("Thrust (kN)"),
         tr("Force XYZ (kN)"),tr("Moment XYZ (kN·m)")},4,98,118);
     _harrierNozzles->setObjectName("harrierNozzleForces");
+    _harrierReactionStatus=note({},propulsion);
+    _harrierReactionStatus->setObjectName("harrierReactionStatus");
+    _harrierReactionStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    _harrierReactionJets=table(propulsion,{tr("Reaction element"),tr("Request (N)"),tr("Delivered (N)"),
+        tr("Force XYZ (N)"),tr("Moment XYZ (N·m)")},5,98,140);
+    _harrierReactionJets->setObjectName("harrierReactionForces");
     _harrierPropulsionPanel->hide();
     root->addStretch();
 }
@@ -1989,11 +1995,15 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
         _harrierNozzleCommand->setEnabled(!replay);
         _harrierNozzleApply->setEnabled(!replay);
         _harrierNozzles->setVisible(!replay);
+        _harrierReactionJets->setVisible(!replay);
         if (replay)
+        {
             _harrierPropulsionStatus->setText(engine.recorded
                 ? tr("Recorded actual nozzle: %1°. Live command and per-nozzle loads are unavailable in this replay.")
                       .arg(number(harrier->nozzleDegrees(true),1))
                 : tr("Extended nozzle and engine diagnostics are unavailable in this legacy replay."));
+            _harrierReactionStatus->setText(tr("Historical reaction-control forces and pilot demands are unavailable."));
+        }
         else
         {
             const auto target=harrier->commandedNozzleDegrees(),actual=harrier->nozzleDegrees();
@@ -2037,6 +2047,37 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                          components(frame->totalForce*.001),components(frame->totalMoment*.001));
             else telemetry+=tr("\nLive nozzle loads appear after the next simulation step.");
             _harrierPropulsionStatus->setText(telemetry);
+            const auto& reaction=harrier->_engineFG.reactionState();
+            const auto reactionNames=QStringList{tr("Left wing"),tr("Right wing"),tr("Front pitch"),tr("Rear pitch"),tr("Rear yaw")};
+            const AircraftEngineNozzleBleeder* jets[]{&harrier->_leftWingBleed,&harrier->_rightWingBleed,
+                &harrier->_frontPitchBleed,&harrier->_rearPitchBleed,&harrier->_rearYawBleed};
+            Vector3D reactionMoment;
+            double requested=0,delivered=0;
+            for (int i=0;i<5;++i)
+            {
+                const auto& load=jets[i]->reactionLoad();
+                requested+=std::abs(load.requested);
+                delivered+=std::abs(load.delivered);
+                reactionMoment+=load.moment;
+                row(_harrierReactionJets,i,{reactionNames[i],signedNumber(load.requested,1),signedNumber(load.delivered,1),
+                    components(load.force),components(load.moment)});
+            }
+            QString availability;
+            if (!reaction.enabled) availability=tr("Inhibited · no active pilot input source");
+            else if (reaction.nozzleFactor==0) availability=tr("Inhibited · actual main nozzles forward");
+            else if (reaction.speedFactor==0) availability=tr("Inhibited · airspeed outside reaction envelope");
+            else if (reaction.budget<=0) availability=tr("Inhibited · no engine thrust budget");
+            else if (reaction.scale<.9999) availability=tr("Saturated · shared proportional limit");
+            else availability=tr("Available");
+            _harrierReactionStatus->setText(tr("Reaction control · %1\nPilot pitch / yaw / roll %2 · body rates XYZ %3 rad/s\n"
+                "Neutral-input damping XYZ %4 rad/s² · gate %5 m/s, %6% authority\n"
+                "Requested %7 N · delivered %8 N · budget used %9%\nMain thrust budget %10 N · reaction moment XYZ %11 N·m")
+                .arg(availability,components(reaction.pilot),
+                     components(reaction.enabled?reaction.rates:harrier->angularVelocity()),components(reaction.damping),
+                     reaction.enabled?number(reaction.airspeed,1):unavailable,
+                     number(100*reaction.speedFactor*reaction.nozzleFactor,1),
+                     number(requested,1),number(delivered,1),number(reaction.budget>0?100*delivered/reaction.budget:0,1),
+                     number(std::max(0.,reaction.budget-delivered),1),components(reactionMoment)));
         }
     }
     else if (auto* sr22 = dynamic_cast<SR22RigidBody*>(body))

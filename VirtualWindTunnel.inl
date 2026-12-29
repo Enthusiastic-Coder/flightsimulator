@@ -39,6 +39,7 @@ public:
             _left_wing.element(0)->controlSurfaceN(0),_right_wing.element(0)->controlSurfaceN(0),
             _vertical_tail.element(0)->controlSurfaceN(0),nullptr,nullptr};
         command(*this,surfaces,Controls{0,c.elevator,c.aileron,c.rudder},true);
+        setReactionPilotInput({float(-c.elevator/20),float(c.rudder/15),float(c.aileron/5)},c.harrierReaction);
         setPower(static_cast<float>(c.throttle));
         _engineFG.initialiseFlightSpools(*this);
     }

@@ -454,11 +454,7 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 	_above_vtail.spring().setContactFrictionCoefficient(20.0f);
 	_above_vtail.spring().calculateSpringConstant();
 
-	_engineFG.attachBleeder(&_leftWingBleed);
-	_engineFG.attachBleeder(&_rightWingBleed);
-	_engineFG.attachBleeder(&_frontPitchBleed);
-	_engineFG.attachBleeder(&_rearPitchBleed);
-	_engineFG.attachBleeder(&_rearYawBleed);
+    _engineFG.setReactionJets({&_leftWingBleed,&_rightWingBleed,&_frontPitchBleed,&_rearPitchBleed,&_rearYawBleed});
 
 	_engineFG.attachBleeder(&_leftEngineFrontBleed);
 	_engineFG.attachBleeder(&_rightEngineFrontBleed);
@@ -467,19 +463,19 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 
 
     _leftWingBleed.setContactPoint(Vector3D(-4.34, 1.58, 2.13));
-	_leftWingBleed.setDirection(-90, 0, 0);
+	_leftWingBleed.setFixedDirection(-90, 0, 0);
 
     _rightWingBleed.setContactPoint(Vector3D(4.34, 1.58, 2.13));
-	_rightWingBleed.setDirection(-90, 0, 0);
+	_rightWingBleed.setFixedDirection(-90, 0, 0);
 	
     _frontPitchBleed.setContactPoint(Vector3D(0, 1.51, -5.90));
-	_frontPitchBleed.setDirection(-90, 0, 0);
+	_frontPitchBleed.setFixedDirection(-90, 0, 0);
 	
     _rearPitchBleed.setContactPoint(Vector3D(0, 2.37, 6.82));
-	_rearPitchBleed.setDirection(-90, 0, 0);
+	_rearPitchBleed.setFixedDirection(-90, 0, 0);
 	
     _rearYawBleed.setContactPoint(Vector3D(0, 2.37, 6.82));
-	_rearYawBleed.setDirection(0, 90, 0);
+	_rearYawBleed.setFixedDirection(0, 90, 0);
 
     _leftEngineFrontBleed.setContactPoint(Vector3D(-1.13, 1.92, -0.91));
 	_leftEngineFrontBleed.setDirection(-180, 0, 0);
@@ -604,6 +600,7 @@ void HarrierJSONRigidBody::update(double dt)
 
 void HarrierJSONRigidBody::reset()
 {
+    setReactionPilotInput({},false);
     JSONRigidBody::reset();
     _flapDetent = 0;
     for (auto* wing : {&_left_wing, &_right_wing})
@@ -684,9 +681,19 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
     return false;
 }
 
+void HarrierJSONRigidBody::setReactionPilotInput(const Vector3F& pilot,bool enabled)
+{
+    _engineFG.setReactionInput(pilot,enabled && getState()!=STATE::PLAYBACK);
+    if (!enabled)
+        for (auto* jet:{&_leftWingBleed,&_rightWingBleed,&_frontPitchBleed,&_rearPitchBleed,&_rearYawBleed})
+            jet->setDw({});
+}
+
 bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 {
     IJoystick *joy = _custom_fg.getJoystick();
+    Vector3F reactionPilot;
+    bool reactionInput=false;
 
     double max_decel = 6.0f;
     double max_accel = 6.0f;
@@ -735,79 +742,8 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             hydraulics().setDeflection( _left_tail_wing.controlSurface0(), -fPitch * 20.0f );
             hydraulics().setDeflection( _right_tail_wing.controlSurface0(), -fPitch * 20.0f );
 
-        float fReqAng = fAileron * 4 * M_PI / 180.0f;
-        float fDestAng = 0.0f;
-
-        if (fabs(fAileron) <= 0.05)
-        {
-            fDestAng = std::min(fabs(4 * M_PI / 180.0f), fabs(angularVelocity().z / 4.0f/4.0f));
-
-            if (angularVelocity().z > 0.0f)
-                fDestAng = -fDestAng;
-        }
-        else
-        {
-            float fDiff = fReqAng - angularVelocity().z;
-            fDestAng = std::min(fabs(fReqAng), fabs(fDiff));
-            if (fReqAng > 0.0f)
-                fDestAng = -fDestAng;
-        }
-
-        _leftWingBleed.setDw(Vector3F(0, 0, fDestAng / 2.0f));
-        _rightWingBleed.setDw(Vector3F(0, 0, fDestAng / 2.0f));
-
-
-        fReqAng = fPitch * 4 * M_PI / 180.0f;
-        float fDiff = fReqAng - angularVelocity().x;
-        fDestAng = std::min(fabs(fReqAng), fabs(fDiff));
-
-        if (fabs(fPitch) <= 0.05)
-        {
-            fDestAng = std::min(2 * M_PI / 180.0f, fabs(angularVelocity().x / 4.0f));
-
-            if (angularVelocity().x < 0.0f)
-            {
-                _frontPitchBleed.setDw(Vector3F(fDestAng, 0, 0));
-                _rearPitchBleed.setDw(Vector3F());
-            }
-            else
-            {
-                _frontPitchBleed.setDw(Vector3F());
-                _rearPitchBleed.setDw(Vector3F(-fDestAng, 0, 0));
-            }
-        }
-        else if (fPitch > 0.0f)
-        {
-            _frontPitchBleed.setDw(Vector3F(fDestAng, 0, 0));
-            _rearPitchBleed.setDw(Vector3F());
-        }
-        else
-        {
-            _frontPitchBleed.setDw(Vector3F());
-            _rearPitchBleed.setDw(Vector3F(-fDestAng, 0, 0));
-        }
-
-
-        if (fabs(fYaw) <= 0.05)
-        {
-            fDestAng = std::min(2 * M_PI / 180.0f, fabs(angularVelocity().y / 4.0f));
-
-            if (angularVelocity().y > 0.0f)
-                fDestAng = -fDestAng;
-
-            _rearYawBleed.setDw(Vector3F(0, fDestAng, 0));
-        }
-        else
-        {
-            fReqAng = fYaw * 4 * M_PI / 180.0f;
-            fDiff = fReqAng - angularVelocity().y;
-            fDestAng = std::min(fabs(fReqAng), fabs(fDiff));
-
-            if (fYaw > 0)
-                fDestAng = -fDestAng;
-
-            _rearYawBleed.setDw(Vector3F(0, fDestAng, 0));
-        }
+        reactionPilot={fPitch,fYaw,fAileron};
+        reactionInput=true;
 
         //if( _right_engine._thrust_percent > 100 ) _right_engine._thrust_percent  = 100;
         //if( _right_engine._thrust_percent < 0 ) _right_engine._thrust_percent = 0;
@@ -980,13 +916,17 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         _front_wheel.spring().setSteeringAngle(steering * aeroFrac);
         hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),
             std::clamp(steering, -25.0f, 25.0f) * aeroFrac);
+        reactionPilot={float(-input.processed.pitch),std::clamp(steering/25.0f,-1.0f,1.0f),float(input.processed.roll)};
+        reactionInput=!input.suppressed;
     }
+    setReactionPilotInput(reactionPilot,reactionInput);
 
     return true;
 }
 
 void HarrierJSONRigidBody::clearMouseFlightCommands()
 {
+    setReactionPilotInput({},false);
     _front_wheel.spring().setSteeringAngle(0.0f);
     hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
     hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0), 0.0f, 0.0f);
