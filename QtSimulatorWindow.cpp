@@ -3528,6 +3528,16 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
                 if (hover.status==Status::Limited)
                     engines->assistance+=tr(" · LIMITED");
             }
+            else if (feeder.transitionEnabled)
+            {
+                const auto& transition=feeder.transitionState();
+                engines->assistance=transition.engagement>0. ?
+                    QString::fromLatin1(HarrierTransition::modeLabel(transition.mode)) :
+                    tr("TRANS ARMED · MANUAL");
+                engines->assistanceLimited=transition.limited;
+                if (transition.limited)
+                    engines->assistance+=tr(" · LIMITED");
+            }
             else if (feeder.reactionState().assistance.blend>0.)
                 engines->assistance=feeder.assistanceMode==HarrierAssistance::Mode::Attitude?
                     tr("ATT HOLD · MANUAL"):tr("RATE · MANUAL");

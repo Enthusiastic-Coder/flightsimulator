@@ -718,13 +718,47 @@ bool HarrierJSONRigidBody::onSyncKeyPress()
     return false;
 }
 
+Vector3D HarrierJSONRigidBody::transitionSurfaces(bool actual)
+{
+    const auto angle=[&](AeroControlSurface* surface) -> double {
+        return actual?surface->getDeflection():hydraulics().getDeflection(surface);
+    };
+    return {angle(_left_tail_wing.controlSurface0()),angle(_vertical_tail.element(0)->controlSurfaceN(0)),
+            (angle(_left_wing.element(0)->controlSurfaceN(0))-angle(_right_wing.element(0)->controlSurfaceN(0)))*.5};
+}
+
+void HarrierJSONRigidBody::commandTransitionSurfaces(const Vector3D& command)
+{
+    hydraulics().setDeflection(_left_tail_wing.controlSurface0(),float(command.x),0);
+    hydraulics().setDeflection(_right_tail_wing.controlSurface0(),float(command.x),0);
+    hydraulics().setDeflection(_vertical_tail.element(0)->controlSurfaceN(0),float(command.y),0);
+    hydraulics().setDeflection(_left_wing.element(0)->controlSurfaceN(0),float(command.z),0);
+    hydraulics().setDeflection(_right_wing.element(0)->controlSurfaceN(0),float(-command.z),0);
+}
+
+bool HarrierJSONRigidBody::transitionLoadedWheels()
+{
+    for (auto* wheel:{&_front_wheel,&_left_wheel,&_middle_wheel,&_right_wheel})
+    {
+        auto& spring=wheel->spring();
+        const double load=spring.usesAircraftWheelContact()?spring.aircraftContact().normal:spring.springForce();
+        if (spring.isGroundContact() && std::isfinite(load) && load>50.)
+            return true;
+    }
+    return false;
+}
+
 void HarrierJSONRigidBody::setReactionPilotInput(const Vector3F& pilot,bool enabled)
 {
     const bool playback=getState()==STATE::PLAYBACK;
     if (playback)
         _engineFG.clearAssistanceForReplay();
     else
+    {
+        if (enabled && _engineFG.transitionNeedsInput())
+            _engineFG.setTransitionManualSurfaces(transitionSurfaces(false));
         _engineFG.setReactionInput(pilot,enabled);
+    }
     if (!enabled || playback)
         for (auto* jet:{&_leftWingBleed,&_rightWingBleed,&_frontPitchBleed,&_rearPitchBleed,&_rearYawBleed})
             jet->setDw({});

@@ -4,6 +4,7 @@
 #include "HarrierReactionControl.h"
 #include "HarrierAssistance.h"
 #include "HarrierHover.h"
+#include "HarrierTransition.h"
 
 class AircraftEngineNozzleBleeder;
 
@@ -25,14 +26,19 @@ public:
     const ReactionState& reactionState() const { return _reactionState; }
     void setReactionJets(const std::array<AircraftEngineNozzleBleeder*,HarrierReactionControl::Count>& jets);
     void setReactionInput(const Vector3F&,bool enabled);
-    void resetAssistance() { _controller.reset(); }
+    void resetAssistance() { _controller.reset(); _transition={}; }
     HarrierAssistance::Mode assistanceMode=HarrierAssistance::Mode::Stage5;
     bool manageReactionBudget=false;
     HarrierHover::Settings hoverSettings;
     const HarrierHover::Output& hoverState() const { return _hover.output(); }
-    void resetHover() { _hover.reset(); }
+    void resetHover() { _hover.reset(); _transitionNozzleOverride=false; }
     void suspendHover() { _hover.suspend(); }
     void clearAssistanceForReplay();
+    bool transitionEnabled=false;
+    bool transitionNeedsInput() const { return transitionEnabled || _transition.engagement>0.; }
+    const HarrierTransition::State& transitionState() const { return _transition; }
+    void setTransitionManualSurfaces(const Vector3D& command) { _manualSurfaces=command; }
+    void setTransitionTiming(HarrierTransition::Timing* timing) { _transitionTiming=timing; }
 
 	void attachBleeder(AircraftEngineNozzleBleeder* bleeder);
 	float availableThrust();
@@ -58,4 +64,9 @@ private:
     ReactionState _reactionState;
     HarrierAssistance::Controller _controller;
     HarrierHover::Controller _hover;
+    HarrierTransition::State _transition;
+    Vector3D _manualSurfaces;
+    HarrierHover::Mode _transitionHoverMode=HarrierHover::Mode::Off;
+    bool _transitionNozzleOverride=false;
+    HarrierTransition::Timing* _transitionTiming=nullptr;
 };

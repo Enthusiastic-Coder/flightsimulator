@@ -713,6 +713,12 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     assistance->addWidget(_harrierThrustManagement);
     assistance->addWidget(_harrierAssistanceReset);
     assistance->addStretch();
+    _harrierTransition=new QCheckBox(tr("Enable transition control blending"));
+    _harrierTransition->setObjectName("harrierTransitionEnabled");
+    propulsion->addWidget(_harrierTransition);
+    _harrierTransitionStatus=note({},propulsion);
+    _harrierTransitionStatus->setObjectName("harrierTransitionStatus");
+    _harrierTransitionStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
     _harrierAssistanceStatus=note({},propulsion);
     _harrierAssistanceStatus->setObjectName("harrierAssistanceStatus");
     _harrierAssistanceStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -720,6 +726,10 @@ void AerodynamicDiagnosticsWindow::buildEngines()
         auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(_focusedBody());
         return harrier && harrier->getState()!=JSONRigidBody::STATE::PLAYBACK ? harrier : nullptr;
     };
+    connect(_harrierTransition,&QCheckBox::toggled,this,[liveHarrier](bool enabled) {
+        if (auto* harrier=liveHarrier())
+            harrier->_engineFG.transitionEnabled=enabled;
+    });
     connect(_harrierAssistanceMode,&QComboBox::currentIndexChanged,this,[this,liveHarrier](int mode) {
         if (auto* harrier=liveHarrier(); harrier && mode>=0)
         {
@@ -776,7 +786,8 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     _harrierHoverStatus=note({},hover);
     _harrierHoverStatus->setObjectName("harrierHoverStatus");
     _harrierHoverStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    for (auto* reading:{_harrierPropulsionStatus,_harrierReactionStatus,_harrierAssistanceStatus,_harrierHoverStatus})
+    for (auto* reading:{_harrierPropulsionStatus,_harrierReactionStatus,_harrierAssistanceStatus,_harrierHoverStatus,
+                       _harrierTransitionStatus})
         reading->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Minimum);
     connect(_harrierVerticalTarget,&QDoubleSpinBox::valueChanged,this,[liveHarrier](double value) {
         if (auto* jet=liveHarrier()) jet->_engineFG.hoverSettings.verticalSpeed=value;
@@ -2112,6 +2123,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
         _harrierReactionJets->setVisible(!replay);
         {
             const QSignalBlocker modeBlocker(_harrierAssistanceMode), budgetBlocker(_harrierThrustManagement);
+            const QSignalBlocker transitionBlocker(_harrierTransition);
             const auto& feeder=harrier->_engineFG;
             const auto mode=feeder.assistanceMode;
             const auto& settings=feeder.hoverSettings;
@@ -2120,8 +2132,11 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
             const bool landing=settings.mode==HarrierHover::Mode::Landing;
             _harrierAssistanceMode->setCurrentIndex(selected?2+int(settings.mode):int(mode));
             _harrierAssistanceMode->setEnabled(!replay);
-            _harrierThrustManagement->setChecked(selected || feeder.manageReactionBudget);
-            _harrierThrustManagement->setEnabled(!replay && !selected && mode!=HarrierAssistance::Mode::Stage5);
+            _harrierTransition->setChecked(feeder.transitionEnabled);
+            _harrierTransition->setEnabled(!replay);
+            _harrierThrustManagement->setChecked(selected || feeder.transitionEnabled || feeder.manageReactionBudget);
+            _harrierThrustManagement->setEnabled(!replay && !selected && !feeder.transitionEnabled &&
+                                                mode!=HarrierAssistance::Mode::Stage5);
             _harrierAssistanceReset->setEnabled(!replay);
             _harrierHoverPanel->setVisible(selected || replay || hover.drivingThrottle);
             const QSignalBlocker verticalBlock(_harrierVerticalTarget), altitudeBlock(_harrierAltitudeTarget),
@@ -2151,6 +2166,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
             _harrierReactionStatus->setText(tr("Historical reaction-control forces and pilot demands are unavailable."));
             _harrierAssistanceStatus->setText(tr("Historical assistance state is unavailable."));
             _harrierHoverStatus->setText(tr("Historical hover and landing telemetry is unavailable."));
+            _harrierTransitionStatus->setText(tr("Historical transition-controller telemetry is unavailable."));
         }
         else
         {
@@ -2196,6 +2212,35 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
             else telemetry+=tr("\nLive nozzle loads appear after the next simulation step.");
             _harrierPropulsionStatus->setText(telemetry);
             const auto& reaction=harrier->_engineFG.reactionState();
+            const auto& transition=harrier->_engineFG.transitionState();
+            if (transition.engagement>0.)
+            {
+                const auto kNm=[&](const Vector3D& moment) { return components(moment*.001); };
+                QString limits;
+                if ((transition.requested-transition.allocated).Magnitude()>100.)
+                    limits+=tr(" · axis authority");
+                if (reaction.scale<.999)
+                    limits+=tr(" · shared thrust");
+                if (transition.verticalMargin<0. && transition.mode!=HarrierTransition::Mode::Conventional)
+                    limits+=tr(" · vertical deficit");
+                _harrierTransitionStatus->setText(tr(
+                    "%1 · %2% engaged%3 · dynamic pressure %4 Pa\n"
+                    "Pitch / yaw / roll authority (kN·m) · aerodynamic %5 · reaction %6\n"
+                    "Reaction share XYZ %7% · surface target / actual XYZ %8 / %9°\n"
+                    "Moment XYZ (kN·m) · requested %10 · allocated %11\n"
+                    "Estimated combined delivery %12 · residual %13\n"
+                    "Net vertical margin %14 kN · throttle and nozzle remain pilot-commanded in transition")
+                    .arg(QString::fromLatin1(HarrierTransition::modeLabel(transition.mode)),
+                         number(100*transition.engagement,0),limits,
+                         number(transition.dynamicPressure,0),kNm(transition.aerodynamic),kNm(transition.reaction),
+                         components(transition.weight*100.),components(transition.surfaceTarget),
+                         components(transition.surfaceActual),kNm(transition.requested),kNm(transition.allocated),
+                         kNm(transition.delivered),kNm(transition.unmet),signedNumber(transition.verticalMargin*.001)));
+            }
+            else
+                _harrierTransitionStatus->setText(!harrier->_engineFG.transitionEnabled ? tr("Transition blending off.") :
+                    transition.ground ? tr("Armed · inhibited by wheel contact.") :
+                                        tr("Armed · waiting for active pilot input."));
             const auto reactionNames=QStringList{tr("Left wing"),tr("Right wing"),tr("Front pitch"),tr("Rear pitch"),tr("Rear yaw")};
             const AircraftEngineNozzleBleeder* jets[]{&harrier->_leftWingBleed,&harrier->_rightWingBleed,
                 &harrier->_frontPitchBleed,&harrier->_rearPitchBleed,&harrier->_rearYawBleed};
@@ -2271,6 +2316,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                 case Status::Active: state=hover.activeMode!=HarrierHover::Mode::Off?tr("Active"):tr("Armed"); break;
                 case Status::Limited: state=tr("Limited · thrust or vertical acceleration"); break;
                 case Status::Touchdown: state=tr("Touchdown latched · throttle returning to idle"); break;
+                case Status::Transition: state=tr("Inhibited · transition conditions or nozzle override"); break;
                 default: state=tr("Armed"); break;
             }
             _harrierHoverStatus->setText(tr(

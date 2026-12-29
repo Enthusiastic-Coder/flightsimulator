@@ -6,7 +6,7 @@
 namespace HarrierHover
 {
 enum class Mode { Off, VerticalSpeed, Altitude, Hover, Landing };
-enum class Status { Off, WaitingInput, Nozzle, Airspeed, Surface, Ground, Manual, Active, Limited, Touchdown };
+enum class Status { Off, WaitingInput, Nozzle, Airspeed, Surface, Ground, Manual, Active, Limited, Touchdown, Transition };
 
 constexpr double maxClimb=1.5;
 constexpr double altitudeGain=.26;
@@ -56,6 +56,7 @@ struct Ground
 struct Input
 {
     bool pilotAvailable=false;
+    bool transitionReady=true;
     double manualThrottle=0, nozzle=0, nozzleCommand=0, tas=0;
     double altitude=0, mass=0, gravity=0, verticalAcceleration=0, aeroUp=0, bleedLoss=0;
     double available=0, upFraction=0;
@@ -129,6 +130,7 @@ public:
         else if (_touchdown) next.status=Status::Touchdown;
         else if (!in.pilotAvailable) next.status=Status::WaitingInput;
         else if (_groundInhibited) next.status=Status::Ground;
+        else if (!in.transitionReady) next.status=Status::Transition;
         else if (in.nozzle<(isHorizontal(_mode)?81.:74.) || in.nozzleCommand<(isHorizontal(_mode)?81.:74.) ||
                  in.upFraction<.75) next.status=Status::Nozzle;
         else if (in.tas>30.) next.status=Status::Airspeed;

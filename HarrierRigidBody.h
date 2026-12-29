@@ -82,6 +82,9 @@ public:
     float nozzleRateLimit() const { return _leftEngineFrontBleed.pitchRateLimit(); }
     float actualNozzleRate() const { return -_leftEngineFrontBleed.actualPitchRate(); }
     void setReactionPilotInput(const Vector3F& pilot,bool enabled);
+    Vector3D transitionSurfaces(bool actual);
+    void commandTransitionSurfaces(const Vector3D& command);
+    bool transitionLoadedWheels();
     HarrierHover::Ground hoverGroundState();
     bool commandLiveNozzleDegrees(float degrees);
     TurbofanDynamics::State engineState(bool playback) const { return _engineFG.turbofanState(playback); }

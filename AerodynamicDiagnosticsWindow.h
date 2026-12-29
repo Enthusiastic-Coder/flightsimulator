@@ -141,6 +141,8 @@ private:
     QLabel* _harrierAssistanceStatus = nullptr;
     QComboBox* _harrierAssistanceMode = nullptr;
     QCheckBox* _harrierThrustManagement = nullptr;
+    QCheckBox* _harrierTransition = nullptr;
+    QLabel* _harrierTransitionStatus = nullptr;
     QPushButton* _harrierAssistanceReset = nullptr;
     QWidget* _harrierHoverPanel = nullptr;
     QLabel* _harrierHoverStatus = nullptr;
