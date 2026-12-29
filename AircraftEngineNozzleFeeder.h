@@ -2,6 +2,7 @@
 
 #include "AircraftEngineForceGenerator.h"
 #include "HarrierReactionControl.h"
+#include "HarrierAssistance.h"
 
 class AircraftEngineNozzleBleeder;
 
@@ -15,10 +16,17 @@ public:
         bool enabled=false;
         Vector3D pilot, rates, damping;
         double airspeed=0, speedFactor=0, nozzleFactor=0, scale=1, budget=0;
+        HarrierAssistance::Output assistance;
+        Vector3D requestedMoment, achievableMoment, deliveredMoment, propulsionForce;
+        double weight=0, aeroUp=0, propulsionUp=0, normalScale=1;
+        bool supportLimited=false, supportSample=false;
     };
     const ReactionState& reactionState() const { return _reactionState; }
     void setReactionJets(const std::array<AircraftEngineNozzleBleeder*,HarrierReactionControl::Count>& jets);
     void setReactionInput(const Vector3F&,bool enabled);
+    void resetAssistance() { _controller.reset(); }
+    HarrierAssistance::Mode assistanceMode=HarrierAssistance::Mode::Stage5;
+    bool manageReactionBudget=false;
 
 	void attachBleeder(AircraftEngineNozzleBleeder* bleeder);
 	float availableThrust();
@@ -31,7 +39,7 @@ protected:
 	void onApplyForce(Particle *p, double dt) override;
 
 private:
-    void prepareReaction(GSRigidBody& body);
+    void prepareReaction(GSRigidBody& body,double dt);
 	float _fThrustLeft;
 	bool _bBleedOn;
 	float _fEnergy;
@@ -40,4 +48,5 @@ private:
     Vector3D _pilot;
     bool _reactionEnabled=false;
     ReactionState _reactionState;
+    HarrierAssistance::Controller _controller;
 };

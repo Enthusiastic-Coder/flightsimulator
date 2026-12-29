@@ -138,6 +138,10 @@ private:
     QLabel* _harrierPropulsionStatus = nullptr;
     QTableWidget* _harrierNozzles = nullptr;
     QLabel* _harrierReactionStatus = nullptr;
+    QLabel* _harrierAssistanceStatus = nullptr;
+    QComboBox* _harrierAssistanceMode = nullptr;
+    QCheckBox* _harrierThrustManagement = nullptr;
+    QPushButton* _harrierAssistanceReset = nullptr;
     QTableWidget* _harrierReactionJets = nullptr;
     QDoubleSpinBox* _harrierNozzleCommand = nullptr;
     QPushButton* _harrierNozzleApply = nullptr;

@@ -694,6 +694,41 @@ void AerodynamicDiagnosticsWindow::buildEngines()
     _harrierReactionJets=table(propulsion,{tr("Reaction element"),tr("Request (N)"),tr("Delivered (N)"),
         tr("Force XYZ (N)"),tr("Moment XYZ (N·m)")},5,98,140);
     _harrierReactionJets->setObjectName("harrierReactionForces");
+    heading(tr("Harrier flight assistance"),propulsion);
+    auto* assistance=new QHBoxLayout;
+    propulsion->addLayout(assistance);
+    _harrierAssistanceMode=new QComboBox;
+    _harrierAssistanceMode->setObjectName("harrierAssistanceMode");
+    _harrierAssistanceMode->setAccessibleName(tr("Harrier assistance mode"));
+    _harrierAssistanceMode->addItems({tr("Stage 5"),tr("Rate Stabilisation"),tr("Attitude Hold")});
+    _harrierThrustManagement=new QCheckBox(tr("Manage main-nozzle thrust budget"));
+    _harrierThrustManagement->setObjectName("harrierThrustManagement");
+    _harrierAssistanceReset=new QPushButton(tr("Reset assistance state"));
+    _harrierAssistanceReset->setObjectName("harrierAssistanceReset");
+    assistance->addWidget(_harrierAssistanceMode);
+    assistance->addWidget(_harrierThrustManagement);
+    assistance->addWidget(_harrierAssistanceReset);
+    assistance->addStretch();
+    _harrierAssistanceStatus=note({},propulsion);
+    _harrierAssistanceStatus->setObjectName("harrierAssistanceStatus");
+    _harrierAssistanceStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const auto liveHarrier=[this] {
+        auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(_focusedBody());
+        return harrier && harrier->getState()!=JSONRigidBody::STATE::PLAYBACK ? harrier : nullptr;
+    };
+    connect(_harrierAssistanceMode,&QComboBox::currentIndexChanged,this,[this,liveHarrier](int mode) {
+        if (auto* harrier=liveHarrier(); harrier && mode>=0)
+            harrier->_engineFG.assistanceMode=HarrierAssistance::Mode(mode);
+        refreshEngines();
+    });
+    connect(_harrierThrustManagement,&QCheckBox::toggled,this,[liveHarrier](bool enabled) {
+        if (auto* harrier=liveHarrier())
+            harrier->_engineFG.manageReactionBudget=enabled;
+    });
+    connect(_harrierAssistanceReset,&QPushButton::clicked,this,[liveHarrier] {
+        if (auto* harrier=liveHarrier())
+            harrier->_engineFG.resetAssistance();
+    });
     _harrierPropulsionPanel->hide();
     root->addStretch();
 }
@@ -1996,6 +2031,15 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
         _harrierNozzleApply->setEnabled(!replay);
         _harrierNozzles->setVisible(!replay);
         _harrierReactionJets->setVisible(!replay);
+        {
+            const QSignalBlocker modeBlocker(_harrierAssistanceMode), budgetBlocker(_harrierThrustManagement);
+            const auto mode=harrier->_engineFG.assistanceMode;
+            _harrierAssistanceMode->setCurrentIndex(int(mode));
+            _harrierAssistanceMode->setEnabled(!replay);
+            _harrierThrustManagement->setChecked(harrier->_engineFG.manageReactionBudget);
+            _harrierThrustManagement->setEnabled(!replay && mode!=HarrierAssistance::Mode::Stage5);
+            _harrierAssistanceReset->setEnabled(!replay);
+        }
         if (replay)
         {
             _harrierPropulsionStatus->setText(engine.recorded
@@ -2003,6 +2047,7 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                       .arg(number(harrier->nozzleDegrees(true),1))
                 : tr("Extended nozzle and engine diagnostics are unavailable in this legacy replay."));
             _harrierReactionStatus->setText(tr("Historical reaction-control forces and pilot demands are unavailable."));
+            _harrierAssistanceStatus->setText(tr("Historical assistance state is unavailable."));
         }
         else
         {
@@ -2078,6 +2123,37 @@ void AerodynamicDiagnosticsWindow::refreshEngines()
                      number(100*reaction.speedFactor*reaction.nozzleFactor,1),
                      number(requested,1),number(delivered,1),number(reaction.budget>0?100*delivered/reaction.budget:0,1),
                      number(std::max(0.,reaction.budget-delivered),1),components(reactionMoment)));
+            const auto& control=reaction.assistance;
+            if (!reaction.supportSample)
+                _harrierAssistanceStatus->setText(tr("No active assistance sample."));
+            else
+            {
+                const auto quaternion=[&](const QuarternionD& q) {
+                    return number(q.n,4)+QStringLiteral(" / ")+components(q.v);
+                };
+                const double support=reaction.aeroUp+reaction.propulsionUp;
+                QString limits;
+                if (reaction.supportLimited) limits+=tr(" · main thrust reserved");
+                if (support<reaction.weight) limits+=tr(" · vertical deficit");
+                if ((reaction.requestedMoment-reaction.achievableMoment).Magnitude()>1.)
+                    limits+=tr(" · unmet control demand");
+                _harrierAssistanceStatus->setText(tr(
+                    "Actual quaternion %1 · captured %2\n"
+                    "Centred axes XYZ %3 · attitude error XYZ %4°\n"
+                    "Commanded body rates XYZ %5 rad/s\n"
+                    "Requested / achievable / delivered moments (N·m)\n%6 / %7 / %8\n"
+                    "Unmet moment XYZ %9 N·m\n"
+                    "Propulsion XYZ %10 kN · aero / propulsive upward %11 / %12 kN\n"
+                    "Vertical support %13 kN · margin %14 kN%15")
+                    .arg(quaternion(control.attitude),control.captured?quaternion(control.reference):unavailable,
+                         components(control.neutral),components(control.error*degreesPerRad),
+                         components(control.commandedRate),components(reaction.requestedMoment),
+                         components(reaction.achievableMoment),components(reaction.deliveredMoment),
+                         components(reaction.requestedMoment-reaction.deliveredMoment),
+                         components(reaction.propulsionForce*.001),number(reaction.aeroUp*.001,2),
+                         number(reaction.propulsionUp*.001,2),number(support*.001,2),
+                         signedNumber((support-reaction.weight)*.001),limits));
+            }
         }
     }
     else if (auto* sr22 = dynamic_cast<SR22RigidBody*>(body))

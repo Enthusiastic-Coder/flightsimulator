@@ -692,6 +692,10 @@ void HarrierJSONRigidBody::setReactionPilotInput(const Vector3F& pilot,bool enab
 bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 {
     IJoystick *joy = _custom_fg.getJoystick();
+    const bool joystickAvailable=joy && joy->isAvailable();
+    if (_reactionJoystick!=joystickAvailable)
+        _engineFG.resetAssistance();
+    _reactionJoystick=joystickAvailable;
     Vector3F reactionPilot;
     bool reactionInput=false;
 
@@ -699,7 +703,7 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     double max_accel = 6.0f;
     max_decel = 12.0f;
 
-    if( joy && joy->isAvailable() )
+    if( joystickAvailable )
     {
             float fAileron(0.0f);
             float fPitch(0.0f);

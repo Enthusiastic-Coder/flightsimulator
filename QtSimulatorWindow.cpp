@@ -238,6 +238,8 @@ void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
     auto* focus = _WorldSystem.focusedRigidBody();
     if (focus && focus->isUsingMouse() && activeMouseJoystickProfile())
         _mouseNeutralBody = focus;
+    if (auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(focus))
+        harrier->_engineFG.resetAssistance();
     if (auto* audi = dynamic_cast<AudiA8RigidBody*>(_WorldSystem.focusedRigidBody()))
         if (audi->getState() != JSONRigidBody::STATE::PLAYBACK)
             audi->clearDriveInput();
@@ -2041,7 +2043,11 @@ void QtSimulatorWindow::onUpdate()
         ensureCameraAboveGround();
     }
     else
+    {
+        if (_harrier)
+            _harrier->_engineFG.resetAssistance();
         sampleMouseFlightInput();
+    }
 
     updateInstruments(dt);
 }

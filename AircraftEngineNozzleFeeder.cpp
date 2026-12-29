@@ -27,9 +27,11 @@ void AircraftEngineNozzleFeeder::setReactionInput(const Vector3F& pilot,bool ena
 {
     _reactionEnabled=enabled && std::isfinite(pilot.x) && std::isfinite(pilot.y) && std::isfinite(pilot.z);
     _pilot=_reactionEnabled?pilot.toDouble():Vector3D{};
+    if (!_reactionEnabled)
+        resetAssistance();
 }
 
-void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body)
+void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
 {
     namespace R=HarrierReactionControl;
     _reactionState={};
@@ -51,10 +53,23 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body)
     _reactionState.nozzleFactor=_fEnergy;
 
     const auto inertia=static_cast<const JSONRigidBody&>(body).physicalInertia().toDouble();
-    const Vector3D target{
+    Vector3D target{
         (inertia*Vector3D(pitch.acceleration,0,0)).x,
         (inertia*Vector3D(0,yaw.acceleration,0)).y,
         (inertia*Vector3D(0,0,roll.acceleration)).z};
+    const double authority=_reactionState.speedFactor*_reactionState.nozzleFactor;
+    using HarrierAssistance::Mode;
+    if (assistanceMode!=Mode::Stage5 || _controller.output().blend>0.)
+    {
+        const auto& assistance=_controller.step(assistanceMode,manageReactionBudget,
+            authority>1.e-4 && _fThrustLeft>0,body.getOrientation(),rates,{_pilot.x,_pilot.y,-_pilot.z},dt);
+        _reactionState.assistance=assistance;
+        const auto& a=assistance.acceleration;
+        const Vector3D assistedTarget{(inertia*Vector3D(a.x,0,0)).x,(inertia*Vector3D(0,a.y,0)).y,
+                                      (inertia*Vector3D(0,0,a.z)).z};
+        target=target*(1.-assistance.blend)+assistedTarget*assistance.blend;
+        _reactionState.requestedMoment=target;
+    }
     std::array<Vector3D,R::Count> lever{};
     for (std::size_t i=0;i<lever.size();++i)
     {
@@ -72,17 +87,53 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body)
     const auto pitchJet=target.x>=0 ? R::FrontPitch : R::RearPitch;
     request[pitchJet]=std::max(0.,projectedForce(lever[pitchJet],{target.x,0,0}));
     request[R::RearYaw]=projectedForce(lever[R::RearYaw],{0,target.y,0});
-    const double authority=_reactionState.speedFactor*_reactionState.nozzleFactor;
     double demand=0;
+    Vector3D gatedForce,gatedMoment;
     for (std::size_t i=0;i<request.size();++i)
     {
         auto& jet=*_reactionJets[i];
         jet._pilotReactionRequest=std::isfinite(request[i])?float(request[i]*authority):0.f;
         demand+=std::abs(jet._pilotReactionRequest);
+        if (_reactionState.assistance.blend>0.)
+        {
+            gatedForce+=jet._currentDirection.toDouble()*double(jet._pilotReactionRequest);
+            gatedMoment+=lever[i]*double(jet._pilotReactionRequest);
+        }
     }
     // Apply one scale to all requests to preserve paired and combined-axis
     // demands when the common thrust budget is scarce.
     _reactionState.scale=R::budgetScale(_fThrustLeft,demand);
+    if (_reactionState.assistance.blend<=0.)
+        return;
+
+    const auto worldUp=body.position().Unit();
+    const auto up=body.toLocalFrame(worldUp);
+    // The Harrier schedules gravity and all aerodynamic surfaces ahead of
+    // the feeder, except wheel drag and contact in the next scheduler tier.
+    _reactionState.weight=body.getMass()*body.gravity().Magnitude();
+    const auto before=AerodynamicCapture::worldWrench(body).force;
+    _reactionState.aeroUp=before*worldUp+_reactionState.weight;
+    _reactionState.supportSample=true;
+    _reactionState.normalScale=_reactionState.scale;
+    Vector3D mainDirection;
+    double remainder=1.;
+    for (const auto* jet:_nozzles)
+        if (jet->_bThrustPercentage)
+        {
+            const double share=remainder*jet->_dW.x;
+            mainDirection+=jet->_currentDirection.toDouble()*share;
+            remainder-=share;
+        }
+    mainDirection+=getEngineDir().toDouble()*remainder;
+    const double mainUp=mainDirection*up;
+    const double noBleedUp=_reactionState.aeroUp+_fThrustLeft*mainUp;
+    const double loss=demand*mainUp-gatedForce*up;
+    const auto managed=HarrierAssistance::managedScale(_reactionState.scale,demand,_fThrustLeft,
+        noBleedUp,loss,_reactionState.weight);
+    const double blend=_reactionState.assistance.managementBlend;
+    _reactionState.scale+=(managed-_reactionState.scale)*blend;
+    _reactionState.supportLimited=_reactionState.scale+1.e-6<_reactionState.normalScale;
+    _reactionState.achievableMoment=gatedMoment*_reactionState.scale;
 }
 
 void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
@@ -103,7 +154,9 @@ void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
     _fEnergy=mainNozzle
         ? float(std::sin(std::clamp(-mainNozzle->pitch(),0.0f,90.0f)/180.0f*M_PI))
         : 0.0f;
-    prepareReaction(body);
+    prepareReaction(body,dt);
+    const bool reportSupport=_reactionState.supportSample;
+    const auto before=reportSupport ? AerodynamicCapture::worldWrench(body).force : Vector3D{};
 	_bBleedOn = true;
 	for (auto&it : _nozzles)
 	{
@@ -125,6 +178,14 @@ void AircraftEngineNozzleFeeder::onApplyForce(Particle *p, double dt)
         }
 	body.setBodyFrame();
 	applyForce(p, (_fThrustLeft * getEngineDir()).toDouble());
+    if (reportSupport)
+    {
+        const auto propulsion=AerodynamicCapture::worldWrench(body).force-before;
+        _reactionState.propulsionForce=body.toLocalFrame(propulsion);
+        _reactionState.propulsionUp=propulsion*body.position().Unit();
+        for (const auto* jet:_reactionJets)
+            _reactionState.deliveredMoment+=jet->reactionLoad().moment;
+    }
 }
 
 bool AircraftEngineNozzleFeeder::bleedOn()

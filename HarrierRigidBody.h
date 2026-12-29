@@ -102,6 +102,7 @@ protected:
 
  
 private:
+    bool _reactionJoystick=false;
     void initialiseGeometry() override;
     Matrix3x3F physicalInertia() const override;
     std::optional<BoundingBox> renderBounds() const override;
