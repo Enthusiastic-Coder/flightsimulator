@@ -11,6 +11,10 @@
 #include <QSpinBox>
 #include <QFile>
 #include <QPushButton>
+#include <QLabel>
+#include <QKeyEvent>
+#include <QTabWidget>
+#include <QTableWidget>
 #include <QTextStream>
 #include <QTimer>
 
@@ -32,11 +36,14 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool harrierStage1=recordings.contains(QStringLiteral("--harrier-stage1"));
     const bool harrierStage2=recordings.contains(QStringLiteral("--harrier-stage2-visual"));
     const bool harrierStage3=recordings.contains(QStringLiteral("--harrier-stage3-visual"));
+    const bool harrierStage4=recordings.contains(QStringLiteral("--harrier-stage4-visual"));
     const QString harrierRecording=output.filePath(QStringLiteral("HarrierStage1Live.bin"));
     const char* harrierProbes[]={"Clean","Approach","PoleBefore","Pole","PoleAfter","HighPositive","HighNegative",
                                  "VerySlow","VerticalNozzle","LowLift","NearPeak","StabilatorUp","StabilatorDown",
                                  "CentredCG","AileronLeft","AileronRight","RudderLeft","RudderRight","BetaPlus","BetaMinus",
                                  "RollRate","YawRate","CruiseTrimControls","ApproachTrimControls"};
+    const char* propulsionProbes[]{"Nozzle00","Nozzle15","Nozzle30","Nozzle45","Nozzle60","Nozzle75",
+                                  "Nozzle90","Nozzle100","NozzleCentredCG"};
     int harrierProbe=0;
     QTimer timer;
     QElapsedTimer elapsed;
@@ -125,7 +132,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     condition.speed=harrierProbe==22?100:90;
                     condition.configuration=harrierProbe==22?0:1;
                 }
-                if (harrierProbe>=2 && harrierProbe<=4)
+                if (!harrierStage4 && harrierProbe>=2 && harrierProbe<=4)
                 {
                     const auto sample=tunnel.evaluate(condition);
                     if (sample.frame && sample.frame->panels.size()>21)
@@ -139,6 +146,18 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 }
                 options.layers=LocalVectors|Panels|Lift|ProfileDrag|Resultant|Moments|Thrust|Axes;
                 if (harrierStage2) options.layers|=Wake|Normals|AeroTotal;
+                if (harrierStage4)
+                {
+                    constexpr double angles[]{0,15,30,45,60,75,90,100,90};
+                    condition.nozzle=angles[harrierProbe];
+                    condition.speed=harrierProbe<2?100:0;
+                    condition.alpha=harrierProbe<2?5:0;
+                    condition.beta=0;
+                    condition.throttle=79.70742;
+                    condition.configuration=harrierProbe>=6?2:0;
+                    condition.cgPreset=harrierProbe==8?-1:0;
+                    options.layers=Thrust|Axes|NozzleResultant|NozzleComponents|NozzleMoments;
+                }
                 options.aggregate=false;
                 options.arrowScale=1;
             }
@@ -162,7 +181,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     altitude->setValue(condition.height);
                     nozzle->setValue(condition.nozzle);
                     if (elevator) elevator->setValue(condition.elevator);
-                    if (harrierStage3)
+                    if (harrierStage3 || harrierStage4)
                     {
                         const auto set=[&](const char* name,double value) {
                             auto* field=f11.findChild<QDoubleSpinBox*>(name);
@@ -181,7 +200,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     panel->setValue(21);
                 }
                 report("F11_panel_widgets",alpha && beta && speed && altitude && nozzle && config && panel && panel->value()==21);
-                if (harrierProbe>=2 && harrierProbe<=4)
+                if (!harrierStage4 && harrierProbe>=2 && harrierProbe<=4)
                 {
                     constexpr double expected[]={-80.6851,-80.68492844,-80.6847};
                     report("F11_pole_local_incidence",result.frame && result.frame->panels.size()>21 &&
@@ -191,8 +210,18 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             options.animateTunnel=!harrierStage1;
             sim.setFlowOptions(options);
             report("F11_isolated_mode_and_configured_frame",sim.flowMode()==Mode::Tunnel && bool(result.frame));
+            if (harrierStage4)
+            {
+                const auto resolved=result.frame ? std::count_if(result.frame->loads.begin(),result.frame->loads.end(),
+                    [](const Load& l) { return l.resolvedNozzle; }) : 0;
+                const auto cg=result.frame ? result.frame->cg.x : 1.;
+                report("F11_four_main_nozzles_pose_and_cg",resolved==4 &&
+                       std::abs(result.exterior.nozzleAngle-condition.nozzle)<1.e-5 &&
+                       std::isfinite(cg) && (condition.cgPreset ? std::abs(cg)<1.e-8 : cg<-.02));
+            }
             const auto prefix=QString::fromLatin1(names[aircraft]);
-            const auto f11Suffix=harrierStage1 ? "_F11_"+QString::fromLatin1(harrierProbes[harrierProbe]) : "_F11";
+            const auto f11Suffix=harrierStage1 ? "_F11_"+QString::fromLatin1(
+                harrierStage4?propulsionProbes[harrierProbe]:harrierProbes[harrierProbe]) : "_F11";
             f11.grab().save(output.filePath(prefix+f11Suffix+".png"));
             f11.hide();
             next(1);
@@ -201,9 +230,10 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         {
             if (harrierStage1)
             {
-                report(harrierProbes[harrierProbe],sim.flowStatistics().vertices>30 &&
-                    shot("_"+QString::fromLatin1(harrierProbes[harrierProbe])));
-                if (++harrierProbe<(harrierStage3?int(std::size(harrierProbes)):harrierStage2?13:9)) { next(0); return; }
+                const char* probe=harrierStage4?propulsionProbes[harrierProbe]:harrierProbes[harrierProbe];
+                report(probe,sim.flowStatistics().vertices>30 && shot("_"+QString::fromLatin1(probe)));
+                if (++harrierProbe<(harrierStage4?int(std::size(propulsionProbes)):
+                                    harrierStage3?int(std::size(harrierProbes)):harrierStage2?13:9)) { next(0); return; }
             }
             else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
             if (screenshotsOnly)
@@ -235,6 +265,40 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             sim.refreshActiveCamera(true);
             sim.setFlowMode(Mode::Live);
             if (harrierStage1) body->startRecording();
+            if (harrierStage4)
+            {
+                auto& f11=sim.aerodynamicWindow();
+                auto* jet=dynamic_cast<HarrierJSONRigidBody*>(body);
+                if (jet)
+                {
+                    const double before=jet->nozzleDegrees();
+                    QKeyEvent down(QEvent::KeyPress,Qt::Key_7,Qt::NoModifier);
+                    QKeyEvent up(QEvent::KeyRelease,Qt::Key_7,Qt::NoModifier);
+                    QCoreApplication::sendEvent(&sim,&down);
+                    QCoreApplication::sendEvent(&sim,&up);
+                    report("keyboard_nozzle_70_command",std::abs(jet->commandedNozzleDegrees()-70)<1.e-5 &&
+                           std::abs(jet->nozzleDegrees()-before)<1.e-5);
+                }
+                for (auto* tabs:f11.findChildren<QTabWidget*>())
+                    for (int i=0;i<tabs->count();++i)
+                        if (tabs->tabText(i)==QStringLiteral("Engines")) tabs->setCurrentIndex(i);
+                f11.showAndActivate();
+                auto* controls=f11.findChild<QDoubleSpinBox*>("harrierNozzleCommand");
+                auto* apply=f11.findChild<QPushButton*>("harrierNozzleApply");
+                bool commanded=false;
+                if (controls && apply && jet)
+                {
+                    const double before=jet->nozzleDegrees();
+                    controls->setValue(60);
+                    apply->click();
+                    commanded=std::abs(jet->commandedNozzleDegrees()-60)<1.e-5 &&
+                              jet->nozzleDegrees()==before;
+                }
+                if (!commanded && jet)
+                    qWarning("Harrier F11 command check: target %.3f actual %.3f state %d button enabled %d",
+                        jet->commandedNozzleDegrees(),jet->nozzleDegrees(),int(jet->getState()),apply && apply->isEnabled());
+                report("F11_live_nozzle_command_respects_actuator",commanded);
+            }
             sim.setRunning(true);
             next(2);
         }
@@ -250,6 +314,19 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         {
             const auto frame=sim.displayedFlowFrame();
             report("live_panel_capture_and_render",frame && !frame->recorded && frame->panels.size()>10 && shot("_Live"));
+            if (harrierStage4)
+            {
+                auto& f11=sim.aerodynamicWindow();
+                const auto* table=f11.findChild<QTableWidget*>("harrierNozzleForces");
+                const auto* status=f11.findChild<QLabel*>("harrierPropulsionStatus");
+                auto* jet=dynamic_cast<HarrierJSONRigidBody*>(body);
+                report("F11_live_nozzle_angle_and_loads",jet && status && table && table->rowCount()==4 &&
+                        table->item(3,2) && table->item(3,2)->text()!=QStringLiteral("—") &&
+                        std::abs(jet->nozzleDegrees()-60)<1.e-4 &&
+                        std::abs(jet->exteriorPose().nozzleAngle-jet->nozzleDegrees())<1.e-5 &&
+                        f11.grab().save(output.filePath("Harrier_F11_Propulsion.png")));
+                f11.hide();
+            }
             QString path=recordings[aircraft];
             if (harrierStage1)
             {
