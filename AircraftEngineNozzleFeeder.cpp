@@ -52,6 +52,7 @@ void AircraftEngineNozzleFeeder::clearAssistanceForReplay()
     _transition={};
     _transitionNozzleOverride=false;
     _transitionHoverMode=HarrierHover::Mode::Off;
+    _transitionHadHoverReference=false;
 }
 
 void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
@@ -96,6 +97,9 @@ void AircraftEngineNozzleFeeder::prepareReaction(GSRigidBody& body,double dt)
     const double mix=_transition.engagement;
 
     const auto& hover=_hover.output();
+    if (transition && _transitionHadHoverReference && !hover.attitudeCommand)
+        _controller.releaseOuterReference();
+    _transitionHadHoverReference=transition && hover.attitudeCommand;
     if (hover.status==HarrierHover::Status::Ground || hover.status==HarrierHover::Status::Touchdown)
     {
         for (auto* jet:_reactionJets)

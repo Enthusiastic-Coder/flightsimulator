@@ -26,7 +26,7 @@ public:
     const ReactionState& reactionState() const { return _reactionState; }
     void setReactionJets(const std::array<AircraftEngineNozzleBleeder*,HarrierReactionControl::Count>& jets);
     void setReactionInput(const Vector3F&,bool enabled);
-    void resetAssistance() { _controller.reset(); _transition={}; }
+    void resetAssistance() { _controller.reset(); _transition={}; _transitionHadHoverReference=false; }
     HarrierAssistance::Mode assistanceMode=HarrierAssistance::Mode::Stage5;
     bool manageReactionBudget=false;
     HarrierHover::Settings hoverSettings;
@@ -68,5 +68,6 @@ private:
     Vector3D _manualSurfaces;
     HarrierHover::Mode _transitionHoverMode=HarrierHover::Mode::Off;
     bool _transitionNozzleOverride=false;
+    bool _transitionHadHoverReference=false;
     HarrierTransition::Timing* _transitionTiming=nullptr;
 };

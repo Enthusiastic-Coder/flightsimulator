@@ -46,6 +46,9 @@ class Controller
 {
 public:
     void reset() { _output={}; _holdBlend=0; _previousMix={}; }
+    // The next step captures the current pose if inner attitude hold
+    // remains selected. Keep the rate and management engagement ramps.
+    void releaseOuterReference() { _output.captured=false; _previousMix={}; }
     const Output& output() const { return _output; }
 
     const Output& step(Mode mode,bool manage,bool available,QuarternionD attitude,
