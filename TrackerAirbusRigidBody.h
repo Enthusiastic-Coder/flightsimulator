@@ -38,6 +38,9 @@ public:
     {
         if (_autopilot.diagnostics().requested()) _autopilot.disconnect(reason,true);
     }
+    void selectGuidance(AirbusAP::Lateral mode,double angle=0) { _autopilot.select(mode,angle); }
+    void selectGuidance(AirbusAP::Vertical mode,double speed=0,std::optional<double> altitude={})
+    { _autopilot.select(mode,speed,altitude); }
     void resetAutopilot() { _autopilot.reset(); }
     const AirbusAP::Diagnostic& autopilot() const { return _autopilot.diagnostics(); }
     const AirbusFBW::Settings& flightControlSettings() const { return _fbwSettings; }

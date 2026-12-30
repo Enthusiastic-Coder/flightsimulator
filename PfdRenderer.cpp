@@ -142,11 +142,12 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
     if (!parameters.autopilotStatus.isEmpty())
     {
         static const QFont apFont=cockpitDisplayFont(12);
-        painter.setFont(apFont);
+        static const QFont guidanceFont=cockpitDisplayFont(9);
+        painter.setFont(parameters.autopilotStatus.size()>13 ? guidanceFont : apFont);
         const auto& status=parameters.autopilotStatus;
         painter.setPen(status==QStringLiteral("AP TEST") ? QColor(70,240,110) :
             (status.contains(QStringLiteral("LIM")) || status.contains(QStringLiteral("INHIB"))) ?
-            QColor(255,190,80) : QColor(156,187,196));
+            QColor(255,190,80) : status.size()>8 ? QColor(70,240,110) : QColor(156,187,196));
         painter.drawText(QRectF(5,6,118,18),Qt::AlignCenter,status);
     }
     painter.restore();

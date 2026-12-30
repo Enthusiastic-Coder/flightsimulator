@@ -3120,13 +3120,64 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         }
     });
     auto* apRow=new QHBoxLayout;
-    _apEngage=new QPushButton(tr("Capture attitude · AP test"));
+    _apEngage=new QPushButton(tr("Engage AP · capture attitude"));
     _apDisconnect=new QPushButton(tr("Disconnect AP (Backspace)"));
     _apEngage->setObjectName("airbusApEngage");
     _apDisconnect->setObjectName("airbusApDisconnect");
     apRow->addWidget(_apEngage);
     apRow->addWidget(_apDisconnect);
     root->addLayout(apRow);
+    _apModes=new QWidget;
+    auto* grid=new QGridLayout(_apModes);
+    grid->setContentsMargins(0,0,0,0);
+    root->addWidget(_apModes);
+    auto target=[&](int row,const char* id,const QString& unit,double lo,double hi,int step) {
+        auto* value=new QDoubleSpinBox;
+        value->setObjectName(id);
+        value->setRange(lo,hi);
+        value->setValue(0);
+        value->setDecimals(0);
+        value->setSingleStep(step);
+        value->setSuffix(unit);
+        value->setWrapping(hi==359);
+        grid->addWidget(value,row,0);
+        return value;
+    };
+    auto* heading=target(0,"apHeading",tr("° TRUE"),0,359,1);
+    auto* track=target(1,"apTrack",tr("° TRUE"),0,359,1);
+    auto* climb=target(2,"apSpeed",tr(" ft/min"),-6000,6000,100);
+    auto* altitude=target(3,"apAltitude",tr(" ft MSL"),-1000,50000,100);
+    auto button=[&](int row,int col,const char* id,const QString& label,auto action){
+        auto* b=new QPushButton(label);
+        b->setObjectName(id);
+        grid->addWidget(b,row,col);
+        connect(b,&QPushButton::clicked,this,[this,action](){
+            auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            if (jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK && jet->autopilot().active())
+                action(*jet);
+        });
+    };
+    using L=AirbusAP::Lateral;
+    using V=AirbusAP::Vertical;
+    button(0,1,"apHdgSelect",tr("Select HDG"),[heading](auto& j){j.selectGuidance(L::Heading,heading->value());});
+    button(0,2,"apHdgHold",tr("Hold heading"),[](auto& j){j.selectGuidance(L::HeadingHold);});
+    button(1,1,"apTrkSelect",tr("Select TRK"),[track](auto& j){j.selectGuidance(L::Track,track->value());});
+    button(1,2,"apTrkHold",tr("Hold track"),[](auto& j){j.selectGuidance(L::TrackHold);});
+    button(2,1,"apVsSelect",tr("Select V/S only"),[climb](auto& j){j.selectGuidance(V::Speed,climb->value()*.3048/60);});
+    button(2,2,"apAltHold",tr("Hold current altitude"),[](auto& j){j.selectGuidance(V::Altitude);});
+    button(3,1,"apArm",tr("Select V/S + arm ALT"),[climb,altitude](auto& j){
+        j.selectGuidance(V::Speed,climb->value()*.3048/60,altitude->value()*.3048);
+    });
+    button(3,2,"apCancel",tr("Cancel ALT → hold V/S"),[](auto& j){
+        j.selectGuidance(V::Speed,j.autopilot().path.nav.climb);
+    });
+    button(0,3,"apBank",tr("Capture bank"),[](auto& j){j.selectGuidance(L::Attitude);});
+    button(1,3,"apPitch",tr("Capture pitch"),[](auto& j){j.selectGuidance(V::Attitude);});
+    button(2,3,"apAtt",tr("Capture attitude"),[](auto& j){
+        j.selectGuidance(L::Attitude);
+        j.selectGuidance(V::Attitude);
+    });
+    grid->addWidget(new QLabel(tr("Thrust MANUAL")),3,3);
     _apStatus=new QLabel;
     _apStatus->setWordWrap(true);
     root->addWidget(_apStatus);
@@ -3213,6 +3264,8 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     const bool live=aircraft && !playback;
     _apEngage->setEnabled(live && !aircraft->autopilot().requested());
     _apDisconnect->setEnabled(live && aircraft->autopilot().requested());
+    _apModes->setVisible(aircraft!=nullptr);
+    _apModes->setEnabled(live && aircraft->autopilot().active());
     _apStatus->setVisible(aircraft!=nullptr);
     if (live)
     {
@@ -3230,6 +3283,27 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
                 .arg(number(s.pitch),number(s.bank),number(s.pitchRate),number(s.rollRate),number(s.yawRate),
                      number(s.cas),number(aircraft->Height()),number(RadiansToDegrees(std::atan2(velocity.y,velocity.MagnitudeXZ()))));
             if (ap.active())
+            {
+                const auto& g=ap.path;
+                const auto& nav=g.nav;
+                text+=tr("\n%1 / %2 · HDG %3° TRK %4° TRUE · Target %5° · Error %6° · Bank command %7° · Roll %8°/s %9")
+                    .arg(g.lateralLabel(),g.verticalLabel(),number(nav.heading),nav.trackValid()?number(nav.track):tr("N/A"),
+                         g.lateral==AirbusAP::Lateral::Attitude ? "—":number(g.direction),
+                         g.lateral==AirbusAP::Lateral::Attitude ? "—":number(g.error),
+                         number(ap.demand.bankTarget),number(law.rollDemand),
+                         *g.lateralReason?QString::fromLatin1(g.lateralReason):g.lateralLimit?tr("Bank limited"):QString());
+                const bool alt=g.armed || g.vertical==AirbusAP::Vertical::Altitude || g.vertical==AirbusAP::Vertical::Capture;
+                text+=tr("\nALT %1 → %2 ft MSL · Error %3 ft · V/S actual / selected / reference %4 / %5 / %6 ft/min · %7")
+                    .arg(number(nav.altitude/.3048),alt?number(g.altitude/.3048):"—",alt?number((g.altitude-nav.altitude)/.3048):"—",
+                         number(nav.climb*60/.3048),g.vertical==AirbusAP::Vertical::Speed?number(g.speed*60/.3048):"—",
+                         g.vertical==AirbusAP::Vertical::Attitude?"—":number(g.speedReference*60/.3048),
+                         *g.verticalReason?QString::fromLatin1(g.verticalReason):g.verticalLimit?tr("Load request limited"):
+                         g.armed?tr("ALT armed"):g.vertical==AirbusAP::Vertical::Capture?tr("Capturing"):QString());
+                text+=tr("\nPitch reference %1° · Load requested / protected %2 / %3 g · Flags %4")
+                    .arg(g.vertical==AirbusAP::Vertical::Attitude?number(ap.reference.pitch):tr("—"),number(law.requestedNz),
+                         number(law.protectedNz),QString::number(law.flags));
+            }
+            if (ap.active() && !ap.path.selected())
                 text+=tr("\nReference %1 / %2° · Error %3 / %4° · Δnz %5 g · Bank target %6° · Protected %7 g")
                     .arg(number(ap.reference.pitch),number(ap.reference.bank),number(ap.reference.pitch-s.pitch),
                          number(ap.reference.bank-s.bank),number(ap.demand.deltaNz),number(ap.demand.bankTarget),number(law.protectedNz));

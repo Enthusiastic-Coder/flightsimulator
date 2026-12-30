@@ -169,6 +169,7 @@ private:
     QTableWidget* _aileronAllocation=nullptr;
     std::array<QLabel*,4> _fbwBarLabels{};
     QProgressBar* _fbwBars[4]{};
+    QWidget* _apModes=nullptr;
     QLabel* _apStatus=nullptr;
     QPushButton* _apEngage=nullptr;
     QPushButton* _apDisconnect=nullptr;

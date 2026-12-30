@@ -460,8 +460,11 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             HeightData terrain;
             const double clearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1.;
             const auto& config=&params==&AirbusFBW::a380 ? AirbusAP::a380 : AirbusAP::a320;
+            const auto ground=QVRotate(~getQGps(),velocity());
+            const AirbusAP::Navigation nav{AirbusAP::bearing(attitude.y),
+                AirbusAP::bearing(GPSLocation::calcBearingXZ({},ground)),ground.MagnitudeXZ(),altitude,ground.y};
             guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,
-                                       _fbwSettings.automaticTrim && !_manualTrimOverride);
+                                       _fbwSettings.automaticTrim && !_manualTrimOverride,nav);
         }
     }
     const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);

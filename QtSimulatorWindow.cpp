@@ -2100,8 +2100,16 @@ void QtSimulatorWindow::updateInstruments(float dt)
                     ? Notice::AlphaAvailable : Notice::Normal;
         }
         if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody))
-            parameters.autopilotStatus=jet->getState()==JSONRigidBody::STATE::PLAYBACK
-                ? QStringLiteral("AP N/A") : QString::fromLatin1(jet->autopilot().status());
+        {
+            const auto& ap=jet->autopilot();
+            if (jet->getState()==JSONRigidBody::STATE::PLAYBACK)
+                parameters.autopilotStatus=QStringLiteral("AP N/A");
+            else if (ap.active() && (ap.path.selected() || ap.path.lateralLimit))
+                parameters.autopilotStatus=QStringLiteral("AP %1 %2%3").arg(
+                    QString::fromLatin1(ap.path.lateralLabel()),QString::fromLatin1(ap.path.verticalLabel()),
+                    ap.limited ? QStringLiteral(" LIM") : QString());
+            else parameters.autopilotStatus=QString::fromLatin1(ap.status());
+        }
         parameters.pitchDegrees = -euler.x;
         parameters.bankDegrees = euler.z;
         parameters.headingDegrees = std::fmod(euler.y, 360.0);

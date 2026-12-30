@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AirbusFlightControl.h"
+#include "AirbusGuidance.h"
 #include <optional>
 
 namespace AirbusAP
@@ -12,9 +12,9 @@ struct SelectedTargets
     std::optional<double> lateralDeviationM, verticalDeviationM, localiserDots, glideslopeDots;
 };
 
-struct Configuration { double pitchGain, maxDeltaNz, transferSeconds; };
-inline constexpr Configuration a320{.075,.30,.8};
-inline constexpr Configuration a380{.055,.25,1.2};
+struct Configuration { double pitchGain, maxDeltaNz, transferSeconds; GuidanceParameters paths; };
+inline constexpr Configuration a320{.075,.30,.8,narrow};
+inline constexpr Configuration a380{.055,.25,1.2,wide};
 struct Reference { double pitch=0, bank=0; };
 
 inline AirbusFBW::Guidance guidance(const Reference& ref,const AirbusFBW::State& s,const Configuration& c)
@@ -25,6 +25,7 @@ inline AirbusFBW::Guidance guidance(const Reference& ref,const AirbusFBW::State&
 enum class Mode { Off, Requested, Engaging, Engaged, Inhibited };
 struct Diagnostic
 {
+    GuidanceState path;
     Mode mode=Mode::Off;
     const char* reason="Off";
     Reference reference;
@@ -47,9 +48,20 @@ class Controller
 {
 public:
     const Diagnostic& diagnostics() const { return _d; }
+    void select(Lateral mode,double angle=0)
+    {
+        if (_d.active() && std::isfinite(angle)) _paths.select(mode,angle);
+    }
+    void select(Vertical mode,double speed=0,std::optional<double> altitude={})
+    {
+        if (_d.active() && mode!=Vertical::Capture && std::isfinite(speed) && std::abs(speed)<=31 &&
+            (!altitude || std::isfinite(*altitude)))
+            _paths.select(mode,speed,altitude);
+    }
     void reset() { *this=Controller{}; }
     void disconnect(const char* reason,bool manual=false)
     {
+        _paths={};
         _d={};
         _d.reason=reason;
         _d.overrideByPilot=manual;
@@ -64,7 +76,7 @@ public:
 
     const AirbusFBW::Guidance* update(double dt,const AirbusFBW::State& s,const AirbusFBW::Diagnostic& law,
                                         const AirbusFBW::Pilot& pilot,const Configuration& c,
-                                        double clearance,bool trimEnabled)
+                                        double clearance,bool trimEnabled,const Navigation& nav={})
     {
         if (!_d.requested() || !(dt>0) || !std::isfinite(dt)) return nullptr;
         const auto& axes=pilot.processed;
@@ -94,6 +106,8 @@ public:
         else if (std::abs(s.bank)>33 || s.pitch>20 || s.pitch< -9 ||
                  std::abs(s.pitchRate)>10 || std::abs(s.rollRate)>15 || std::abs(s.yawRate)>10)
             inhibit="Attitude or rate outside test range";
+        if (_paths.needed() && (!std::isfinite(nav.heading) || !std::isfinite(nav.altitude) ||
+                                !std::isfinite(nav.climb))) inhibit="Navigation unavailable";
         if (inhibit)
         {
             disconnect(inhibit);
@@ -113,12 +127,20 @@ public:
         _d.demand={AirbusFBW::lerp(_initial.deltaNz,target.deltaNz,mix),
                    AirbusFBW::lerp(_initial.bankTarget,target.bankTarget,mix)};
         if (_d.blend>=1.) _d.mode=Mode::Engaged;
-        const bool saturated=std::abs(target.deltaNz)>=c.maxDeltaNz || law.positionAxes || law.rateAxes;
+        _d.path.nav=nav;
+        if (_paths.needed())
+            _paths.update(_d,nav,s,c.paths,c.maxDeltaNz,dt);
+        else
+            _paths.seed(_d.demand);
+        const bool saturated=(_d.path.vertical==Vertical::Attitude && std::abs(target.deltaNz)>=c.maxDeltaNz)
+            || law.positionAxes || law.rateAxes || _d.path.lateralLimit || _d.path.verticalLimit;
         _d.limited=!trimEnabled || saturated;
-        _d.reason=saturated ? "Control limited" : !trimEnabled ? "Manual stabiliser trim" : "Attitude reference";
+        _d.reason=saturated ? "Control limited" : !trimEnabled ? "Manual stabiliser trim" :
+            _d.path.selected() ? "Selected guidance" : "Attitude reference";
         return &_d.demand;
     }
 private:
+    Paths _paths;
     Diagnostic _d;
     AirbusFBW::Guidance _initial;
 };
