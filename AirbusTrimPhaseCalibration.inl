@@ -19,6 +19,7 @@ struct PhaseScenario
     double cueHeightOffset=0, stickScale=1, releaseSeconds=2, flightPathOffset=0;
     std::optional<double> goAroundClearance, goAroundAfterNose;
     bool goAroundAfterBounce=false;
+    bool thrustInterlock=false;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
@@ -183,6 +184,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 header+=prefix+QString::fromLatin1(suffix);
         }
     }
+    if (test.thrustInterlock) header+=",at_mode,at_reason,effective_pct,cas_kt,at_clearance_m";
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
     const bool fixture=test.fullRate ? test.keepFixture :
         test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
@@ -319,7 +321,12 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         if (test.directLaw)
             for (auto* elevator:{surfaces.elevatorL,surfaces.elevatorR})
                 body.hydraulics().setDeflection(elevator,static_cast<float>(-pitch*35),0);
-        body.setPower(static_cast<float>(throttle));
+        // The historical pilot script writes even when the lever is stationary.
+        // In the interlock exercise only a changed request takes the lever back.
+        if (!test.thrustInterlock || departure || throttle!=initialThrottle)
+            body.setPower(static_cast<float>(throttle));
+        if (test.thrustInterlock && (tick==90 || (departure && (tick==420 || tick==1140))))
+            airbus.selectAutothrust(false);
         for (const auto& [name,wheel]:wheels)
         {
             const auto request=wheel==nose ? 0. : brake;
@@ -452,6 +459,11 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     numbers(row,{pos.x,pos.y,pos.z,wheelClearance(wheel),spring.aircraftContact().compression,
                         spring.aircraftContact().compressionRate,velocity*up,double(spring.isGroundContact())});
                 }
+            }
+            if (test.thrustInterlock)
+            {
+                row<<airbus.autothrust().label()<<airbus.autothrust().reason;
+                numbers(row,{body.getPower(0),airbus.thrustSample().cas,airbus.thrustSample().clearance});
             }
             telemetry.row(row);
             ++rows;

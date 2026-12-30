@@ -12,6 +12,13 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--autothrust-test")==0)
+        return FlightCalibration::testAutothrust();
+    if (argc==3 && QString::fromLocal8Bit(argv[1]).startsWith("--autothrust-"))
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runAutothrust(app.arguments().at(2),app.arguments().at(1).mid(13));
+    }
     if (argc==2 && std::strcmp(argv[1],"--guidance-test")==0)
         return FlightCalibration::testGuidance();
     if (argc==3 && std::strcmp(argv[1],"--guidance-energy")==0)

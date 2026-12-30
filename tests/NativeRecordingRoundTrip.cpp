@@ -37,6 +37,31 @@ int main(int argc, char** argv)
         return fail(directory.errorString());
     const auto path = directory.filePath(QStringLiteral("Test replay \u00e9.bin"));
 
+    // Exercise the discrete-channel prefix used by pre-engine recordings.
+    {
+        const auto legacy=directory.filePath("prefix5.bin");
+        FlightRecorder before,after;
+        double sourceHeight=200,readHeight=0;
+        int state=1,readState=0;
+        float absent=0;
+        before.addDataRef(sourceHeight);
+        before.addOptionalDataRef(state,true,5,2);
+        before.recordInitialSample();
+        sourceHeight=230;
+        state=2;
+        before.record(.5);
+        after.addDataRef(readHeight);
+        after.addOptionalDataRef(readState,true,5,2);
+        after.addOptionalDataRef(absent,false,6);
+        QString message;
+        if (!before.save(legacy,&message)) return fail(message);
+        const auto data=DataRecorder::inspect(legacy);
+        if (!data || data->version!=5 || !after.accepts(*data) || !after.load(legacy.toStdString()) ||
+            !after.seek(.5) || readState!=2 || readHeight!=230 || !after.seek(0) ||
+            readState!=1 || readHeight!=200 || absent!=0)
+            return fail(QStringLiteral("v5 prefix load or seek failed."));
+    }
+
     Sample source;
     FlightRecorder writer;
     source.bind(writer);

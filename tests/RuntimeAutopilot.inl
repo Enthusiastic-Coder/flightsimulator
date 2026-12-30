@@ -1,4 +1,5 @@
 // Runs within the existing runtime smoke timer, using the actual simulator window.
+const bool atTest=recordings.contains("--with-autothrust");
 const auto airport=recordings.contains("--heathrow") ? Airport::EGLL : Airport::LXGB;
 const auto key=[&](Qt::Key k) {
     QKeyEvent down(QEvent::KeyPress,k,Qt::NoModifier),up(QEvent::KeyRelease,k,Qt::NoModifier);
@@ -30,6 +31,11 @@ auto* disconnectButton=f11.findChild<QPushButton*>("airbusApDisconnect");
 const auto camera=[&](bool cockpit){
     sim._WorldSystem.selectCamera(cockpit ? WorldSystem::CameraMode::Cockpit : WorldSystem::CameraMode::Chase);
     sim.refreshActiveCamera(true);
+};
+auto atPress=[&](const char* id){
+    auto* button=f11.findChild<QPushButton*>(id);
+    if (!button || !button->isEnabled()) report(id,false);
+    else button->click();
 };
 if (phase==100)
 {
@@ -76,14 +82,15 @@ else if (phase==131)
 }
 else if (phase==132 && age>=1100)
 {
-    if (variant%5) jet->requestAutopilot();
+    if (variant%5 && !(atTest && variant%5==3)) jet->requestAutopilot();
     next(133);
 }
 else if (phase==133 && age>=1400)
 {
+    if (atTest && variant%5>=3) jet->selectAutothrust(false);
     if (variant%5==2 || variant%5==4)
         jet->selectGuidance(AirbusAP::Lateral::Heading,AirbusAP::bearing(jet->autopilot().path.nav.heading+5));
-    if (variant%5>=3) jet->selectGuidance(AirbusAP::Vertical::Altitude);
+    if (variant%5>=3 || (atTest && variant%5==2)) jet->selectGuidance(AirbusAP::Vertical::Altitude);
     next(134);
 }
 else if (phase==134 && age>=600)
@@ -100,9 +107,11 @@ else if (phase==136 && (!sim.performanceCapture().captureGpuPending() || age>180
 {
     const char* modes[]={"Manual","Stage1","Lateral","Vertical","Combined"};
     const auto& ap=jet->autopilot();
-    const bool selected=ap.active()==bool(variant%5) &&
+    if (atTest) { modes[2]="Stage2"; modes[3]="Alone"; }
+    const bool selected=ap.active()==(variant%5!=0 && !(atTest && variant%5==3)) &&
+        (!atTest || jet->autothrust().active()==(variant%5>=3)) &&
         (ap.path.lateral==AirbusAP::Lateral::Heading)==(variant%5==2 || variant%5==4) &&
-        (ap.path.vertical==AirbusAP::Vertical::Altitude)==(variant%5>=3);
+        (ap.path.vertical==AirbusAP::Vertical::Altitude)==(atTest ? variant%5==2 || variant%5==4 : variant%5>=3);
     QString error;
     const auto frames=sim.performanceCapture().takeCapture();
     const auto path=output.filePath(QString("Matched_%1_%2.csv").arg(modes[variant%5]).arg(variant/5));
@@ -113,6 +122,7 @@ else if (phase==136 && (!sim.performanceCapture().captureGpuPending() || age>180
 else if (phase==116 && age>1400)
 {
     jet->requestAutopilot();
+    if (atTest) jet->selectAutothrust(false);
     next(117);
 }
 else if (phase==117 && age>600)
@@ -121,11 +131,12 @@ else if (phase==117 && age>600)
     sim.setRunning(false);
     QFocusEvent loseFocus(QEvent::FocusOut);
     QApplication::sendEvent(&sim,&loseFocus);
+    if (atTest) report("focus_preserves_at",jet->autothrust().active());
     report("focus_preserves_ap",jet->autopilot().active());
     if (recordings.contains("--guidance-cycle"))
     {
         sim.handleSimulatorAction(EnvironmentControls::Action::ResetPosition);
-        report("reset_position",!jet->autopilot().requested());
+        report("reset_position",!jet->autothrust().requested() && !jet->autopilot().requested());
         sim.resetApproach(*body);
         next(119);
         return;
@@ -141,6 +152,7 @@ else if (phase==119 && age>450)
 else if (phase==120 && age>1200)
 {
     jet->requestAutopilot();
+    if (atTest) jet->selectAutothrust(false);
     next(121);
 }
 else if (phase==121 && age>650)
@@ -148,7 +160,7 @@ else if (phase==121 && age>650)
     const bool active=jet->autopilot().active();
     sim.setRunning(false);
     key(Qt::Key_F);
-    report("switch_aircraft",active && !jet->autopilot().requested() && sim._WorldSystem.focusedRigidBody()!=body);
+    report("switch_aircraft",!jet->autothrust().requested() && active && !jet->autopilot().requested() && sim._WorldSystem.focusedRigidBody()!=body);
     for (int i=0;i<5 && sim._WorldSystem.focusedRigidBody()!=body;++i) key(Qt::Key_F);
     if (sim._WorldSystem.focusedRigidBody()!=body) {report("restore_aircraft",false);next(14);return;}
     sim.setRunning(true);
@@ -157,6 +169,7 @@ else if (phase==121 && age>650)
 else if (phase==122 && age>750)
 {
     jet->requestAutopilot();
+    if (atTest) jet->selectAutothrust(false);
     next(123);
 }
 else if (phase==123 && age>600)
@@ -169,12 +182,12 @@ else if (phase==123 && age>600)
     const auto profile=aircraft ? MouseJoystickProfile::A380 : MouseJoystickProfile::A320;
     for (int i=0;i<5 && sim.activeMouseJoystickProfile()!=profile;++i) key(Qt::Key_F);
     auto* replacement=dynamic_cast<TrackerAirbusRigidBody*>(sim._WorldSystem.focusedRigidBody());
-    report("switch_airport",active && changed && replacement && !replacement->autopilot().requested());
+    report("switch_airport",active && changed && replacement && !replacement->autothrust().requested() && !replacement->autopilot().requested());
     next(14);
 }
 else if (phase==118 && age>400)
 {
-    report("approach_trim_clears_ap",!jet->autopilot().requested());
+    report("approach_trim_clears_ap",!jet->autothrust().requested() && !jet->autopilot().requested());
     body->startRecording();
     sim.setRunning(true);
     variant=0;
@@ -205,6 +218,8 @@ else if (phase==104 && (!sim.performanceCapture().captureGpuPending() || age>180
     }
     else if (variant==1)
     {
+        if (atTest) report("at_spool",jet->autothrust().active() && jet->thrustEngine(0).n1>0 &&
+            std::abs(jet->getPower(0)-jet->autothrust().pilot)>.05);
         report("capture",jet->autopilot().active());
         sim.setRunning(false);
         report("F11",f11.grab().save(output.filePath("F11.png")));
@@ -221,11 +236,11 @@ else if (phase==104 && (!sim.performanceCapture().captureGpuPending() || age>180
     }
     else
     {
-        report("replay_AP_unavailable",!jet->autopilot().requested() && shot("_Replay"));
+        report("replay_AP_unavailable",!jet->autothrust().requested() && !jet->autopilot().requested() && shot("_Replay"));
         sim.toggleMemoryReplay();
-        report("replay_exit",body->getState()==JSONRigidBody::STATE::NORMAL && !jet->autopilot().requested());
+        report("replay_exit",!jet->autothrust().requested() && body->getState()==JSONRigidBody::STATE::NORMAL && !jet->autopilot().requested());
         sim.toggleMemoryReplay();
-        report("replay_return",body->getState()==JSONRigidBody::STATE::PLAYBACK && !jet->autopilot().requested());
+        report("replay_return",!jet->autothrust().requested() && body->getState()==JSONRigidBody::STATE::PLAYBACK && !jet->autopilot().requested());
         QSettings settings(QStringLiteral("FlightSimulator"),QStringLiteral("ReplayVideo"));
         for (const auto& k:settings.allKeys()) videoPreferences.insert(k,settings.value(k));
         savedVideoPreferences=true;
@@ -249,18 +264,26 @@ else if (phase>=111 && phase<=115 && age>600)
     };
     if (phase==111)
     {
+        if (atTest) atPress("atCaptureSpeed");
         target("apHeading",AirbusAP::bearing(g.nav.heading+6));
         press("apHdgSelect");
         press("apAltHold");
     }
     if (phase==112)
     {
+        if (atTest)
+        {
+            report("at_capture",jet->autothrust().active());
+            target("atSpeed",jet->thrustSample().cas+5);
+            atPress("atSelectSpeed");
+        }
         report("heading_altitude",g.lateral==L::Heading && g.vertical==V::Altitude && shot("_Heading"));
         target("apTrack",AirbusAP::bearing(g.nav.track-4));
         press("apTrkSelect");
     }
     if (phase==113)
     {
+        if (atTest) report("at_target",jet->autothrust().active() && jet->autothrust().selected>jet->thrustSample().cas);
         report("track_altitude",g.lateral==L::Track && g.vertical==V::Altitude);
         target("apSpeed",-600);
         press("apVsSelect");
@@ -287,6 +310,7 @@ else if (phase==105 && age>400)
     sim.setRunning(true);
     sim._instrumentOverlays[0].toggle();
     disconnectButton->click();
+    if (atTest) report("independent_ap_disconnect",jet->autothrust().active());
     report("disconnect",!jet->autopilot().requested());
     engage->click();
     next(106);
@@ -294,6 +318,12 @@ else if (phase==105 && age>400)
 else if (phase==106 && age>450)
 {
     const bool active=jet->autopilot().active();
+    if (atTest)
+    {
+        atPress("atDisconnect");
+        report("independent_at_disconnect",active && !jet->autothrust().requested() && jet->autopilot().active());
+        atPress("atCaptureMach");
+    }
     key(Qt::Key_Backspace);
     report("keyboard",active && !jet->autopilot().requested());
     // Keyboard disconnect precedes the next F11 widget refresh.
@@ -314,6 +344,12 @@ else if (phase==109 && age>500)
     sim._mouseFlightInput.processed.roll=.4;
     sim._WorldSystem.onAsyncKeyPress(&sim,1./60.);
     advanceIsolatedFlightStep(*body,1./60.);
+    if (atTest)
+    {
+        const bool was=jet->autothrust().mode==AirbusAT::Mode::Mach;
+        jet->moveThrottleLever(jet->getPower(0)+2);
+        report("lever_takeover",was && !jet->autothrust().requested());
+    }
     report("processed_mouse_takeover",active && jet->autopilot().overrideByPilot && !jet->autopilot().requested());
     sim._mouseFlightInput={};
     body->setUsingMouse(false);
@@ -324,6 +360,7 @@ else if (phase==109 && age>500)
 else if (phase==110 && age>600 && engage->isEnabled())
 {
     engage->click();
+    if (atTest) jet->selectAutothrust(false);
     next(107);
 }
 else if (phase==107 && age>450)
@@ -332,7 +369,7 @@ else if (phase==107 && age>450)
     auto settings=jet->flightControlSettings();
     settings.law=AirbusFBW::Law::Direct;
     jet->setFlightControlSettings(settings);
-    report("law_change",active && !jet->autopilot().requested());
+    report("law_change",!jet->autothrust().requested() && active && !jet->autopilot().requested());
     f11.hide();
     body->setState(JSONRigidBody::STATE::NORMAL);
     QString error;

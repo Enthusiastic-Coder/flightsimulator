@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
@@ -138,6 +139,16 @@ FlightCalibrationPanel::FlightCalibrationPanel(Aircraft aircraft, std::function<
     actions->addWidget(_ils,2,1,1,2);
     if (_aircraft==Aircraft::SR22)
         action(tr("Run All SR22 Tests"),3,0,[this]{start(Job::SR22Suite);});
+    else
+        action(tr("Run Airbus autothrust tests"),3,0,[this] {
+            const auto path=QDir(_directory()).absoluteFilePath(
+                "AirbusAutothrustStage3_"+QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss_zzz"));
+            const bool started=QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                                      {"--autothrust-matrix",path});
+            _report->appendPlainText(started ?
+                tr("Independent A320 and A380 batch started. Inspect Cases.csv after exit in %1").arg(path) :
+                tr("Could not launch the autothrust batch."));
+        });
     layout->addWidget(_controls);
     _report->setReadOnly(true);
     _report->setPlaceholderText(tr("Simulator calibration only. Speeds and stall estimates are not approved operating guidance."));

@@ -111,6 +111,8 @@ int runHarrierStage9(const QString& directory,bool wingGroundEffect=false);
 enum class GuidanceSuite { Matrix, Probe, Performance, Energy };
 int runGuidance(const QString& directory,GuidanceSuite suite);
 int testGuidance();
+int runAutothrust(const QString& directory,QString suite);
+int testAutothrust();
 int runAutopilotStage1(const QString& directory);
 int testAutopilotStage1(const QString& timingDirectory={});
 int testHarrierStage9Ground();

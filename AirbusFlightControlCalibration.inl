@@ -27,6 +27,7 @@ struct FBWTest
     bool apTrace=false, engage=false, cycle=false, lawLoss=false, manualTrim=false;
     Vector3D disturbance, wind, gust;
     double turbulence=0;
+    bool thrustTrace=false;
     ValidationTable* stepTimes=nullptr;
     std::function<void(TrackerAirbusRigidBody&,double)> guidanceScript;
 };
@@ -104,6 +105,12 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         field.source=Atmosphere::Source::Manual;
         field.layerCount=1;
         field.layers[0]={0,test.wind};
+        if (test.thrustTrace && test.name=="Profile")
+        {
+            field.layerCount=2;
+            field.layers[0]={condition.altitudeM-50,{2,0,0}};
+            field.layers[1]={condition.altitudeM+70,{8,0,4}};
+        }
         field.gust={test.gust,4.,4.,0.};
         field.turbulenceRms=test.turbulence;
         field.seed=1701;
@@ -159,6 +166,9 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.guidanceScript)
         header+=",lateral,vertical,armed,heading_true,track_true,gs_mps,alt_m,vs_mps,direction_deg,error_deg,"
                 "target_alt_m,selected_vs_mps,vs_ref_mps,lat_limit,vert_limit,lat_reason,vert_reason";
+    if (test.thrustTrace)
+        header+=",at_mode,at_reason,cas_kt,mach,vls_kt,at_selected,at_target_kt,ref_kt,lever_pct,request_pct,effective_pct,"
+                "accel_mps2,i_pp,frozen,high,low,bounded,available_N,kinetic_Jkg,potential_Jkg,power_Wkg,clearance_m,n3_pct";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -397,6 +407,17 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                          g.altitude,g.speed,g.speedReference,double(g.lateralLimit),double(g.verticalLimit)});
             row<<g.lateralReason<<g.verticalReason;
         }
+        if (test.thrustTrace)
+        {
+            const auto& a=tracker.autothrust();
+            const auto& m=tracker.thrustSample();
+            const auto v=body.velocity().Magnitude();
+            row<<a.label()<<a.reason;
+            numbers(row,{m.cas,m.mach,m.vls,a.selected,a.target,a.reference,
+                a.active()?a.pilot:tracker.getPower(0),a.request,tracker.getPower(0),a.acceleration,a.integral,
+                double(a.frozen),double(a.high),double(a.low),double(a.constrained),m.available,
+                .5*v*v,9.80665*body.Height(),a.power,m.clearance,tracker.thrustEngine(0).n3});
+        }
         telemetry.row(row);
     }
     telemetry.finish();
@@ -437,7 +458,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                                     anglesMatch &= original.aileron(i)->getDeflection()==reopened.aileron(i)->getDeflection();
                                 anglesMatch &= info->version>=7 && reopened.aileronStates()[0].independentRecording;
                             }
-                            if (!sought || replay.autopilot().requested() || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
+                            if (!sought || replay.autothrust().requested() || replay.autopilot().requested() || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
                                 recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||
                                 recorded.trimR->getDeflection()!=surfaces.trimR->getDeflection() ||
                                 recorded.elevatorL->getDeflection()!=surfaces.elevatorL->getDeflection() ||
