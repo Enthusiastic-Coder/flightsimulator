@@ -3171,3 +3171,4 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "tests/HarrierStage8BValidation.inl"
 #include "tests/HarrierStage9Calibration.inl"
 #include "tests/AirbusAutopilotCalibration.inl"
+#include "tests/AirbusGuidanceCalibration.inl"

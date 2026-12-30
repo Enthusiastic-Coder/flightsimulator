@@ -288,6 +288,8 @@ if(BUILD_TESTING)
     add_executable(FlightSimulatorAirbusFlightControlTest tests/AirbusFlightControlTest.cpp
         FlightEnvelopeSpeeds.cpp A320FlightEnvelope.cpp A380FlightEnvelope.cpp)
     target_include_directories(FlightSimulatorAirbusFlightControlTest PRIVATE "${FLIGHTSIM_ROOT}")
+    add_test(NAME FlightSimulator.AirbusGuidance COMMAND "$<TARGET_FILE:FlightSimulator>" --guidance-test)
+    set_tests_properties(FlightSimulator.AirbusGuidance PROPERTIES WORKING_DIRECTORY "${FLIGHTSIM_ROOT}")
     add_test(NAME FlightSimulator.AirbusAutopilot COMMAND "$<TARGET_FILE:FlightSimulator>" --autopilot-test)
     set_tests_properties(FlightSimulator.AirbusAutopilot PROPERTIES WORKING_DIRECTORY "${FLIGHTSIM_ROOT}")
     add_test(NAME FlightSimulator.AirbusFlightControl COMMAND FlightSimulatorAirbusFlightControlTest)

@@ -28,6 +28,7 @@ struct FBWTest
     Vector3D disturbance, wind, gust;
     double turbulence=0;
     ValidationTable* stepTimes=nullptr;
+    std::function<void(TrackerAirbusRigidBody&,double)> guidanceScript;
 };
 
 void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase& reference,
@@ -155,6 +156,9 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.apTrace)
         header+=",ap_state,ap_active,ap_requested,ap_limited,manual_override,ap_reason,ref_pitch_deg,ref_bank_deg,"
                 "ap_delta_g,ap_bank_deg,ap_blend";
+    if (test.guidanceScript)
+        header+=",lateral,vertical,armed,heading_true,track_true,gs_mps,alt_m,vs_mps,direction_deg,error_deg,"
+                "target_alt_m,selected_vs_mps,vs_ref_mps,lat_limit,vert_limit,lat_reason,vert_reason";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -252,6 +256,13 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 body.setAngularVelocity(rates.x,rates.y,rates.z);
             }
         }
+        if (test.guidanceScript && test.name.startsWith("Takeover"))
+        {
+            processed.roll=time<4 ? .002 : time<8 ? .04 : time<9 ? .22 : 0;
+            input.roll=processed.roll;
+        }
+        if (test.guidanceScript && frame%test.hz==0)
+            test.guidanceScript(tracker,time);
         tracker.setFlightControlPilot({input,processed,{}});
         const auto law=tracker.flightControlSettings().law==Law::Normal;
         if (!law && !(normal && test.switchLaw && frame>=8*test.hz))
@@ -302,6 +313,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         maxElevatorStep=std::max(maxElevatorStep,std::abs(elevator-previousElevator));
         previousElevator=elevator;
         if (test.record && frame) aircraft->record(dt);
+        if (test.guidanceScript && frame%(test.hz/10) && frame>4*test.hz && !test.stepTimes) continue;
         if (!test.apTrace && frame%(test.hz/20) && !(test.detailed && frame<=3)) continue;
         QStringList row{decimal(time),law ? "Normal" : "Direct",QString::number(int(d.phase)),QString::number(d.flags)};
         const auto nativePitch=test.trimTelemetry ? body.flightControlDeflections() : std::nullopt;
@@ -376,6 +388,14 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             row<<ap.status()<<QString::number(int(ap.active()))<<QString::number(int(ap.requested()))
                <<QString::number(int(ap.limited))<<QString::number(int(ap.overrideByPilot))<<ap.reason;
             numbers(row,{ap.reference.pitch,ap.reference.bank,ap.demand.deltaNz,ap.demand.bankTarget,ap.blend});
+        }
+        if (test.guidanceScript)
+        {
+            const auto& g=tracker.autopilot().path;
+            row<<g.lateralLabel()<<g.verticalLabel()<<QString::number(int(g.armed));
+            numbers(row,{g.nav.heading,g.nav.track,g.nav.groundSpeed,g.nav.altitude,g.nav.climb,g.direction,g.error,
+                         g.altitude,g.speed,g.speedReference,double(g.lateralLimit),double(g.verticalLimit)});
+            row<<g.lateralReason<<g.verticalReason;
         }
         telemetry.row(row);
     }

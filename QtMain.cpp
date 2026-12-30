@@ -12,6 +12,22 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--guidance-test")==0)
+        return FlightCalibration::testGuidance();
+    if (argc==3 && std::strcmp(argv[1],"--guidance-energy")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runGuidance(app.arguments().at(2),FlightCalibration::GuidanceSuite::Energy);
+    }
+    if (argc==3 && (std::strcmp(argv[1],"--autopilot-stage2")==0 ||
+                    std::strcmp(argv[1],"--guidance-probe")==0 || std::strcmp(argv[1],"--guidance-performance")==0))
+    {
+        QCoreApplication app(argc,argv);
+        using Suite=FlightCalibration::GuidanceSuite;
+        const auto command=app.arguments().at(1);
+        return FlightCalibration::runGuidance(app.arguments().at(2),command=="--guidance-probe" ? Suite::Probe :
+            command=="--guidance-performance" ? Suite::Performance : Suite::Matrix);
+    }
     if ((argc==2 || argc==3) && std::strcmp(argv[1],"--autopilot-test")==0)
     {
         QCoreApplication app(argc,argv);
