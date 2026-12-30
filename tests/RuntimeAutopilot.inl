@@ -59,6 +59,15 @@ else if (phase==101 && age>650)
     settings.law=AirbusFBW::Law::Normal;
     settings.automaticTrim=true;
     jet->setFlightControlSettings(settings);
+    if (recordings.contains("--energy-options"))
+    {
+        for (const char* id:{"atSmooth","atEnergy"})
+        {
+            auto* option=f11.findChild<QCheckBox*>(id);
+            if (option && !option->isChecked()) option->click();
+        }
+        report("energy_options",jet->thrustOptions.coordinate && jet->thrustOptions.smooth);
+    }
     if (recordings.contains("--guidance-benchmark"))
     {
         f11.hide();

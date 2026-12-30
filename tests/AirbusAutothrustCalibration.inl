@@ -10,10 +10,12 @@ int FlightCalibration::testAutothrust()
         c.select(false,300,45);
         if (c.update(0,s,wide)!=45 || step()!=45) return 1;
         for (int i=0;i<hz*60;++i) if (!(step()<=100 && c.state().command>=0)) return 2;
+        if (c.state().energy!=1) return 12;
         if (!c.state().high || !c.state().frozen) return 3;
         c.select(true,.2,100);
         if (step()<99 || !c.state().constrained) return 4;
         for (int i=0;i<hz*180;++i) step();
+        if (c.state().energy!=-1) return 13;
         if (!c.state().low || !c.state().frozen) return 5;
         c.disconnect("Manual");
         if (c.state().requested() || c.state().integral) return 6;
@@ -39,6 +41,22 @@ int FlightCalibration::testAutothrust()
         if (std::abs(previous-50)>14./hz+.0001) return 11;
         c.select(true,NAN,50);
         if (c.state().requested()) return 9;
+        c.select(false,240,100);
+        s.pathSpeed=8;
+        const Options options{true,true};
+        for (int i=0;i<hz*2;++i) c.update(1./hz,s,wide,options);
+        if (c.state().energy || c.state().relief) return 14;
+        for (int i=0;i<hz*4;++i) c.update(1./hz,s,wide,options);
+        if (c.state().energy!=1 || c.state().relief<=0) return 15;
+        s.pathBound=1.5;
+        c.update(1./hz,s,wide,options);
+        if (c.state().relief>1.5) return 18;
+        s.pathSpeed.reset();
+        s.vls=245;
+        c.update(1./hz,s,wide,options);
+        if (c.state().relief || c.state().target!=245 || c.state().selected!=240) return 16;
+        c.disconnect("Takeover");
+        if (step()!=c.state().command || c.state().active() || c.state().energy) return 17;
     }
     return 0;
 }
@@ -49,7 +67,10 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     using V=AirbusAP::Vertical;
     const bool probe=suite=="probe", perf=suite=="perf";
     const bool devices=suite=="devices";
-    if (!devices && !probe && !perf && suite!="phases" && suite!="matrix") return 19;
+    const bool bankTest=suite=="bank";
+    const bool baseline=suite=="original", refined=suite=="refined", combined=suite=="energy";
+    const bool study=bankTest || baseline || refined || combined || suite=="diagnose";
+    if (!study && !devices && !probe && !perf && suite!="phases" && suite!="matrix") return 19;
     try
     {
         QDir out(directory);
@@ -95,6 +116,9 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 AirbusAT::Sample s{240,.76,27000,wide?400000.:60000.,wide?320000.:60000.,
                     40000,150,310,9500,54000,9500,true,true,false,true};
                 s.tas=230;
+                for (int variant=0;variant<3;++variant)
+                {
+                s.pathSpeed=1;
                 AirbusAT::Controller at;
                 at.select(false,240,60);
                 for (bool snapshot:{false,true})
@@ -112,16 +136,20 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                         else
                         {
                             s.cas=240.+.2*std::sin(.01*k);
-                            total+=at.update(1./60,s,wide);
+                            total+=at.update(1./60,s,wide,{variant>0,variant==2});
                         }
                     }
                     const auto us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count();
-                    timing.row({wide?"A380":"A320",snapshot?"Snapshot":"AT",QString::number(j),decimal(us/1000),decimal(total)});
+                    timing.row({wide?"A380":"A320",snapshot?"Snapshot":variant==0?"AT":variant==1?"Filter":"Energy",QString::number(j),decimal(us/1000),decimal(total)});
                 }
+            }
             }
             timing.finish();
         }
         ValidationTable cases(out,"Cases","test,status,detail,seconds,peak_roll_rate_degps,peak_pitch_rate_degps,peak_yaw_rate_degps,peak_bank_deg,peak_abs_beta_deg,peak_nz_g,peak_alpha_deg,max_actual_elevator_step_deg,flags,guard_count,native_fixture");
+        std::unique_ptr<ValidationTable> moments;
+        if (combined)
+            moments=std::make_unique<ValidationTable>(out,"StaticPitch","reference,lever_pct,elevator_deg,engine1_Mx,engine2_Mx,engine3_Mx,engine4_Mx,wing_Mx,tail_Mx,total_Mx");
         ValidationTable costs(out,"StepPerformance","test,t_s,physics_us");
         for (auto type:{Aircraft::A320,Aircraft::A380})
         {
@@ -144,17 +172,58 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 if (i==4 || (perf && i!=0) || (probe && i!=0 && i!=3)) continue;
                 auto ref=refs[i];
                 const auto result=run(ref.input,true,false);
+                if (moments && i<4 && result.sample && result.trim.converged)
+                {
+                    auto aircraft=create(type);
+                    Evaluation eval(type,*aircraft);
+                    auto point=result.sample->point;
+                    const auto base=solutionControls(type,point);
+                    for (double power:{0.,point.throttlePercent,40.,75.,100.})
+                    for (double elevator:{base.elevator,15.,25.})
+                    {
+                        auto controls=base;
+                        controls.elevator=elevator;
+                        point.throttlePercent=power;
+                        if (auto probe=eval.sample(result.condition,point,controls,{},true))
+                        {
+                            const auto& s=probe->loads;
+                            QStringList row{ref.id,decimal(power),decimal(elevator)};
+                            for (auto& engine:s.calibrationEngineWrenches) row<<decimal(engine.moment.x);
+                            numbers(row,{load(s,ForceGroup::LeftWing).wrench.moment.x+load(s,ForceGroup::RightWing).wrench.moment.x,
+                                load(s,ForceGroup::LeftTail).wrench.moment.x+load(s,ForceGroup::RightTail).wrench.moment.x,s.total.moment.x});
+                            moments->row(row);
+                        }
+                    }
+                }
                 const double level=result.condition.altitudeM;
                 const bool approach=i>=2;
                 auto fly=[&](QString id,double turn=0,double vs=0,double change=0,int hz=60,double seconds=90)
                 {
                     FBWTest t{id};
                     t.hz=hz;
+                    t.energyTrace=study;
+                    t.options={refined || combined || bankTest,combined};
+                    if (bankTest) t.options.inducedEstimate=.025;
+                    if (perf) t.options={id.startsWith("Filter") || id.startsWith("Energy"),id.startsWith("Energy")};
+                    t.tickTrace=study && i==2 && id=="Tail" && hz==60;
+                    if (id.startsWith("Tail"))
+                    {
+                        t.wind={0,0,-6};
+                        t.airStart=id=="TailAir";
+                        t.delayedWind=id=="TailLate";
+                    }
+                    if (id.startsWith("Seed") || id.startsWith("Rough"))
+                    {
+                        t.gust={3,3,1};
+                        t.turbulence=.45;
+                        if (id.startsWith("Seed")) t.windSeed=id.mid(4).toInt();
+                    }
+                    if (id=="Low") t.speedScale=.94;
                     t.duration=seconds;
                     t.apTrace=t.thrustTrace=t.detailed=t.trimTelemetry=t.spoilers=true;
-                    t.automaticTrim=id!="TrimOff";
+                    t.automaticTrim=id!="TrimOff" && id!="TailNoTrim";
                     t.aileronTelemetry=t.independentAilerons=wide;
-                    t.engage=!id.startsWith("Manual_") && !id.startsWith("Alone");
+                    t.engage=id!="TailAlone" && !id.startsWith("Manual_") && !id.startsWith("Alone");
                     t.manualTrim=id=="ManualTrim";
                     t.lawLoss=id=="LawLoss";
                     t.record=id=="Record";
@@ -193,16 +262,60 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                             if (id=="TakeLever") jet.moveThrottleLever(8);
                             if (id.startsWith("TakePower")) jet.setPower(jet.getPower(0)+1);
                         }
+                        if (time==40 && id=="MaxLever") jet.moveThrottleLever(45);
                         if (time==16 && id=="DisconnectAT") jet.selectAutothrust(false);
                         if (time==30 && id=="Transfer") jet.selectAutothrust(false);
                         if (time==30 && id=="Reverse") jet.selectGuidance(V::Speed,-3);
                     };
                     flyFBWTest(raw,cases,ref,result,t,true);
                 };
+                if (bankTest)
+                {
+                    if (i<2) fly("Turn",25);
+                    continue;
+                }
+                if (study)
+                {
+                    if (suite=="diagnose" && i!=2 && i!=0) continue;
+                    if (i==2 || i==0)
+                    {
+                        fly("Tail"); fly("TailLate"); fly("TailAir");
+                        if (i==2) { fly("TailAlone"); fly("TailNoTrim"); }
+                        if (i==0)
+                        {
+                            fly("Turn",25); fly("Turbulence",5);
+                            for (int seed:{441,9821}) fly("Seed"+QString::number(seed),5,0,0,60,150);
+                        }
+                    }
+                    if (i<2) { fly("MaxClimb",12,16,0,60,120); fly("IdleDescent",-12,-24,0,60,120); }
+                    if (suite=="diagnose") continue;
+                    if (i<2)
+                    {
+                        fly("TurnClimb",25,6,450,60,120);
+                        fly("Higher",0,4,750,60,150);
+                        if (combined) fly("MaxLever",12,16,0,60,60);
+                    }
+                    if (i==0 || i==2 || (wide && i==1))
+                        for (int hz:{30,120,240})
+                        {
+                            auto tag=QString::number(hz);
+                            if (i==2) fly("Tail"+tag,0,0,0,hz);
+                            if (i==0) { fly("Turn"+tag,25,0,0,hz); fly("Rough"+tag,5,0,0,hz); }
+                            if (wide && i==1) fly("MaxClimb"+tag,12,16,0,hz,120);
+                        }
+                    if (combined && i==2)
+                    {
+                        fly("Takeover");
+                        fly("GustLong",5,0,0,60,90);
+                    }
+                    if (i>1) { fly("Low"); fly("Retract",0,0,0,60,150); }
+                    if (!combined) continue;
+                    if (i!=0) fly("Turn",approach?10:25);
+                }
                 if (perf)
                 {
                     for (int n=0;n<3;++n)
-                        for (QString mode:{"Manual","Stage1","Stage2","Alone","Combined"})
+                        for (QString mode:{"Manual","Stage1","Stage2","Alone","Combined","Filter","Energy"})
                             fly(mode+"_"+QString::number(n),0,0,0,60,16);
                     continue;
                 }
@@ -216,7 +329,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     continue;
                 }
                 fly("Hold");
-                fly("Turn",approach?10:25);
+                if (!study) fly("Turn",approach?10:25);
                 fly("Climb",8,3,approach?20:100);
                 if (i==3 && !wide)
                 {
@@ -230,7 +343,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 {
                     fly("Glide",0,-result.condition.tasMps*.052336,0,60,45);
                     fly("Extend",0,0,0,60,45);
-                    fly("Retract",0,0,0,60,45);
+                    if (!study) fly("Retract",0,0,0,60,45);
                     if (i>4) { fly("Gear"); continue; }
                 }
                 else
@@ -238,15 +351,15 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     fly("MachUp"); fly("Transfer"); fly("Decrease");
                     fly("Accel"); fly("Decel"); fly("Reverse",5,3);
                     fly("Descend",-8,-3,-100);
-                    fly("MaxClimb",12,16,0,60,120);
-                    fly("IdleDescent",-12,-24,0,60,120);
+                    if (!study) fly("MaxClimb",12,16,0,60,120);
+                    if (!study) fly("IdleDescent",-12,-24,0,60,120);
                 }
                 fly("Alone",0,0,0,60,45);
                 fly("TrimOff",10);
                 if (i==1 || i==3) continue;
                 fly("Profile",8,3,60);
                 fly("Long",0,0,0,60,180);
-                fly("Cross",-12); fly("Head"); fly("Tail"); fly("Vertical"); fly("Turbulence",5);
+                fly("Cross",-12); fly("Head"); if (!study) fly("Tail"); fly("Vertical"); if (!study || i!=0) fly("Turbulence",5);
                 fly("DisconnectAP"); fly("DisconnectAT"); fly("ManualTrim");
                 fly("LawLoss",0,0,0,60,12); fly("TakeLever",0,0,0,60,14);
                 fly("Record",5,2,20,60,35);
@@ -260,6 +373,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 }
             }
         }
+        if (moments) moments->finish();
         cases.finish(); costs.finish();
         return 0;
     }

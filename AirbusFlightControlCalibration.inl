@@ -27,7 +27,9 @@ struct FBWTest
     bool apTrace=false, engage=false, cycle=false, lawLoss=false, manualTrim=false;
     Vector3D disturbance, wind, gust;
     double turbulence=0;
-    bool thrustTrace=false;
+    bool thrustTrace=false, energyTrace=false, airStart=false, delayedWind=false, tickTrace=false;
+    int windSeed=1701;
+    AirbusAT::Options options;
     ValidationTable* stepTimes=nullptr;
     std::function<void(TrackerAirbusRigidBody&,double)> guidanceScript;
 };
@@ -99,12 +101,14 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.protectionsOff)
         settings.alpha=settings.bank=settings.load=settings.pitch=false;
     tracker.setFlightControlSettings(settings);
+    tracker.thrustOptions=test.options;
+    if (test.airStart) body.setVelocity(body.velocity()+QVRotate(origin.makeQOrientation(),test.wind));
     if (test.apTrace)
     {
         Atmosphere::Settings field;
         field.source=Atmosphere::Source::Manual;
         field.layerCount=1;
-        field.layers[0]={0,test.wind};
+        field.layers[0]={0,test.delayedWind ? Vector3D{} : test.wind};
         if (test.thrustTrace && test.name=="Profile")
         {
             field.layerCount=2;
@@ -113,7 +117,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         }
         field.gust={test.gust,4.,4.,0.};
         field.turbulenceRms=test.turbulence;
-        field.seed=1701;
+        field.seed=test.windSeed;
         aircraft->testAtmosphere().field().configure(field,origin,0);
     }
     tracker.setSpoilerSchedulingActive(test.spoilers);
@@ -169,6 +173,10 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.thrustTrace)
         header+=",at_mode,at_reason,cas_kt,mach,vls_kt,at_selected,at_target_kt,ref_kt,lever_pct,request_pct,effective_pct,"
                 "accel_mps2,i_pp,frozen,high,low,bounded,available_N,kinetic_Jkg,potential_Jkg,power_Wkg,clearance_m,n3_pct";
+    if (test.energyTrace)
+        header+=",sensor_valid,alpha_valid,ap_q_ok,ap_tas_ok,sensor_q_Pa,energy_state,high_s,idle_s,relief_mps,vs_limited,filtered_kt,reversals,"
+                "engine1_Mx,engine2_Mx,engine3_Mx,engine4_Mx,wing_Mx,tail_Mx,other_Mx,wing_lift_N,wing_drag_N,tail_y_N,"
+                "wake_left_y,wake_right_y,prop_along_N,aero_along_N,N1_3,N1_4";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -181,6 +189,15 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     for (int frame=0;frame<=test.duration*test.hz;++frame)
     {
         const auto time=frame*dt;
+        if (test.delayedWind && frame>=20*test.hz && frame<=25*test.hz)
+        {
+            Atmosphere::Settings field;
+            field.source=Atmosphere::Source::Manual;
+            field.layerCount=1;
+            field.seed=test.windSeed;
+            field.layers[0]={0,test.wind*((time-20.)/5.)};
+            aircraft->testAtmosphere().field().configure(field,origin,0);
+        }
         if (frame==2*test.hz)
         {
             if (test.flapIncrement)
@@ -323,7 +340,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         maxElevatorStep=std::max(maxElevatorStep,std::abs(elevator-previousElevator));
         previousElevator=elevator;
         if (test.record && frame) aircraft->record(dt);
-        if (test.guidanceScript && frame%(test.hz/10) && frame>4*test.hz && !test.stepTimes) continue;
+        if (test.guidanceScript && !test.tickTrace && frame%(test.hz/10) && frame>4*test.hz && !test.stepTimes) continue;
         if (!test.apTrace && frame%(test.hz/20) && !(test.detailed && frame<=3)) continue;
         QStringList row{decimal(time),law ? "Normal" : "Direct",QString::number(int(d.phase)),QString::number(d.flags)};
         const auto nativePitch=test.trimTelemetry ? body.flightControlDeflections() : std::nullopt;
@@ -417,6 +434,32 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 a.active()?a.pilot:tracker.getPower(0),a.request,tracker.getPower(0),a.acceleration,a.integral,
                 double(a.frozen),double(a.high),double(a.low),double(a.constrained),m.available,
                 .5*v*v,9.80665*body.Height(),a.power,m.clearance,tracker.thrustEngine(0).n3});
+        }
+        if (test.energyTrace)
+        {
+            const auto& a=tracker.autothrust();
+            const auto& l=load(s,ForceGroup::LeftWing);
+            const auto& r=load(s,ForceGroup::RightWing);
+            const auto& lt=load(s,ForceGroup::LeftTail);
+            const auto& rt=load(s,ForceGroup::RightTail);
+            const double wing=l.wrench.moment.x+r.wrench.moment.x;
+            const double tail=lt.wrench.moment.x+rt.wrench.moment.x;
+            numbers(row,{double(m.valid),double(m.alphaEnvelope),double(m.qbar>=1800),double(m.tas>=38),m.qbar,
+                double(a.energy),a.maxSeconds,a.idleSeconds,a.relief,double(tracker.autopilot().path.energyLimited),
+                a.filteredCas,double(a.reversals)});
+            double engines=0;
+            Vector3D thrust{};
+            for (const auto& e:s.calibrationEngineWrenches)
+            {
+                engines+=e.moment.x;
+                thrust+=e.force;
+                row<<decimal(e.moment.x);
+            }
+            const auto along=pathAlong(s);
+            numbers(row,{wing,tail,s.total.moment.x-wing-tail-engines,l.lift+r.lift,l.drag+r.drag,
+                lt.wrench.force.y+rt.wrench.force.y,lt.wakeSum.y/std::max(.001,lt.area),rt.wakeSum.y/std::max(.001,rt.area),
+                thrust*along,(s.total.force-thrust-load(s,ForceGroup::Gravity).wrench.force)*along});
+            for (int i=2;i<4;++i) row<<(test.independentAilerons ? decimal(tracker.thrustEngine(i).n1) : QString());
         }
         telemetry.row(row);
     }
