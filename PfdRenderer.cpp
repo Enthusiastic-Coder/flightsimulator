@@ -95,7 +95,7 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && ils == other.ils
         && flightDirector == other.flightDirector
         && speedEnvelope == other.speedEnvelope
-        && flightControlNotice == other.flightControlNotice;
+        && flightControlNotice == other.flightControlNotice && autopilotStatus==other.autopilotStatus;
 }
 
 void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
@@ -138,6 +138,16 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
             mode==Notice::Overspeed ? QStringLiteral("NORMAL / OVERSPEED") :
             mode==Notice::AlphaAvailable ? QStringLiteral("NORMAL / ALPHA AVAIL") : QStringLiteral("NORMAL");
         painter.drawText(QRectF(0,6,DesignSize,18),Qt::AlignHCenter|Qt::AlignVCenter,label);
+    }
+    if (!parameters.autopilotStatus.isEmpty())
+    {
+        static const QFont apFont=cockpitDisplayFont(12);
+        painter.setFont(apFont);
+        const auto& status=parameters.autopilotStatus;
+        painter.setPen(status==QStringLiteral("AP TEST") ? QColor(70,240,110) :
+            (status.contains(QStringLiteral("LIM")) || status.contains(QStringLiteral("INHIB"))) ?
+            QColor(255,190,80) : QColor(156,187,196));
+        painter.drawText(QRectF(5,6,118,18),Qt::AlignCenter,status);
     }
     painter.restore();
 }

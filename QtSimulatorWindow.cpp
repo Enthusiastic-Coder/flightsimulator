@@ -1719,6 +1719,12 @@ void QtSimulatorWindow::onKeyDown(QKeyEvent* e)
         return;
     if (benchmarkRunning() && key != SimulatorShortcuts::diagnostics)
         return;
+    if (key==Qt::Key_Backspace && e->modifiers()==Qt::NoModifier && !e->isAutoRepeat())
+    {
+        if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody()))
+            airbus->disconnectAutopilot("Keyboard disconnect");
+        return;
+    }
     if (key == SimulatorShortcuts::csvRecord)
     {
         if (e->isAutoRepeat())
@@ -2093,6 +2099,9 @@ void QtSimulatorWindow::updateInstruments(float dt)
                 parameters.flightControlNotice=diagnostics.alphaAvailable
                     ? Notice::AlphaAvailable : Notice::Normal;
         }
+        if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody))
+            parameters.autopilotStatus=jet->getState()==JSONRigidBody::STATE::PLAYBACK
+                ? QStringLiteral("AP N/A") : QString::fromLatin1(jet->autopilot().status());
         parameters.pitchDegrees = -euler.x;
         parameters.bankDegrees = euler.z;
         parameters.headingDegrees = std::fmod(euler.y, 360.0);

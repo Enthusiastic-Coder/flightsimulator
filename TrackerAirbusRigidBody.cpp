@@ -205,6 +205,7 @@ void TrackerAirbusRigidBody::onInitialise(WorldSystem* world)
 
 void TrackerAirbusRigidBody::resetFlightControl()
 {
+    _autopilot.reset();
     _fbw.reset();
     _fbwMeasurements={};
     _fbwPilot={};
@@ -273,6 +274,7 @@ void TrackerAirbusRigidBody::suspendAutomaticTrim()
 
 void TrackerAirbusRigidBody::manualPitchTrimRequested()
 {
+    if (autopilot().requested()) disconnectAutopilot("Manual trim");
     if (!normalFlightControl() || !_fbwSettings.automaticTrim)
         return;
     suspendAutomaticTrim();
@@ -297,7 +299,9 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         }
         const auto pilot=_fbwPilot;
         const bool manualOverride=_manualTrimOverride;
+        const bool lostChannel=autopilot().requested();
         resetFlightControl();
+        if (lostChannel) _autopilot.disconnect("Flight law changed");
         _fbwPilot=pilot;
         _manualTrimOverride=manualOverride;
     }
@@ -446,7 +450,21 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     pilot.directDegrees.roll=AirbusFBW::stick(pilot.processed.roll)*params.aileronTravel;
     pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
     prepareRollAllocation(surfaces,s);
-    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters);
+    const AirbusFBW::Guidance* guidance=nullptr;
+    if (autopilot().requested())
+    {
+        if (selected && selected!=this)
+            _autopilot.disconnect("Aircraft changed");
+        else
+        {
+            HeightData terrain;
+            const double clearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1.;
+            const auto& config=&params==&AirbusFBW::a380 ? AirbusAP::a380 : AirbusAP::a320;
+            guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,
+                                       _fbwSettings.automaticTrim && !_manualTrimOverride);
+        }
+    }
+    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
     setControlledAilerons(surfaces,static_cast<float>(command.roll));
     hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);

@@ -4,7 +4,7 @@
 #include "TrackerAircraftExterior.h"
 #include "AeroControlSurface.h"
 #include "AirbusSpoilerController.h"
-#include "AirbusFlightControl.h"
+#include "AirbusAutopilot.h"
 #include "AirbusAutomaticPitchTrim.h"
 
 struct LandingGearState;
@@ -30,6 +30,16 @@ public:
     void onInitialise(WorldSystem* world) override;
     void onBeforeUpdate(double dt) override;
     void reset() override;
+    void requestAutopilot()
+    {
+        if (getState()!=STATE::PLAYBACK) _autopilot.request(normalFlightControl());
+    }
+    void disconnectAutopilot(const char* reason)
+    {
+        if (_autopilot.diagnostics().requested()) _autopilot.disconnect(reason,true);
+    }
+    void resetAutopilot() { _autopilot.reset(); }
+    const AirbusAP::Diagnostic& autopilot() const { return _autopilot.diagnostics(); }
     const AirbusFBW::Settings& flightControlSettings() const { return _fbwSettings; }
     void setFlightControlSettings(const AirbusFBW::Settings& settings);
     void readFlightControlPreferences();
@@ -74,6 +84,7 @@ protected:
 
 private:
     friend struct FlightCalibrationAccess;
+    AirbusAP::Controller _autopilot;
     void resetFlightControl();
     double sampleFlightControlClearance(double dt);
     void updateAutomaticTrim(double dt,const FlightControlSurfaces&,bool selected);

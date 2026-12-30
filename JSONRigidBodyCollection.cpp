@@ -343,11 +343,18 @@ void JSONRigidBodyCollection::persistWriteState(QJsonObject& doc)
         it->persistWriteState(doc);
 }
 
+static void releaseAutopilot(JSONRigidBody* previous)
+{
+    if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(previous))
+        airbus->disconnectAutopilot("Aircraft changed");
+}
+
 bool JSONRigidBodyCollection::focusReplayVehicle(JSONRigidBody* body)
 {
     const auto found = std::find(_bodyList.begin(), _bodyList.end(), body);
     if (found == _bodyList.end())
         return false;
+    if (found!=_focusRigidBody) releaseAutopilot(focusedRigidBody());
     _focusRigidBody = found;
     return true;
 }
@@ -394,6 +401,7 @@ const JSONRigidBody *JSONRigidBodyCollection::focusedRigidBody() const
 
 void JSONRigidBodyCollection::nextFocusedRigidBody()
 {
+    releaseAutopilot(focusedRigidBody());
 	if (_focusRigidBody == _bodyList.end())
 	{
 		_focusRigidBody = _bodyList.begin();
@@ -409,6 +417,7 @@ void JSONRigidBodyCollection::nextFocusedRigidBody()
 
 void JSONRigidBodyCollection::prevFocusedRigidBody()
 {
+    releaseAutopilot(focusedRigidBody());
 	if (_focusRigidBody == _bodyList.begin())
 		_focusRigidBody = _bodyList.end();
 	

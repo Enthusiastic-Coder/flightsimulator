@@ -21,6 +21,8 @@ struct Settings
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
+// Optional guidance in physical Normal Law demand units.
+struct Guidance { double deltaNz=0, bankTarget=0; };
 struct Pilot
 {
     Axes raw, processed; // Nose up, right bank, right yaw are positive.
@@ -104,7 +106,7 @@ public:
     const Diagnostic& diagnostics() const { return _d; }
     void inhibit(Phase phase) { reset(); _d.phase=phase; }
     Axes update(double dt,const Pilot& input,const State& s,const Parameters& p,const Settings& settings,
-                const AirbusFlare::Parameters* flareOverride=nullptr)
+                const AirbusFlare::Parameters* flareOverride=nullptr,const Guidance* guidance=nullptr)
     {
         if (settings.law==Law::Direct)
         {
@@ -205,7 +207,7 @@ public:
         _d.bankCompensation=bankComp;
         _d.minNz=settings.load ? -1+highLift : -1;
         _d.maxNz=settings.load ? 2.5-.5*highLift : 3;
-        const double requested=bankComp+pilot.pitch*(pilot.pitch>=0 ? 1.5 : 2.0);
+        const double requested=bankComp+(guidance ? guidance->deltaNz : pilot.pitch*(pilot.pitch>=0 ? 1.5 : 2.0));
         _d.requestedNz=requested;
         double nz=std::clamp(requested,_d.minNz,_d.maxNz);
         if (settings.load && nz!=requested)
@@ -249,11 +251,13 @@ public:
         _reference=std::clamp(filter(_reference,nz,dt,.20),_d.minNz,ceiling);
         _d.nzDemand=_reference;
 
-        const bool lateralInput=std::abs(pilot.roll)>.025;
+        const bool lateralInput=!guidance && std::abs(pilot.roll)>.025;
         if (lateralInput || _d.blend<.35)
             _d.bankTarget=holdTarget(s.bank,p,settings);
         if (_wasRolling && !lateralInput)
             _d.bankTarget=holdTarget(s.bank+std::clamp(s.rollRate*.32,-4.,4.),p,settings);
+        if (guidance)
+            _d.bankTarget=holdTarget(guidance->bankTarget,p,settings);
         _wasRolling=lateralInput;
         double rate=lateralInput ? _d.pilotRollDemand :
             std::clamp(.85*(_d.bankTarget-s.bank),-p.rollRate,p.rollRate);

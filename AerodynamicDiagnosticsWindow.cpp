@@ -3119,6 +3119,27 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
             aircraft->saveFlightControlPreferences();
         }
     });
+    auto* apRow=new QHBoxLayout;
+    _apEngage=new QPushButton(tr("Capture attitude · AP test"));
+    _apDisconnect=new QPushButton(tr("Disconnect AP (Backspace)"));
+    _apEngage->setObjectName("airbusApEngage");
+    _apDisconnect->setObjectName("airbusApDisconnect");
+    apRow->addWidget(_apEngage);
+    apRow->addWidget(_apDisconnect);
+    root->addLayout(apRow);
+    _apStatus=new QLabel;
+    _apStatus->setWordWrap(true);
+    root->addWidget(_apStatus);
+    connect(_apEngage,&QPushButton::clicked,this,[this] {
+        if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
+            jet->requestAutopilot();
+        refreshFlightControl();
+    });
+    connect(_apDisconnect,&QPushButton::clicked,this,[this] {
+        if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
+            jet->disconnectAutopilot("F11 disconnect");
+        refreshFlightControl();
+    });
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
         tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
@@ -3189,6 +3210,33 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
     const bool playback=aircraft && aircraft->getState()==JSONRigidBody::STATE::PLAYBACK;
     _fbwLaw->setEnabled(aircraft && !playback);
+    const bool live=aircraft && !playback;
+    _apEngage->setEnabled(live && !aircraft->autopilot().requested());
+    _apDisconnect->setEnabled(live && aircraft->autopilot().requested());
+    _apStatus->setVisible(aircraft!=nullptr);
+    if (live)
+    {
+        const auto& ap=aircraft->autopilot();
+        const auto& s=aircraft->flightControlMeasurements();
+        const auto& law=aircraft->flightControlDiagnostic();
+        QString text=tr("%1 · %2 · Request %3 · %4 · %5")
+            .arg(dynamic_cast<BAAirbus380JSONRigidBody*>(aircraft) ? "A380" : "A320",
+                 QString::fromLatin1(ap.status()),ap.requested() ? tr("on") : tr("off"),
+                 ap.active() ? tr("AP pitch/bank") : tr("Pilot"),QString::fromLatin1(ap.reason));
+        if (aircraft->flightControlSettings().law==AirbusFBW::Law::Normal)
+        {
+            const auto velocity=QVRotate(~aircraft->getQGps(),aircraft->velocity());
+            text+=tr("\nPitch / bank %1 / %2° · Rates P/R/Y %3 / %4 / %5°/s · CAS %6 kt · Alt %7 m · Path %8°")
+                .arg(number(s.pitch),number(s.bank),number(s.pitchRate),number(s.rollRate),number(s.yawRate),
+                     number(s.cas),number(aircraft->Height()),number(RadiansToDegrees(std::atan2(velocity.y,velocity.MagnitudeXZ()))));
+            if (ap.active())
+                text+=tr("\nReference %1 / %2° · Error %3 / %4° · Δnz %5 g · Bank target %6° · Protected %7 g")
+                    .arg(number(ap.reference.pitch),number(ap.reference.bank),number(ap.reference.pitch-s.pitch),
+                         number(ap.reference.bank-s.bank),number(ap.demand.deltaNz),number(ap.demand.bankTarget),number(law.protectedNz));
+        }
+        _apStatus->setText(text);
+    }
+    else _apStatus->setText(tr("AP status unavailable in replay"));
     for (auto* option:_fbwOptions)
         option->setEnabled(aircraft && !playback);
     const bool active=aircraft && !playback && aircraft->flightControlSettings().law==AirbusFBW::Law::Normal;
@@ -3304,6 +3352,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     const auto actualTrim=aircraft->stabiliserDeflections();
     const auto targetL=settings.automaticTrim ? trim.targetL : actualTrim[0];
     const auto targetR=settings.automaticTrim ? trim.targetR : actualTrim[1];
+    QStringList spoilers;
+    for (std::size_t i=0;i<aircraft->spoilerCount();++i)
+        spoilers<<QStringLiteral("%1/%2").arg(number(aircraft->spoilerTarget(i),1),number(aircraft->spoilerAngle(i),1));
+    rows<<tr("Spoilers target/actual (deg)        %1").arg(spoilers.join("  "));
     rows<<tr("Landing flare                       %1   |   Blend %2%")
             .arg(QString::fromLatin1(AirbusFlare::modeName(d.flare.mode))).arg(100*d.flare.blend,0,'f',0)
         <<tr("Flare AGL / pitch reference         %1 m / %2 deg   Protection priority %3")
@@ -3324,7 +3376,7 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         <<tr("Pitch / roll / yaw                 Raw %1     Processed %2").arg(axes(p.raw),axes(p.processed))
         <<tr("Roll pilot / limited / actual      %1 / %2 / %3 deg/s")
             .arg(number(d.pilotRollDemand),number(d.rollDemand),number(s.rollRate))
-        <<tr("Load pilot / limited / measured     %1 / %2 / %3 g")
+        <<tr("Load request / filtered / measured     %1 / %2 / %3 g")
             .arg(number(d.requestedNz),number(d.nzDemand),d.loadMeasured ? number(s.nz) : unavailable)
         <<tr("Targets / actual (deg)             %1   |   %2").arg(axes(d.command),axes(s.actual))
         <<tr("Remaining physical travel (deg)     %1")

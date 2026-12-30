@@ -169,6 +169,9 @@ private:
     QTableWidget* _aileronAllocation=nullptr;
     std::array<QLabel*,4> _fbwBarLabels{};
     QProgressBar* _fbwBars[4]{};
+    QLabel* _apStatus=nullptr;
+    QPushButton* _apEngage=nullptr;
+    QPushButton* _apDisconnect=nullptr;
     QLabel* _fbwStatus=nullptr;
     QLabel* _fbwTelemetry=nullptr;
     QString _lastMassReport;
