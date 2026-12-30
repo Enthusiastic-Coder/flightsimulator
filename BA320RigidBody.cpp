@@ -747,7 +747,7 @@ bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, c
     return true;
 }
 
-void BAAirbus320JSONRigidBody::setPower(float value)
+void BAAirbus320JSONRigidBody::applyPower(float value)
 {
     if (std::isfinite(value) && getState() != STATE::PLAYBACK)
     {
@@ -816,7 +816,7 @@ bool BAAirbus320JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo *scrn, float dt)
 
         fThrust = std::fabs(joy->joyGetV()) > 0.2f ? joy->joyGetV() : 0.0f;
 #endif
-        setPower(getPower(0) - fThrust);
+        if (fThrust!=0) setPower(getPower(0) - fThrust);
 
         pilot.raw=pilot.processed={fPitch,fAileron,fYaw};
         _front_wheel.spring().setSteeringAngle(fYaw * 55.0f);

@@ -3177,10 +3177,46 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         j.selectGuidance(L::Attitude);
         j.selectGuidance(V::Attitude);
     });
-    grid->addWidget(new QLabel(tr("Thrust MANUAL")),3,3);
+
     _apStatus=new QLabel;
     _apStatus->setWordWrap(true);
     root->addWidget(_apStatus);
+
+    _atControls=new QWidget;
+    auto* atGrid=new QGridLayout(_atControls);
+    atGrid->setContentsMargins(0,0,0,0);
+    atGrid->addWidget(new QLabel(tr("Autothrust · independent of AP")),0,0,1,2);
+    auto atButton=[&](int row,int col,const char* id,const QString& label,auto action) {
+        auto* b=new QPushButton(label);
+        b->setObjectName(id);
+        atGrid->addWidget(b,row,col);
+        connect(b,&QPushButton::clicked,this,[this,action] {
+            auto* j=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            if (j && j->getState()!=JSONRigidBody::STATE::PLAYBACK) action(*j);
+        });
+    };
+    atButton(0,2,"atDisconnect",tr("Disconnect A/THR"),[](auto& j){j.disconnectAutothrust();});
+    atButton(0,3,"atReset",tr("Reset"),[](auto& j){j.resetAutothrust();});
+    for (int row : {1,2})
+    {
+        const bool mach=row==2;
+        auto* value=new QDoubleSpinBox;
+        value->setObjectName(mach?"atMach":"atSpeed");
+        value->setDecimals(mach?3:0);
+        value->setRange(mach?.1:60,mach?.99:450);
+        value->setSingleStep(mach?.001:1);
+        value->setValue(mach?.78:210);
+        value->setSuffix(mach?tr(" Mach"):tr(" kt CAS"));
+        atGrid->addWidget(value,row,0);
+        atButton(row,1,mach?"atSelectMach":"atSelectSpeed",tr("Engage selected"),
+            [mach,value](auto& j){j.selectAutothrust(mach,value->value());});
+        atButton(row,2,mach?"atCaptureMach":"atCaptureSpeed",mach?tr("Capture Mach"):tr("Capture CAS"),
+            [mach](auto& j){j.selectAutothrust(mach);});
+    }
+    root->addWidget(_atControls);
+    _atStatus=new QLabel;
+    _atStatus->setWordWrap(true);
+    root->addWidget(_atStatus);
     connect(_apEngage,&QPushButton::clicked,this,[this] {
         if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
             jet->requestAutopilot();
@@ -3267,6 +3303,34 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     _apModes->setVisible(aircraft!=nullptr);
     _apModes->setEnabled(live && aircraft->autopilot().active());
     _apStatus->setVisible(aircraft!=nullptr);
+    _atControls->setVisible(aircraft!=nullptr);
+    _atControls->setEnabled(live);
+    _atStatus->setVisible(aircraft!=nullptr);
+    if (live)
+    {
+        const auto& a=aircraft->autothrust();
+        const auto& m=aircraft->thrustSample();
+        const auto* inhibit=m.inhibition();
+        QString status=tr("A/THR %1%2 · %3 · %4 · Lever %5% · Effective %6%")
+            .arg(a.label(),a.limit(),a.reason,inhibit?inhibit:"Eligible")
+            .arg(a.active()?a.pilot:aircraft->getPower(0),0,'f',1).arg(aircraft->getPower(0),0,'f',1);
+        if (a.active())
+            status+=tr("\nSelected %1 · Target %2 kt · Error %3 kt · Accel %4 m/s² · Request %5% · I %6 pp %7"
+                       "\nEnergy %8 kJ/kg · %9 W/kg · Thrust %10 / %11 kN")
+              .arg(a.selected,0,'f',3).arg(a.target,0,'f',1).arg(a.target-m.cas,0,'f',2)
+              .arg(a.acceleration,0,'f',2).arg(a.request,0,'f',1).arg(a.integral,0,'f',2)
+              .arg(a.frozen?"frozen":"").arg((a.kinetic+a.potential)/1000,0,'f',1)
+              .arg(a.power,0,'f',1).arg(m.thrust/1000,0,'f',1).arg(m.available/1000,0,'f',1);
+        for (int i=0;i<aircraft->engineCountAT();++i)
+        {
+            auto e=aircraft->thrustEngine(i);
+            status+=tr("\nE%1  %2 kN  N1 %3%  N2 %4%").arg(i+1).arg(e.thrustNewtons/1000,0,'f',1)
+                .arg(e.n1,0,'f',1).arg(e.n2,0,'f',1);
+            if (e.n3>0) status+=tr("  N3 %1%").arg(e.n3,0,'f',1);
+        }
+        _atStatus->setText(status);
+    }
+    else _atStatus->setText(tr("A/THR unavailable in replay"));
     if (live)
     {
         const auto& ap=aircraft->autopilot();

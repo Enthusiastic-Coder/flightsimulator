@@ -205,6 +205,9 @@ void TrackerAirbusRigidBody::onInitialise(WorldSystem* world)
 
 void TrackerAirbusRigidBody::resetFlightControl()
 {
+    _at={};
+    _manualLever.reset();
+    _atSample={};
     _autopilot.reset();
     _fbw.reset();
     _fbwMeasurements={};
@@ -358,9 +361,39 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
 
+void TrackerAirbusRigidBody::setPower(float value)
+{
+    if (getState()==STATE::PLAYBACK || !std::isfinite(value)) return;
+    _at.disconnect("Manual thrust");
+    _manualLever.reset();
+    applyPower(std::clamp(value,0.f,100.f));
+}
+
+void TrackerAirbusRigidBody::moveThrottleLever(float value)
+{
+    if (getState()==STATE::PLAYBACK || !std::isfinite(value)) return;
+    if (!_at.state().requested() && !_manualLever) return setPower(value);
+    _at.disconnect("Lever takeover");
+    _manualLever=std::clamp(value,0.f,100.f);
+}
+
+void TrackerAirbusRigidBody::selectAutothrust(bool mach,std::optional<double> value)
+{
+    if (getState()==STATE::PLAYBACK) return;
+    _at.select(mach,value,getPower(0));
+    if (!normalFlightControl()) _at.disconnect("Select Normal Law");
+    _manualLever.reset();
+}
+
 void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
 {
     JSONRigidBody::onBeforeUpdate(dt);
+    if (_manualLever && dt>0 && std::isfinite(dt) && getState()!=STATE::PLAYBACK)
+    {
+        const auto command=AirbusAP::slew(getPower(0),*_manualLever,80,dt);
+        applyPower(float(command));
+        if (float(command)==*_manualLever) _manualLever.reset();
+    }
     if (!normalFlightControl() || !_flightWorld || getState()==STATE::PLAYBACK || !std::isfinite(dt) || dt<=0)
         return;
 
@@ -374,6 +407,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     const auto gravityVector=toLocalFrame(position().Unit()*gravity().Magnitude());
     auto& s=_fbwMeasurements;
     s={};
+    double vls=0;
     s.loadMeasured=false;
     s.mass=getMass();
     s.tas=air.Magnitude();
@@ -414,6 +448,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         s.cas=FlightEnvelope::calibratedKnots(s.mach,s.pressure).value_or(0);
         if (reading && reading->vmaxKnots)
         {
+            vls=reading->vlsKnots;
             s.vmax=*reading->vmaxKnots;
             s.envelope=true;
         }
@@ -465,6 +500,37 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
                 AirbusAP::bearing(GPSLocation::calcBearingXZ({},ground)),ground.MagnitudeXZ(),altitude,ground.y};
             guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,
                                        _fbwSettings.automaticTrim && !_manualTrimOverride,nav);
+        }
+    }
+    {
+        auto& a=_atSample;
+        a={};
+        a.normal=true;
+        a.valid=s.valid && s.envelope && s.alphaEnvelope && (!selected || selected==this);
+        a.airborne=!s.wow && _fbw.diagnostics().phase==AirbusFBW::Phase::Flight;
+        a.flare=_fbw.diagnostics().flare.holdTrim;
+        a.cas=s.cas; a.mach=s.mach; a.pressure=s.pressure; a.mass=s.mass;
+        a.vls=vls; a.vmax=s.vmax; a.height=altitude;
+        HeightData terrain;
+        a.clearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1;
+        for (int i=0;i<engineCountAT();++i)
+        {
+            const auto engine=thrustEngine(i);
+            a.valid &= engine.availableThrustNewtons>0 && std::isfinite(engine.n1);
+            a.available+=engine.availableThrustNewtons;
+            a.thrust+=engine.thrustNewtons;
+        }
+        if (_at.state().requested())
+        {
+            const auto speed=velocity().Magnitude();
+            a.groundSquared=speed*speed;
+            a.tas=s.tas;
+            a.climb=QVRotate(~getQGps(),velocity()).y;
+            const auto& g=autopilot().path;
+            if (autopilot().active() && g.vertical!=AirbusAP::Vertical::Attitude)
+                a.pathSpeed=g.vertical==AirbusAP::Vertical::Altitude ? 0. : g.speedReference;
+            const auto command=_at.update(dt,a,&params==&AirbusFBW::a380);
+            if (_at.state().active()) applyPower(float(command));
         }
     }
     const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);

@@ -35,7 +35,8 @@ struct PfdParameters
     FlightDirectorIndication flightDirector;
     std::optional<SpeedTapeEnvelope> speedEnvelope;
     enum class FlightControlNotice { None, Direct, Normal, Alpha, AlphaAvailable, Overspeed, Limited };
-    QString autopilotStatus;
+    QString autopilotStatus, thrustStatus;
+    int thrustTargetKnots=0;
     FlightControlNotice flightControlNotice = FlightControlNotice::None;
 
     bool operator==(const PfdParameters &other) const noexcept;

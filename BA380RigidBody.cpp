@@ -390,14 +390,11 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         fPitch = joy->joyGetR();
         fYaw = joy->joyGetX();
         fThrust = std::fabs(joy->joyGetY()) > 0.2f ? joy->joyGetY() : 0.0f;
-        _engine[0]._thrust_percent -= fThrust;
-
-        fThrust = _engine[0]._thrust_percent;
+        if (fThrust!=0) setPower(getPower(0)-fThrust);
 
         pilot.raw=pilot.processed={fPitch,fAileron,fYaw};
         _front_wheel.spring().setSteeringAngle(fYaw * 55.0f);
         directTarget(_vertical_tail.element(0)->controlSurfaceN(0), fYaw * 15.0f );
-        _engine[0]._thrust_percent = fThrust;
 
         if (!normal)
             commandLinkedAilerons(fAileron*15.f,-fAileron*15.f,Hydraulics::defaultTolerance);
@@ -418,17 +415,6 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             _left_tail_wing.controlSurface0()->setDeflection(deflection_l);
             _right_tail_wing.controlSurface0()->setDeflection(deflection_l);
         }
-
-
-        if( _engine[0]._thrust_percent > 100 )
-            _engine[0]._thrust_percent  = 100;
-
-        if( _engine[0]._thrust_percent < 0 )
-            _engine[0]._thrust_percent = 0;
-
-        _engine[1]._thrust_percent = _engine[0]._thrust_percent;
-        _engine[2]._thrust_percent = _engine[0]._thrust_percent;
-        _engine[3]._thrust_percent = _engine[0]._thrust_percent;
 
         const int buttons = joy->buttonFlagPressed();
 
@@ -565,14 +551,12 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
 
     if( simulatorKeyDown(Qt::Key_PageDown) )
     {
-        for (int i = 0; i < 4; ++i)
-            _engine[i]._thrust_percent -= dt * 20;
+        setPower(getPower(0) - dt * 20);
     }
 
     if( simulatorKeyDown(Qt::Key_PageUp) )
     {
-        for (int i = 0; i < 4; ++i)
-            _engine[i]._thrust_percent += dt * 20;
+        setPower(getPower(0) + dt * 20);
     }
 
     if( _front_wheel.spring().aircraftSteeringRequest() < -75 )
@@ -585,15 +569,6 @@ bool BAAirbus380JSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
         brake = std::max(brake, simulatorKeyDown(Qt::Key_Shift) ? 1.0 : 0.45);
     for (auto* main : {&_left_front_wheel, &_left_back_wheel, &_right_front_wheel, &_right_back_wheel})
         main->spring().setAircraftBrake(brake);
-
-    for (int i = 0; i < 4; ++i)
-    {
-        if (_engine[i]._thrust_percent < 0.0)
-            _engine[i]._thrust_percent = 0.0;
-
-        if (_engine[i]._thrust_percent > 100.0)
-            _engine[i]._thrust_percent = 100.0;
-    }
 
     if( isUsingMouse() )
     {
@@ -701,8 +676,7 @@ void BAAirbus380JSONRigidBody::updateCameraView()
 
 bool BAAirbus380JSONRigidBody::onMouseWheel(int wheelDelta)
 {
-	for (int i = 0; i < 4; ++i)
-        _engine[i]._thrust_percent += wheelDelta;
+    setPower(getPower(0)+wheelDelta);
 	return true;
 }
 
@@ -1114,7 +1088,7 @@ float BAAirbus380JSONRigidBody::getPowerOutput(int engine)
 
 }
 
-void BAAirbus380JSONRigidBody::setPower(float value)
+void BAAirbus380JSONRigidBody::applyPower(float value)
 {
     for( size_t i=0; i < 4; ++i)
         _engine[i]._thrust_percent = value;

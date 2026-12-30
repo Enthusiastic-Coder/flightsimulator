@@ -761,7 +761,9 @@ void QtSimulatorWindow::dragCockpitThrottle(int y)
     }
     const double designY = (y - _cockpitThrottleViewport.y()) * ThrottleQuadrantRenderer::Height /
         _cockpitThrottleViewport.height();
-    focus->setPower(ThrottleQuadrantRenderer::commandAt(designY));
+    const auto value=ThrottleQuadrantRenderer::commandAt(designY);
+    if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(focus)) jet->moveThrottleLever(value);
+    else focus->setPower(value);
     update();
 }
 
@@ -2101,6 +2103,14 @@ void QtSimulatorWindow::updateInstruments(float dt)
         }
         if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody))
         {
+            const auto& at=jet->autothrust();
+            const bool replay=jet->getState()==JSONRigidBody::STATE::PLAYBACK;
+            parameters.thrustStatus=replay ? tr("A/THR N/A") : tr("A/THR %1%2").arg(at.label(),at.limit());
+            if (!replay && at.active())
+            {
+                parameters.thrustStatus+=" "+QString::number(at.selected,'f',at.mode==AirbusAT::Mode::Mach?3:0);
+                parameters.thrustTargetKnots=qRound(at.target);
+            }
             const auto& ap=jet->autopilot();
             if (jet->getState()==JSONRigidBody::STATE::PLAYBACK)
                 parameters.autopilotStatus=QStringLiteral("AP N/A");
@@ -3563,6 +3573,23 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
             qRound(harrier->flapDegrees() * 10), 0, 0, 0, false};
     }
 
+    if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(focus); jet && engines)
+    {
+        const auto& at=jet->autothrust();
+        if (jet->getState()==JSONRigidBody::STATE::PLAYBACK)
+            engines->assistance=tr("REPLAY    A/THR N/A");
+        else
+        {
+            if (at.active())
+            {
+                throttle.command=qRound(at.pilot);
+                throttle.automatic=qRound(at.command);
+            }
+            engines->assistance=tr("LEVER %1%    A/THR %2%3    CMD %4%").arg(throttle.command)
+                .arg(at.label(),at.limit()).arg(qRound(focus->getPower(0)));
+            engines->assistanceLimited=at.high || at.low || at.constrained;
+        }
+    }
     std::optional<SR22CockpitParameters> pistonInstruments;
     if (_sr22 && focus == _sr22)
         pistonInstruments = SR22CockpitParameters{

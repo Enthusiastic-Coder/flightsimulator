@@ -346,7 +346,10 @@ void JSONRigidBodyCollection::persistWriteState(QJsonObject& doc)
 static void releaseAutopilot(JSONRigidBody* previous)
 {
     if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(previous))
+    {
         airbus->disconnectAutopilot("Aircraft changed");
+        airbus->disconnectAutothrust();
+    }
 }
 
 bool JSONRigidBodyCollection::focusReplayVehicle(JSONRigidBody* body)

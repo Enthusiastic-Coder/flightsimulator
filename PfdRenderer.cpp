@@ -95,7 +95,8 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && ils == other.ils
         && flightDirector == other.flightDirector
         && speedEnvelope == other.speedEnvelope
-        && flightControlNotice == other.flightControlNotice && autopilotStatus==other.autopilotStatus;
+        && flightControlNotice == other.flightControlNotice && autopilotStatus==other.autopilotStatus
+        && thrustStatus==other.thrustStatus && thrustTargetKnots==other.thrustTargetKnots;
 }
 
 void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
@@ -138,6 +139,15 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
             mode==Notice::Overspeed ? QStringLiteral("NORMAL / OVERSPEED") :
             mode==Notice::AlphaAvailable ? QStringLiteral("NORMAL / ALPHA AVAIL") : QStringLiteral("NORMAL");
         painter.drawText(QRectF(0,6,DesignSize,18),Qt::AlignHCenter|Qt::AlignVCenter,label);
+    }
+    if (!parameters.thrustStatus.isEmpty())
+    {
+        static const QFont atFont=cockpitDisplayFont(10);
+        painter.setFont(atFont);
+        painter.setPen(parameters.thrustStatus.contains("LIM") || parameters.thrustStatus.contains("MAX") ||
+            parameters.thrustStatus.contains("IDLE") || parameters.thrustStatus.contains("DISC") ?
+            QColor(255,190,80) : QColor(98,217,233));
+        painter.drawText(QRectF(DesignSize-140,6,135,18),Qt::AlignCenter,parameters.thrustStatus);
     }
     if (!parameters.autopilotStatus.isEmpty())
     {
@@ -508,6 +518,16 @@ void PfdRenderer::drawAirspeedTape(QPainter &painter, const PfdParameters &param
 
     const double tapeCentre = std::max(30.0, parameters.airspeedKnots);
     const auto speedY = [&](double speed) { return (tapeCentre - speed) * pixelsPerKnot; };
+    if (parameters.thrustTargetKnots>0)
+    {
+        const auto y=speedY(parameters.thrustTargetKnots);
+        if (std::abs(y)<horiz_radius-6)
+        {
+            painter.setPen(QPen(QColor(55,235,255),2));
+            painter.drawLine(QPointF(width-17,y-6),QPointF(width-3,y));
+            painter.drawLine(QPointF(width-17,y+6),QPointF(width-3,y));
+        }
+    }
     if (parameters.speedEnvelope)
     {
         const auto& envelope = *parameters.speedEnvelope;

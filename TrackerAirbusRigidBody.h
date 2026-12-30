@@ -5,6 +5,8 @@
 #include "AeroControlSurface.h"
 #include "AirbusSpoilerController.h"
 #include "AirbusAutopilot.h"
+#include "AirbusAutothrust.h"
+#include "TurbofanDynamics.h"
 #include "AirbusAutomaticPitchTrim.h"
 
 struct LandingGearState;
@@ -30,6 +32,15 @@ public:
     void onInitialise(WorldSystem* world) override;
     void onBeforeUpdate(double dt) override;
     void reset() override;
+    void setPower(float value) final;
+    void moveThrottleLever(float value);
+    void selectAutothrust(bool mach,std::optional<double> value={});
+    void disconnectAutothrust() { _at.disconnect("Pilot disconnect"); }
+    void resetAutothrust() { _at={}; }
+    const AirbusAT::Diagnostic& autothrust() const { return _at.state(); }
+    const AirbusAT::Sample& thrustSample() const { return _atSample; }
+    virtual TurbofanDynamics::State thrustEngine(int index) const = 0;
+    int engineCountAT() const { return _type==TrackerAircraftExterior::Type::A380 ? 4 : 2; }
     void requestAutopilot()
     {
         if (getState()!=STATE::PLAYBACK) _autopilot.request(normalFlightControl());
@@ -87,6 +98,10 @@ protected:
 
 private:
     friend struct FlightCalibrationAccess;
+    virtual void applyPower(float value)=0;
+    AirbusAT::Controller _at;
+    AirbusAT::Sample _atSample;
+    std::optional<float> _manualLever;
     AirbusAP::Controller _autopilot;
     void resetFlightControl();
     double sampleFlightControlClearance(double dt);

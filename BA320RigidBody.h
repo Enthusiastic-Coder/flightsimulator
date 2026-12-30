@@ -114,7 +114,10 @@ public:
 
     float getPower(int engine) override;
 	float getPowerOutput(int engine) override;
-    void setPower(float value) override;
+    TurbofanDynamics::State thrustEngine(int i) const override { return engineState(i==0); }
+private:
+    void applyPower(float value) override;
+public:
 
     bool _parkingBrake = false;
  

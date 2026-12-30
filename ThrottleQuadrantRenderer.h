@@ -9,10 +9,11 @@ struct ThrottleQuadrantParameters
     bool available = false;
     int command = 0;
     int output = 0;
+    int automatic = -1;
 
     bool operator==(const ThrottleQuadrantParameters& other) const
     {
-        return available == other.available && command == other.command && output == other.output;
+        return available == other.available && command == other.command && output == other.output && automatic == other.automatic;
     }
 };
 

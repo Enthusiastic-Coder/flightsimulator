@@ -192,6 +192,8 @@ void EngineDisplayRenderer::render(QPainter& painter, const QRectF& viewport,
     painter.setRenderHint(QPainter::TextAntialiasing);
     painter.translate(viewport.topLeft());
     painter.scale(viewport.width() / designSize, viewport.height() / designSize);
+    if (engines && engines->layout!=EngineDisplaySet::Layout::Pegasus && !engines->assistance.isEmpty())
+        label(painter,QRectF(5,6,502,34),engines->assistance,17,engines->assistanceLimited?QColor(251,192,96):cyan);
     painter.translate(0, 50);
 
     if (engines && engines->layout == EngineDisplaySet::Layout::AirbusFour)

@@ -171,6 +171,8 @@ private:
     QProgressBar* _fbwBars[4]{};
     QWidget* _apModes=nullptr;
     QLabel* _apStatus=nullptr;
+    QWidget* _atControls=nullptr;
+    QLabel* _atStatus=nullptr;
     QPushButton* _apEngage=nullptr;
     QPushButton* _apDisconnect=nullptr;
     QLabel* _fbwStatus=nullptr;

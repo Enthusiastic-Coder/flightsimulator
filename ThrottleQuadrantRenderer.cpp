@@ -52,9 +52,10 @@ void ThrottleQuadrantRenderer::render(QPainter& painter, const QRectF& viewport,
     painter.setPen(QPen(QColor(83, 96, 103), 2));
     painter.setBrush(pedestal);
     painter.drawRoundedRect(QRectF(7, 10, Width - 14, Height - 20), 12, 12);
-    drawLabel(painter, QRectF(0, 35, Width, 27), QStringLiteral("THRUST"), 23, text);
+    drawLabel(painter, QRectF(0, 35, Width, 27),
+              parameters.automatic>=0 ? QStringLiteral("A/THR %1%").arg(parameters.automatic) : QStringLiteral("THRUST"), 23, text);
     drawLabel(painter, QRectF(0, 69, Width, 26),
-              parameters.available ? QStringLiteral("CMD %1%").arg(parameters.command) : QStringLiteral("CMD ---"), 20, cyan);
+              parameters.available ? (parameters.automatic>=0 ? QStringLiteral("LVR %1%") : QStringLiteral("CMD %1%")).arg(parameters.command) : QStringLiteral("CMD ---"), 20, cyan);
 
     painter.setPen(QPen(QColor(74, 84, 89), 1.5));
     painter.setBrush(QColor(13, 17, 21));
