@@ -108,6 +108,8 @@ int timeHarrierTransition(const QString& directory);
 int runHarrierStage8B(const QString& directory);
 int testHarrierStage8BHandover();
 int runHarrierStage9(const QString& directory,bool wingGroundEffect=false);
+int runAutopilotStage1(const QString& directory);
+int testAutopilotStage1(const QString& timingDirectory={});
 int testHarrierStage9Ground();
 int runHarrierStage9GroundEffect(const QString& directory);
 int testHarrierStage9GroundEffect();

@@ -24,6 +24,10 @@ struct FBWTest
     double initialTrimOffset=0;
     double throttleStep=0;
     bool aileronTelemetry=false, independentAilerons=false;
+    bool apTrace=false, engage=false, cycle=false, lawLoss=false, manualTrim=false;
+    Vector3D disturbance, wind, gust;
+    double turbulence=0;
+    ValidationTable* stepTimes=nullptr;
 };
 
 void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase& reference,
@@ -93,6 +97,17 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.protectionsOff)
         settings.alpha=settings.bank=settings.load=settings.pitch=false;
     tracker.setFlightControlSettings(settings);
+    if (test.apTrace)
+    {
+        Atmosphere::Settings field;
+        field.source=Atmosphere::Source::Manual;
+        field.layerCount=1;
+        field.layers[0]={0,test.wind};
+        field.gust={test.gust,4.,4.,0.};
+        field.turbulenceRms=test.turbulence;
+        field.seed=1701;
+        aircraft->testAtmosphere().field().configure(field,origin,0);
+    }
     tracker.setSpoilerSchedulingActive(test.spoilers);
     tracker.spoilerController().rollEnabled=test.spoilers;
     tracker.spoilerController().speedbrake=test.speedbrake;
@@ -137,6 +152,9 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             header+=QStringLiteral(",%1_target_deg,%1_actual_deg,%1_rate_degps,%1_limit_deg,%1_weight,%1_roll_Nm,%1_force_N")
                 .arg(QString::fromLatin1(name));
     }
+    if (test.apTrace)
+        header+=",ap_state,ap_active,ap_requested,ap_limited,manual_override,ap_reason,ref_pitch_deg,ref_bank_deg,"
+                "ap_delta_g,ap_bank_deg,ap_blend";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -214,6 +232,26 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             processed.pitch=mapped.pitch;
             processed.roll=mapped.roll;
         }
+        if (test.apTrace)
+        {
+            if ((test.engage && frame==test.hz) || (test.cycle && frame==8*test.hz))
+                tracker.requestAutopilot();
+            if (test.cycle && (frame==5*test.hz || frame==12*test.hz))
+                tracker.disconnectAutopilot("Explicit disconnect");
+            if (test.lawLoss && frame==5*test.hz)
+            {
+                settings.law=Law::Direct;
+                tracker.setFlightControlSettings(settings);
+            }
+            if (test.manualTrim && frame==5*test.hz)
+                FlightCalibrationAccess::requestManualTrim(tracker,1,dt);
+            // External test disturbance only. Guidance never writes body state.
+            if (frame==4*test.hz && test.disturbance.Magnitude()>0)
+            {
+                const auto rates=body.angularVelocity()+test.disturbance*radians;
+                body.setAngularVelocity(rates.x,rates.y,rates.z);
+            }
+        }
         tracker.setFlightControlPilot({input,processed,{}});
         const auto law=tracker.flightControlSettings().law==Law::Normal;
         if (!law && !(normal && test.switchLaw && frame>=8*test.hz))
@@ -222,7 +260,13 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 base.aileron+processed.roll*p.aileronTravel,base.rudder+processed.yaw*p.rudderTravel},false);
             useNativeA320Pitch();
         }
+        const auto started=test.stepTimes ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         aircraft->step(frame ? dt : 0);
+        if (test.stepTimes && frame>2*test.hz)
+        {
+            const double us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-started).count();
+            test.stepTimes->row({name,decimal(time),decimal(us)});
+        }
         const auto& s=aircraft->snapshot();
         if (!finite(s.total.force) || !finite(s.total.moment) || !finite(body.getEuler()) ||
             !finite(body.angularVelocity()) || !std::isfinite(s.tas) || !std::isfinite(s.altitude))
@@ -258,7 +302,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         maxElevatorStep=std::max(maxElevatorStep,std::abs(elevator-previousElevator));
         previousElevator=elevator;
         if (test.record && frame) aircraft->record(dt);
-        if (frame%(test.hz/20) && !(test.detailed && frame<=3)) continue;
+        if (!test.apTrace && frame%(test.hz/20) && !(test.detailed && frame<=3)) continue;
         QStringList row{decimal(time),law ? "Normal" : "Direct",QString::number(int(d.phase)),QString::number(d.flags)};
         const auto nativePitch=test.trimTelemetry ? body.flightControlDeflections() : std::nullopt;
         numbers(row,{d.blend,input.pitch,input.roll,input.yaw,d.nzDemand,nz,d.nzFiltered,d.rollDemand,d.bankTarget,d.yawDemand,
@@ -326,6 +370,13 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 numbers(row,{control.target,control.actual,control.rate,control.limit,control.weight,moment,force.Magnitude()});
             }
         }
+        if (test.apTrace)
+        {
+            const auto& ap=tracker.autopilot();
+            row<<ap.status()<<QString::number(int(ap.active()))<<QString::number(int(ap.requested()))
+               <<QString::number(int(ap.limited))<<QString::number(int(ap.overrideByPilot))<<ap.reason;
+            numbers(row,{ap.reference.pitch,ap.reference.bank,ap.demand.deltaNz,ap.demand.bankTarget,ap.blend});
+        }
         telemetry.row(row);
     }
     telemetry.finish();
@@ -366,7 +417,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                                     anglesMatch &= original.aileron(i)->getDeflection()==reopened.aileron(i)->getDeflection();
                                 anglesMatch &= info->version>=7 && reopened.aileronStates()[0].independentRecording;
                             }
-                            if (!sought || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
+                            if (!sought || replay.autopilot().requested() || replay.automaticTrimDiagnostic().status!=AirbusAutoTrim::Status::Replay ||
                                 recorded.trimL->getDeflection()!=surfaces.trimL->getDeflection() ||
                                 recorded.trimR->getDeflection()!=surfaces.trimR->getDeflection() ||
                                 recorded.elevatorL->getDeflection()!=surfaces.elevatorL->getDeflection() ||

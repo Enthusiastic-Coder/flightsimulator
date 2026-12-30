@@ -4,6 +4,7 @@
 #include "ReplayLibrary.h"
 #include "HarrierRigidBody.h"
 #include "SR22RigidBody.h"
+#include "TrackerAirbusRigidBody.h"
 #include "A320DynamicValidation.h"
 #include "ReplayVideoExportDialog.h"
 
@@ -109,6 +110,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         }
         if (sim.performanceSample().id<2) { sim.update(); return; }
         const auto age=elapsed.elapsed()-phaseStart;
+        const bool apTest=recordings.contains("--ap-a320") || recordings.contains("--ap-a380");
+        if (apTest && (phase==0 || phase>=100))
+        {
+#include "RuntimeAutopilot.inl"
+            return;
+        }
         if (harrierParking)
         {
             const auto airport=recordings.contains(QStringLiteral("--heathrow"))?Airport::EGLL:Airport::LXGB;
@@ -891,7 +898,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             encoder->setCurrentIndex(encoder->findData(QStringLiteral("libx264")));
             start->setValue(.4);
             stop->setValue(1.4);
-            mp4Path=output.filePath(variant==0?QStringLiteral("Harrier_Cockpit.mp4"):QStringLiteral("Harrier_Exterior.mp4"));
+            mp4Path=output.filePath(QString::fromLatin1(names[aircraft])+(variant==0?"_Cockpit.mp4":"_Exterior.mp4"));
             destination->setText(mp4Path);
             emit destination->textEdited(mp4Path);
             ffmpeg->setText(QStandardPaths::findExecutable(QStringLiteral("ffmpeg")));
