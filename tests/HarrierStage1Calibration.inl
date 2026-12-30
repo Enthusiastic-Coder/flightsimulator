@@ -6,11 +6,33 @@ namespace
 class HarrierBaselineWorld final : public WorldSystem
 {
 public:
+    double surfaceRoll=0;
+    bool surfaceAvailable=true;
+    bool isolateContactSurface=false;
     bool getHeightFromPosition(const GPSLocation& position, HeightData& data) const override
     {
-        data.setData(position._height);
+        if (isolateContactSurface)
+        {
+            data.setData(100.f);
+            return true;
+        }
+        return sampleDatum(position,data);
+    }
+    bool sampleDatum(const GPSLocation& position, HeightData& data) const
+    {
+        if (surfaceRoll==0)
+            data.setData(position._height);
+        else
+        {
+            const double angle=DegreesToRadians(surfaceRoll);
+            const double east=testOrigin.offSetTo(position).x;
+            data.setData(float(position._height*std::cos(angle)-east*std::sin(angle)),
+                         MathSupport<float>::MakeQ(0,0,float(surfaceRoll)));
+        }
         return true;
     }
+    bool groundEffectSurface(const GPSLocation& position, HeightData& data) const override
+    { return surfaceAvailable && sampleDatum(position,data); }
 };
 
 class HarrierBaselineBody final : public HarrierJSONRigidBody

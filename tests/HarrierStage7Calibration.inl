@@ -177,8 +177,18 @@ void hoverUnitChecks()
 }
 
 void runHoverCase(const QDir& raw,ValidationTable& summary,HarrierBaselineBody& body,
-                  const HoverCase& c,int hz,bool legacy)
+                  const HoverCase& c,int hz,bool legacy,ValidationTable* wheelAudit=nullptr,
+                  bool nearSurfaceHover=false)
 {
+    struct LegacySamples
+    {
+        std::array<AeroWheelSpringForceGenerator*,4> wheels;
+        std::array<SpringModel::LegacyLoadSample,4> samples{};
+        ~LegacySamples() { for (auto* wheel:wheels) wheel->spring().setLegacyLoadSample(nullptr); }
+    } loads{body.wheels()};
+    if (wheelAudit)
+        for (std::size_t i=0;i<loads.wheels.size();++i)
+            loads.wheels[i]->spring().setLegacyLoadSample(&loads.samples[i]);
     using namespace HarrierHover;
     auto& engine=body._engineFG;
     body.setMass(c.mass);
@@ -304,6 +314,33 @@ void runHoverCase(const QDir& raw,ValidationTable& summary,HarrierBaselineBody& 
             touchdownPitch=state.attitudeDeg.x; touchdownBank=state.attitudeDeg.y;
         }
         for (const auto wheel:ground.loads) peakLoad=std::max(peakLoad,wheel);
+        if (wheelAudit)
+        {
+            for (std::size_t n=0;n<loads.wheels.size();++n)
+            {
+                auto& wheel=*loads.wheels[n];
+                auto& spring=wheel.spring();
+                const auto& record=loads.samples[n];
+                const auto& contact=spring.aircraftContact();
+                const auto normal=QVRotate(~body.getGroundOrientation(),
+                    QVRotate(spring.getHeightData().qNormal().toDouble(),Vector3D(0,1,0)));
+                const bool calibrated=spring.usesAircraftWheelContact();
+                const double clearance=spring.getHeightData().Height()+(calibrated?AircraftWheel::legacyHeightBias:0.);
+                const auto point=calibrated?spring.aircraftPatch(wheel.getContactPoint(),clearance,normal):
+                    wheel.getContactPoint();
+                const auto force=ground.loads[n]>0?spring.getBodyForce():Vector3D{};
+                QStringList row{c.name};
+                numbers(row,{double(hz),elapsed,double(n),double(calibrated),record.step,clearance,
+                    calibrated?contact.compression:record.compression,calibrated?contact.compressionRate:record.rate,
+                    calibrated?contact.spring:record.spring,calibrated?contact.damper:record.damper,
+                    calibrated?contact.bumpStop:record.strutStop,record.bodyStop,ground.loads[n],
+                    contact.longitudinal,contact.lateral,spring.separatorDistance(),vertical,body.Height()});
+                vectorFields(row,normal); vectorFields(row,spring.getVelocityBody());
+                vectorFields(row,force); vectorFields(row,(point-body.cg())^force);
+                vectorFields(row,body.angularVelocity());
+                wheelAudit->row(row);
+            }
+        }
         if (i%std::max(1,int(std::round(hz/20.)))==0 || ground.contacts>0)
         {
             QStringList row;
@@ -321,7 +358,8 @@ void runHoverCase(const QDir& raw,ValidationTable& summary,HarrierBaselineBody& 
         { result="Attitude guard"; break; }
         if (!finite(state.rates) || state.rates.Magnitude()>3.)
         { result="Angular-rate guard"; break; }
-        if ((c.mode!=HoverMode::Landing && !named(c,u"GroundInhibition") && state.altitude<30.) ||
+        if ((c.mode!=HoverMode::Landing && !named(c,u"GroundInhibition") &&
+            state.altitude<(nearSurfaceHover?1.:30.)) ||
             (ground.valid && ground.clearance< -1.6))
         { result="Ground-clearance guard"; break; }
     }

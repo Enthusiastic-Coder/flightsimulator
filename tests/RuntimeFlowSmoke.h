@@ -3,6 +3,7 @@
 #include "AerodynamicDiagnosticsWindow.h"
 #include "ReplayLibrary.h"
 #include "HarrierRigidBody.h"
+#include "SR22RigidBody.h"
 #include "A320DynamicValidation.h"
 #include "ReplayVideoExportDialog.h"
 
@@ -49,6 +50,8 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     const bool harrierStage7=recordings.contains(QStringLiteral("--harrier-stage7-visual"));
     const bool hoverUiRecheck=harrierStage7 && recordings.contains(QStringLiteral("--hover-ui-recheck"));
     const bool stage8Visual=recordings.contains(QStringLiteral("--harrier-stage8-visual"));
+    const bool harrierParking=recordings.contains(QStringLiteral("--harrier-stage9-parking"));
+    const bool harrierLanding=recordings.contains(QStringLiteral("--harrier-stage9-landing"));
     const bool stage8LiveAfter=recordings.contains(QStringLiteral("--harrier-stage8-live-after"));
     const bool stage8LiveBenchmark=stage8LiveAfter || recordings.contains(QStringLiteral("--harrier-stage8-live-before"));
     const bool stage7LiveBenchmark=stage8LiveBenchmark || recordings.contains(QStringLiteral("--harrier-stage7-live-benchmark"));
@@ -66,9 +69,12 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     QElapsedTimer elapsed;
     elapsed.start();
     qint64 phaseStart=0;
-    int aircraft=harrierStage1 || harrierBenchmark || stage7LiveBenchmark ? 3 : 0;
+    int aircraft=harrierStage1 || harrierBenchmark || stage7LiveBenchmark || harrierParking ? 3 : 0;
     int phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
+    bool harrierTouchdownSeen=false;
+    QFile landingFile(output.filePath("LiveLandingTelemetry.csv"));
+    QTextStream landingTrace(&landingFile);
     QString videoError;
     QString mp4Path;
     QMap<QString,QVariant> videoPreferences;
@@ -103,6 +109,172 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         }
         if (sim.performanceSample().id<2) { sim.update(); return; }
         const auto age=elapsed.elapsed()-phaseStart;
+        if (harrierParking)
+        {
+            const auto airport=recordings.contains(QStringLiteral("--heathrow"))?Airport::EGLL:Airport::LXGB;
+            if (phase==0)
+            {
+                sim.setRunning(false);
+                const bool loaded=sim.switchAirport(airport) && sim._harrier;
+                report("parking_airport_loaded",loaded);
+                if (!loaded) { timer.stop(); sim.close(); return; }
+                auto& jet=*sim._harrier;
+                const auto spawn=sim._WorldSystem.groundSpawn(jet,airport);
+                QFile result(output.filePath("ParkingPlacementTests.csv"));
+                if (result.open(QIODevice::WriteOnly|QIODevice::Text))
+                {
+                    QTextStream stream(&result);
+                    using Status=WorldSystem::GroundSpawn::Status;
+                    const char* state=spawn.status==Status::Ready?"Ready":spawn.status==Status::Occupied?"Occupied":
+                        spawn.status==Status::Unavailable?"Unavailable":"Unsupported";
+                    stream<<"airport,status,visible,lat,lng,alt_m,pitch,heading,bank,blocker\n"
+                          <<(airport==Airport::EGLL?"EGLL":"LXGB")<<','<<state<<','<<jet.getShowState()<<','
+                          <<QString::number(spawn.position._lat,'g',14)<<','<<QString::number(spawn.position._lng,'g',14)<<','
+                          <<spawn.position._height<<','<<spawn.attitude.x<<','<<spawn.attitude.y<<','<<spawn.attitude.z<<','
+                          <<QString::fromStdString(spawn.blockingObject)<<'\n';
+                }
+                const bool visible=jet.getShowState();
+                const bool selected=sim._WorldSystem.focusReplayVehicle(&jet);
+                report("harrier_visible_on_load",visible);
+                report("harrier_selected_for_parking",selected);
+                const bool ready=spawn.status==WorldSystem::GroundSpawn::Status::Ready;
+                report("park_fit_ready",ready);
+                if (!ready || !selected) { ended=true; timer.stop(); sim.close(); return; }
+                if (auto* other=sim._sr22)
+                {
+                    const auto saved=other->getGPSLocation();
+                    other->setWorldFrame();
+                    other->setPosition(spawn.position);
+                    other->GSRigidBody::update(0.);
+                    const auto occupied=sim._WorldSystem.groundSpawn(jet,airport);
+                    other->setPosition(saved);
+                    other->GSRigidBody::update(0.);
+                    report("occupied_stand_rejected",occupied.status==WorldSystem::GroundSpawn::Status::Occupied &&
+                           occupied.blockingObject==other->getID());
+                }
+                sim._WorldSystem.selectCamera(WorldSystem::CameraMode::Chase);
+                sim.refreshActiveCamera(true);
+                jet.setWorldFrame();
+                jet.setPosition(GPSLocation(spawn.position,spawn.position._height+4));
+                jet.GSRigidBody::update(0.);
+                QKeyEvent press(QEvent::KeyPress,Qt::Key_F5,Qt::NoModifier);
+                QKeyEvent release(QEvent::KeyRelease,Qt::Key_F5,Qt::NoModifier);
+                QCoreApplication::sendEvent(&sim,&press);
+                QCoreApplication::sendEvent(&sim,&release);
+                report("f5_resets_to_park_fit",spawn.position.offSetTo(jet.getGPSLocation()).Magnitude()<.1);
+                sim.setRunning(true);
+                next(90);
+            }
+            else if (phase==90 && age>3500)
+            {
+                report("park_ground_loads",sim._harrier->hoverGroundState().contacts>=3);
+                report("parking_screenshot",shot("_Parked"));
+                auto& f11=sim.aerodynamicWindow();
+                f11.showAndActivate();
+                for (auto* tabs:f11.findChildren<QTabWidget*>())
+                    for (int i=0;i<tabs->count();++i)
+                        if (tabs->tabText(i)==QStringLiteral("Ground Physics")) tabs->setCurrentIndex(i);
+                auto* wheelTable=f11.findChild<QTableWidget*>("groundPhysicsWheels");
+                report("F11_harrier_ground_rows",wheelTable && wheelTable->isVisible() &&
+                       f11.grab().save(output.filePath("Harrier_F11_Ground.png")));
+                if (harrierLanding)
+                {
+                    auto& jet=*sim._harrier;
+                    auto* effect=f11.findChild<QCheckBox*>("harrierWingGroundEffect");
+                    if (effect) effect->setChecked(true);
+                    report("F11_optional_wing_ground_effect",jet.wingGroundEffectEnabled());
+                    if (effect) effect->setChecked(false);
+                    f11.hide();
+                    const auto park=sim._WorldSystem.groundSpawn(jet,airport);
+                    const GPSLocation start(park.position,park.position._height+5.f);
+                    jet.reset();
+                    jet.setMass(8000.);
+                    jet.setWorldFrame();
+                    jet.setForce({}); jet.setTorque({});
+                    jet.setPosition(start);
+                    jet.setOrientation(start.makeQOrientation()*MathSupport<double>::MakeQHeading(park.attitude.y));
+                    jet.setVelocity({});
+                    jet.setAngularVelocity(0,0,0);
+                    jet.GSRigidBody::update(0.);
+                    jet.setPower(82);
+                    jet.commandLiveNozzleDegrees(90);
+                    for (auto* nozzle:{&jet._leftEngineFrontBleed,&jet._rightEngineFrontBleed,
+                                       &jet._leftEngineBackBleed,&jet._rightEngineBackBleed})
+                        nozzle->setPitch(-90);
+                    jet._engineFG.initialiseFlightSpools(jet);
+                    jet._engineFG.resetAssistance();
+                    jet._engineFG.resetHover();
+                    jet._engineFG.transitionEnabled=false;
+                    jet._engineFG.manageReactionBudget=true;
+                    jet._engineFG.hoverSettings.mode=HarrierHover::Mode::Landing;
+                    jet._engineFG.hoverSettings.descentSpeed=.5;
+                    jet._engineFG.hoverSettings.landingArmed=true;
+                    jet._engineFG.assistanceMode=HarrierAssistance::Mode::Attitude;
+                    sim.refreshActiveCamera(true);
+                    sim.requestActivate();
+                    // Refresh releases relative capture. The runtime driver
+                    // supplies a neutral pilot only after that camera change.
+                    jet.setUsingMouse(true);
+                    sim._hoverBenchmarkPilot=&jet;
+                    jet.startRecording();
+                    if (landingFile.open(QIODevice::WriteOnly|QIODevice::NewOnly|QIODevice::Text))
+                        landingTrace<<"wall_ms,active_window,status,clearance_m,surface_valid,contacts,vertical_mps,"
+                                     "tas_mps,nozzle_deg,throttle_pct,vertical_thrust_margin_n,mass_kg\n";
+                    next(91);
+                    return;
+                }
+                ended=true; timer.stop(); sim.close();
+            }
+            else if (phase==91)
+            {
+                auto& jet=*sim._harrier;
+                const auto state=jet.hoverGroundState();
+                const auto& hover=jet._engineFG.hoverState();
+                if (landingFile.isOpen())
+                    landingTrace<<age<<','<<sim.isActive()<<','<<int(hover.status)<<','<<state.clearance<<','
+                                <<state.valid<<','<<state.contacts<<','<<hover.verticalSpeed<<','
+                                <<jet.relativeAirflow(sim._WorldSystem.getWeather(),jet.cg()).Magnitude()<<','
+                                <<jet.nozzleDegrees()<<','<<hover.throttle<<','<<hover.maximumMargin<<','
+                                <<jet.getMass()<<'\n';
+                harrierTouchdownSeen|=hover.status==HarrierHover::Status::Touchdown;
+                const bool supported=harrierTouchdownSeen && state.contacts>=3 &&
+                    jet.velocityBody().Magnitude()<.3;
+                const bool inputTimedOut=age>=5000 && hover.status==HarrierHover::Status::WaitingInput;
+                if ((!supported || age<10000) && age<75000 && !inputTimedOut) return;
+                sim._hoverBenchmarkPilot=nullptr;
+                if (landingFile.isOpen()) { landingTrace.flush(); landingFile.close(); }
+                report("live_vertical_landing_touchdown_latch",harrierTouchdownSeen);
+                report("live_vertical_landing_supported",supported);
+                report("live_vertical_landing_screenshot",shot("_Landing"));
+                jet.setState(JSONRigidBody::STATE::NORMAL);
+                QString failure;
+                const auto path=output.filePath("Harrier_Stage9Landing.bin");
+                const bool saved=ReplayLibrary::save(jet,path,
+                    airport==Airport::EGLL?QStringLiteral("EGLL"):QStringLiteral("LXGB"),{},&failure);
+                report("live_vertical_landing_bin",saved);
+                if (!failure.isEmpty()) qWarning("%s",qPrintable(failure));
+                sim.setVirtualMouseControl(jet,false);
+                if (saved)
+                {
+                    const auto entry=ReplayLibrary::inspect(path);
+                    const auto error=sim.loadReplayEntry(entry);
+                    auto* played=sim._WorldSystem.focusedRigidBody();
+                    const bool reopened=error.isEmpty() && entry.native && played &&
+                        played->getState()==JSONRigidBody::STATE::PLAYBACK;
+                    report("landing_replay_reopened",reopened);
+                    if (reopened)
+                    {
+                        sim.seekPlayback(*played,2.);
+                        sim.seekPlayback(*played,.5);
+                        report("landing_replay_back_seek",shot("_LandingReplay"));
+                        replay<<entry.native->version<<",Harrier,"<<(entry.native->version>=8)<<",0,PASS\n";
+                        replay.flush();
+                    }
+                }
+                ended=true; timer.stop(); sim.close();
+            }
+            return;
+        }
         if (phase==0)
         {
             auto& f11=sim.aerodynamicWindow();

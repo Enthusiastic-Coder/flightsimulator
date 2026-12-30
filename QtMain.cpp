@@ -12,6 +12,27 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--harrier-stage9-effect-test")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::testHarrierStage9GroundEffect();
+    }
+    if (argc==3 && std::strcmp(argv[1],"--harrier-stage9-effect-sweep")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runHarrierStage9GroundEffect(app.arguments().at(2));
+    }
+    if (argc==2 && std::strcmp(argv[1],"--harrier-stage9-ground-test")==0)
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::testHarrierStage9Ground();
+    }
+    if (argc==3 && (std::strcmp(argv[1],"--harrier-stage9")==0 ||
+                   std::strcmp(argv[1],"--harrier-stage9-effect-on")==0))
+    {
+        QCoreApplication app(argc,argv);
+        return FlightCalibration::runHarrierStage9(app.arguments().at(2),std::strcmp(argv[1],"--harrier-stage9-effect-on")==0);
+    }
     if (argc==2 && std::strcmp(argv[1],"--harrier-stage8b-handover-test")==0)
     {
         QCoreApplication app(argc,argv);
