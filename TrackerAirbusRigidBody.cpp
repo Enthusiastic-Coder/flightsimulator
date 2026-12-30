@@ -497,7 +497,8 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             const auto& config=&params==&AirbusFBW::a380 ? AirbusAP::a380 : AirbusAP::a320;
             const auto ground=QVRotate(~getQGps(),velocity());
             const AirbusAP::Navigation nav{AirbusAP::bearing(attitude.y),
-                AirbusAP::bearing(GPSLocation::calcBearingXZ({},ground)),ground.MagnitudeXZ(),altitude,ground.y};
+                AirbusAP::bearing(GPSLocation::calcBearingXZ({},ground)),ground.MagnitudeXZ(),altitude,ground.y,
+                thrustOptions.coordinate && autothrust().active() ? autothrust().relief : 0.};
             guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,
                                        _fbwSettings.automaticTrim && !_manualTrimOverride,nav);
         }
@@ -525,11 +526,16 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             const auto speed=velocity().Magnitude();
             a.groundSquared=speed*speed;
             a.tas=s.tas;
+            a.bankDegrees=s.bank;
             a.climb=QVRotate(~getQGps(),velocity()).y;
             const auto& g=autopilot().path;
             if (autopilot().active() && g.vertical!=AirbusAP::Vertical::Attitude)
-                a.pathSpeed=g.vertical==AirbusAP::Vertical::Altitude ? 0. : g.speedReference;
-            const auto command=_at.update(dt,a,&params==&AirbusFBW::a380);
+            {
+                const bool hold=g.vertical==AirbusAP::Vertical::Altitude;
+                a.pathSpeed=hold ? 0. : g.speedReference;
+                a.pathBound=hold ? 6. : std::abs(g.speed);
+            }
+            const auto command=_at.update(dt,a,&params==&AirbusFBW::a380,thrustOptions);
             if (_at.state().active()) applyPower(float(command));
         }
     }

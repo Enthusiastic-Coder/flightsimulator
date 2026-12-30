@@ -145,7 +145,7 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
         static const QFont atFont=cockpitDisplayFont(10);
         painter.setFont(atFont);
         painter.setPen(parameters.thrustStatus.contains("LIM") || parameters.thrustStatus.contains("MAX") ||
-            parameters.thrustStatus.contains("IDLE") || parameters.thrustStatus.contains("DISC") ?
+            parameters.thrustStatus.endsWith(" E") || parameters.thrustStatus.contains("IDLE") || parameters.thrustStatus.contains("DISC") ?
             QColor(255,190,80) : QColor(98,217,233));
         painter.drawText(QRectF(DesignSize-140,6,135,18),Qt::AlignCenter,parameters.thrustStatus);
     }

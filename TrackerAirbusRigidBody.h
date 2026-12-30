@@ -34,6 +34,7 @@ public:
     void reset() override;
     void setPower(float value) final;
     void moveThrottleLever(float value);
+    AirbusAT::Options thrustOptions;
     void selectAutothrust(bool mach,std::optional<double> value={});
     void disconnectAutothrust() { _at.disconnect("Pilot disconnect"); }
     void resetAutothrust() { _at={}; }

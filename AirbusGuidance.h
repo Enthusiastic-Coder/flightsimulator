@@ -11,6 +11,7 @@ enum class Vertical { Attitude, Altitude, Speed, Capture };
 struct Navigation
 {
     double heading=0, track=0, groundSpeed=0, altitude=0, climb=0;
+    double energyRelief=0;
     bool trackValid() const { return std::isfinite(track) && std::isfinite(groundSpeed) && groundSpeed>=10; }
 };
 
@@ -42,6 +43,7 @@ struct Selection
 struct GuidanceState
 {
     Navigation nav;
+    bool energyLimited=false;
     Lateral lateral=Lateral::Attitude;
     Vertical vertical=Vertical::Attitude;
     double direction=0, error=0, altitude=0, speed=0, speedReference=0;
@@ -149,6 +151,8 @@ public:
         }
         if (_usingLateral)
             ap.demand.bankTarget=slew(_last.bankTarget,ap.demand.bankTarget,p.bankRate,dt);
+        if (g.energyLimited && g.verticalReason==energyReason) g.verticalReason="";
+        g.energyLimited=false;
         g.verticalLimit=*g.verticalReason!=0;
         if (g.vertical!=Vertical::Attitude)
         {
@@ -169,7 +173,18 @@ public:
             const double bound=g.vertical==Vertical::Capture ? std::abs(g.speed) : 6.;
             const double desired=g.vertical==Vertical::Speed ? g.speed :
                 std::clamp(error/p.heightTime,-bound,bound);
-            g.speedReference=slew(g.speedReference,desired,.85,dt);
+            double effective=desired;
+            if (nav.energyRelief>0 && desired>0)
+                effective=std::max(0.,desired-nav.energyRelief);
+            if (nav.energyRelief<0 && desired<0)
+                effective=std::min(0.,desired-nav.energyRelief);
+            if (effective!=desired)
+            {
+                g.verticalLimit=true;
+                g.energyLimited=true;
+                g.verticalReason=energyReason;
+            }
+            g.speedReference=slew(g.speedReference,effective,.85,dt);
             // Lead the measured vertical velocity to damp the observed long-period
             // response. No pitch-rate feedback or second bank compensation.
             const double acceleration=(nav.climb-_lastClimb)/dt;
@@ -186,6 +201,7 @@ public:
     }
     void seed(const AirbusFBW::Guidance& last) { _last=last; }
 private:
+    static constexpr const char* energyReason="Energy limited";
     double _lastClimb=0, _acceleration=0;
     Selection _pending;
     bool _usingLateral=false, _usingVertical=false;

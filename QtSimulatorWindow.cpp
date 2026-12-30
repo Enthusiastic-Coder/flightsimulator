@@ -2108,7 +2108,12 @@ void QtSimulatorWindow::updateInstruments(float dt)
             parameters.thrustStatus=replay ? tr("A/THR N/A") : tr("A/THR %1%2").arg(at.label(),at.limit());
             if (!replay && at.active())
             {
-                parameters.thrustStatus+=" "+QString::number(at.selected,'f',at.mode==AirbusAT::Mode::Mach?3:0);
+                if (jet->autopilot().active() && jet->autopilot().path.energyLimited)
+                    parameters.thrustStatus=tr("A/THR V/S LIM");
+                else if (at.constrained)
+                    parameters.thrustStatus=tr("A/THR LIM %1").arg(qRound(at.target));
+                else if (!at.energy)
+                    parameters.thrustStatus+=" "+QString::number(at.selected,'f',at.mode==AirbusAT::Mode::Mach?3:0);
                 parameters.thrustTargetKnots=qRound(at.target);
             }
             const auto& ap=jet->autopilot();

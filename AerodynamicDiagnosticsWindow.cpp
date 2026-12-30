@@ -3213,6 +3213,16 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         atButton(row,2,mach?"atCaptureMach":"atCaptureSpeed",mach?tr("Capture Mach"):tr("Capture CAS"),
             [mach](auto& j){j.selectAutothrust(mach);});
     }
+    for (bool energy:{false,true})
+    {
+        auto* box=new QCheckBox(energy ? tr("Energy-aware V/S") : tr("Cruise turbulence filter"));
+        box->setObjectName(energy?"atEnergy":"atSmooth");
+        atGrid->addWidget(box,3,energy?2:0,1,2);
+        connect(box,&QCheckBox::clicked,this,[this,energy](bool enabled) {
+            if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
+                (energy ? jet->thrustOptions.coordinate : jet->thrustOptions.smooth)=enabled;
+        });
+    }
     root->addWidget(_atControls);
     _atStatus=new QLabel;
     _atStatus->setWordWrap(true);
@@ -3308,6 +3318,8 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     _atStatus->setVisible(aircraft!=nullptr);
     if (live)
     {
+        _atControls->findChild<QCheckBox*>("atEnergy")->setChecked(aircraft->thrustOptions.coordinate);
+        _atControls->findChild<QCheckBox*>("atSmooth")->setChecked(aircraft->thrustOptions.smooth);
         const auto& a=aircraft->autothrust();
         const auto& m=aircraft->thrustSample();
         const auto* inhibit=m.inhibition();
@@ -3321,6 +3333,21 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
               .arg(a.acceleration,0,'f',2).arg(a.request,0,'f',1).arg(a.integral,0,'f',2)
               .arg(a.frozen?"frozen":"").arg((a.kinetic+a.potential)/1000,0,'f',1)
               .arg(a.power,0,'f',1).arg(m.thrust/1000,0,'f',1).arg(m.available/1000,0,'f',1);
+        if (a.active())
+        {
+            const auto& air=aircraft->flightControlMeasurements();
+            const auto& path=aircraft->autopilot().path;
+            status+=tr("\nCAS %1 kt M%2 · VLS %3 (%4 kt) · α %5 (Prot margin %6°)"
+                       "\n%7 · MAX %8 s / IDLE %9 s · Reversals %10 · Filter %11 kt")
+                .arg(m.cas,0,'f',1).arg(m.mach,0,'f',3).arg(m.vls,0,'f',1).arg(m.cas-m.vls,0,'f',1)
+                .arg(air.alpha,0,'f',1).arg(air.alphaProt-air.alpha,0,'f',1)
+                .arg(a.energy>0?"Deficit":a.energy<0?"Excess":"Monitoring")
+                .arg(a.maxSeconds,0,'f',1).arg(a.idleSeconds,0,'f',1).arg(a.reversals).arg(a.filteredCas,0,'f',1);
+            if (aircraft->autopilot().active())
+                status+=tr("\nV/S selected / effective / actual %1 / %2 / %3 m/s %4")
+                    .arg(path.speed,0,'f',1).arg(path.speedReference,0,'f',1).arg(m.climb,0,'f',1).arg(path.verticalReason);
+            if (air.qbar<1800) status+=tr(" · AP/trim q below 1800 Pa");
+        }
         for (int i=0;i<aircraft->engineCountAT();++i)
         {
             auto e=aircraft->thrustEngine(i);
