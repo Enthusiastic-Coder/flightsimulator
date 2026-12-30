@@ -5,7 +5,7 @@
 
 namespace AircraftWheel
 {
-enum class StaticSupportMode { NominalTravel, AuthoredGeometry };
+enum class StaticSupportMode { NominalTravel, AuthoredGeometry, UnilateralGeometry };
 
 struct StaticSupport
 {
@@ -33,7 +33,8 @@ inline std::vector<StaticSupport> staticSupport(
         result.push_back({spring.aircraftUnloadedPoint(wheel->getContactPoint()),0});
     }
 
-    const bool authoredGeometry = mode == StaticSupportMode::AuthoredGeometry;
+    const bool authoredGeometry = mode != StaticSupportMode::NominalTravel;
+    const bool unilateral = mode == StaticSupportMode::UnilateralGeometry;
     double referenceHeight = result.front().point.y;
     for (const auto& station : result)
         referenceHeight = std::max(referenceHeight, station.point.y);
@@ -47,6 +48,7 @@ inline std::vector<StaticSupport> staticSupport(
         double jacobian[3][4]{};
         jacobian[0][3] = weight;
         bool supported = true;
+        int supportingStations = 0;
         for (std::size_t i = 0; i < result.size(); ++i)
         {
             const auto& point = result[i].point;
@@ -56,9 +58,11 @@ inline std::vector<StaticSupport> staticSupport(
             const double compression = pose[0] + pose[1]*arm[1] + pose[2]*arm[2] - heightOffset(point);
             const double k = spring.aircraftSpringStiffness();
             const double design = 9.80665*spring.channelMass();
-            const double force = normalLoad(compression,stroke,0,k,0,design);
+            const double force = spring.aircraftStaticLoad(compression);
             const double bump = std::max(0.0,compression-0.8*stroke);
-            const double slope = force > 0 && force < 6*design ? k*(1+6*bump/stroke) : 0;
+            const double slope = force > 0 && (spring.aircraftWheelParameters().compliantTravelStop || force < 6*design)
+                ? k*(1+6*bump/stroke) : 0;
+            supportingStations += slope > 0;
             // Authored geometry permits settled support on the bump stop.
             // A station at the force cap has no stiffness and cannot define a stable fit.
             supported &= authoredGeometry ? slope > 0 : (compression > 0 && compression < stroke);
@@ -73,7 +77,7 @@ inline std::vector<StaticSupport> staticSupport(
         if (std::abs(jacobian[0][3]) < .001 && std::abs(jacobian[1][3]) < .01 &&
             std::abs(jacobian[2][3]) < .01)
         {
-            if (!supported)
+            if ((!unilateral && !supported) || (unilateral && supportingStations < 3))
                 return {};
             for (auto& station : result)
                 // The terrain fitter needs the effective support plane, including

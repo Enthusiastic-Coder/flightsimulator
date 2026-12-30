@@ -86,6 +86,8 @@ public:
     void commandTransitionSurfaces(const Vector3D& command);
     bool transitionLoadedWheels();
     HarrierHover::Ground hoverGroundState();
+    void enableWingGroundEffect(bool enabled);
+    bool wingGroundEffectEnabled() const { return _wingGroundEffectEnabled; }
     bool commandLiveNozzleDegrees(float degrees);
     TurbofanDynamics::State engineState(bool playback) const { return _engineFG.turbofanState(playback); }
     void readRollPitchCommands(float& roll, float& pitch) override;
@@ -106,6 +108,7 @@ protected:
 
  
 private:
+    bool _wingGroundEffectEnabled=false;
     bool _reactionJoystick=false;
     void initialiseGeometry() override;
     Matrix3x3F physicalInertia() const override;

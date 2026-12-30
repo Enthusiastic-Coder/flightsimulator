@@ -384,6 +384,19 @@ void HarrierJSONRigidBody::onInitialise(WorldSystem* pWorldSystem)
 	_right_wheel.spring().calculateSpringConstant();
 	_right_wheel.spring().setWheelRadius(0.167f);
 
+    // Use the existing aircraft tyre resolver and a progressive physical
+    // stop. Retain the authored strut rates, travel and static stiffness.
+    for (auto* wheel:{&_front_wheel,&_middle_wheel,&_left_wheel,&_right_wheel})
+    {
+        auto& spring=wheel->spring();
+        const double radius=spring.getWheelRadius();
+        const double grip=spring.groundFrictionCoefficient();
+        // Provisional wheel inertia from a solid disc using one quarter of
+        // the former unsprung lump. The remainder represented the strut.
+        spring.configureAircraftWheel({.125*spring.springMass()*radius*radius,
+                                       grip,.012,grip,0,false,true});
+    }
+
 	//////////////////////////////////////////////
 	// Rear Body -(done)
 	_lower_rear_body.spring().setChannelMass(getMass() / 4);
@@ -648,6 +661,13 @@ HarrierHover::Ground HarrierJSONRigidBody::hoverGroundState()
     return ground;
 }
 
+void HarrierJSONRigidBody::enableWingGroundEffect(bool enabled)
+{
+    _wingGroundEffectEnabled=enabled;
+    _left_wing.enableGroundEffect(enabled);
+    _right_wing.enableGroundEffect(enabled);
+}
+
 bool HarrierJSONRigidBody::initialiseForwardApproach(const GPSLocation& position, double heading, double flightPathDeg)
 {
     // Engineering seed for the existing conventional flight model. The
@@ -774,9 +794,7 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     Vector3F reactionPilot;
     bool reactionInput=false;
 
-    double max_decel = 6.0f;
-    double max_accel = 6.0f;
-    max_decel = 12.0f;
+    bool pedalBrake=false;
 
     if( joystickAvailable )
     {
@@ -847,23 +865,7 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
             hydraulics().setDeflection( _right_tail_wing.controlSurface0(), deflection_r+diff );
         }
 
-        if( buttons & 2 ) //Regular Braking.
-        {
-            if( _front_wheel.spring().getWheelSpeed()  > 0 )
-                _front_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _front_wheel.spring().getWheelSpeed() ));
-            else
-                _front_wheel.spring().incrWheelSpeed(std::min( max_decel * dt, (-_front_wheel.spring().getWheelSpeed()) ));
-
-            if( _left_wheel.spring().getWheelSpeed()  > 0 )
-                _left_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _left_wheel.spring().getWheelSpeed() ));
-            else
-                _left_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_left_wheel.spring().getWheelSpeed()) ));
-
-            if( _right_wheel.spring().getWheelSpeed()  > 0 )
-                _right_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _right_wheel.spring().getWheelSpeed() ));
-            else
-                _right_wheel.spring().incrWheelSpeed( std::min( max_decel * dt, (-_right_wheel.spring().getWheelSpeed()) ));
-        }
+        pedalBrake=(buttons & 2)!=0;
     }
 
     if( simulatorKeyDown(Qt::Key_3) )
@@ -935,42 +937,15 @@ bool HarrierJSONRigidBody::onAsyncKeyPress(IScreenMouseInfo* scrn, float dt)
     if( _front_wheel.spring().getSteeringAngle() < -75 )	_front_wheel.spring().setSteeringAngle( -75);
     if( _front_wheel.spring().getSteeringAngle() > 75 )	_front_wheel.spring().setSteeringAngle(75);
 
-    if( simulatorKeyDown(Qt::Key_B) )
+    const bool brakeKey=simulatorKeyDown(Qt::Key_B);
+    const bool parkingBrake=brakeKey && simulatorKeyDown(Qt::Key_Shift);
+    for (auto* wheel:{&_front_wheel,&_middle_wheel,&_left_wheel,&_right_wheel})
     {
-        if( simulatorKeyDown(Qt::Key_Shift) )
-        {
-            _front_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-            _left_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-            _right_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-            _middle_wheel.spring().setDrivingState( SpringModel::DrivingState::BRAKE );
-        }
-        else
-        {
-            _front_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-            _left_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-            _right_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-            _middle_wheel.spring().setDrivingState( SpringModel::DrivingState::NEUTRAL );
-
-            if (_front_wheel.spring().getWheelSpeed()  > 0)
-                _front_wheel.spring().incrWheelSpeed( -std::min(max_decel * dt, _front_wheel.spring().getWheelSpeed()));
-            else
-                _front_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_front_wheel.spring().getWheelSpeed())));
-
-            if (_middle_wheel.spring().getWheelSpeed()  > 0)
-                _middle_wheel.spring().incrWheelSpeed( - std::min(max_decel * dt, _middle_wheel.spring().getWheelSpeed()));
-            else
-                _middle_wheel.spring().incrWheelSpeed( std::min(max_decel * dt, (-_middle_wheel.spring().getWheelSpeed())));
-
-            if( _left_wheel.spring().getWheelSpeed()  > 0 )
-                _left_wheel.spring().incrWheelSpeed( - std::min( max_decel * dt, _left_wheel.spring().getWheelSpeed() ));
-            else
-                _left_wheel.spring().incrWheelSpeed(std::min( max_decel * dt, (-_left_wheel.spring().getWheelSpeed()) ));
-
-            if( _right_wheel.spring().getWheelSpeed()  > 0 )
-                _right_wheel.spring().incrWheelSpeed(- std::min( max_decel * dt, _right_wheel.spring().getWheelSpeed() ));
-            else
-                _right_wheel.spring().incrWheelSpeed(std::min( max_decel * dt, (-_right_wheel.spring().getWheelSpeed()) ));
-        }
+        auto& spring=wheel->spring();
+        if (brakeKey)
+            spring.setDrivingState(parkingBrake?SpringModel::DrivingState::BRAKE:SpringModel::DrivingState::NEUTRAL);
+        const bool requested=pedalBrake || brakeKey || spring.getDrivingState()==SpringModel::DrivingState::BRAKE;
+        spring.setAircraftBrake(requested?1.:0.);
     }
 
     _engineFG._thrust_percent = std::min(std::max(0.0f,_engineFG._thrust_percent),100.0f);
@@ -1129,7 +1104,25 @@ void HarrierJSONRigidBody::addForceGenerators()
 	{
         body.build(path + "setup.json");
         for (auto* wing : {&_left_wing,&_right_wing})
+        {
             configureHarrierSurface(*wing,true,false);
+            const auto point=sectionGeometry(*wing).centre;
+            wing->setGroundEffectSampler([this,point](GSRigidBody& aircraft) {
+                HarrierGroundEffect::Surface sample;
+                HeightData surface;
+                auto* world=_engineFG.getWorld();
+                if (!world || getState()==STATE::PLAYBACK ||
+                    !world->groundEffectSurface(aircraft.toNonLocalTranslateFrame(point),surface))
+                    return sample;
+                const auto normal=QVRotate(surface.qNormal().toDouble(),Vector3D(0,1,0));
+                sample.clearance=surface.Height()+AircraftWheel::legacyHeightBias;
+                sample.valid=std::isfinite(sample.clearance) && normal.y>.96 && surface.Velocity().Magnitude()<.05;
+                if (sample.valid)
+                    sample.reduction=HarrierGroundEffect::inducedDragReduction(
+                        sample.clearance,HarrierConventionalAerodynamics::referenceSpan);
+                return sample;
+            });
+        }
         for (auto* tail : {&_left_tail_wing,&_right_tail_wing})
             configureHarrierSurface(*tail,false,false);
         configureHarrierSurface(_vertical_tail,false,true);

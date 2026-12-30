@@ -6,6 +6,7 @@
 #include "JSONRigidBody.h"
 #include "WorldSystem.h"
 #include "AircraftWheelStaticSupport.h"
+#include "CircularRunwayRigidBody.h"
 #include "AirportParking.h"
 #include "AudiA8RigidBody.h"
 #include "BA320RigidBody.h"
@@ -194,6 +195,17 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
         {
             const auto minimum = bounds->getMin();
             const auto maximum = bounds->getMax();
+            if (*vehicle==AirportParking::Vehicle::Harrier && dynamic_cast<const CircularRunwayRigidBody*>(other))
+            {
+                // A circle enclosing the entire runway's box reaches well
+                // beyond its mesh. Reject that false overlap before testing
+                // terrain support. Keep the real runway envelope reserved.
+                const auto point=other->toLocalFrame(spawn.position.position()-other->position());
+                const double margin=footprint.radius()+5.;
+                if (point.x<minimum.x-margin || point.x>maximum.x+margin ||
+                    point.z<minimum.z-margin || point.z>maximum.z+margin)
+                    return false;
+            }
             radius = std::hypot(std::max(std::abs(minimum.x), std::abs(maximum.x)),
                                 std::max(std::abs(minimum.z), std::abs(maximum.z)));
             low = minimum.y;
@@ -205,10 +217,12 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
     };
     const auto& vehicles = _rigidBodyCollection.replayVehicles();
     const auto& structures = _rigidBodyCollection.staticBodies();
-    if (std::any_of(vehicles.begin(), vehicles.end(), occupiesStand) ||
-        std::any_of(structures.begin(), structures.end(), occupiesStand))
+    const auto vehicleBlocker=std::find_if(vehicles.begin(),vehicles.end(),occupiesStand);
+    const auto sceneryBlocker=std::find_if(structures.begin(),structures.end(),occupiesStand);
+    if (vehicleBlocker!=vehicles.end() || sceneryBlocker!=structures.end())
     {
         spawn.status = Status::Occupied;
+        spawn.blockingObject=(vehicleBlocker!=vehicles.end()?*vehicleBlocker:*sceneryBlocker)->getID();
         return spawn;
     }
 
@@ -216,8 +230,10 @@ WorldSystem::GroundSpawn WorldSystem::groundSpawn(const JSONRigidBody& body, Air
     for (const auto& entry : body._force_generator_map)
         if (auto* wheel = dynamic_cast<WheelSpringForceGenerator*>(entry.second))
             wheels.push_back(wheel);
-    const auto mode = dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)
-        ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
+    const auto mode = *vehicle == AirportParking::Vehicle::Harrier
+        ? AircraftWheel::StaticSupportMode::UnilateralGeometry
+        : dynamic_cast<const BAAirbus380JSONRigidBody*>(&body)
+            ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
     const auto support = AircraftWheel::staticSupport(wheels, body.cg(), body.getMass() * 9.80665, mode);
     const bool calibrated = !wheels.empty() && wheels.front()->spring().usesAircraftWheelContact();
     std::vector<Vector3D> wheelContacts;
@@ -776,6 +792,14 @@ double WorldSystem::GetGravityFromPosition(const GPSLocation& location)
 double WorldSystem::GetGravityFromPosition(const Vector3D& location)
 {
 	return 9.80665;
+}
+
+bool WorldSystem::groundEffectSurface(const GPSLocation& position, HeightData& data) const
+{
+    // Terrain only. The general height query also supplies a sea-level
+    // fallback and moving scenery. Neither establishes a calibrated surface.
+    return _TerrainCollection.getHeightFromPosition(position,data) && std::isfinite(data.Height()) &&
+        position._height-data.Height()-AircraftWheel::legacyHeightBias>.5;
 }
 
 bool WorldSystem::getHeightFromPosition(const GPSLocation& position, HeightData& heightData) const

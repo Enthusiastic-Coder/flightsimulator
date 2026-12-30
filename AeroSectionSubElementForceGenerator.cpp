@@ -193,7 +193,13 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 
 	const double profileDrag = fDynamicPressureArea * cd;
     const double circulation=harrier ? cl*HarrierConventionalAerodynamics::circulationWeight(fAoa) : cl;
-    const double inducedDrag = fDynamicPressureArea * circulation*circulation / (M_PI * dAspectRatio * dEfficiency);
+    double inducedDrag = fDynamicPressureArea * circulation*circulation / (M_PI * dAspectRatio * dEfficiency);
+    if (const double fraction=wing->groundEffect().surface.reduction; fraction>0.)
+    {
+        const double removed=inducedDrag*fraction;
+        inducedDrag-=removed;
+        wing->addGroundEffectLoad(removed,getContactPoint()-pBody->cg(),-removed*dragUnit);
+    }
     double controlDrag = 0;
     for (const auto* boundary : _controlSurfaceBoundaries)
         controlDrag += boundary->incrementalDrag(dynamicPressure);

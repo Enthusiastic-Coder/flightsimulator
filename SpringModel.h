@@ -40,6 +40,13 @@ public:
 	double springMass() const;
 	double springForce() const;
     double staticCompressionLoad() const;
+    struct LegacyLoadSample
+    {
+        double step=0, compression=0, rate=0, spring=0, damper=0, strutStop=0, bodyStop=0;
+    };
+    void setLegacyLoadSample(LegacyLoadSample* sample) { _legacyLoadSample=sample; }
+    double unloadedLength() const { return _spring_length; }
+    const Vector3D& suspensionAxis() const { return _spring_normal; }
 	double getMaxFrictionForce() const;
 	double groundFrictionCoefficient() const;
 
@@ -92,6 +99,7 @@ public:
     double aircraftSpringStiffness() const { return _spring_constant; }
     double aircraftStroke() const { return _spring_length - _spring_minimum; }
     double aircraftDamping() const { return _spring_friction; }
+    double aircraftStaticLoad(double compression) const;
 	Vector3D separatorPosition(const Vector3D& contactPos) const;
     Vector3D equilibriumContactPosition(const Vector3D& attachment) const;
 
@@ -109,6 +117,7 @@ protected:
 	void onUpdateWheelRotation(double dt);
 
 private:
+    LegacyLoadSample* _legacyLoadSample=nullptr;
     TyreContact _tyreContact;
     AircraftWheel::Parameters _aircraftWheel;
     AircraftWheel::Contact _aircraftContact;

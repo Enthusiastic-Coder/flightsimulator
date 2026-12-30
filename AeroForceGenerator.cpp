@@ -5,6 +5,7 @@
 #include "AeroSectionSubElementForceGenerator.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "AeroForceGenerator.h"
+#include "GSRigidBody.h"
 
 
 AeroForceGenerator::AeroForceGenerator(AoaClData *pAoadata, bool isWashing) : 
@@ -22,6 +23,8 @@ AeroForceGenerator::~AeroForceGenerator()
 
 void AeroForceGenerator::onApplyForce(Particle* p, double dt)
 {
+    if (_groundEffectEnabled && _groundEffectSampler)
+        _groundEffect={_groundEffectSampler(*static_cast<GSRigidBody*>(p))};
     _applySchedule.apply(*this, p, dt);
     refreshAggregateOnly();
     if (_harrierConventionalAerodynamics && _bIsWashing)

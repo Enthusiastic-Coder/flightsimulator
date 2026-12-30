@@ -172,7 +172,14 @@ void SpringModel::applySpringForce(double dt)
 	_separator_distance += _separator_velocity * dt;
 
 	double friction = _spring_friction * _resting_mass_velocity;
+    const double elastic=tension;
 	tension -= fabs(friction) > fabs(tension) ? tension : friction;
+    if (_legacyLoadSample)
+    {
+        _legacyLoadSample->spring=elastic;
+        _legacyLoadSample->damper=tension-elastic;
+        _legacyLoadSample->rate=_resting_mass_velocity;
+    }
 
 	if (tension > 0)
 		_springForce += tension;
@@ -193,7 +200,10 @@ void SpringModel::applyConstraints(double dt)
 			/ (_channel_mass + _spring_mass) / dt;
 
 		if (tension > 0)
+        {
 			_springForce += tension;
+            if (_legacyLoadSample) _legacyLoadSample->strutStop=tension;
+        }
 
 		_separator_velocity += tension / _spring_mass * dt;
 		_separator_distance += _separator_velocity * dt;
@@ -218,7 +228,10 @@ void SpringModel::applyConstraints(double dt)
 		double tension = -(_restitution + 1) * _channel_mass * _resting_mass_velocity / dt;
 
 		if (tension > 0)
+        {
 			_springForce += tension;
+            if (_legacyLoadSample) _legacyLoadSample->bodyStop=tension;
+        }
 	}
 }
 
@@ -235,6 +248,7 @@ double SpringModel::displacementDistance() const
 // ************ Simulation in RealTime ******************
 void SpringModel::update(double dt)
 {
+    if (_legacyLoadSample) *_legacyLoadSample={dt,_spring_length-_separator_distance};
 	// Normal Force Y
 	resetSpringForces();
 	applyGravity(dt);
@@ -472,6 +486,13 @@ Vector3D SpringModel::aircraftUnloadedPoint(const Vector3D& attachment) const
     return attachment + _spring_normal * _spring_length;
 }
 
+double SpringModel::aircraftStaticLoad(double compression) const
+{
+    if (_aircraftWheel.compliantTravelStop)
+        return AircraftWheel::compliantLoad(compression,aircraftStroke(),0.,_spring_constant,0.).normal();
+    return AircraftWheel::normalLoad(compression,aircraftStroke(),0.,_spring_constant,0.,9.80665*_channel_mass);
+}
+
 Vector3D SpringModel::aircraftPatch(const Vector3D& attachment, double clearance,
                                     const Vector3D& normal) const
 {
@@ -497,8 +518,18 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
     contact.compression = projection > 0.2 ? std::max(0.0, -clearance / projection) : 0.0;
     contact.compressionRate = -(velocity * normal);
     const double designLoad = 9.80665 * _channel_mass;
-    contact.normal = AircraftWheel::normalLoad(contact.compression * projection,
-        aircraftStroke(), contact.compressionRate, _spring_constant, _spring_friction, designLoad);
+    if (_aircraftWheel.compliantTravelStop)
+    {
+        const auto load=AircraftWheel::compliantLoad(contact.compression*projection,
+            aircraftStroke(),contact.compressionRate,_spring_constant,_spring_friction);
+        contact.normal=load.normal();
+        contact.spring=load.spring;
+        contact.damper=load.damper;
+        contact.bumpStop=load.bumpStop;
+    }
+    else
+        contact.normal = AircraftWheel::normalLoad(contact.compression * projection,
+            aircraftStroke(), contact.compressionRate, _spring_constant, _spring_friction, designLoad);
     _separator_distance = _spring_length - std::min(contact.compression, aircraftStroke());
     _springForce = contact.normal;
     _normalMass = contact.normal / 9.80665;

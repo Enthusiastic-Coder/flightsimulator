@@ -2917,11 +2917,17 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
     root->addWidget(_groundStatus);
     auto* controls=new QHBoxLayout;
     _groundAntiSkid=new QCheckBox(tr("Airbus anti-skid"));
+    _harrierGroundEffect=new QCheckBox(tr("Provisional Harrier wing ground effect"));
+    _harrierGroundEffect->setObjectName("harrierWingGroundEffect");
+    _harrierGroundEffectStatus=new QLabel;
+    _harrierGroundEffectStatus->setWordWrap(true);
     auto* run=new QPushButton(tr("Run Ground Tests"));
     controls->addWidget(_groundAntiSkid);
+    controls->addWidget(_harrierGroundEffect);
     controls->addWidget(run);
     controls->addStretch();
     root->addLayout(controls);
+    root->addWidget(_harrierGroundEffectStatus);
     auto* result=new QLabel;
     result->setWordWrap(true);
     root->addWidget(result);
@@ -2933,6 +2939,11 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
             if (auto* wheel=dynamic_cast<WheelSpringForceGenerator*>(force);
                 wheel && wheel->spring().usesAircraftWheelContact())
                 wheel->spring().setAircraftAntiSkid(enabled);
+    });
+    connect(_harrierGroundEffect,&QCheckBox::toggled,this,[this](bool enabled) {
+        auto* jet=dynamic_cast<HarrierJSONRigidBody*>(_focusedBody());
+        if (jet && jet->getState()==JSONRigidBody::STATE::NORMAL)
+            jet->enableWingGroundEffect(enabled);
     });
     connect(run,&QPushButton::clicked,this,[this,run,result] {
         if (!QDir().mkpath(_directory))
@@ -2968,6 +2979,10 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
          tr("Spring / damping (N)"),tr("Stroke (m)"),tr("Rate (m/s)"),tr("RPM"),tr("Radius (m)"),
          tr("Slip"),tr("Side slip (m/s)"),tr("Long / side (N)"),tr("Brake / pressure (%)"),
          tr("Brake (N m)"),tr("Steer req / act (deg)"),tr("Ground normal"),tr("Grip / rolling Crr")},5);
+    _groundWheels->setObjectName("groundPhysicsWheels");
+    _groundWheels->setColumnCount(18);
+    _groundWheels->setHorizontalHeaderItem(16,new QTableWidgetItem(tr("Bump / available (N / m)")));
+    _groundWheels->setHorizontalHeaderItem(17,new QTableWidgetItem(tr("Patch velocity XYZ (m/s)")));
     _groundWheels->setFixedHeight(185);
     _groundWheels->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     root->addStretch();
@@ -2978,6 +2993,7 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
     auto* body=_focusedBody();
     const bool replay=body && body->getState()==JSONRigidBody::STATE::PLAYBACK;
     auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(body);
+    auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(body);
     std::vector<WheelSpringForceGenerator*> wheels;
     std::vector<QString> labels;
     if (body)
@@ -2986,22 +3002,55 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                 wheel && wheel->spring().usesAircraftWheelContact())
             {
                 wheels.push_back(wheel);
-                labels.push_back(QString::fromStdString(name));
+                labels.push_back(harrier ? name=="front_wheel"?tr("Nose"):name=="middle_wheel"?tr("Main"):
+                    name=="left_wheel"?tr("Left outrigger"):tr("Right outrigger") : QString::fromStdString(name));
             }
     _groundAntiSkid->setVisible(airbus!=nullptr);
     _groundAntiSkid->setEnabled(!replay);
     _groundWheels->setVisible(!wheels.empty() && !replay);
+    _groundWheels->setColumnHidden(16,!harrier);
+    _groundWheels->setColumnHidden(17,!harrier);
+    _harrierGroundEffect->setVisible(harrier!=nullptr);
+    _harrierGroundEffect->setEnabled(harrier && !replay);
+    _harrierGroundEffectStatus->setVisible(harrier!=nullptr);
+    if (harrier)
+    {
+        const QSignalBlocker effectBlocker(_harrierGroundEffect);
+        _harrierGroundEffect->setChecked(harrier->wingGroundEffectEnabled());
+        const auto& left=harrier->_left_wing.groundEffect();
+        const auto& right=harrier->_right_wing.groundEffect();
+        const auto clearance=[&](const HarrierGroundEffect::WingLoad& wing) {
+            return wing.surface.valid?number(wing.surface.clearance,2):tr("unavailable");
+        };
+        const auto up=harrier->toLocalFrame(harrier->position().Unit());
+        if (replay)
+            _harrierGroundEffectStatus->setText(tr("Surface and ground-effect force telemetry are live-only."));
+        else
+        {
+            const auto force=left.force+right.force;
+            const auto moment=left.moment+right.moment;
+            const auto mode=!harrier->wingGroundEffectEnabled() ? tr("Wing ground effect off") :
+                left.removedDrag+right.removedDrag>0 ? tr("Provisional induced-drag correction active") :
+                left.surface.valid || right.surface.valid ? tr("No induced-drag correction at this state") :
+                tr("Wing surface unavailable");
+            _harrierGroundEffectStatus->setText(tr("%1 · wing clearance L/R %2 / %3 m · drag reduction %4 N\n"
+                "Wing force Δ XYZ %5 N · vertical %6 N · moment Δ XYZ %7 N·m · powered interaction uncalibrated")
+                .arg(mode,clearance(left),clearance(right),number(left.removedDrag+right.removedDrag,1),
+                     vectorText(force,1),number(force*up,1),vectorText(moment,1)));
+        }
+    }
     if (wheels.empty() || replay)
     {
         _groundStatus->setText(replay ? tr("Wheel load, slip and brake telemetry are live-only.")
-                                    : tr("Select an A320, A380 or SR22 for ground telemetry."));
+                                    : tr("Select an A320, A380, SR22 or Harrier for ground telemetry."));
         return;
     }
     const QSignalBlocker antiSkidBlocker(_groundAntiSkid);
     _groundAntiSkid->setChecked(wheels.front()->spring().aircraftAntiSkidEnabled());
     const double weight=body->getMass()*9.80665;
-    const auto mode=dynamic_cast<BAAirbus380JSONRigidBody*>(body)
-        ? AircraftWheel::StaticSupportMode::AuthoredGeometry : AircraftWheel::StaticSupportMode::NominalTravel;
+    const auto mode=harrier?AircraftWheel::StaticSupportMode::UnilateralGeometry:
+        dynamic_cast<BAAirbus380JSONRigidBody*>(body)?AircraftWheel::StaticSupportMode::AuthoredGeometry:
+                                               AircraftWheel::StaticSupportMode::NominalTravel;
     const auto expected=AircraftWheel::staticSupport(wheels,body->cg(),weight,mode);
     const auto pair=[](double a,double b,int decimals=0) {
         return QStringLiteral("%1 / %2").arg(a,0,'f',decimals).arg(b,0,'f',decimals);
@@ -3023,18 +3072,23 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
         normal+=state.normal;
         row(_groundWheels,i,{labels[i],contact ? tr("Loaded") : tr("Clear"),
             expected.empty() ? number(state.normal,0) : pair(state.normal,expected[i].normal),
-            pair(springLoad,state.normal-springLoad),number(state.compression,3),number(state.compressionRate,2),
+            harrier?pair(state.spring,state.damper):pair(springLoad,state.normal-springLoad),
+            number(state.compression,3),number(state.compressionRate,2),
             number(state.omega*60/(2*3.141592653589793),0),number(spring.getWheelRadius(),2),number(state.slip,3),
             number(state.lateralSpeed,2),pair(state.longitudinal,state.lateral),
             pair(state.brakeRequest*100,state.brakePressure*100),number(state.brakeTorque,0),
             pair(spring.aircraftSteeringRequest(),spring.getSteeringAngle(),1),
-            QStringLiteral("%1 / %2 / %3").arg(axis.x,0,'f',2).arg(axis.y,0,'f',2).arg(axis.z,0,'f',2),
-            pair(state.surfaceFriction,spring.aircraftWheelParameters().rollingResistance,3)});
+            vectorText(axis),
+            pair(state.surfaceFriction,spring.aircraftWheelParameters().rollingResistance,3),
+            QStringLiteral("%1 / %2").arg(number(state.bumpStop,0),number(std::max(0.,spring.aircraftStroke()-state.compression),3)),
+            vectorText(spring.getVelocityBody())});
     }
     _groundStatus->setText(tr("Weight %1 N · Normal reaction %2 N · Weight on wheels %3%4")
         .arg(number(weight,0),number(normal,0),loaded ? tr("YES") : tr("NO"),
             airbus ? (airbus->spoilerController().groundEligible ? tr(" · Ground spoilers eligible")
-                : tr(" · Ground spoilers inhibited")) : QString{}));
+                : tr(" · Ground spoilers inhibited")) :
+            harrier ? (harrier->_engineFG.hoverState().status==HarrierHover::Status::Touchdown
+                ? tr(" · Touchdown latched") : tr(" · Touchdown latch clear")) : QString{}));
 }
 
 namespace

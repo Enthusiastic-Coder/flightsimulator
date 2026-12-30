@@ -160,6 +160,8 @@ private:
     QPlainTextEdit* _massReport=nullptr;
     QTableWidget* _groundWheels=nullptr;
     QLabel* _groundStatus=nullptr;
+    QCheckBox* _harrierGroundEffect=nullptr;
+    QLabel* _harrierGroundEffectStatus=nullptr;
     QCheckBox* _groundAntiSkid=nullptr;
     QComboBox* _fbwLaw=nullptr;
     QCheckBox* _fbwOptions[10]{};

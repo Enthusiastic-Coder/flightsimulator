@@ -68,8 +68,10 @@ public:
         Status status = Status::Unsupported;
         GPSLocation position;
         Vector3D attitude;
+        std::string blockingObject;
     };
     GroundSpawn groundSpawn(const JSONRigidBody& body, Airport airport) const;
+    virtual bool groundEffectSurface(const GPSLocation& position, HeightData& data) const;
     void applyGroundSpawn(JSONRigidBody& body, const GroundSpawn& spawn);
     void spawnAirportVehicles(Airport airport);
 	void unloadAirportScene();

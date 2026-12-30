@@ -6,6 +6,7 @@
 #include "CompositeListForceGenerator.h"
 #include "AeroSectionForceGenerator.h"
 #include "AeroForceSchedule.h"
+#include "HarrierGroundEffect.h"
 
 class AeroSectionSubElementForceGenerator;
 
@@ -50,6 +51,16 @@ public:
     void useHarrierConventionalAerodynamics() { _harrierConventionalAerodynamics = true; }
     bool hasHarrierConventionalAerodynamics() const { return _harrierConventionalAerodynamics; }
     const Vector3D& harrierWingWake() const { return _harrierWingWake; }
+    using GroundEffectSampler=std::function<HarrierGroundEffect::Surface(GSRigidBody&)>;
+    void setGroundEffectSampler(GroundEffectSampler sampler) { _groundEffectSampler=std::move(sampler); }
+    void enableGroundEffect(bool enabled) { _groundEffectEnabled=enabled; _groundEffect={}; }
+    const HarrierGroundEffect::WingLoad& groundEffect() const { return _groundEffect; }
+    void addGroundEffectLoad(double drag,const Vector3D& arm,const Vector3D& delta)
+    {
+        _groundEffect.removedDrag+=drag;
+        _groundEffect.force+=delta;
+        _groundEffect.moment+=arm^delta;
+    }
 
     using CoefficientModel = std::function<void(double, double&, double&, double&)>;
     void setSectionLookup(CoefficientModel lookup) { _lookup = std::move(lookup); }
@@ -100,5 +111,8 @@ private:
     bool _dissipativeProfileDrag = false;
     bool _harrierConventionalAerodynamics = false;
     Vector3D _harrierWingWake;
+    bool _groundEffectEnabled=false;
+    GroundEffectSampler _groundEffectSampler;
+    HarrierGroundEffect::WingLoad _groundEffect;
 };
 

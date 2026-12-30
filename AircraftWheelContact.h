@@ -17,6 +17,7 @@ struct Parameters
     double brakeForcePerDesignLoad = 0; // brake torque divided by radius and design load
     double casterLimit = 0; // degrees
     bool antiSkid = false;
+    bool compliantTravelStop = false;
 };
 
 struct Contact
@@ -26,7 +27,23 @@ struct Contact
     double longitudinal = 0, lateral = 0, omega = 0;
     double brakeRequest = 0, brakeTorque = 0, brakePressure = 1;
     double surfaceFriction = 0;
+    double spring = 0, damper = 0, bumpStop = 0;
 };
+
+struct LoadTerms
+{
+    double spring=0, damper=0, bumpStop=0;
+    double normal() const { return std::max(0.,spring+damper+bumpStop); }
+};
+
+inline LoadTerms compliantLoad(double compression,double stroke,double rate,double stiffness,double damping)
+{
+    if (!(compression>0. && stroke>0.) || !std::isfinite(compression) || !std::isfinite(rate))
+        return {};
+    const double bump=std::max(0.,compression-.8*stroke);
+    return {stiffness*compression,damping*rate*std::min(1.,compression/.012),
+            3.*stiffness*bump*bump/stroke};
+}
 
 inline double normalLoad(double compression, double stroke, double rate,
                          double stiffness, double damping, double designLoad)
