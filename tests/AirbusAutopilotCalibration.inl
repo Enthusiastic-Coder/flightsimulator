@@ -23,6 +23,11 @@ int FlightCalibration::testAutopilotStage1(const QString& timingDirectory)
         ap.request(true);
         if (step(59)) return 4;
         ap.request(true);
+        s.qbar=1799.99;
+        if (step() || QString(ap.diagnostics().reason)!="Dynamic pressure below 1800 Pa") return 51;
+        s.qbar=1800;
+        if (step()) return 52;
+        ap.request(true);
         const auto first=step();
         if (!first || first->deltaNz!=0 || first->bankTarget!=5 || other.diagnostics().requested()) return 5;
         s.pitch=-4;

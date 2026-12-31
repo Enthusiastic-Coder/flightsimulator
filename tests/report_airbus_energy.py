@@ -11,9 +11,10 @@ from report_harrier_stage6 import rows, archive, comparison
 old = root.parent / "AirbusAutothrustStage3_20261230_214944_960"
 
 
-def summarize(folder, case):
+def summarize(folder, case, data=None):
     name = case["test"]
-    data = rows(root / folder / "Telemetry" / (name + ".csv"))
+    if data is None:
+        data = rows(root / folder / "Telemetry" / (name + ".csv"))
     if not data:
         return dict(run=folder, **case)
     records = [r for r in data if float(r["seconds"]) >= 2]

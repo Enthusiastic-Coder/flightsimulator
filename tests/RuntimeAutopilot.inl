@@ -17,12 +17,21 @@ if (phase==0)
     report("selection",body && sim.activeMouseJoystickProfile()==profile);
     if (!passed) { next(14); return; }
     sim._ilsRunway=airport==Airport::LXGB ? IlsRunway::R09 : IlsRunway::R09R;
+    // An earlier replay can persist the playback flag in lastpos.json.
+    // The test must explicitly leave playback before resetting the approach.
+    if (body->getState()==JSONRigidBody::STATE::PLAYBACK)
+    {
+        if (body->getFlightRecorder().hasRecording()) sim.toggleMemoryReplay();
+        else body->setState(JSONRigidBody::STATE::NORMAL);
+    }
+    report("live_before_reset",body->getState()==JSONRigidBody::STATE::NORMAL);
+    if (!passed) { next(14); return; }
     sim.resetApproach(*body);
     next(100);
     return;
 }
 if (!sim._approachResets.empty()) return;
-if (age>20000) { report("phase_timeout",false); next(14); return; }
+if (age>((phase>=150 && phase<=154)?60000:20000)) { report("phase_timeout",false); next(14); return; }
 auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(body);
 if (!jet) { report("airbus",false); next(14); return; }
 auto& f11=sim.aerodynamicWindow();
@@ -67,6 +76,12 @@ else if (phase==101 && age>650)
             if (option && !option->isChecked()) option->click();
         }
         report("energy_options",jet->thrustOptions.coordinate && jet->thrustOptions.smooth);
+    }
+    if (recordings.contains("--stage3c"))
+    {
+        auto* box=f11.findChild<QCheckBox*>("atPredict");
+        if (box && !box->isChecked()) box->click();
+        report("prediction_option",jet->thrustOptions.robust);
     }
     if (recordings.contains("--guidance-benchmark"))
     {
@@ -133,6 +148,77 @@ else if (phase==116 && age>1400)
     jet->requestAutopilot();
     if (atTest) jet->selectAutothrust(false);
     next(117);
+}
+else if (phase==117 && age>600 && recordings.contains("--limit-screen"))
+{
+    if (!passed || !jet->autopilot().active() || !jet->autothrust().active())
+    {
+        report("limit_initialisation",false);
+        next(14);
+        return;
+    }
+    f11.hide();
+    body->startRecording();
+    variant=recordings.contains("--idle-screen") ? -1 : 1;
+    jet->selectGuidance(AirbusAP::Vertical::Speed,variant>0 ? 27. : -16.);
+    jet->selectAutothrust(false,variant>0 ? 440. : 60.);
+    sim._instrumentOverlays[0].toggle();
+    next(150);
+}
+else if (phase>=150 && phase<=154)
+{
+    const auto& a=jet->autothrust();
+    const auto& ap=jet->autopilot();
+    const auto& m=jet->thrustSample();
+    if (age%500<65)
+        qInfo()<<"Limit check"<<phase<<age<<m.cas<<m.vls<<a.command<<a.energy<<ap.reason<<a.relief<<ap.path.energyLimited;
+    if (phase==150 && age>450)
+    {
+        report("bounded",a.constrained && shot("_Bound"));
+        next(151);
+    }
+    else if (phase==151 && (variant>0 ? a.maxSeconds : a.idleSeconds)>.35)
+    {
+        report("stop",shot("_Stop"));
+        next(152);
+    }
+    else if (phase==152 && a.energy==variant && ap.path.energyLimited && std::abs(a.relief)>.25)
+    {
+        report("sustained_limit",ap.active() && shot("_Energy"));
+        report("live_status",f11.grab().save(output.filePath("Live.png")));
+        jet->selectGuidance(AirbusAP::Vertical::Altitude,0);
+        jet->selectAutothrust(false);
+        next(153);
+    }
+    else if (phase==153 && age>800 && !a.energy && !ap.path.energyLimited && !a.relief)
+    {
+        report("release",ap.active() && a.active() && shot("_Release"));
+        jet->disconnectAutopilot("Explicit disconnect");
+        next(154);
+    }
+    else if (phase==154 && age>500)
+    {
+        report("independent",!ap.active() && a.active() && shot("_Independent"));
+        sim.setRunning(false);
+        body->setState(JSONRigidBody::STATE::NORMAL);
+        const auto path=output.filePath("Limit.bin");
+        QString error;
+        const bool saved=ReplayLibrary::save(*body,path,airport==Airport::EGLL?"EGLL":"LXGB",{},&error);
+        report("save_limit",saved);
+        if (saved && sim.loadReplayEntry(ReplayLibrary::inspect(path)).isEmpty())
+        {
+            body=sim._WorldSystem.focusedRigidBody();
+            sim.seekPlayback(*body,2.);
+            sim.seekPlayback(*body,1.);
+            const auto* player=dynamic_cast<TrackerAirbusRigidBody*>(body);
+            report("limit_seek",player && body->getState()==JSONRigidBody::STATE::PLAYBACK &&
+                !player->autopilot().requested() && !player->autothrust().requested());
+            sim.toggleMemoryReplay();
+            report("limit_return_live",body->getState()==JSONRigidBody::STATE::NORMAL);
+        }
+        else report("limit_seek",false);
+        next(14);
+    }
 }
 else if (phase==117 && age>600)
 {

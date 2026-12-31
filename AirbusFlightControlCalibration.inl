@@ -27,6 +27,8 @@ struct FBWTest
     bool apTrace=false, engage=false, cycle=false, lawLoss=false, manualTrim=false;
     Vector3D disturbance, wind, gust;
     double turbulence=0;
+    double gammaOffset=0, powerOffset=0;
+    bool robustTrace=false;
     bool thrustTrace=false, energyTrace=false, airStart=false, delayedWind=false, tickTrace=false;
     int windSeed=1701;
     AirbusAT::Options options;
@@ -52,10 +54,11 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     const auto& p=tracker.flightControlParameters();
     const auto& trim=result.sample->point;
     auto condition=result.condition;
+    condition.flightPathDeg+=test.gammaOffset;
     GPSLocation origin(testOrigin,static_cast<float>(condition.altitudeM));
     body.reset();
     setPose(body,condition,trim,origin,0,{},{test.beta,{test.pitchRate*radians,0,0}});
-    if (!aircraft->configure(condition,trim.throttlePercent))
+    if (!aircraft->configure(condition,std::max(0.,trim.throttlePercent+test.powerOffset)))
     {
         summary.row({name,"Failed","Initialisation rejected"});
         return;
@@ -177,6 +180,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         header+=",sensor_valid,alpha_valid,ap_q_ok,ap_tas_ok,sensor_q_Pa,energy_state,high_s,idle_s,relief_mps,vs_limited,filtered_kt,reversals,"
                 "engine1_Mx,engine2_Mx,engine3_Mx,engine4_Mx,wing_Mx,tail_Mx,other_Mx,wing_lift_N,wing_drag_N,tail_y_N,"
                 "wake_left_y,wake_right_y,prop_along_N,aero_along_N,N1_3,N1_4";
+    if (test.robustTrace) header+=",anticipatory,releasing,roughness,filter_weight,feedback_weight";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -189,6 +193,17 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     for (int frame=0;frame<=test.duration*test.hz;++frame)
     {
         const auto time=frame*dt;
+        if (test.robustTrace && test.name.startsWith("Noise") && (frame==20*test.hz || frame==85*test.hz))
+        {
+            Atmosphere::Settings field;
+            field.source=Atmosphere::Source::Manual;
+            field.layerCount=1;
+            field.seed=2026;
+            const bool disturbed=frame==20*test.hz;
+            field.turbulenceRms=disturbed ? .45 : 0;
+            field.layers[0]={0,{0,0,disturbed && test.name=="NoiseLoss" ? -6. : 0.}};
+            aircraft->testAtmosphere().field().configure(field,origin,0);
+        }
         if (test.delayedWind && frame>=20*test.hz && frame<=25*test.hz)
         {
             Atmosphere::Settings field;
@@ -283,6 +298,14 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 body.setAngularVelocity(rates.x,rates.y,rates.z);
             }
         }
+        // Explicit scripted pilot branches, separate from hands-off cases.
+        if (test.name.startsWith("TailPilot"))
+        {
+            const double start=test.name=="TailPilotEarly" ? 19. : 70.;
+            if (time>=start && time<start+2) input.pitch=processed.pitch=-1.;
+        }
+        if (test.name=="TailTrim" && time>=70 && time<72)
+            FlightCalibrationAccess::requestManualTrim(tracker,1,dt);
         if (test.guidanceScript && test.name.startsWith("Takeover"))
         {
             processed.roll=time<4 ? .002 : time<8 ? .04 : time<9 ? .22 : 0;
@@ -460,6 +483,11 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 lt.wrench.force.y+rt.wrench.force.y,lt.wakeSum.y/std::max(.001,lt.area),rt.wakeSum.y/std::max(.001,rt.area),
                 thrust*along,(s.total.force-thrust-load(s,ForceGroup::Gravity).wrench.force)*along});
             for (int i=2;i<4;++i) row<<(test.independentAilerons ? decimal(tracker.thrustEngine(i).n1) : QString());
+        }
+        if (test.robustTrace)
+        {
+            const auto& a=tracker.autothrust();
+            numbers(row,{double(a.anticipatory),double(a.releasing),a.roughness,a.turbulenceWeight,a.feedbackWeight});
         }
         telemetry.row(row);
     }
