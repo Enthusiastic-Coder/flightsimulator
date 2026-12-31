@@ -29,6 +29,8 @@ struct FBWTest
     double turbulence=0;
     double gammaOffset=0, powerOffset=0;
     bool robustTrace=false;
+    int protectionStudy=-1;
+    std::optional<double> startHeight;
     bool thrustTrace=false, energyTrace=false, airStart=false, delayedWind=false, tickTrace=false;
     int windSeed=1701;
     AirbusAT::Options options;
@@ -54,6 +56,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     const auto& p=tracker.flightControlParameters();
     const auto& trim=result.sample->point;
     auto condition=result.condition;
+    if (test.startHeight) condition.altitudeM=*test.startHeight;
     condition.flightPathDeg+=test.gammaOffset;
     GPSLocation origin(testOrigin,static_cast<float>(condition.altitudeM));
     body.reset();
@@ -99,6 +102,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     settings.yaw=!test.yawOff;
     settings.coordination=(test.isolatedYaw || !test.yawOff) && !test.coordinationOff;
     settings.alpha=!test.alphaOff;
+    if (test.protectionStudy>=0) settings.recovery=test.protectionStudy;
     settings.automaticTrim=test.automaticTrim;
     settings.independentAilerons=test.independentAilerons;
     if (test.protectionsOff)
@@ -181,6 +185,8 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
                 "engine1_Mx,engine2_Mx,engine3_Mx,engine4_Mx,wing_Mx,tail_Mx,other_Mx,wing_lift_N,wing_drag_N,tail_y_N,"
                 "wake_left_y,wake_right_y,prop_along_N,aero_along_N,N1_3,N1_4";
     if (test.robustTrace) header+=",anticipatory,releasing,roughness,filter_weight,feedback_weight";
+    if (test.protectionStudy>=0)
+        header+=",alpha_rate_degps,recovery_deg,before_limit_deg,down_remaining_deg,up_remaining_deg";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -304,6 +310,8 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             const double start=test.name=="TailPilotEarly" ? 19. : 70.;
             if (time>=start && time<start+2) input.pitch=processed.pitch=-1.;
         }
+        if (test.name.startsWith("TailDropStick") && time>=62 && time<64)
+            input.pitch=processed.pitch=test.name.endsWith("Aft") ? 1. : -1.;
         if (test.name=="TailTrim" && time>=70 && time<72)
             FlightCalibrationAccess::requestManualTrim(tracker,1,dt);
         if (test.guidanceScript && test.name.startsWith("Takeover"))
@@ -489,6 +497,8 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             const auto& a=tracker.autothrust();
             numbers(row,{double(a.anticipatory),double(a.releasing),a.roughness,a.turbulenceWeight,a.feedbackWeight});
         }
+        if (test.protectionStudy>=0)
+            numbers(row,{d.alphaRate,d.recovery,d.normalElevatorDemand,p.elevatorTravel-elevator,p.elevatorTravel+elevator});
         telemetry.row(row);
     }
     telemetry.finish();

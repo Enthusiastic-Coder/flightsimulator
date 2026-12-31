@@ -509,7 +509,8 @@ else if (phase==107 && age>450)
     const auto path=output.filePath("Live.bin");
     const bool saved=ReplayLibrary::save(*body,path,airport==Airport::EGLL?"EGLL":"LXGB",{},&error);
     report("save",saved);
-    if (!saved || !sim.loadReplayEntry(ReplayLibrary::inspect(path)).isEmpty())
+    const auto source=recordings.contains("--withdrawal-clip") ? output.filePath("Withdrawal.bin") : path;
+    if (!saved || !sim.loadReplayEntry(ReplayLibrary::inspect(source)).isEmpty())
     { report("reopen",false); next(14); return; }
     body=sim._WorldSystem.focusedRigidBody();
     sim.seekPlayback(*body,2.);

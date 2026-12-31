@@ -901,8 +901,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             height->setValue(540);
             fps->setCurrentIndex(fps->findData(24));
             encoder->setCurrentIndex(encoder->findData(QStringLiteral("libx264")));
-            start->setValue(.4);
-            stop->setValue(1.4);
+            const double clip=recordings.contains("--withdrawal-clip") ? 78. : .4;
+            stop->setValue(clip+1.);
+            start->setValue(clip);
             mp4Path=output.filePath(QString::fromLatin1(names[aircraft])+(variant==0?"_Cockpit.mp4":"_Exterior.mp4"));
             destination->setText(mp4Path);
             emit destination->textEdited(mp4Path);

@@ -181,6 +181,31 @@ int main(int argc,char**)
         Settings normal;
         normal.law=Law::Normal;
         constexpr auto dt=1./60;
+        {
+            Computer reference,study;
+            auto options=normal;
+            options.recovery=true;
+            auto state=s;
+            state.loadMeasured=true;
+            for (int n=0;n<120;++n)
+                check(reference.update(dt,{},state,p,normal).pitch==study.update(dt,{},state,p,options).pitch,
+                      "Protection changed nominal pitch");
+            state.alpha=state.alphaProt;
+            check(reference.update(dt,{},state,p,normal).pitch==study.update(dt,{},state,p,options).pitch,
+                  "High pressure gust changed");
+            state.qbar=1650;
+            reference.update(dt,{},state,p,normal);
+            auto demand=study.update(dt,{},state,p,options);
+            check(study.diagnostics().protectedNz<reference.diagnostics().protectedNz &&
+                study.diagnostics().recovery>0 && demand.pitch>0 && demand.pitch<=p.surfaceRate*dt+1e-6,
+                "Protection sense, priority or slew");
+            state.alphaEnvelope=false;
+            study.update(dt,{},state,p,options);
+            check(study.diagnostics().recovery==0,"Protection used invalid envelope");
+            options.law=Law::Direct;
+            study.update(dt,{},state,p,options);
+            check(study.diagnostics().recovery==0,"Protection leaked into Direct");
+        }
         Computer a,b;
         Pilot pilot;
         pilot.processed={.25,.5,0};

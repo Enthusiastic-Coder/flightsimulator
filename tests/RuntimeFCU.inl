@@ -163,6 +163,19 @@ if (phase>=200 && phase<=217) {
         report("FCU to F11",spin && spin->value()==t.value[Track]);
         if(spin) spin->setValue(102);
         report("F11 to FCU",t.value[Track]==102);
+        if (recordings.contains("--protection4b"))
+        {
+            auto* opt=f11.findChild<QCheckBox*>("alphaRecovery4B");
+            const bool saved=opt && opt->isChecked();
+            if (opt) opt->setChecked(true);
+            for (auto* scroll:f11.findChildren<QScrollArea*>())
+                if (opt && scroll->isAncestorOf(opt))
+                    scroll->ensureWidgetVisible(opt,10,300);
+            report("4B on",opt && jet->flightControlSettings().recovery);
+            if (opt) opt->setChecked(false);
+            report("4B off",opt && !jet->flightControlSettings().recovery);
+            if (opt) opt->setChecked(saved);
+        }
         report("F11",f11.grab().save(output.filePath("F11.png")));
         sim.setRunning(false);
         sim._instrumentOverlays[0].toggle();
