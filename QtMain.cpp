@@ -11,9 +11,11 @@
 #include <cstring>
 #include "tests/ForceMeasurementTest.inl"
 #include "tests/StructuralContactTest.inl"
+#include "tests/CircularTest.inl"
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--circular-test")==0) return testCircular();
     if (argc==2 && std::strcmp(argv[1],"--structural-contact-test")==0)
         return testStructuralContact();
     if (argc==4 && !std::strcmp(argv[2],"--autothrust-contact"))

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AudiA8RigidBody.h"
+#include "GroundExperiment.h"
 #include "WorldSystem.h"
 
 #include <QCursor>
@@ -326,52 +327,64 @@ void AudiA8RigidBody::setUpVisualPivots()
 
 void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
 {
-    const auto* window = dynamic_cast<const QtGameLoop*>(QGuiApplication::focusWindow());
-    if (getWorld()->focusedRigidBody() != &_body || !window || !window->isActive())
-    {
-        _body.clearDriveInput();
-        return;
+    const auto* script=GroundExperiment::driver;
+    double acceleration=0;
+    bool braking=false,fullBrake=false;
+    if (script) {
+        const double angle=std::clamp(script->steer,-25.,25.);
+        _body._leftFrontWheel.spring().setSteeringAngle(angle);
+        _body._rightFrontWheel.spring().setSteeringAngle(angle);
+        braking=script->progressive;
+        fullBrake=_body._brakesSelected;
+        if (!braking && !fullBrake) acceleration=std::clamp(script->accelerator,-18.,18.);
+        _body._accelerator=std::abs(acceleration)/18.;
+    } else {
+        const auto* window = dynamic_cast<const QtGameLoop*>(QGuiApplication::focusWindow());
+        if (getWorld()->focusedRigidBody() != &_body || !window || !window->isActive())
+        {
+            _body.clearDriveInput();
+            return;
+        }
+
+        _body.setBodyFrame();
+        constexpr double debugForce = 10000.0;
+        if (window->isKeyDown(Qt::Key_L))
+            _body.applyForce(Vector3D(), _body.toLocalGroundFrame(Vector3D(0, debugForce * 3, 0)));
+        if (window->isKeyDown(Qt::Key_J))
+            _body.applyForce(Vector3D(0, 1, 2), Vector3D(debugForce, 0, 0));
+        if (window->isKeyDown(Qt::Key_K))
+            _body.applyForce(Vector3D(0, 1, 2), Vector3D(-debugForce, 0, 0));
+
+        constexpr double keyboardAcceleration = 6.0;
+        constexpr double mouseAccelerationLimit = 18.0;
+        const QPoint mouse = window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
+        // After focus loss or a toolbar brake change, wait for a deliberate return to centre.
+        if (!_body.isUsingMouse())
+            _body._mouseDriveArmed = false;
+        else if (mouseNeutralRegion(mouse))
+            _body._mouseDriveArmed = true;
+        const bool mouseDrive = _body._mouseDriveArmed && !window->mouseControlNeutral();
+        const double steering = mouseDrive ? std::clamp(mouse.x() / 32.0, -25.0, 25.0) : 0.0;
+        _body._leftFrontWheel.spring().setSteeringAngle(steering);
+        _body._rightFrontWheel.spring().setSteeringAngle(steering);
+
+        const bool forward = window->isKeyDown(Qt::Key_I);
+        const bool reverse = window->isKeyDown(Qt::Key_M);
+        const bool keyboardDrive = forward || reverse;
+        braking = window->isKeyDown(Qt::Key_B);
+        fullBrake = _body._brakesSelected || (braking && window->isKeyDown(Qt::Key_Shift));
+
+        if (!braking && !fullBrake)
+        {
+            if (keyboardDrive)
+                acceleration = (static_cast<int>(forward) - static_cast<int>(reverse)) * keyboardAcceleration;
+            else if (mouseDrive && std::abs(mouse.y()) >= 5)
+                acceleration = std::clamp(-mouse.y() / 40.0, -mouseAccelerationLimit, mouseAccelerationLimit);
+        }
+        _body._accelerator = std::abs(acceleration) / (keyboardDrive ? keyboardAcceleration : mouseAccelerationLimit);
+
     }
-
-    _body.setBodyFrame();
-    constexpr double debugForce = 10000.0;
-    if (window->isKeyDown(Qt::Key_L))
-        _body.applyForce(Vector3D(), _body.toLocalGroundFrame(Vector3D(0, debugForce * 3, 0)));
-    if (window->isKeyDown(Qt::Key_J))
-        _body.applyForce(Vector3D(0, 1, 2), Vector3D(debugForce, 0, 0));
-    if (window->isKeyDown(Qt::Key_K))
-        _body.applyForce(Vector3D(0, 1, 2), Vector3D(-debugForce, 0, 0));
-
-    constexpr double keyboardAcceleration = 6.0;
-    constexpr double mouseAccelerationLimit = 18.0;
-    const QPoint mouse = window->mapFromGlobal(QCursor::pos()) - QPoint(window->width() / 2, window->height() / 2);
-    // After focus loss or a toolbar brake change, wait for a deliberate return to centre.
-    if (!_body.isUsingMouse())
-        _body._mouseDriveArmed = false;
-    else if (mouseNeutralRegion(mouse))
-        _body._mouseDriveArmed = true;
-    const bool mouseDrive = _body._mouseDriveArmed && !window->mouseControlNeutral();
-    const double steering = mouseDrive ? std::clamp(mouse.x() / 32.0, -25.0, 25.0) : 0.0;
-    _body._leftFrontWheel.spring().setSteeringAngle(steering);
-    _body._rightFrontWheel.spring().setSteeringAngle(steering);
-
-    const bool forward = window->isKeyDown(Qt::Key_I);
-    const bool reverse = window->isKeyDown(Qt::Key_M);
-    const bool keyboardDrive = forward || reverse;
-    const bool braking = window->isKeyDown(Qt::Key_B);
-    const bool fullBrake = _body._brakesSelected || (braking && window->isKeyDown(Qt::Key_Shift));
     _body._brakeInput = fullBrake ? BrakeInput::Full : braking ? BrakeInput::Progressive : BrakeInput::Off;
-
-    double acceleration = 0.0;
-    if (!braking && !fullBrake)
-    {
-        if (keyboardDrive)
-            acceleration = (static_cast<int>(forward) - static_cast<int>(reverse)) * keyboardAcceleration;
-        else if (mouseDrive && std::abs(mouse.y()) >= 5)
-            acceleration = std::clamp(-mouse.y() / 40.0, -mouseAccelerationLimit, mouseAccelerationLimit);
-    }
-    _body._accelerator = std::abs(acceleration) / (keyboardDrive ? keyboardAcceleration : mouseAccelerationLimit);
-
     using WheelMode = SpringModel::DrivingState;
     const auto mode = fullBrake ? WheelMode::BRAKE
         : braking || acceleration != 0.0 ? WheelMode::POWERED : WheelMode::NEUTRAL;

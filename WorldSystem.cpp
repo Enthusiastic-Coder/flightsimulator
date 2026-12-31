@@ -7,6 +7,8 @@
 #include "WorldSystem.h"
 #include "AircraftWheelStaticSupport.h"
 #include "CircularRunwayRigidBody.h"
+#include "CircularSurface.h"
+#include "GroundExperiment.h"
 #include "AirportParking.h"
 #include "AudiA8RigidBody.h"
 #include "BA320RigidBody.h"
@@ -804,6 +806,13 @@ bool WorldSystem::groundEffectSurface(const GPSLocation& position, HeightData& d
 
 bool WorldSystem::getHeightFromPosition(const GPSLocation& position, HeightData& heightData) const
 {
+    if (auto* probe=GroundExperiment::driver; probe && probe->plane) {
+        auto p=CircularSurface::local(position)-CircularSurface::start(6);
+        const auto n=Vector3D(-probe->dx,1,-probe->dz).Unit();
+        const auto local=QVRotate(~position.makeQOrientation(),QVRotate(CircularSurface::origin().makeQOrientation(),n));
+        heightData.setData(float(p*n),CircularSurface::contactFrame(local));
+        return true;
+    }
 	std::vector<HeightData> planes;
 
 	if (_TerrainCollection.getHeightFromPosition(position, heightData))

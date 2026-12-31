@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SpringModel.h"
+#include "GroundExperiment.h"
 #include <algorithm>
 
 SpringModel::SpringModel()
@@ -407,14 +408,25 @@ void SpringModel::applyGroundForce(double dt)
 	_forceBody.y = _springForce;
     _forceBody.z = (_forceBody.z > 0 ? -1 : 1) * std::min(fabs(_forceBody.z), _dMaxFriction);
 
-	if (_bHasWheels)
-		onApplySteeringForce(dt);
+    if (_bHasWheels) {
+        onApplySteeringForce(dt);
+        // Isolated Audi A/B probe only. Never change the live friction law.
+        const auto* study=GroundExperiment::driver;
+        if (study && study->circularGrip) {
+            const auto magnitude=std::hypot(_forceBody.x,_forceBody.z);
+            if (magnitude>_dMaxFriction) {
+                _forceBody.x*=_dMaxFriction/magnitude;
+                _forceBody.z*=_dMaxFriction/magnitude;
+            }
+        }
+    }
 }
 
 void SpringModel::onApplySteeringForce(double dt)
 {
 	double fMaxLinearAcceleration = groundFrictionCoefficient() * getGravity().y * dt;
-	double fDv = getVelocityBody().z - _wheel_linear_velocity;
+	const auto* study=GroundExperiment::driver;
+    double fDv = (study && study->tangentSlip ? _velocityBodyGroundFrame.z : getVelocityBody().z) - _wheel_linear_velocity;
     // Capture the peak visual sample before the existing friction step spins up the tyre.
     const TyreContact contact{std::abs(fDv), std::abs(_velocityBodyGroundFrame.z), _springForce};
     if (contact.slip * contact.speed * contact.load > _tyreContact.slip * _tyreContact.speed * _tyreContact.load)

@@ -5,6 +5,11 @@
 #include "HarrierRigidBody.h"
 #include "SR22RigidBody.h"
 #include "AudiA8RigidBody.h"
+#include "BA380RigidBody.h"
+#include "AircraftWheelStaticSupport.h"
+#include "CircularTelemetry.h"
+#include "GroundExperiment.h"
+#include "StepImpulseAudit.h"
 #include <QCheckBox>
 #include "TrackerAirbusRigidBody.h"
 #include "A320DynamicValidation.h"
@@ -37,6 +42,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
 {
     const QDir output(directory);
     if (recordings.size()<4 || !QDir().mkpath(output.absolutePath())) return 2;
+    if (recordings.contains("--circle")) {
+#include "RuntimeCircle.inl"
+    }
     if (recordings.contains("--measure-live"))
     {
 #include "RuntimeForceMeasurement.inl"
