@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "StructuralContact.h"
+#include <QPainter>
 #include "AeroFlowPanel.h"
 #include "A320CalibrationPanel.h"
 #include "FlightCalibrationPanel.h"
@@ -2915,6 +2917,16 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
     _groundStatus=new QLabel;
     _groundStatus->setWordWrap(true);
     root->addWidget(_groundStatus);
+    _structuralView=new QCheckBox(tr("Inspect non-wheel contacts · last integration branch"));
+    _structuralView->setObjectName("structuralView");
+    root->addWidget(_structuralView);
+    _structuralMap=new QLabel;
+    _structuralStatus=new QLabel;
+    _structuralStatus->setObjectName("structuralStatus");
+    _structuralStatus->setWordWrap(true);
+    _structuralStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    root->addWidget(_structuralMap);
+    root->addWidget(_structuralStatus);
     auto* controls=new QHBoxLayout;
     _groundAntiSkid=new QCheckBox(tr("Airbus anti-skid"));
     _harrierGroundEffect=new QCheckBox(tr("Provisional Harrier wing ground effect"));
@@ -2994,6 +3006,73 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
     const bool replay=body && body->getState()==JSONRigidBody::STATE::PLAYBACK;
     auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(body);
     auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(body);
+    const bool inspect=_structuralView->isChecked();
+    _structuralStatus->setVisible(inspect);
+    _structuralMap->setVisible(inspect);
+    if (inspect && (!body || replay || !body->forceSample().valid))
+    {
+        _structuralMap->clear();
+        _structuralStatus->setText(tr("Live structural contact data unavailable"));
+    }
+    else if (inspect)
+    {
+        const auto& sample=body->forceSample();
+        auto xyz=[](Vector3D v){return QString("(%1, %2, %3)").arg(v.x,0,'f',3).arg(v.y,0,'f',3).arg(v.z,0,'f',3);};
+        QPixmap map(450,160);
+        map.fill(QColor("#132536"));
+        QPainter painter(&map);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::white);
+        painter.drawText(8,16,tr("Body X/Y projection · amber loaded · cyan normal"));
+        painter.setPen(QColor("#708398"));
+        painter.drawLine(10,130,440,130);
+        double scale=15.;
+        for (const auto& [id,g]:body->forceGeneratorMap())
+            if (auto* p=dynamic_cast<SpringForceGenerator*>(g); p && !p->spring().hasWheels() && !p->spring().usesAircraftWheelContact())
+            {
+                const auto pt=p->getContactPoint();
+                scale=std::min({scale,197./std::max(1.,std::abs(pt.x)),80./std::max(1.,pt.y),20./std::max(1.,-pt.y)});
+            }
+        QStringList lines;
+        Vector3D total(0,0,0);
+        for (const auto& [id,g]:body->forceGeneratorMap())
+        {
+            auto* p=dynamic_cast<SpringForceGenerator*>(g);
+            if (!p || p->spring().hasWheels() || p->spring().usesAircraftWheelContact()) continue;
+            const auto pt=p->getContactPoint();
+            const auto& s=p->observation();
+            QPointF pos(225+scale*pt.x,130-scale*pt.y);
+            const bool loaded=s.valid && s.force.Magnitude()>.01;
+            painter.setPen(loaded ? QColor("#ffbc45") : QColor("#c1cad2"));
+            painter.drawEllipse(pos,3.,3.);
+            if (!s.valid) continue;
+            total+=s.force;
+            painter.setPen(Qt::cyan);
+            painter.drawLine(pos,pos+QPointF(22*s.normal.x,-22*s.normal.y));
+            if (!loaded && s.gap>.12) continue;
+            auto a=StructuralContact::evaluate(sample.mass,body->inertiaMatrix(),s.arm,s.normal,s.velocity,s.rest,s.load.step);
+            lines<<tr("%1 · structural spring · %2 · anchor body %3 / world %4 m\n"
+                      "Normal body %5 · sampled depression %6 m · vn %7 m/s (rotation %8)\n"
+                      "Channel %9 / isolated effective %10 kg · restitution %11 · spring / damping / strut / stop %12 / %13 / %14 / %15 N\n"
+                      "Impulse body %16 Ns · moment %17 Nm")
+                .arg(QString::fromStdString(id),loaded?tr("loaded"):tr("near"),xyz(pt),xyz(s.pointWorld),xyz(s.normal))
+                .arg(std::max(0.,-s.gap)).arg(s.load.rate).arg(s.rotational*s.normal).arg(p->spring().channelMass())
+                .arg(a.valid ? QString::number(a.mass) : tr("N/A")).arg(s.rest)
+                .arg(s.load.spring).arg(s.load.damper).arg(s.load.strutStop).arg(s.load.bodyStop)
+                .arg(xyz(s.force*s.load.step),xyz(s.arm^s.force));
+        }
+        painter.end();
+        _structuralMap->setPixmap(map);
+        if (lines.isEmpty()) lines<<tr("No loaded or near structural springs");
+        lines<<tr("Structural sum %1 N (wheels excluded) · net moment %2 → applied %3 Nm · limiter %4")
+            .arg(xyz(total),xyz(sample.body.moment),xyz(sample.appliedMoment),
+                 (sample.body.moment-sample.appliedMoment).Magnitude()>1 ? tr("ON") : tr("off"));
+        lines<<tr("Branch %1 / interval %2 g · previous legacy feedback %3 g")
+            .arg(sample.specificBranch.y/ForceMeasurement::g0).arg(sample.specificEnd.y/ForceMeasurement::g0)
+            .arg(airbus && airbus->flightControlMeasurements().loadMeasured ?
+                 QString::number(airbus->flightControlMeasurements().nz) : tr("N/A"));
+        _structuralStatus->setText(lines.join("\n"));
+    }
     std::vector<WheelSpringForceGenerator*> wheels;
     std::vector<QString> labels;
     if (body)

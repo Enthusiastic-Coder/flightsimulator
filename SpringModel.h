@@ -51,7 +51,9 @@ public:
 	double groundFrictionCoefficient() const;
 
 	// ************ Simulation in RealTime ******************
-	void update(double dt);
+	double restitution() const { return _restitution; }
+    LegacyLoadSample* legacyTap() const { return _legacyLoadSample; }
+    void update(double dt, double calibrationStopMass=0);
 	void setRecorderHook(FlightRecorder& a) override;
 
 	void setBodyOrientation(const QuarternionD& qOrient);
@@ -111,7 +113,7 @@ protected:
 	void resetSpringForces();
 	void applyGravity(double dt);
 	void applySpringForce(double dt);
-	void applyConstraints(double dt);
+	void applyConstraints(double dt, double calibrationStopMass);
 	void applyGroundForce(double dt);
 	void onApplySteeringForce(double dt);
 	void onUpdateWheelRotation(double dt);

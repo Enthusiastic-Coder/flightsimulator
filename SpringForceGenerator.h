@@ -13,7 +13,14 @@ public:
 	void setRecorderHook(FlightRecorder& a) override;
 	void onApplyForce(Particle *p, double dt) override;
 
-	double Height();
+	struct Observation {
+        bool valid=false;
+        Vector3D normal{}, arm{}, pointWorld{}, velocity{}, rotational{}, force{};
+        SpringModel::LegacyLoadSample load{};
+        double gap=0,rest=0,separator=0;
+    };
+    const Observation& observation() const { return _last; }
+    double Height();
 	SpringModel& spring();
 
 	class SpringPivotObject : public PivotObject
@@ -32,5 +39,6 @@ public:
 	};
 
 private:
+	Observation _last;
 	SpringModel _spring;
 };

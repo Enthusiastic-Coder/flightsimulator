@@ -336,6 +336,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         b.angularChange=inertiaMatrix()*(angularVelocity()-omega);
         b.gyro=omega^(inertiaMatrix()*omega);
         b.error=b.angularChange-(b.applied-b.gyro)*dt;
+        if (audit->observe) audit->observe(b,omega,_integration.sample.branchQ);
     }
     if (capture)
         capture->finishStep(*this);

@@ -191,7 +191,7 @@ void SpringModel::applyGravity(double dt)
 	_separator_distance += _separator_velocity * dt;
 }
 
-void SpringModel::applyConstraints(double dt)
+void SpringModel::applyConstraints(double dt, double calibrationStopMass)
 {
 	if (_separator_distance < _spring_minimum)
 	{
@@ -225,7 +225,7 @@ void SpringModel::applyConstraints(double dt)
 			_separator_velocity = 0.0f;
 
 		// _resting_mass is calculated by JSONRigidBody distribution algorithm
-		double tension = -(_restitution + 1) * _channel_mass * _resting_mass_velocity / dt;
+		double tension = -(_restitution + 1) * (calibrationStopMass>0 ? calibrationStopMass : _channel_mass) * _resting_mass_velocity / dt;
 
 		if (tension > 0)
         {
@@ -246,14 +246,14 @@ double SpringModel::displacementDistance() const
 }
 
 // ************ Simulation in RealTime ******************
-void SpringModel::update(double dt)
+void SpringModel::update(double dt, double calibrationStopMass)
 {
     if (_legacyLoadSample) *_legacyLoadSample={dt,_spring_length-_separator_distance};
 	// Normal Force Y
 	resetSpringForces();
 	applyGravity(dt);
 	applySpringForce(dt);
-	applyConstraints(dt);
+	applyConstraints(dt,calibrationStopMass);
 
 	// Ground X-Z Friction + use of Normal Y force
 	if (isGroundContact())

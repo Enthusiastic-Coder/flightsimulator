@@ -159,6 +159,8 @@ private:
     QComboBox *_massModel=nullptr, *_massPreset=nullptr, *_massDistribution=nullptr;
     QPlainTextEdit* _massReport=nullptr;
     QTableWidget* _groundWheels=nullptr;
+    QCheckBox* _structuralView=nullptr;
+    QLabel *_structuralStatus=nullptr, *_structuralMap=nullptr;
     QLabel* _groundStatus=nullptr;
     QCheckBox* _harrierGroundEffect=nullptr;
     QLabel* _harrierGroundEffectStatus=nullptr;
