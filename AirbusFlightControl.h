@@ -19,6 +19,7 @@ struct Settings
     bool flare=false;
     bool independentAilerons=false;
     bool recovery=false;
+    bool sustained=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -38,6 +39,7 @@ struct State
     double pitchRate=0, rollRate=0, yawRate=0;
     double nz=1, lateralG=0, mass=0, pitchInertia=0, rollInertia=0, yawInertia=0;
     double flap=0, slat=0, stabiliser=0;
+    double vls=0;
     double alphaProt=0, alphaMax=0, vmax=0;
     bool wow=false, gearOut=false, envelope=false, alphaEnvelope=false, valid=false;
     Axes actual;
@@ -54,12 +56,13 @@ struct Parameters
     double yawD, approachYawRateScale, approachBetaScale, approachCoordinationScale;
     AirbusFlare::Parameters flare;
     double elevatorTravel=35, aileronTravel=25, rudderTravel=25, surfaceRate=80;
+    bool filteredRecovery=false;
 };
 
 inline constexpr Parameters a320{62500,5104543,2382769,6558638,
     15,33,67,30,15, 5.5,2.2,.85, .62,.30,.59,.86,.75,1,1,1,AirbusFlare::a320};
 inline constexpr Parameters a380{400000,115029264,99366464,179224928,
-    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.33,.82,.47,1.25,.52,.55,AirbusFlare::a380};
+    15,33,67,30,15, 6.5,2.0,1.05,.47,.24,.33,.82,.47,1.25,.52,.55,AirbusFlare::a380,35,25,25,80,true};
 
 struct Diagnostic
 {
@@ -76,7 +79,8 @@ struct Diagnostic
     bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
     AirbusFlare::Diagnostic flare;
     double normalElevatorDemand=0;
-    double alphaRate=0, recovery=0;
+    double alphaRate=0, recovery=0, unload=0;
+    bool energyEligible=false;
 };
 
 inline double approach(double value,double target,double step)
@@ -140,7 +144,8 @@ public:
             _reference=std::clamp(_d.nzFiltered,-1.,2.5);
             _lastLoadMeasured=s.loadMeasured && s.valid;
         }
-        _d.normalElevatorDemand=_d.recovery=0;
+        _d.normalElevatorDemand=_d.recovery=_d.unload=0;
+        _d.energyEligible=false;
         _d.alphaRate=alphaAvailable && _hadAlpha ? (s.alpha-_previousAlpha)/dt : 0.;
         _previousAlpha=s.alpha;
         _hadAlpha=alphaAvailable;
@@ -178,6 +183,7 @@ public:
             flareOverride ? *flareOverride : p.flare);
         if (_d.blend==0 || !available)
         {
+            _risk=0;
             _d.phase=s.wow ? Phase::Ground : (available ? Phase::Transition : Phase::Unavailable);
             if (!available && !s.wow)
                 _d.flags|=LowAuthority;
@@ -237,7 +243,7 @@ public:
         }
         // Blend in only below the existing AP pressure boundary. A short
         // high-q gust must retain the accepted Normal Law response.
-        const double recoveryWeight=settings.recovery && alphaWeight>0. && _d.loadMeasured
+        const double recoveryWeight=!settings.sustained && settings.recovery && alphaWeight>0. && _d.loadMeasured
             ? 1.-ramp(s.qbar,1700.,1800.) : 0.;
         if (alphaWeight>0)
         {
@@ -257,6 +263,30 @@ public:
             }
             ceiling=std::min(ceiling,alphaCeiling);
         }
+        // Manual Normal Law only. Limit the load request while positive
+        // air-relative climb consumes a small speed margin. No path target.
+        _d.energyEligible=settings.sustained && !guidance && alphaAvailable && _d.loadMeasured &&
+            s.envelope && s.vls>0 && std::isfinite(s.vls) && std::isfinite(s.cas) &&
+            std::isfinite(s.alpha) && !_d.flare.holdTrim && _d.phase==Phase::Flight;
+        if (_d.energyEligible)
+        {
+            const double margin=s.cas-s.vls;
+            // Small-bank, small-sideslip approximation to sin(air path angle).
+            const double climb=std::clamp(std::sin((s.pitch-s.alpha)*rad),0.,.5);
+            if (p.filteredRecovery)
+            {
+                // The stronger narrow-body schedule produced clearance stops
+                // on the wide-body. Filter the risk, but release at zero climb.
+                const double risk=(1-ramp(margin,-2.,6.))*ramp(climb,0.,.045);
+                _risk=filter(_risk,risk,dt,risk>_risk ? .7 : 2.);
+                _d.unload=_risk*std::min(.25,.5*climb);
+            }
+            else
+                _d.unload=(1-ramp(margin,0.,10.))*std::min(.2,1.6*climb);
+            if (_d.unload>0)
+                ceiling=std::min(ceiling,bankComp-_d.unload);
+        }
+        else _risk=0;
         nz=std::min(ceiling,std::max(floor,nz));
         _d.flare.protectionPriority=_d.flare.blend>0 && (alphaWeight>0 || _d.pitchPriority!=0 ||
             (_d.loadMeasured && (s.nz<_d.minNz || s.nz>_d.maxNz)));
@@ -424,6 +454,7 @@ private:
     Diagnostic _d;
     AirbusFlare::Computer _flare;
     Axes _trimmedLoop;
+    double _risk=0;
     bool _hadAlpha=false;
     double _previousAlpha=0;
     double _contactTime=0,_reference=1;

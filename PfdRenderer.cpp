@@ -153,10 +153,11 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
         static const QFont modeFont=cockpitDisplayFont(12);
         painter.setFont(modeFont);
         const auto mode=parameters.flightControlNotice;
-        const bool warning=mode==Notice::Alpha || mode==Notice::Overspeed || mode==Notice::Limited;
+        const bool warning=mode==Notice::Unload || mode==Notice::Alpha || mode==Notice::Overspeed || mode==Notice::Limited;
         painter.setPen(warning ? QColor(255,190,80) : QColor(98,217,233));
         const QString label=mode==Notice::Direct ? QStringLiteral("DIRECT") :
             mode==Notice::Limited ? QStringLiteral("NORMAL / SURFACE CONTROL") :
+            mode==Notice::Unload ? QStringLiteral("NORMAL / ENERGY LIMIT") :
             mode==Notice::Alpha ? QStringLiteral("NORMAL / ALPHA LIMIT") :
             mode==Notice::Overspeed ? QStringLiteral("NORMAL / OVERSPEED") :
             mode==Notice::AlphaAvailable ? QStringLiteral("NORMAL / ALPHA AVAIL") : QStringLiteral("NORMAL");

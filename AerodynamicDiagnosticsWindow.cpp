@@ -3097,7 +3097,7 @@ constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
     &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
     nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare,
-    &AirbusFBW::Settings::independentAilerons,&AirbusFBW::Settings::recovery
+    &AirbusFBW::Settings::independentAilerons,&AirbusFBW::Settings::recovery,&AirbusFBW::Settings::sustained
 };
 }
 
@@ -3256,7 +3256,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
         tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
-        tr("Landing flare mode"),tr("Independent aileron scheduling"),tr("Stage 4B alpha recovery")};
+        tr("Landing flare mode"),tr("Independent aileron scheduling"),tr("Stage 4B alpha recovery"),tr("Stage 4C energy unloading")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -3274,6 +3274,13 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
             {
                 auto settings=aircraft->flightControlSettings();
                 settings.*flightControlOptions[i]=enabled;
+                if (enabled && (i==10 || i==11))
+                {
+                    const int other=i==10 ? 11 : 10;
+                    settings.*flightControlOptions[other]=false;
+                    const QSignalBlocker block(_fbwOptions[other]);
+                    _fbwOptions[other]->setChecked(false);
+                }
                 aircraft->setFlightControlSettings(settings);
                 aircraft->saveFlightControlPreferences();
             }
@@ -3297,6 +3304,8 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _aileronAllocation->setMinimumHeight(_aileronAllocation->horizontalHeader()->sizeHint().height()+
         6*_aileronAllocation->verticalHeader()->defaultSectionSize()+4);
     root->addWidget(_aileronAllocation);
+    _fbwOptions[11]->setObjectName("energyRecovery4C");
+    _fbwOptions[11]->setToolTip(tr("Experimental manual Normal Law unloading. Both recovery switches off selects Stage 4."));
     _fbwOptions[10]->setObjectName("alphaRecovery4B");
     _fbwOptions[7]->setToolTip(tr("Normal Law only. Manual pitch trim takes priority. "
         "Switch automatic trim off and on to re-arm it after manual trim."));
@@ -3564,7 +3573,17 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         (d.positionAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Travel limit") :
         (d.rateAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Rate limit") :
         (d.flags & AirbusFBW::Alpha) ? tr("Alpha limiting") : tr("Monitoring");
-    rows<<tr("Stage 4B longitudinal protection · %1 · %2").arg(settings.recovery ? tr("On") : tr("Off"),recoveryState)
+    const auto& engine=aircraft->thrustSample();
+    const auto mode=settings.sustained ? "4C" : settings.recovery ? "4B" : "4";
+    rows<<tr("Stage %1 longitudinal protection · %2").arg(mode,recoveryState)
+        <<tr("Energy unloading %1 g · %2 · pitch rate %3 deg/s")
+            .arg(number(d.unload,3),d.unload>.001 ? tr("Climbing near VLS") :
+              !settings.sustained ? tr("4C off") : aircraft->autopilot().active() ? tr("AP guidance") :
+              !d.energyEligible ? tr("Inhibited") : tr("Margin or climb released"),number(s.pitchRate))
+        <<tr("Margin %1 kt · q %2 Pa · thrust %3 / %4 kN · elevator target %5 deg")
+            .arg(s.vls>0 ? number(s.cas-s.vls) : unavailable,number(s.qbar),number(engine.thrust/1000),
+                 number(engine.available/1000),number(d.command.pitch))
+        <<tr("Useful moment unavailable live · thrust feedforward off")
         <<tr("Stick %1  |  Requested / protected / actual g   %2 / %3 / %4")
             .arg(number(p.processed.pitch),number(d.requestedNz),number(d.protectedNz),s.loadMeasured ? number(s.nz) : unavailable)
         <<tr("Alpha / Prot / Max (deg)  %1 / %2 / %3   Rate %4 deg/s")

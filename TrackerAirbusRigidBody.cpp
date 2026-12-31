@@ -328,6 +328,7 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         _trimClearanceSampleIn=0;
     }
     _fbwSettings=settings;
+    if (settings.sustained) _fbwSettings.recovery=false;
 }
 
 void TrackerAirbusRigidBody::readFlightControlPreferences()
@@ -342,7 +343,8 @@ void TrackerAirbusRigidBody::readFlightControlPreferences()
         settings.value(QStringLiteral("automaticTrim"),false).toBool(),
         settings.value(QStringLiteral("flare"),true).toBool(),
         &flightControlParameters()==&AirbusFBW::a380 && settings.value(QStringLiteral("independentAilerons"),false).toBool()};
-    _fbwSettings.recovery=settings.value(QStringLiteral("alphaRecovery4B"),false).toBool();
+    _fbwSettings.sustained=settings.value(QStringLiteral("energyRecovery4C"),false).toBool();
+    _fbwSettings.recovery=!_fbwSettings.sustained && settings.value(QStringLiteral("alphaRecovery4B"),false).toBool();
     _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
 }
 
@@ -362,6 +364,7 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("flare"),_fbwSettings.flare);
     if (&flightControlParameters()==&AirbusFBW::a380)
         settings.setValue(QStringLiteral("independentAilerons"),_fbwSettings.independentAilerons);
+    settings.setValue(QStringLiteral("energyRecovery4C"),_fbwSettings.sustained);
     settings.setValue(QStringLiteral("alphaRecovery4B"),_fbwSettings.recovery);
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
@@ -600,6 +603,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             if (_at.state().active()) applyPower(float(command));
         }
     }
+    s.vls=vls;
     const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
     setControlledAilerons(surfaces,static_cast<float>(command.roll));

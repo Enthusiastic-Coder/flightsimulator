@@ -113,6 +113,7 @@ inline void presentState(PfdParameters& p,bool replay,const Panel& panel,const A
     if (m[7].isEmpty()) m[7]=QString(t.track?"T ":"H ")+QString::number(t.value[t.bearing()])+" T";
     using N=PfdParameters::FlightControlNotice;
     m[9]=p.flightControlNotice==N::Direct?"DIR":"NORM";
+    if (p.flightControlNotice==N::Unload) m[14]="LOW E";
     if (p.flightControlNotice==N::Alpha) m[14]="ALPHA";
     if (p.flightControlNotice==N::Overspeed) m[14]="OVSPD";
     if (p.flightControlNotice==N::Limited) m[14]="SURF";
