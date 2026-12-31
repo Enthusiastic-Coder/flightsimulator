@@ -15,6 +15,10 @@ The ADS-B Flight Tracker checkout contains the AW109 under `C:\Project\GIT\qml-q
 
 The tracker licenses/license_RPP_ec135.txt names RipPipPip and CC-BY-4.0. Retain author, attribution, changes and licence record. Check the separate R44 and AN124 records. data/aviation/LICENSE contains public-domain language for software. It alone cannot establish all underlying data, model, livery, trademark, texture or commercial distribution rights. Audit each source and dependency before reuse. No permission inferred from local possession.
 
+## Local terrain archive
+
+`C:\Project\Data\World Elevation` holds `SRTM3.zip` (14,049 distinct 1201 × 1201 HGT addresses, including voids) and `SRTM30.zip` (27 coarse DEMs, 60°S to 90°N). `C:\Project\Data\Terrain Data` holds imagery and land-cover layers. Preserve the simulator's separately processed HGT files. Commercial redistribution rights remain unverified. See the local audit at `build/terrain-audit/20261231_201839_569/TerrainAudit.md`.
+
 ## Challenge planning
 
 For [future challenges](gameplay/FLIGHT_CHALLENGES.md), review C:\Project\Models and C:\Project\GIT\qml-qtatcx for scenery, aircraft, AW109 and ADS-B navigation candidates. The identified Formula car asset is `C:\Project\Models\turbosquid\F1\prep\F1.3DS`. The Folkestone racing scenery remains unidentified. Verify licensing and commercial redistribution rights before any import or release.
