@@ -104,6 +104,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     settings.alpha=!test.alphaOff;
     if (test.protectionStudy>=0) settings.recovery=test.protectionStudy==1;
     settings.sustained=test.protectionStudy==2;
+    settings.handover=test.protectionStudy==3;
     settings.automaticTrim=test.automaticTrim;
     settings.independentAilerons=test.independentAilerons;
     if (test.protectionsOff)
@@ -188,6 +189,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.robustTrace) header+=",anticipatory,releasing,roughness,filter_weight,feedback_weight";
     if (test.protectionStudy>=0)
         header+=",alpha_rate_degps,recovery_deg,before_limit_deg,down_remaining_deg,up_remaining_deg";
+    if (settings.handover) header+=",unload_g,energy_eligible,contact_lock,extra_margin_kt,bounded_kt,damping";
     if (settings.sustained) header+=",unload_g,energy_eligible";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
@@ -501,6 +503,10 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         }
         if (test.protectionStudy>=0)
             numbers(row,{d.alphaRate,d.recovery,d.normalElevatorDemand,p.elevatorTravel-elevator,p.elevatorTravel+elevator});
+        if (test.protectionStudy==3) {
+            const auto& at=tracker.autothrust();
+            numbers(row,{d.unload,double(d.energyEligible),double(d.contactLock),at.extraMargin,at.envelopeTarget,at.damping});
+        }
         if (test.protectionStudy==2) numbers(row,{d.unload,double(d.energyEligible)});
         telemetry.row(row);
     }

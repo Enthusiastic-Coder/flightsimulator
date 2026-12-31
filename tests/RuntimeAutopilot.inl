@@ -61,10 +61,11 @@ if (recordings.contains("--live-recovery"))
         settings.law=AirbusFBW::Law::Normal;
         settings.automaticTrim=true;
         settings.recovery=false;
-        settings.sustained=true;
+        settings.handover=recordings.contains("--handover");
+        settings.sustained=!settings.handover;
         jet->setFlightControlSettings(settings);
         // One isolated initial condition before the first integrated step.
-        auto v=QVRotate(~body->getQGps(),body->velocity())*.87;
+        auto v=QVRotate(~body->getQGps(),body->velocity())*(settings.handover && recordings.contains("--ap-a380") ? .84 : .87);
         v.y=4.;
         body->setVelocity(QVRotate(body->getQGps(),v));
         body->setOrientation(body->getOrientation()*MathSupport<double>::MakeQ(7.,0.,0.));
@@ -77,6 +78,7 @@ if (recordings.contains("--live-recovery"))
         qInfo()<<"Energy test"<<diag.unload<<jet->flightControlMeasurements().cas<<jet->flightControlMeasurements().vls;
         if (diag.unload<=.001 && age<3000) return;
         report("energy active",diag.unload>.001 && shot("_Energy"));
+        if (recordings.contains("--handover")) jet->selectAutothrust(false);
         recordKey();
         report("Ctrl R start",f11.isNativeRecording());
         f11.showAndActivate();
@@ -87,10 +89,20 @@ if (recordings.contains("--live-recovery"))
     }
     else if (phase==221 && age>650)
     {
-        auto* box=f11.findChild<QCheckBox*>("energyRecovery4C");
+        auto* box=f11.findChild<QCheckBox*>(recordings.contains("--handover") ? "handover4D" : "energyRecovery4C");
         for (auto* scroll:f11.findChildren<QScrollArea*>())
             if (box && scroll->isAncestorOf(box)) scroll->ensureWidgetVisible(box,10,300);
         report("energy F11",box && box->isChecked() && f11.grab().save(output.filePath("EnergyF11.png")));
+        next(224);
+    }
+    else if (phase==224 && age>400)
+    {
+        const auto& diag=jet->flightControlDiagnostic();
+        const auto& at=jet->autothrust();
+        qInfo()<<"Recovery follow-up"<<age<<diag.unload<<diag.energyEligible<<at.extraMargin<<jet->flightControlMeasurements().cas;
+        if (at.extraMargin>.01 && age<1100) shot("_Margin");
+        if (diag.unload>.001 && age<22000) return;
+        report("release",shot("_Release") && diag.unload<=.001 && diag.energyEligible);
         if (f11.isNativeRecording()) recordKey();
         report("Ctrl R stop",!f11.isRecording());
         f11.showRecordingLibrary();

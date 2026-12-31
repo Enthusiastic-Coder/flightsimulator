@@ -5,6 +5,25 @@ int FlightCalibration::testAutothrust()
     for (int hz:{30,60,120,240})
     {
         AirbusAT::Sample s{200,.5,70000,60000,150000,60000,140,320,3000,13000,2500,true,true,false,true};
+        if (wide)
+        {
+            Controller margin;
+            auto m=s;
+            m.vmax=143; m.cas=138; m.unload=.02; m.recovery=true;
+            margin.select(false,135,35);
+            for (int i=0;i<12*hz;++i) margin.update(1./hz,m,true);
+            if (margin.state().selected!=135 || margin.state().envelopeTarget!=140 ||
+                margin.state().target<=140 || margin.state().target>143) return 61;
+            m.cas=143; m.unload=0;
+            for (int i=0;i<65*hz;++i) {
+                const auto previous=margin.state().extraMargin;
+                margin.update(1./hz,m,true);
+                if (previous-margin.state().extraMargin>.16/hz) return 62;
+            }
+            if (margin.state().extraMargin || margin.state().target!=140) return 63;
+            margin.disconnect("Manual throttle");
+            if (margin.state().requested() || margin.state().extraMargin) return 64;
+        }
         Controller c;
         auto step=[&](){return c.update(1./hz,s,wide);};
         c.select(false,300,45);
@@ -145,15 +164,19 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     const bool probe=suite=="probe", perf=suite=="perf";
     const bool devices=suite=="devices";
     const bool bankTest=suite=="bank";
-    const bool extended4=suite=="sustained-a" || suite=="sustained-b" || suite=="sustained-c";
-    const bool stageC=suite=="recovery" || suite=="sustained-c";
+    const bool contact=suite=="contact" || suite=="impact";
+    const bool phasesD=suite=="phases-d";
+    const bool matched=suite=="match-a" || suite=="match-c" || suite=="match-d";
+    const bool stageD=suite=="handover" || suite=="sustained-d" || suite=="match-d";
+    const bool extended4=matched || suite=="sustained-d" || suite=="sustained-a" || suite=="sustained-b" || suite=="sustained-c";
+    const bool stageC=stageD || suite=="match-c" || suite=="recovery" || suite=="sustained-c";
     const bool study4=stageC || extended4 || suite=="protection-on" || suite=="protection-off";
     const bool candidate=suite=="candidate", comparison=suite=="sensitivity", robust=study4 || suite=="robust";
     const bool extended=robust || candidate || comparison || suite=="attenuation";
     const bool authority=suite=="authority";
     const bool baseline=authority || suite=="original", refined=suite=="refined", combined=extended || suite=="energy";
     const bool study=bankTest || baseline || refined || combined || suite=="diagnose";
-    if (!cockpit && !study && !devices && !probe && !perf && suite!="phases" && suite!="phases-c" && suite!="matrix") return 19;
+    if (!contact && !phasesD && !cockpit && !study && !devices && !probe && !perf && suite!="phases" && suite!="phases-c" && suite!="matrix") return 19;
     try
     {
         QDir out(directory);
@@ -180,7 +203,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
             }
             boundary.finish();
         }
-        if (suite=="phases" || suite=="phases-c")
+        if (phasesD || contact || suite=="phases" || suite=="phases-c")
         {
             ValidationTable summary(out,"PhaseSummary","test,status,native_replay,seconds,rotation_s,wheels_clear_s,climb_above_6m_s,"
                 "flare_s,first_main_s,first_nose_s,contact_loss_s,recontact_s,go_around_command_s,peak_loaded_cmd_degps,"
@@ -200,7 +223,33 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     Input input{type,A320TrimCase::Approach,mass,230,speed+(ground?12:0),ground?3:4,-3,true};
                     PhaseScenario phase{name,input,command,true,true};
                     phase.sustained=suite=="phases-c";
+                    phase.handover=phasesD;
                     phase.thrustInterlock=true;
+                    if (contact)
+                    {
+                        if (narrow || command!=PhaseExercise::Bounce) return;
+                        phase.audit=phase.fullRate=true;
+                        for (int controller:{0,2,3})
+                        for (int hz:{60,30,120,240})
+                        for (int perturb=0;perturb<=(hz==60 ? 4 : 0);++perturb)
+                        {
+                            if (suite=="impact" && (controller!=2 || heavy || hz!=60 || perturb)) continue;
+                            phase.hz=hz;
+                            phase.perturb=perturb;
+                            phase.sustained=controller==2;
+                            phase.handover=controller==3;
+                            phase.keepFixture=hz==60 && !perturb;
+                            phase.name=QString("Bounce%1Hz%2P%3").arg(controller).arg(hz).arg(perturb);
+                            phaseRun(out,raw,phase,summary,idle);
+                        }
+                        return;
+                    }
+                    if (name=="ReboundGo")
+                    {
+                        phase.goAroundAfterBounce=true;
+                        phase.flightPathOffset=-2.5;
+                    }
+                    phase.audit=phase.fullRate=phase.keepFixture=phasesD;
                     phaseRun(out,raw,phase,summary,idle);
                 };
                 exercise("Departure",PhaseExercise::Departure);
@@ -208,6 +257,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 exercise("Bounce",PhaseExercise::Bounce);
                 exercise("GoAir",PhaseExercise::EarlyGoAround);
                 exercise("GoGround",PhaseExercise::LateGoAround);
+                if (phasesD) exercise("ReboundGo",PhaseExercise::LateGoAround);
             }
             summary.finish();
             idle.finish();
@@ -276,6 +326,18 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
             {
                 if (i==4 || (perf && i!=0) || (probe && i!=0 && i!=3)) continue;
                 auto ref=refs[i];
+                if (extended4 && i!=2) continue;
+                if (matched)
+                {
+                    // Re-solve the input IAS after matching wind-relative q at launch.
+                    const double h=ref.input.altitudeFt*foot, z=1500.;
+                    const double v=AirProperties::TAS(ref.input.speed,h,0)*knot;
+                    const double g=ref.input.approachFlightPathDeg*radians;
+                    const double ratio=AirProperties::Density(h)/AirProperties::Density(z);
+                    const double tas=6*std::cos(g)+std::sqrt(ratio*(v*v-12*v*std::cos(g)+36)-36*std::sin(g)*std::sin(g));
+                    ref.input.altitudeFt=z/foot;
+                    ref.input.speed=AirProperties::Airspeed(tas/knot,z,0);
+                }
                 const auto result=run(ref.input,true,false);
                 if (moments && i<4 && result.sample && result.trim.converged)
                 {
@@ -350,6 +412,9 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     {
                         t.protectionStudy=int(suite=="protection-on" || suite=="sustained-b");
                         if (stageC) t.protectionStudy=2;
+                        if (stageD) t.protectionStudy=3;
+                        if (id=="TailDropBias") t.initialTrimOffset=1.;
+                        if (id=="TailDropPower") t.powerOffset=5.;
                         t.record=(t.name=="TailDrop" || t.name=="TailDrop300") && i==2;
                         if (id=="Alpha") t.initialAlpha=12.;
                         if (id=="AlphaHigh") t.initialAlpha=16.;
@@ -420,6 +485,14 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     {
                         if (i==2)
                         {
+                            if (matched)
+                            {
+                                fly("TailDrop600",0,0,0,60,600);
+                                fly("TailDropStickForward");
+                                fly("TailDropBias");
+                                fly("TailDropPower");
+                                continue;
+                            }
                             fly("TailDrop300",0,0,0,60,300);
                             fly("TailDropHigh",0,0,0,60,300);
                         }

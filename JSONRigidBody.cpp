@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "AtmospherePersistence.h"
 #include "JSONRigidBody.h"
+#include "StepImpulseAudit.h"
 #include "AerodynamicDiagnostics.h"
 #include "AirProperties.h"
 #include "GravityForceGenerator.h"
@@ -298,7 +299,15 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
             }
         }
     }
-	update( dt );
+    if (auto* audit=StepImpulseAudit::current)
+    {
+        const auto world=AerodynamicCapture::worldWrench(*this).force;
+        audit->impulse+=world*dt;
+        if (audit->branches<8) audit->branchY[audit->branches]=toLocalFrame(world).y;
+        ++audit->branches;
+        audit->peak=std::max(audit->peak,world.Magnitude());
+    }
+    update(dt);
     if (capture)
         capture->finishStep(*this);
 	_hydraulics.update(dt);

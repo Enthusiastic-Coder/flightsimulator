@@ -178,6 +178,11 @@ if (phase>=200 && phase<=217) {
             report("4B off",opt && !jet->flightControlSettings().recovery);
             if (energy) energy->setChecked(true);
             report("4C selected",energy && jet->flightControlSettings().sustained && !jet->flightControlSettings().recovery);
+            auto* handover=f11.findChild<QCheckBox*>("handover4D");
+            if (handover) handover->setChecked(true);
+            report("4D isolated",handover && jet->flightControlSettings().handover &&
+                   !jet->flightControlSettings().sustained && !jet->flightControlSettings().recovery);
+            if (handover) handover->setChecked(false);
             if (energy) energy->setChecked(savedC);
             if (opt) opt->setChecked(saved);
         }

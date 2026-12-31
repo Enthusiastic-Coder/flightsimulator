@@ -20,13 +20,14 @@ struct PhaseScenario
     std::optional<double> goAroundClearance, goAroundAfterNose;
     bool goAroundAfterBounce=false;
     bool thrustInterlock=false;
-    bool sustained=false;
+    bool sustained=false, handover=false, audit=false;
+    int hz=60, perturb=0;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
               ValidationTable& summary, ValidationTable& idle)
 {
-    constexpr double dt=1./60;
+    const double dt=1./test.hz;
     const auto type=test.input.aircraft;
     const bool narrow=type==Aircraft::A320;
     const bool departure=test.exercise==PhaseExercise::Departure;
@@ -53,6 +54,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     const auto settingsBefore=airbus.flightControlSettings();
     auto settings=settingsBefore;
     settings.sustained=test.sustained;
+    settings.handover=test.handover;
     settings.law=test.directLaw ? AirbusFBW::Law::Direct : AirbusFBW::Law::Normal;
     settings.automaticTrim=test.automaticTrim;
     settings.flare=test.flare.value_or(false);
@@ -71,8 +73,10 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     condition.flightPathDeg+=test.flightPathOffset;
     point.pitchDeg+=test.flightPathOffset;
 
+    if (test.perturb==1) point.pitchDeg+=.0001;
     const double initialThrottle=departure ? 0 : point.throttlePercent;
-    setPose(body,condition,point,GPSLocation(testOrigin,static_cast<float>(condition.altitudeM)),88,{}, {});
+    setPose(body,condition,point,GPSLocation(testOrigin,static_cast<float>(condition.altitudeM)),88,{},{0,{test.perturb==2 ? .0001*radians : 0.,0,0}});
+    if (test.perturb==3) body.setVelocity(body.velocity()+body.position().Unit()*.0001);
     if (!aircraft->configure(condition,initialThrottle))
         throw std::runtime_error("Trim phase configuration rejected");
     const auto surfaces=aircraft->surfaces();
@@ -187,6 +191,28 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         }
     }
     if (test.thrustInterlock) header+=",at_mode,at_reason,effective_pct,cas_kt,at_clearance_m";
+    struct SpringProbe {
+        QString name;
+        SpringForceGenerator* generator;
+        SpringModel::LegacyLoadSample load{};
+    };
+    std::vector<SpringProbe> probes;
+    if (test.audit)
+    {
+        for (const auto& [name,g]:body.forceGeneratorMap())
+            if (auto* spring=dynamic_cast<SpringForceGenerator*>(g); spring && !spring->spring().usesAircraftWheelContact())
+                probes.push_back({QString::fromStdString(name),spring});
+        for (auto& p:probes) p.generator->spring().setLegacyLoadSample(&p.load);
+        header+=",legacy_count,legacy_peak,legacy_y,legacy_step,legacy_compression,legacy_rate,legacy_spring,legacy_damper,legacy_strut_N,legacy_body_N,legacy_height,legacy_x,legacy_y_m,legacy_z";
+        header+=",prior_up_y,post_up_y,post_force_y";
+        for (int i=0;i<8;++i) header+=QString(",branch_%1_y").arg(i);
+        header+=",dt,branches,peak_force_N,nz_filtered,energy_eligible,unload_g,contact_lock,release_s,go_input,load_valid,spoiler_deg,spoiler_target";
+        for (auto key:{"position","world_v","local_v","rates","prior_force_body","net_body","ground","gravity","aero","engine","moment","impulse_world","delta_p_world","dv_body","inertia","attitude"})
+            for (auto axis:{"x","y","z"}) header+=QString(",%1_%2").arg(key,axis);
+        for (const auto& [name,wheel]:wheels)
+            for (auto field:{"spring","damper","stop","long_N","side_N","patch_x","patch_y","patch_z","gap"})
+                header+=QString(",%1_%2").arg(QString::fromStdString(name),field);
+    }
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
     const bool fixture=test.fullRate ? test.keepFixture :
         test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
@@ -204,7 +230,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     double elapsed=0,lowSpeedTime=0;
     QString status="Completed";
     const double total=departure ? 115 : idleCase ? 26 : manual ? 25 : recovery ? 13 : 72;
-    for (int tick=0;tick<total*60;++tick)
+    for (int tick=0;tick<total*test.hz;++tick)
     {
         const double t=tick*dt;
         double throttle=initialThrottle, pitch=0, brake=0;
@@ -318,6 +344,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         if (test.capturedPitch)
             test.capturedPitch->push_back(pitch);
         const double roll=test.rollProbe && t>4 && t<7 ? .35 : 0.;
+        if (test.perturb==4 && tick==0) pitch+=.0001;
         const AirbusFBW::Axes axes{pitch,roll,0};
         airbus.setFlightControlPilot({axes,axes,{}});
         if (test.directLaw)
@@ -327,7 +354,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         // In the interlock exercise only a changed request takes the lever back.
         if (!test.thrustInterlock || departure || throttle!=initialThrottle)
             body.setPower(static_cast<float>(throttle));
-        if (test.thrustInterlock && (tick==90 || (departure && (tick==420 || tick==1140))))
+        if (test.thrustInterlock && (tick==3*test.hz/2 || (departure && (tick==7*test.hz || tick==19*test.hz))))
             airbus.selectAutothrust(false);
         for (const auto& [name,wheel]:wheels)
         {
@@ -337,6 +364,16 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         }
         const bool wasLoaded=main || noseLoaded;
         const double priorAGL=agl;
+        const auto v0=body.velocity();
+        const auto priorUp=body.toLocalFrame(body.position().Unit());
+        const auto priorForce=body.isLocalFrame()?body.getForce():body.toLocalFrame(body.getForce());
+        for (auto& p:probes) p.load={};
+        StepImpulseAudit audit;
+        struct Scope {
+            StepImpulseAudit* previous;
+            ~Scope(){ StepImpulseAudit::current=previous; }
+        } scope{StepImpulseAudit::current};
+        if (test.audit) StepImpulseAudit::current=&audit;
         aircraft->step(dt);
         elapsed=t+dt;
         const auto& s=aircraft->snapshot();
@@ -467,12 +504,56 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 row<<airbus.autothrust().label()<<airbus.autothrust().reason;
                 numbers(row,{body.getPower(0),airbus.thrustSample().cas,airbus.thrustSample().clearance});
             }
+            if (test.audit)
+            {
+                SpringProbe* worst=nullptr;
+                double sumY=0,peak=0;
+                for (auto& p:probes)
+                {
+                    if (p.load.step<=0) continue;
+                    const auto force=p.generator->spring().getBodyForce();
+                    sumY+=force.y;
+                    if (force.Magnitude()>peak) { peak=force.Magnitude(); worst=&p; }
+                }
+                row<<QString::number(probes.size())<<(worst ? worst->name : QString("-"));
+                const auto data=worst ? worst->load : SpringModel::LegacyLoadSample{};
+                const auto point=worst ? worst->generator->getContactPoint() : Vector3D(0,0,0);
+                numbers(row,{sumY,data.step,data.compression,data.rate,data.spring,data.damper,data.strutStop,
+                    data.bodyStop,worst ? worst->generator->Height() : 0.,point.x,point.y,point.z});
+                numbers(row,{priorUp.y,body.toLocalFrame(body.position().Unit()).y,
+                    (body.isLocalFrame()?body.getForce():body.toLocalFrame(body.getForce())).y});
+                for (double sample:audit.branchY) numbers(row,{sample});
+                numbers(row,{dt,double(audit.branches),audit.peak,law.nzFiltered,double(law.energyEligible),law.unload,
+                    double(law.contactLock),law.clearTime,double(m.goAround),double(m.loadMeasured),airbus.spoilerAngle(0),airbus.spoilerTarget(0)});
+                const auto vector=[&](const auto& v){ numbers(row,{v.x,v.y,v.z}); };
+                vector(body.position()); vector(body.velocity()); vector(body.velocityBody()); vector(body.angularVelocity());
+                vector(priorForce); vector(s.beforeIntegration.force);
+                const auto groundForce=load(s,ForceGroup::Ground).wrench.force;
+                const auto gravityForce=load(s,ForceGroup::Gravity).wrench.force;
+                vector(groundForce); vector(gravityForce);
+                vector(s.beforeIntegration.force-groundForce-gravityForce-propulsion(s));
+                vector(propulsion(s)); vector(s.total.moment); vector(audit.impulse);
+                vector((body.velocity()-v0)*s.mass); vector(body.toLocalFrame(body.velocity()-v0));
+                numbers(row,{m.pitchInertia,m.yawInertia,m.rollInertia}); vector(s.attitudeDeg);
+                for (const auto& [name,wheel]:wheels)
+                {
+                    auto& sp=wheel->spring();
+                    const auto& w=sp.aircraftContact();
+                    auto& surface=sp.getHeightData();
+                    const auto normal=QVRotate(~body.getGroundOrientation(),QVRotate(surface.qNormal().toDouble(),Vector3D(0,1,0)));
+                    const double gap=surface.Height()+AircraftWheel::legacyHeightBias;
+                    const auto patch=sp.aircraftPatch(wheel->getContactPoint(),gap,normal);
+                    const auto terms=AircraftWheel::compliantLoad(std::max(0.,-gap),sp.aircraftStroke(),w.compressionRate,sp.aircraftSpringStiffness(),sp.aircraftDamping());
+                    numbers(row,{terms.spring,terms.damper,terms.bumpStop,w.longitudinal,w.lateral,patch.x,patch.y,patch.z,gap});
+                }
+            }
             telemetry.row(row);
             ++rows;
         }
         if ((departure || go>=0) && takeoff>=0 && elapsed-takeoff>9 && agl>43) break;
         if (lowSpeedTime>2) break;
     }
+    for (auto& p:probes) p.generator->spring().setLegacyLoadSample(nullptr);
     if (status=="Completed")
     {
         if (departure && (takeoff<0 || body.Height()<=20)) status="Liftoff or climb incomplete";

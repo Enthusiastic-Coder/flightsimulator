@@ -3155,6 +3155,7 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "SR22Calibration.inl"
 #include "MassPropertiesCalibration.inl"
 #include "GroundPhysicsCalibration.inl"
+#include "StepImpulseAudit.h"
 #include "AirbusFlightControlCalibration.inl"
 #include "AirbusTrimPhaseCalibration.inl"
 #include "A380FlareResponse.inl"

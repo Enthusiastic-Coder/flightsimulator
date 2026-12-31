@@ -182,6 +182,44 @@ int main(int argc,char**)
         normal.law=Law::Normal;
         constexpr auto dt=1./60;
         {
+            Computer phase;
+            Settings experimental=normal;
+            experimental.handover=true;
+            auto state=s;
+            state.alpha=5; state.pitch=12; state.vls=state.cas+3; state.recoveryClearance=90;
+            auto cycle=[&](int n) {while(n-->0) phase.update(dt,{},state,p,experimental);};
+            cycle(90);
+            check(phase.diagnostics().unload>.001,"Eligible manual climb");
+            state.wow=true;
+            cycle(1);
+            check(phase.diagnostics().contactLock && !phase.diagnostics().unload,"Immediate touchdown");
+            state.wow=false; state.verticalSpeed=8;
+            cycle(240);
+            check(phase.diagnostics().contactLock && !phase.diagnostics().energyEligible,"Bounce lockout");
+            state.goAround=true;
+            cycle(90);
+            state.wow=true;
+            cycle(1);
+            state.wow=false;
+            cycle(100);
+            check(phase.diagnostics().contactLock,"Touchdown resets dwell");
+            cycle(21);
+            check(!phase.diagnostics().contactLock && phase.diagnostics().unload<.01,"Gradual climb re-entry");
+            cycle(90);
+            check(phase.diagnostics().unload>.001,"Restored after go-around");
+            Pilot forward;
+            forward.processed.pitch=-1;
+            phase.update(dt,forward,state,p,experimental);
+            check(phase.diagnostics().protectedNz<=0,"Forward takeover");
+            state.recoveryClearance=std::numeric_limits<double>::quiet_NaN();
+            cycle(1);
+            check(!phase.diagnostics().energyEligible && !phase.diagnostics().unload,"Invalid clearance");
+            experimental.handover=false;
+            state.recoveryClearance=90;
+            cycle(120);
+            check(!phase.diagnostics().unload,"Disabled handover");
+        }
+        {
             Computer studyC;
             auto c=normal;
             c.sustained=true;
