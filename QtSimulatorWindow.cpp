@@ -2182,6 +2182,8 @@ void QtSimulatorWindow::updateInstruments(float dt)
                 parameters.flightControlNotice=Notice::Direct;
             else if (diagnostics.flags & AirbusFBW::Alpha)
                 parameters.flightControlNotice=Notice::Alpha;
+            else if (airbus->autothrust().active() && airbus->autothrust().target>airbus->autothrust().envelopeTarget)
+                parameters.flightControlNotice=Notice::Margin;
             else if (diagnostics.unload>.001)
                 parameters.flightControlNotice=Notice::Unload;
             else if (diagnostics.phase!=AirbusFBW::Phase::Flight)

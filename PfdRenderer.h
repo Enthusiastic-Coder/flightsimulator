@@ -35,7 +35,7 @@ struct PfdParameters
     IlsGuidance ils;
     FlightDirectorIndication flightDirector;
     std::optional<SpeedTapeEnvelope> speedEnvelope;
-    enum class FlightControlNotice { None, Direct, Normal, Alpha, AlphaAvailable, Overspeed, Limited, Unload };
+    enum class FlightControlNotice { None, Direct, Normal, Alpha, AlphaAvailable, Overspeed, Limited, Margin, Unload };
     std::array<QString,15> modes;
     int thrustTargetKnots=0;
     FlightControlNotice flightControlNotice = FlightControlNotice::None;

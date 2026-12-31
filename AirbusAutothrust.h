@@ -17,6 +17,8 @@ struct Sample
     std::optional<double> pathSpeed;
     double pathBound=24; // selected V/S magnitude or altitude-loop bound, m/s
     const char* invalidReason=nullptr;
+    bool recovery=false;
+    double unload=0;
     const char* inhibition() const
     {
         if (!std::isfinite(pathBound) || pathBound<0 || !std::isfinite(tas) || !std::isfinite(climb) || (pathSpeed && !std::isfinite(*pathSpeed))) return "Invalid velocity";
@@ -45,6 +47,8 @@ struct Diagnostic
     const char* reason="Off";
     double pilot=0, request=0, command=0, selected=0, target=0, reference=0;
     double acceleration=0, integral=0, kinetic=0, potential=0, power=0;
+    double floorSeconds=0, envelopeTarget=0, extraMargin=0, stableTime=0, damping=0;
+    bool marginHold=false;
     double maxSeconds=0, idleSeconds=0, relief=0, filteredCas=0;
     double turbulenceWeight=0, roughness=0, feedbackWeight=1;
     bool anticipatory=false, releasing=false, pressureBound=false;
@@ -124,6 +128,18 @@ public:
             if (floor) d.target=std::clamp(*floor,bounded,s.vmax);
         }
         d.pressureBound=d.target>bounded;
+        d.envelopeTarget=d.target;
+        if (s.recovery && !useMach && wide)
+        {
+            if (s.cas<s.vls-1. && s.unload>.001 && !d.extraMargin) d.marginHold=true;
+            d.floorSeconds=d.marginHold ? d.floorSeconds+dt : 0.;
+            d.stableTime=d.marginHold && s.cas>s.vls+2 && s.unload<.001 ? d.stableTime+dt : 0.;
+            if (d.stableTime>=20 || d.floorSeconds>=60 || bounded>=s.vls+6) d.marginHold=false;
+            const double requested=d.marginHold ? 3. : 0.;
+            d.extraMargin+=std::clamp(requested-d.extraMargin,-.15*dt,.6*dt);
+            d.target=std::clamp(s.vls+d.extraMargin,d.target,s.vmax);
+        }
+        else { d.marginHold=false; d.stableTime=d.extraMargin=0; }
         d.constrained=d.target!=raw;
         d.kinetic=.5*s.groundSquared;
         d.potential=9.80665*s.height;
@@ -131,6 +147,7 @@ public:
         d.power=first ? 0 : (energy-lastEnergy)/dt;
         lastEnergy=energy;
         d.reason=d.pressureBound ? "AP pressure reserve" : d.constrained ? "Target bounded by VLS / VMAX" : "Tracking";
+        if (d.target>d.envelopeTarget) d.reason="Temporary recovery margin";
         if (first)
         {
             d.filteredCas=lastCas=d.reference=s.cas;
@@ -181,6 +198,11 @@ public:
         // Account for at most 1.5 m/s of pending loss during spool-up.
         // Use proportional feedback only. No change to the tracked target.
         double feedback=gain*(quiet*(kp*error-kd*d.acceleration)+climbTerm);
+        if (s.recovery && !wide && s.cas<s.vls+12.)
+            d.damping+=std::clamp((s.unload>.001 ? 1. : 0.)-d.damping,-dt/60.,dt/2.);
+        else d.damping=0;
+        if (d.damping>0)
+            feedback-=d.damping*gain*std::clamp(.8*d.acceleration,-.25,.25);
         if (exposure>0) feedback+=gain*kp*exposure*std::clamp(-3*d.acceleration,0.,1.5);
         if (options.inducedEstimate>0 && std::isfinite(s.bankDegrees))
         {

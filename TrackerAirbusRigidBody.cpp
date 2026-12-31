@@ -328,7 +328,8 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         _trimClearanceSampleIn=0;
     }
     _fbwSettings=settings;
-    if (settings.sustained) _fbwSettings.recovery=false;
+    if (settings.handover) _fbwSettings.sustained=false;
+    if (settings.handover || settings.sustained) _fbwSettings.recovery=false;
 }
 
 void TrackerAirbusRigidBody::readFlightControlPreferences()
@@ -575,6 +576,15 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         a.vls=vls; a.vmax=s.vmax; a.height=altitude;
         HeightData terrain;
         a.clearance=_flightWorld->getHeightFromPosition(getGPSLocation(),terrain) ? terrain.Height() : -1;
+        s.recoveryClearance=a.clearance;
+        if (_fbwSettings.handover)
+        {
+            s.verticalSpeed=QVRotate(~getQGps(),velocity()).y;
+            s.goAround=getPower(0)>=85;
+            const auto& last=_fbw.diagnostics();
+            a.recovery=!guidance && last.energyEligible && s.loadMeasured && a.valid && _fbwSettings.alpha;
+            a.unload=last.unload;
+        }
         for (int i=0;i<engineCountAT();++i)
         {
             const auto engine=thrustEngine(i);

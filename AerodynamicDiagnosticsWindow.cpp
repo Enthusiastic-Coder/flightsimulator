@@ -3097,7 +3097,8 @@ constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
     &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
     nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare,
-    &AirbusFBW::Settings::independentAilerons,&AirbusFBW::Settings::recovery,&AirbusFBW::Settings::sustained
+    &AirbusFBW::Settings::independentAilerons,&AirbusFBW::Settings::recovery,&AirbusFBW::Settings::sustained,
+    &AirbusFBW::Settings::handover
 };
 }
 
@@ -3256,7 +3257,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
         tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
-        tr("Landing flare mode"),tr("Independent aileron scheduling"),tr("Stage 4B alpha recovery"),tr("Stage 4C energy unloading")};
+        tr("Landing flare mode"),tr("Independent aileron scheduling"),tr("Stage 4B alpha recovery"),tr("Stage 4C energy unloading"),tr("Stage 4D handover (experimental)")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -3274,9 +3275,10 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
             {
                 auto settings=aircraft->flightControlSettings();
                 settings.*flightControlOptions[i]=enabled;
-                if (enabled && (i==10 || i==11))
+                if (enabled && i>=10)
+                for (int other=10;other<int(std::size(_fbwOptions));++other)
                 {
-                    const int other=i==10 ? 11 : 10;
+                    if (i==other) continue;
                     settings.*flightControlOptions[other]=false;
                     const QSignalBlocker block(_fbwOptions[other]);
                     _fbwOptions[other]->setChecked(false);
@@ -3304,8 +3306,10 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _aileronAllocation->setMinimumHeight(_aileronAllocation->horizontalHeader()->sizeHint().height()+
         6*_aileronAllocation->verticalHeader()->defaultSectionSize()+4);
     root->addWidget(_aileronAllocation);
+    _fbwOptions[12]->setObjectName("handover4D");
+    _fbwOptions[12]->setToolTip(tr("Experimental flight-phase lockout. Clear all recovery options for Stage 4."));
     _fbwOptions[11]->setObjectName("energyRecovery4C");
-    _fbwOptions[11]->setToolTip(tr("Experimental manual Normal Law unloading. Both recovery switches off selects Stage 4."));
+    _fbwOptions[11]->setToolTip(tr("Experimental manual Normal Law unloading. All recovery switches off selects Stage 4."));
     _fbwOptions[10]->setObjectName("alphaRecovery4B");
     _fbwOptions[7]->setToolTip(tr("Normal Law only. Manual pitch trim takes priority. "
         "Switch automatic trim off and on to re-arm it after manual trim."));
@@ -3574,11 +3578,27 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         (d.rateAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Rate limit") :
         (d.flags & AirbusFBW::Alpha) ? tr("Alpha limiting") : tr("Monitoring");
     const auto& engine=aircraft->thrustSample();
-    const auto mode=settings.sustained ? "4C" : settings.recovery ? "4B" : "4";
+    if (settings.handover)
+    {
+        const auto& at=aircraft->autothrust();
+        const auto reason=s.wow ? tr("Loaded") : d.contactLock ? tr("Rebound inhibited") :
+            d.flare.holdTrim ? tr("Flare hold") : s.recoveryClearance<=45 ? tr("Low or unknown clearance") :
+            aircraft->autopilot().active() ? tr("AP guidance") : !d.energyEligible ? tr("Law or data unavailable") :
+            d.clearTime>=2 ? tr("Climb re-entry") : tr("Airborne eligible");
+        rows<<tr("4D %1 · contact latch %2 · clear %3 s · authority %4")
+            .arg(reason,d.contactLock ? tr("ON") : tr("OFF"),number(d.clearTime),number(d.authority))
+            <<tr("Pilot %1 · protected %2 · measured %3 · filtered %4 g")
+            .arg(number(d.requestedNz),number(d.protectedNz),number(s.nz),number(d.nzFiltered));
+        if (at.active())
+            rows<<tr("Selected %1 · bounded %2 kt · temporary floor %3 · effective %4 kt · reversals %5")
+              .arg(number(at.selected,3),number(at.envelopeTarget),at.extraMargin>0 ? number(s.vls+at.extraMargin) : tr("off"),
+                   number(at.target)).arg(at.reversals);
+    }
+    const auto mode=settings.handover ? "4D" : settings.sustained ? "4C" : settings.recovery ? "4B" : "4";
     rows<<tr("Stage %1 longitudinal protection · %2").arg(mode,recoveryState)
         <<tr("Energy unloading %1 g · %2 · pitch rate %3 deg/s")
             .arg(number(d.unload,3),d.unload>.001 ? tr("Climbing near VLS") :
-              !settings.sustained ? tr("4C off") : aircraft->autopilot().active() ? tr("AP guidance") :
+              !settings.sustained && !settings.handover ? tr("Energy unloading off") : aircraft->autopilot().active() ? tr("AP guidance") :
               !d.energyEligible ? tr("Inhibited") : tr("Margin or climb released"),number(s.pitchRate))
         <<tr("Margin %1 kt · q %2 Pa · thrust %3 / %4 kN · elevator target %5 deg")
             .arg(s.vls>0 ? number(s.cas-s.vls) : unavailable,number(s.qbar),number(engine.thrust/1000),

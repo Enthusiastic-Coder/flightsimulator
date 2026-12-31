@@ -20,6 +20,7 @@ struct Settings
     bool independentAilerons=false;
     bool recovery=false;
     bool sustained=false;
+    bool handover=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -39,7 +40,7 @@ struct State
     double pitchRate=0, rollRate=0, yawRate=0;
     double nz=1, lateralG=0, mass=0, pitchInertia=0, rollInertia=0, yawInertia=0;
     double flap=0, slat=0, stabiliser=0;
-    double vls=0;
+    double vls=0, recoveryClearance=-1;
     double alphaProt=0, alphaMax=0, vmax=0;
     bool wow=false, gearOut=false, envelope=false, alphaEnvelope=false, valid=false;
     Axes actual;
@@ -80,7 +81,8 @@ struct Diagnostic
     AirbusFlare::Diagnostic flare;
     double normalElevatorDemand=0;
     double alphaRate=0, recovery=0, unload=0;
-    bool energyEligible=false;
+    bool energyEligible=false, contactLock=false;
+    double clearTime=0, authority=0;
 };
 
 inline double approach(double value,double target,double step)
@@ -181,6 +183,18 @@ public:
         _d.flare=_flare.update(dt,{settings.flare,available,s.flareLandingConfiguration,s.wow,s.goAround,
             s.flareClearance,s.verticalSpeed,s.pitch,s.pitchRate,pilot.pitch,direct.pitch,_d.command.pitch,s.groundSpeed},
             flareOverride ? *flareOverride : p.flare);
+        // Latch on the first resolved load, before Normal Law's contact debounce.
+        // Losing contact or leaving flare alone cannot establish a go-around.
+        if (s.wow) _d.contactLock=true;
+        const bool clear=available && s.loadMeasured && !s.wow && !_d.flare.holdTrim &&
+            s.recoveryClearance>45 && std::isfinite(s.recoveryClearance);
+        if (_d.contactLock)
+        {
+            const bool departing=clear && s.verticalSpeed>1 && (s.goAround || s.recoveryClearance>120);
+            _d.clearTime=departing ? _d.clearTime+dt : 0.;
+            if (_d.clearTime>=2.) _d.contactLock=false;
+        }
+        _d.authority=clear && !_d.contactLock ? std::min(1.,_d.authority+dt) : 0.;
         if (_d.blend==0 || !available)
         {
             _risk=0;
@@ -243,7 +257,7 @@ public:
         }
         // Blend in only below the existing AP pressure boundary. A short
         // high-q gust must retain the accepted Normal Law response.
-        const double recoveryWeight=!settings.sustained && settings.recovery && alphaWeight>0. && _d.loadMeasured
+        const double recoveryWeight=!settings.handover && !settings.sustained && settings.recovery && alphaWeight>0. && _d.loadMeasured
             ? 1.-ramp(s.qbar,1700.,1800.) : 0.;
         if (alphaWeight>0)
         {
@@ -265,7 +279,7 @@ public:
         }
         // Manual Normal Law only. Limit the load request while positive
         // air-relative climb consumes a small speed margin. No path target.
-        _d.energyEligible=settings.sustained && !guidance && alphaAvailable && _d.loadMeasured &&
+        _d.energyEligible=(settings.handover ? _d.authority>0 : settings.sustained) && !guidance && alphaAvailable && _d.loadMeasured &&
             s.envelope && s.vls>0 && std::isfinite(s.vls) && std::isfinite(s.cas) &&
             std::isfinite(s.alpha) && !_d.flare.holdTrim && _d.phase==Phase::Flight;
         if (_d.energyEligible)
@@ -283,6 +297,8 @@ public:
             }
             else
                 _d.unload=(1-ramp(margin,0.,10.))*std::min(.2,1.6*climb);
+            if (settings.handover)
+                _d.unload*=_d.authority*ramp(s.recoveryClearance,45.,65.);
             if (_d.unload>0)
                 ceiling=std::min(ceiling,bankComp-_d.unload);
         }
