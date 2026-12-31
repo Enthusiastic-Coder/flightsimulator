@@ -213,6 +213,17 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             for (auto field:{"spring","damper","stop","long_N","side_N","patch_x","patch_y","patch_z","gap"})
                 header+=QString(",%1_%2").arg(QString::fromStdString(name),field);
     }
+    QFile contacts(raw.filePath(id+"_Leaves.csv"));
+    QTextStream stream(&contacts);
+    if (test.audit && StructuralContact::study!=StructuralContact::Study::Off)
+    {
+        if (!contacts.open(QIODevice::WriteOnly|QIODevice::Truncate)) throw std::runtime_error("contact trace");
+        stream.setRealNumberPrecision(17);
+        stream<<"t,leaf,dt,name,mass,channel,meff,vn,rate,rest,ideal_J,gap,separator,compression,elastic,damper,strut,stop";
+        for (auto key:{"r","n","v","rot","F","M","omega","netWorld","rawWorld","limited","dL","gyro","error","springWorld","vEnd","pointWorld"})
+            for (auto axis:{"x","y","z"}) stream<<','<<key<<'_'<<axis;
+        stream<<",qw,qx,qy,qz\n";
+    }
     ForceMeasurementTrace measurement;
     if (ForceMeasurement::trace) measurement.header(header,test.audit);
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
@@ -376,6 +387,22 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             ~Scope(){ StepImpulseAudit::current=previous; }
         } scope{StepImpulseAudit::current};
         if (test.audit) StepImpulseAudit::current=&audit;
+        if (contacts.isOpen()) audit.observe=[&](const auto& b,Vector3D omega,QuarternionD q) {
+            for (auto& p:probes)
+            {
+                const auto& s=p.generator->observation();
+                if (!s.valid || (s.gap>.12 && s.force.Magnitude()<1)) continue;
+                const auto response=StructuralContact::evaluate(body.getMass(),body.inertiaMatrix(),s.arm,s.normal,s.velocity,s.rest,b.dt);
+                stream<<t<<','<<audit.branches<<','<<b.dt<<','<<p.name<<','<<body.getMass()<<','
+                    <<p.generator->spring().channelMass()<<','<<response.mass<<','<<response.speed<<','<<s.load.rate
+                    <<','<<s.rest<<','<<response.impulse<<','<<s.gap<<','<<s.separator<<','<<s.load.compression
+                    <<','<<s.load.spring<<','<<s.load.damper<<','<<s.load.strutStop<<','<<s.load.bodyStop;
+                for (auto v:{s.arm,s.normal,s.velocity,s.rotational,s.force,s.arm^s.force,omega,b.force,b.torque,
+                             b.applied,b.angularChange,b.gyro,b.error,b.spring,body.velocity(),s.pointWorld})
+                    stream<<','<<v.x<<','<<v.y<<','<<v.z;
+                stream<<','<<q.n<<','<<q.v.x<<','<<q.v.y<<','<<q.v.z<<'\n';
+            }
+        };
         if (ForceMeasurement::trace) measurement.before(airbus);
         aircraft->step(dt);
         elapsed=t+dt;

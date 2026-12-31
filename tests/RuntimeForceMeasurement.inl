@@ -11,7 +11,7 @@ auto key=[&](int k,bool down){
 auto press=[&](int k){key(k,true);key(k,false);};
 auto selected=[&]()->QString {
     auto p=sim.activeMouseJoystickProfile();
-    if (!p) return "Audi";
+    if (!p) return dynamic_cast<AudiA8RigidBody*>(sim._WorldSystem.focusedRigidBody()) ? "Audi" : "";
     switch (*p) {
     case MouseJoystickProfile::A320:return "A320";
     case MouseJoystickProfile::A380:return "A380";
@@ -20,6 +20,7 @@ auto selected=[&]()->QString {
     }
     return {};
 };
+const bool strike=recordings.contains("--strike-view") && vehicle=="A380";
 QTimer ticks;
 QElapsedTimer elapsed;
 int phase=0;
@@ -28,7 +29,7 @@ AerodynamicDiagnosticsWindow* panel=nullptr;
 QObject::connect(&ticks,&QTimer::timeout,&sim,[&]{
     if (sim.performanceSample().id<3) return;
     if (!phase) {
-        for (int i=0;i<5 && selected()!=vehicle;++i) press(Qt::Key_F);
+        for (int i=0;i<8 && selected()!=vehicle;++i) press(Qt::Key_F);
         if (selected()!=vehicle) { sim.close();return; }
         press(Qt::Key_F5);
         sim.setRunning(true);
@@ -45,7 +46,7 @@ QObject::connect(&ticks,&QTimer::timeout,&sim,[&]{
        <<','<<s.specificEnd.y/ForceMeasurement::g0<<','<<s.specificBranch.y/ForceMeasurement::g0<<'\n';
     if (phase==1 && t>3000) {
         if (vehicle=="Audi") key(Qt::Key_I,false);
-        else press(Qt::Key_F7);
+        else press(strike ? Qt::Key_F5 : Qt::Key_F7);
         sim.setRunning(true);
         ++phase;
     } else if (phase==2 && t>5200) {
@@ -53,24 +54,48 @@ QObject::connect(&ticks,&QTimer::timeout,&sim,[&]{
         sim.setRunning(false);
         ++phase;
     } else if (phase==3 && t>6200) {
-        sim.setRunning(true);
+        if (strike)
+        {
+            // Disposable, paused parking fixture. Bank onto the left pod,
+            // apply downward initial velocity and evaluate one production tick.
+            const auto q=body->getOrientation();
+            body->setWorldFrame();
+            body->setOrientation(q*MathSupport<double>::MakeQ(0.,0.,9.));
+            body->setVelocity(body->position().Unit()*-4.);
+            body->setAngularVelocity(0,0,0);
+            body->GSRigidBody::update(0.);
+            body->onForceGeneratorCheckActive();
+            body->onBeforeUpdate(1./60.);
+            body->onUpdate(1./60.);
+            body->onAfterUpdate(1./60.);
+        }
+        else sim.setRunning(true);
         press(SimulatorShortcuts::diagnostics);
         for (auto* w:QApplication::topLevelWidgets())
             if (auto* p=dynamic_cast<AerodynamicDiagnosticsWindow*>(w);p && p->isVisible()) panel=p;
         if (panel)
             for (auto* tabs:panel->findChildren<QTabWidget*>())
                 for (int i=0;i<tabs->count();++i)
-                    if (tabs->tabText(i)=="Flight Controls") tabs->setCurrentIndex(i);
+                    if (tabs->tabText(i)==(recordings.contains("--structural-live") ? "Ground Physics" : "Flight Controls")) tabs->setCurrentIndex(i);
+        if (panel && recordings.contains("--structural-live"))
+            if (auto* view=panel->findChild<QCheckBox*>("structuralView")) view->setChecked(true);
         ++phase;
     } else if (phase==4 && t>7500) {
         if (panel)
-            if (auto* label=panel->findChild<QLabel*>("forceMeasurement"))
+            if (auto* label=panel->findChild<QLabel*>(recordings.contains("--structural-live") ? "structuralStatus" : "forceMeasurement"))
                 for (auto* a:panel->findChildren<QScrollArea*>())
                     if (a->isAncestorOf(label)) a->ensureWidgetVisible(label);
         ++phase;
     } else if (phase==5 && t>8500) {
         if (panel) panel->grab().save(output.filePath("Measurement.png"));
         ok=s.valid && panel;
+        if (strike && panel)
+        {
+            auto* label=panel->findChild<QLabel*>("structuralStatus");
+            QFile detail(output.filePath("ImpactView.txt"));
+            if (label && detail.open(QIODevice::WriteOnly)) detail.write(label->text().toUtf8());
+            ok=ok && label && label->text().contains("engine_under_pod") && label->text().contains("loaded ·");
+        }
         ticks.stop();
         sim.close();
     }

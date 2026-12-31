@@ -10,9 +10,20 @@
 #include "tests/RuntimeFlowSmoke.h"
 #include <cstring>
 #include "tests/ForceMeasurementTest.inl"
+#include "tests/StructuralContactTest.inl"
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--structural-contact-test")==0)
+        return testStructuralContact();
+    if (argc==4 && !std::strcmp(argv[2],"--autothrust-contact"))
+    {
+        using namespace StructuralContact;
+        if (!std::strcmp(argv[1],"--stop-A")) study=Study::Reference;
+        if (!std::strcmp(argv[1],"--stop-C")) study=Study::Effective;
+        if (!std::strcmp(argv[1],"--stop-H")) study=Study::Relaxed;
+        if (study!=Study::Off) { --argc; argv[1]=argv[2]; argv[2]=argv[3]; argv[3]=nullptr; }
+    }
     if (argc==2 && std::strcmp(argv[1],"--force-measurement-test")==0)
         return testForceMeasurement();
     if (argc==4 && QString::fromLocal8Bit(argv[2]).startsWith("--autothrust-"))

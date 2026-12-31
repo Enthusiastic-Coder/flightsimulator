@@ -4,6 +4,8 @@
 #include "ReplayLibrary.h"
 #include "HarrierRigidBody.h"
 #include "SR22RigidBody.h"
+#include "AudiA8RigidBody.h"
+#include <QCheckBox>
 #include "TrackerAirbusRigidBody.h"
 #include "A320DynamicValidation.h"
 #include "ReplayVideoExportDialog.h"
