@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "FlightCalibration.h"
+#include "AirbusAvionics.h"
 #include "AircraftMassProperties.h"
 #include "AirProperties.h"
 #include "BA320RigidBody.h"

@@ -31,7 +31,7 @@ if (phase==0)
     return;
 }
 if (!sim._approachResets.empty()) return;
-if (age>((phase>=150 && phase<=154)?60000:20000)) { report("phase_timeout",false); next(14); return; }
+if (age>(phase==211?90000:(phase>=150 && phase<=154)?60000:20000)) { report("phase_timeout",false); next(14); return; }
 auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(body);
 if (!jet) { report("airbus",false); next(14); return; }
 auto& f11=sim.aerodynamicWindow();
@@ -46,13 +46,16 @@ auto atPress=[&](const char* id){
     if (!button || !button->isEnabled()) report(id,false);
     else button->click();
 };
+#include "RuntimeFCU.inl"
 if (phase==100)
 {
     camera(true);
     jet->setUsingMouse(false);
     auto settings=jet->flightControlSettings();
     settings.law=AirbusFBW::Law::Direct;
+    if (recordings.contains("--fcu")) settings.automaticTrim=false;
     jet->setFlightControlSettings(settings);
+    if (recordings.contains("--fcu")) { next(200);return; }
     f11.showAndActivate();
     for (auto* tabs:f11.findChildren<QTabWidget*>())
         for (int i=0;i<tabs->count();++i)
@@ -106,6 +109,7 @@ else if (phase==131)
 }
 else if (phase==132 && age>=1100)
 {
+    if (recordings.contains("--fd-bench")) jet->setDirector(true);
     if (variant%5 && !(atTest && variant%5==3)) jet->requestAutopilot();
     next(133);
 }
@@ -129,6 +133,37 @@ else if (phase==135 && age>=3000)
 }
 else if (phase==136 && (!sim.performanceCapture().captureGpuPending() || age>1800))
 {
+    QFile samples(output.filePath(QString("Strip_%1.csv").arg(variant)));
+    if (samples.open(QIODevice::WriteOnly|QIODevice::Text)) {
+        QTextStream io(&samples);
+        io<<"snapshot_ns,fcu_ns,paint_ns,allocation\n";
+        for (const auto& f:sim._fcuTimings) io<<f.snapshot<<','<<f.draw<<','<<f.repaint<<','<<int(f.allocated)<<'\n';
+        sim._fcuTimings.clear();
+    }
+    if (variant==4 && recordings.contains("--fd-bench")) {
+        // Matched CPU raster samples without swap, upload or changing scene.
+        QImage image(1024,1024,QImage::Format_RGBA8888_Premultiplied);
+        auto p=sim._pfdParameters;
+        AirbusFCU::present(p,*jet);
+        QFile timing(output.filePath("PfdRaster.csv"));
+        if (timing.open(QIODevice::WriteOnly|QIODevice::Text)) {
+            QTextStream log(&timing);
+            log<<"iteration,mode,ns\n";
+            for (int k=0;k<64;k++) for(int i=0;i<3;i++) {
+                const int group=(i+k)%3;
+                auto input=p;
+                if (group<2) input.flightDirector={};
+                if (!group) input.modes={};
+                QElapsedTimer timer;
+                timer.start();
+                QPainter raster(&image);
+                PfdRenderer::render(raster,QRectF(image.rect()),input);
+                raster.end();
+                const auto ns=timer.nsecsElapsed();
+                if(k>=4) log<<k<<','<<group<<','<<ns<<'\n';
+            }
+        }
+    }
     const char* modes[]={"Manual","Stage1","Lateral","Vertical","Combined"};
     const auto& ap=jet->autopilot();
     if (atTest) { modes[2]="Stage2"; modes[3]="Alone"; }
@@ -141,7 +176,7 @@ else if (phase==136 && (!sim.performanceCapture().captureGpuPending() || age>180
     const auto path=output.filePath(QString("Matched_%1_%2.csv").arg(modes[variant%5]).arg(variant/5));
     const bool saved=FramePerformance::saveCapture(frames,path,error);
     report(modes[variant%5],saved && frames.size()>5 && selected);
-    next(++variant<15 ? 130 : 14);
+    next(++variant<(recordings.contains("--fd-bench")?5:15) ? 130 : 14);
 }
 else if (phase==116 && age>1400)
 {
@@ -162,6 +197,7 @@ else if (phase==117 && age>600 && recordings.contains("--limit-screen"))
     variant=recordings.contains("--idle-screen") ? -1 : 1;
     jet->selectGuidance(AirbusAP::Vertical::Speed,variant>0 ? 27. : -16.);
     jet->selectAutothrust(false,variant>0 ? 440. : 60.);
+    jet->setDirector(true);
     sim._instrumentOverlays[0].toggle();
     next(150);
 }
@@ -405,6 +441,7 @@ else if (phase==105 && age>400)
     sim.setRunning(true);
     sim._instrumentOverlays[0].toggle();
     disconnectButton->click();
+    if (recordings.contains("--fcu")) report("FD removed",!jet->fcu.fd);
     if (atTest) report("independent_ap_disconnect",jet->autothrust().active());
     report("disconnect",!jet->autopilot().requested());
     engage->click();
@@ -464,6 +501,7 @@ else if (phase==107 && age>450)
     auto settings=jet->flightControlSettings();
     settings.law=AirbusFBW::Law::Direct;
     jet->setFlightControlSettings(settings);
+    if (recordings.contains("--fcu")) report("before law change",shot("_BeforeLawChange"));
     report("law_change",!jet->autothrust().requested() && active && !jet->autopilot().requested());
     f11.hide();
     body->setState(JSONRigidBody::STATE::NORMAL);

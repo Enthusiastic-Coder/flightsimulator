@@ -84,10 +84,14 @@ int FlightCalibration::testAutothrust()
     return 0;
 }
 
+#include "AirbusFCUTests.inl"
+
 int FlightCalibration::runAutothrust(const QString& directory,QString suite)
 {
     using L=AirbusAP::Lateral;
     using V=AirbusAP::Vertical;
+    if (suite=="fcu-check") return checkFcu();
+    const bool cockpit=suite=="fcu";
     const bool probe=suite=="probe", perf=suite=="perf";
     const bool devices=suite=="devices";
     const bool bankTest=suite=="bank";
@@ -96,12 +100,19 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     const bool authority=suite=="authority";
     const bool baseline=authority || suite=="original", refined=suite=="refined", combined=extended || suite=="energy";
     const bool study=bankTest || baseline || refined || combined || suite=="diagnose";
-    if (!study && !devices && !probe && !perf && suite!="phases" && suite!="matrix") return 19;
+    if (!cockpit && !study && !devices && !probe && !perf && suite!="phases" && suite!="matrix") return 19;
     try
     {
         QDir out(directory);
         if (!QDir().mkpath(out.filePath("Telemetry"))) return 20;
         QDir raw(out.filePath("Telemetry"));
+        std::unique_ptr<ValidationTable> cues;
+        if (cockpit) {
+            cues=std::make_unique<ValidationTable>(out,"Modes","case_id,time,ap,fd,at,vertical,lateral,armed,vertical_limit,thrust_limit,bank_bar,pitch_bar,bank_request,delta_nz,reason");
+            ValidationTable checks(out,"FCUControlTests","type,test,status");
+            if (checkFcu(&checks)) return 23;
+            checks.finish();
+        }
         if (robust)
         {
             ValidationTable boundary(out,"Boundary","mach,valid,alphaProt_deg,alphaMax_deg");
@@ -336,6 +347,10 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     };
                     flyFBWTest(raw,cases,ref,result,t,true);
                 };
+                if (cockpit) {
+                    if (i<=3) runFcuPairs(raw,cases,*cues,ref,result,i);
+                    continue;
+                }
                 if (authority)
                 {
                     if (i==2) fly("TailExtended",0,0,0,60,180);
@@ -503,6 +518,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 }
             }
         }
+        if (cues) cues->finish();
         if (moments) moments->finish();
         cases.finish(); costs.finish();
         return 0;

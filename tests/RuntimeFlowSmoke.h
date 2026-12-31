@@ -19,6 +19,10 @@
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include "AirbusAvionics.h"
+#include <QPainter>
+#include <QMouseEvent>
+#include <QWheelEvent>
 #include <QScrollArea>
 #include <QSettings>
 #include <QStandardPaths>
@@ -73,6 +77,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     int aircraft=harrierStage1 || harrierBenchmark || stage7LiveBenchmark || harrierParking ? 3 : 0;
     int phase=0, variant=0, videoIndex=0, legacy=4;
     bool passed=true, ended=false, capturing=false, draining=false;
+    QJsonObject initialPfdPlacement;
     bool harrierTouchdownSeen=false;
     QFile landingFile(output.filePath("LiveLandingTelemetry.csv"));
     QTextStream landingTrace(&landingFile);
