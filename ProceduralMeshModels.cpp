@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ProceduralMeshModels.h"
+#include "CircularSurface.h"
 #include "MeshGroupObject.h"
 #include "MipMapTerrainMeshModelCollection.h"
 #include <algorithm>
@@ -235,32 +236,13 @@ void CircularRunwayMeshModel::Build(float fHeight, float fRadius, float fWidth, 
 	int iWidthSteps = fWidth / fMaxWidth;
 	int iHeightSteps = fLength / fMaxDim;
 
-	Vector3F p(-fRadius, fHeight, 0);
-	Vector3F d(0, 0, -fMaxDim);
-	Vector3F dSide(fMaxWidth,0,0);
-	auto qForwards = MathSupport<float>::MakeQHeading(totalDeg / (iHeightSteps-1));
-
-	for (int z = 0; z < iHeightSteps; z++)
-	{
-		auto qHdg = MathSupport<float>::MakeQHeading(z*totalDeg / (iHeightSteps-1));
-
-		Vector3F pSide = p;
-
-		for (int x = 0; x < iWidthSteps; x++)
-		{
-			auto qBank = MathSupport<float>::MakeQBank(fBank* (1-float(x)/ (iWidthSteps-1)));
-			Vector3F sideWaysShift = QVRotate(qHdg*qBank, dSide);
-
-			group->_meshData.addVertex( pSide );
-			group->_meshData.addNormal(0, 1, 0);
-			group->_meshData.addTexture(float(x) / (iWidthSteps - 1), float(z) / (iHeightSteps - 1) * textureRepeats);
-
-			pSide += sideWaysShift;
-		}
-
-		d = QVRotate(qForwards, d);
-		p += d;
-	}
+    const auto points=CircularSurface::vertices(fHeight,fRadius,fMaxDim,fBank,iHeightSteps,iWidthSteps);
+    for (int z=0;z<iHeightSteps;++z)
+        for (int x=0;x<iWidthSteps;++x) {
+            group->_meshData.addVertex(points[z*iWidthSteps+x]);
+            group->_meshData.addNormal(0,1,0);
+            group->_meshData.addTexture(float(x)/(iWidthSteps-1),float(z)/(iHeightSteps-1)*textureRepeats);
+        }
 
 	QuadPlaneBoundaryT boundary;
 

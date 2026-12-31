@@ -4184,6 +4184,7 @@ void QtSimulatorWindow::processInputsForCamera()
 
 void QtSimulatorWindow::saveSettings()
 {
+    if (QCoreApplication::arguments().contains("--circle")) return;
     const auto filename = QStringLiteral("lastpos.json");
     QJsonObject mouseProfiles;
     for (std::size_t i = 0; i < _mouseJoystickProfiles.size(); ++i)
@@ -4245,6 +4246,7 @@ void QtSimulatorWindow::saveSettings()
 
 QJsonObject QtSimulatorWindow::readSettings()
 {
+    if (QCoreApplication::arguments().contains("--circle")) return {};
     const auto filename = QStringLiteral("lastpos.json");
     QFile file(filename);
     if (!file.open(QIODevice::ReadOnly))

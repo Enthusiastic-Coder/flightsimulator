@@ -3,6 +3,7 @@
 #include "CircularRunwayRigidBody.h"
 #include "MeshModel.h"
 #include "ProceduralMeshModels.h"
+#include "CircularSurface.h"
 
 
 CircularRunwayRigidBody::CircularRunwayRigidBody(std::string name) :
@@ -22,23 +23,14 @@ bool CircularRunwayRigidBody::getHeightFromPosition(const GPSLocation & position
 	if (mesh == nullptr)
 		return false;
 
-	const auto& boundary = mesh->getBoundary();
-
-	Vector3F offsetPos = getGPSLocation().offSetTo(position);
-
-	const auto& box = mesh->getBoundingBox();
-
-	if (box.PointIsContained(offsetPos))
-	{
-		for (size_t i = 0; i < boundary.size(); ++i)
-		{
-			if (boundary[i].PointIsContained(offsetPos))
-			{
-				heightData.setData(offsetPos, boundary[i].getPlane());
-				return true;
-			}
-		}
-	}
-
-	return false;
+    const auto origin=getGPSLocation();
+    const auto q=origin.makeQOrientation();
+    const auto p=QVRotate(~q,position.position()-origin.position());
+    if (std::abs(p.x)>1900 || std::abs(p.z)>1900 || std::hypot(p.x,p.z)<1400)
+        return false;
+    CircularSurface::Hit hit;
+    if (!CircularSurface::query(mesh->getBoundary(),p,hit)) return false;
+    const auto n=QVRotate(~position.makeQOrientation(),QVRotate(q,hit.normal));
+    heightData.setData(float(hit.gap),CircularSurface::contactFrame(n));
+    return true;
 }

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "StructuralContact.h"
+#include "CircularTelemetry.h"
 #include <QPainter>
 #include "AeroFlowPanel.h"
 #include "A320CalibrationPanel.h"
@@ -2914,6 +2915,102 @@ bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
 void AerodynamicDiagnosticsWindow::buildGroundPhysics()
 {
     auto* root=page(_tabs,tr("Ground Physics"));
+    {
+        auto* controls=new QGridLayout;
+        root->addLayout(controls);
+        auto* vehicle=new QComboBox;
+        vehicle->addItems({"Audi","SR22","A320","A380","Harrier"});
+        auto* lane=new QComboBox;
+        lane->addItems({tr("Centre"),tr("Inner"),tr("Outer")});
+        auto* direction=new QComboBox;
+        direction->addItems({tr("Clockwise"),tr("Counter-clockwise")});
+        auto* speed=new QDoubleSpinBox;
+        speed->setRange(0,80);
+        speed->setSuffix(" m/s");
+        controls->addWidget(new QLabel(tr("Circular runway · isolated Heathrow session")),0,0,1,4);
+        controls->addWidget(vehicle,1,0); controls->addWidget(lane,1,1);
+        controls->addWidget(direction,1,2); controls->addWidget(speed,1,3);
+        auto* launch=new QPushButton(tr("Place / reset in new window"));
+        auto* validate=new QPushButton(tr("Run vehicle + export CSV"));
+        auto* analytical=new QPushButton(tr("Test surface + tyres"));
+        controls->addWidget(launch,2,0,1,2);controls->addWidget(validate,2,2);controls->addWidget(analytical,2,3);
+        auto* result=new QLabel(tr("Close the test window to return. Leave the original session paused to preserve its position."));
+        result->setWordWrap(true);
+        result->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        root->addWidget(result);
+        auto* batch=new QPushButton(tr("Validate all five + ZIP"));
+        controls->addWidget(batch,4,0,1,2);
+        auto* surface=new QComboBox;
+        surface->addItems({tr("Authored grip"),tr("Half grip · test window")});
+        controls->addWidget(surface,4,2,1,2);
+        connect(batch,&QPushButton::clicked,this,[=]{
+            const auto dir=QDir(_directory).absoluteFilePath("RingBatch_"+QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss_zzz"));
+            if(!QDir().mkpath(dir)){result->setText(tr("Cannot create folder."));return;}
+            auto* job=new QProcess(this);
+            auto* group=new QTimer(job);
+            group->setSingleShot(true);
+            batch->setEnabled(false);
+            connect(job,&QProcess::errorOccurred,result,[=](QProcess::ProcessError){
+                result->setText(tr("Run failed · %1 · CSV folder %2").arg(job->errorString(),dir));
+                batch->setEnabled(true);job->deleteLater();
+            });
+            connect(job,&QProcess::finished,result,[=](int code,QProcess::ExitStatus exit){
+                if(code!=0 || exit!=QProcess::NormalExit){
+                    batch->setEnabled(true);result->setText(tr("Incomplete · %1").arg(dir));job->deleteLater();
+                } else group->start(0);
+            });
+            connect(group,&QTimer::timeout,this,[=,i=0]()mutable{
+                if(i<vehicle->count()){
+                    auto id=vehicle->itemText(i++);
+                    result->setText(tr("Running full matrix · %1 · %2").arg(id,dir));
+                    job->setStandardErrorFile(dir+"/"+id+".log");
+                    job->start(QCoreApplication::applicationFilePath(),QStringList{"--runtime-flow-test",dir+"/"+id,"--circle",id,"--heathrow","--circle-run"});
+                } else if(i++==vehicle->count()){
+                    job->setWorkingDirectory(dir);
+                    job->setStandardErrorFile(QProcess::nullDevice());
+                    job->start("tar",QStringList{"-a","-cf",dir+".zip","."});
+                } else {
+                    batch->setEnabled(true);result->setText(tr("Batch archive · %1.zip").arg(dir));job->deleteLater();
+                }
+            });
+            group->start(0);
+        });
+        auto start=[=](bool interactive,bool test) {
+            auto dir=QDir(_directory).absoluteFilePath("Ring_"+QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss_zzz"));
+            if(!QDir().mkpath(dir)) {result->setText(tr("Cannot create output folder."));return;}
+            QStringList args{"--runtime-flow-test",dir,"--circle",vehicle->currentText(),"--lane",
+                QString::number(lane->currentIndex()==0?6:lane->currentIndex()==1?10:2),"--speed",QString::number(speed->value())};
+            if(direction->currentIndex())args<<"--reverse";
+            if(interactive)args<<"--manual";
+            if(interactive && surface->currentIndex())args<<"--wet";
+            if(test)args=QStringList{"--circular-test"};
+            auto* job=new QProcess(this);
+            if(test)job->setStandardOutputFile(dir+"/Surface.csv");
+            job->setStandardErrorFile(dir+"/Run.log");
+            result->setText(tr("Running in %1").arg(dir));
+            connect(job,&QProcess::finished,result,[=](int code,QProcess::ExitStatus exit){
+                result->setText((exit==QProcess::NormalExit && !code?tr("Finished · "):tr("Failed · "))+dir);
+                job->deleteLater();
+            });
+            connect(job,&QProcess::errorOccurred,result,[=](QProcess::ProcessError){
+                result->setText(job->errorString());
+            });
+            job->start(QCoreApplication::applicationFilePath(),args);
+        };
+        connect(launch,&QPushButton::clicked,this,[start]{start(true,false);});
+        connect(validate,&QPushButton::clicked,this,[start]{start(false,false);});
+        connect(analytical,&QPushButton::clicked,this,[start]{start(false,true);});
+        auto* view=new QCheckBox(tr("Live wheel vectors · body front view"));
+        view->setObjectName("circleView");
+        auto* scale=new QDoubleSpinBox;
+        scale->setRange(.1,5);scale->setValue(1);scale->setSuffix(" ×");scale->setObjectName("circleScale");
+        controls->addWidget(view,3,0,1,3);controls->addWidget(scale,3,3);
+        auto* text=new QLabel;
+        text->setObjectName("circleText");text->setWordWrap(true);
+        auto* diagram=new QLabel;
+        diagram->setObjectName("circleDiagram");
+        root->addWidget(text);root->addWidget(diagram);
+    }
     _groundStatus=new QLabel;
     _groundStatus->setWordWrap(true);
     root->addWidget(_groundStatus);
@@ -3006,6 +3103,68 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
     const bool replay=body && body->getState()==JSONRigidBody::STATE::PLAYBACK;
     auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(body);
     auto* harrier=dynamic_cast<HarrierJSONRigidBody*>(body);
+    if (auto* view=findChild<QCheckBox*>("circleView")) {
+        auto* text=findChild<QLabel*>("circleText");
+        auto* diagram=findChild<QLabel*>("circleDiagram");
+        const bool show=view->isChecked();
+        text->setVisible(show);diagram->setVisible(show);
+        if(show && (!body || replay || !body->forceSample().valid)) {
+            text->setText(tr("Wheel vectors unavailable · live integration required"));
+            diagram->clear();
+        } else if(show) {
+            using namespace CircularSurface;
+            const Reading s(*body);
+            auto target=radius(start(6));
+            const auto& sample=body->forceSample();
+            QStringList rows;
+            rows<<tr("Speed %1 m/s · yaw %2 rad/s · last branch torque limiter %3")
+                .arg(s.speed,0,'f',2).arg(body->angularVelocity().y,0,'f',3)
+                .arg((sample.body.moment-sample.appliedMoment).Magnitude()>1?"ON":"off");
+            if(s.r>1570 && s.r<1740)
+                rows<<tr("Radius %1 m · centre %2 m · Δ %3 m · inward %4 vs ideal %5 m/s²")
+                    .arg(s.r,0,'f',2).arg(target,0,'f',2).arg(s.r-target,0,'f',2)
+                    .arg(s.accel,0,'f',2).arg(s.speed*s.speed/s.r,0,'f',2);
+            const auto scale=findChild<QDoubleSpinBox*>("circleScale")->value();
+            QPixmap pix(510,130);pix.fill(QColor("#142636"));
+            QPainter pen(&pix);
+            pen.setPen(Qt::white);
+            pen.drawText(6,15,tr("Per wheel XY · normal green · tyre amber · total white · %1 px/weight").arg(120*scale));
+            int count=0;
+            for(auto& [id,g]:body->forceGeneratorMap()){
+                auto* w=dynamic_cast<SpringForceGenerator*>(g);
+                if(!w)continue;
+                auto& spring=w->spring();
+                if(!spring.hasWheels()&&!spring.usesAircraftWheelContact()){
+                    if(w->observation().valid && w->observation().force.Magnitude()>.01)
+                        rows<<tr("Structural load · %1").arg(QString::fromStdString(id));
+                    continue;
+                }
+                Wheel x(*body,spring);
+                auto name=QString::fromStdString(id);
+                auto normal=QVRotate(spring.getHeightData().qNormal().toDouble(),Vector3D(0,1,0));
+                if(!count && s.r>1570 && s.r<1740){
+                    const double bank=std::acos(std::clamp(normal.y,0.,1.));
+                    rows<<tr("First surface tilt %1° · ideal bank speed %2 m/s · normal %3 / %4 / %5")
+                        .arg(RadiansToDegrees(bank),0,'f',2).arg(std::sqrt(9.80665*s.r*std::tan(bank)),0,'f',1)
+                        .arg(normal.x,0,'f',3).arg(normal.y,0,'f',3).arg(normal.z,0,'f',3);
+                }
+                rows<<tr("%1 · %2 N · %3 mm · slip Δ %4 / side %5 m/s · grip %6 of %7 N · steer %8°")
+                    .arg(name).arg(x.load,0,'f',0).arg(x.compression*1000,0,'f',0).arg(x.spin-x.vz,0,'f',2)
+                    .arg(x.vx,0,'f',2).arg(x.grip<0?"—":QString::number(x.grip,'f',2))
+                    .arg(x.capacity,0,'f',0).arg(spring.getSteeringAngle(),0,'f',1);
+                const QPointF base(48+count++*98,101);
+                pen.setPen(Qt::lightGray);pen.drawText(base+QPointF(-38,19),name.left(12));
+                auto line=[&](Vector3D f,QColor colour,int width){
+                    pen.setPen(QPen(colour,width));
+                    pen.drawLine(base,base+QPointF(f.x,-f.y)*(120*scale/(body->getMass()*9.80665)));
+                };
+                line(x.n*x.load,Qt::green,5);
+                line(x.f-x.n*x.load,QColor("#ffae35"),3);
+                line(x.f,x.grip>1.001?Qt::red:Qt::white,1);
+            }
+            pen.end();diagram->setPixmap(pix);text->setText(rows.join('\n'));
+        }
+    }
     const bool inspect=_structuralView->isChecked();
     _structuralStatus->setVisible(inspect);
     _structuralMap->setVisible(inspect);
