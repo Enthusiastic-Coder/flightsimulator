@@ -9,9 +9,24 @@
 #include "tests/RuntimeAtmosphereSmoke.h"
 #include "tests/RuntimeFlowSmoke.h"
 #include <cstring>
+#include "tests/ForceMeasurementTest.inl"
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && std::strcmp(argv[1],"--force-measurement-test")==0)
+        return testForceMeasurement();
+    if (argc==4 && QString::fromLocal8Bit(argv[2]).startsWith("--autothrust-"))
+    {
+        using namespace ForceMeasurement;
+        const auto mode=QString::fromLocal8Bit(argv[1]);
+        if (mode=="--measure-branch") comparison=Feedback::Branch;
+        else if (mode=="--measure-end") comparison=Feedback::IntervalEnd;
+        else if (mode=="--measure-start") comparison=Feedback::IntervalStart;
+        else if (mode!="--measure-legacy") return 19;
+        trace=true;
+        argv[1]=argv[2]; argv[2]=argv[3]; argv[3]=nullptr;
+        --argc;
+    }
     if (argc==2 && std::strcmp(argv[1],"--autothrust-test")==0)
         return FlightCalibration::testAutothrust();
     if (argc==3 && QString::fromLocal8Bit(argv[1]).startsWith("--autothrust-"))

@@ -191,6 +191,8 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         header+=",alpha_rate_degps,recovery_deg,before_limit_deg,down_remaining_deg,up_remaining_deg";
     if (settings.handover) header+=",unload_g,energy_eligible,contact_lock,extra_margin_kt,bounded_kt,damping";
     if (settings.sustained) header+=",unload_g,energy_eligible";
+    ForceMeasurementTrace measurement;
+    if (ForceMeasurement::trace) measurement.header(header,false);
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
@@ -334,6 +336,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             useNativeA320Pitch();
         }
         const auto started=test.stepTimes ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        if (ForceMeasurement::trace) measurement.before(tracker);
         aircraft->step(frame ? dt : 0);
         if (test.stepTimes && frame>2*test.hz)
         {
@@ -508,6 +511,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
             numbers(row,{d.unload,double(d.energyEligible),double(d.contactLock),at.extraMargin,at.envelopeTarget,at.damping});
         }
         if (test.protectionStudy==2) numbers(row,{d.unload,double(d.energyEligible)});
+        if (ForceMeasurement::trace) measurement.append(row,tracker,nullptr);
         telemetry.row(row);
     }
     telemetry.finish();

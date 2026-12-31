@@ -213,6 +213,8 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             for (auto field:{"spring","damper","stop","long_N","side_N","patch_x","patch_y","patch_z","gap"})
                 header+=QString(",%1_%2").arg(QString::fromStdString(name),field);
     }
+    ForceMeasurementTrace measurement;
+    if (ForceMeasurement::trace) measurement.header(header,test.audit);
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
     const bool fixture=test.fullRate ? test.keepFixture :
         test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
@@ -374,6 +376,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             ~Scope(){ StepImpulseAudit::current=previous; }
         } scope{StepImpulseAudit::current};
         if (test.audit) StepImpulseAudit::current=&audit;
+        if (ForceMeasurement::trace) measurement.before(airbus);
         aircraft->step(dt);
         elapsed=t+dt;
         const auto& s=aircraft->snapshot();
@@ -547,6 +550,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     numbers(row,{terms.spring,terms.damper,terms.bumpStop,w.longitudinal,w.lateral,patch.x,patch.y,patch.z,gap});
                 }
             }
+            if (ForceMeasurement::trace) measurement.append(row,airbus,test.audit ? &audit : nullptr);
             telemetry.row(row);
             ++rows;
         }

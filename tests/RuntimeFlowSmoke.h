@@ -35,6 +35,10 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
 {
     const QDir output(directory);
     if (recordings.size()<4 || !QDir().mkpath(output.absolutePath())) return 2;
+    if (recordings.contains("--measure-live"))
+    {
+#include "RuntimeForceMeasurement.inl"
+    }
     QFile file(output.filePath("VisualVerification.csv"));
     if (!file.open(QIODevice::WriteOnly|QIODevice::NewOnly|QIODevice::Text)) return 2;
     QTextStream csv(&file);

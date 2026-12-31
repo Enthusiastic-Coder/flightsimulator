@@ -233,6 +233,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                         for (int hz:{60,30,120,240})
                         for (int perturb=0;perturb<=(hz==60 ? 4 : 0);++perturb)
                         {
+                            if (ForceMeasurement::trace && (perturb || (heavy && hz!=60))) continue;
                             if (suite=="impact" && (controller!=2 || heavy || hz!=60 || perturb)) continue;
                             phase.hz=hz;
                             phase.perturb=perturb;
@@ -366,6 +367,9 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 const bool approach=i>=2;
                 auto fly=[&](QString id,double turn=0,double vs=0,double change=0,int hz=60,double seconds=90)
                 {
+                    // Limit additional high-volume measurement traces only.
+                    if (ForceMeasurement::trace && study4 && !extended4 && !stageD &&
+                        (i!=2 || (id!="TailDrop" && id!="TailDropLong"))) return;
                     FBWTest t{id};
                     id=id.section("Hz",0,0);
                     t.hz=hz;

@@ -7,6 +7,12 @@ struct StepImpulseAudit
     inline static thread_local StepImpulseAudit* current=nullptr;
     Vector3D impulse{0,0,0};
     double branchY[8]{};
+    struct Branch {
+        double dt=0;
+        Vector3D force{}, torque{}, applied{}, spring{}, angularChange{}, gyro{}, error{};
+    };
+    Branch detail[8]{};
+    Vector3D springWorld{};
     int branches=0;
     double peak=0;
 };
