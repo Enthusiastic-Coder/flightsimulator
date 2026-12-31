@@ -3223,6 +3223,13 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
                 (energy ? jet->thrustOptions.coordinate : jet->thrustOptions.smooth)=enabled;
         });
     }
+    auto* prediction=new QCheckBox(tr("AP pressure reserve + predictive relief (requires Energy-aware V/S)"));
+    prediction->setObjectName("atPredict");
+    atGrid->addWidget(prediction,4,0,1,4);
+    connect(prediction,&QCheckBox::clicked,this,[this](bool enabled) {
+        if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
+            jet->thrustOptions.robust=enabled;
+    });
     root->addWidget(_atControls);
     _atStatus=new QLabel;
     _atStatus->setWordWrap(true);
@@ -3320,12 +3327,18 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     {
         _atControls->findChild<QCheckBox*>("atEnergy")->setChecked(aircraft->thrustOptions.coordinate);
         _atControls->findChild<QCheckBox*>("atSmooth")->setChecked(aircraft->thrustOptions.smooth);
+        _atControls->findChild<QCheckBox*>("atPredict")->setChecked(aircraft->thrustOptions.robust);
         const auto& a=aircraft->autothrust();
         const auto& m=aircraft->thrustSample();
         const auto* inhibit=m.inhibition();
         QString status=tr("A/THR %1%2 · %3 · %4 · Lever %5% · Effective %6%")
             .arg(a.label(),a.limit(),a.reason,inhibit?inhibit:"Eligible")
             .arg(a.active()?a.pilot:aircraft->getPower(0),0,'f',1).arg(aircraft->getPower(0),0,'f',1);
+        const auto& sensor=aircraft->flightControlMeasurements();
+        status+=tr("\nAP/trim q %1 Pa (margin %2) · Load %3 · Alpha table %4")
+            .arg(sensor.qbar,0,'f',1).arg(sensor.qbar-1800,0,'f',1)
+            .arg(sensor.loadMeasured?"valid":"unavailable")
+            .arg(sensor.alphaEnvelope?"valid":AirbusAP::alphaReason(sensor,aircraft->engineCountAT()==4));
         if (a.active())
             status+=tr("\nSelected %1 · Target %2 kt · Error %3 kt · Accel %4 m/s² · Request %5% · I %6 pp %7"
                        "\nEnergy %8 kJ/kg · %9 W/kg · Thrust %10 / %11 kN")
@@ -3346,7 +3359,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
             if (aircraft->autopilot().active())
                 status+=tr("\nV/S selected / effective / actual %1 / %2 / %3 m/s %4")
                     .arg(path.speed,0,'f',1).arg(path.speedReference,0,'f',1).arg(m.climb,0,'f',1).arg(path.verticalReason);
-            if (air.qbar<1800) status+=tr(" · AP/trim q below 1800 Pa");
+            if (a.pressureBound) status+=tr(" · 2050 Pa reference floor");
+            status+=tr("\nRelief %1 m/s · %2 · Roughness %3 · Filter %4 · Feedback %5")
+                .arg(a.relief,0,'f',2).arg(a.releasing?"Releasing":a.anticipatory?"Anticipating":a.relief?"Limited":"Clear")
+                .arg(a.roughness,0,'f',2).arg(a.turbulenceWeight,0,'f',2).arg(a.feedbackWeight,0,'f',2);
         }
         for (int i=0;i<aircraft->engineCountAT();++i)
         {
@@ -3531,7 +3547,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
             .arg(number(d.flare.seed),number(d.flare.pilotTerm),number(d.flare.rateTerm),number(d.flare.restoringCue))
         <<tr("Elevator Normal Law / flare / combined   %1 / %2 / %3 deg")
             .arg(number(d.normalElevatorDemand),number(d.flare.target),number(d.command.pitch))
-        <<tr("Automatic trim                      %1").arg(QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)))
+        <<tr("Automatic trim                      %1").arg(trim.status!=AirbusAutoTrim::Status::AirData ? QString::fromLatin1(AirbusAutoTrim::statusName(trim.status)) :
+            !s.loadMeasured ? tr("Load unavailable") : !s.valid ? tr("Invalid motion or air data") :
+            s.qbar<1800 ? tr("Dynamic pressure below 1800 Pa") :
+            !s.alphaEnvelope ? QString::fromLatin1(AirbusAP::alphaReason(s,aircraft->engineCountAT()==4)) : tr("Flight state unavailable"))
         <<tr("THS actual L/R and target L/R       %1 / %2  |  %3 / %4 deg")
             .arg(number(actualTrim[0]),number(actualTrim[1]),number(targetL),number(targetR))
         <<tr("Elevator mean / filtered           %1 / %2 deg   THS rate %3 deg/s")

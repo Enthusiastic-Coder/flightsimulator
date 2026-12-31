@@ -12,9 +12,14 @@ struct SelectedTargets
     std::optional<double> lateralDeviationM, verticalDeviationM, localiserDots, glideslopeDots;
 };
 
-struct Configuration { double pitchGain, maxDeltaNz, transferSeconds; GuidanceParameters paths; };
+inline const char* alphaReason(const AirbusFBW::State& s,bool isWide)
+{
+    return s.mach>(isWide?.89:.82)+1e-5 || s.mach<.1-1e-5 ?
+        "Mach outside alpha table" : "Alpha envelope unavailable";
+}
+struct Configuration { double pitchGain, maxDeltaNz, transferSeconds; GuidanceParameters paths; bool wideBody=false; };
 inline constexpr Configuration a320{.075,.30,.8,narrow};
-inline constexpr Configuration a380{.055,.25,1.2,wide};
+inline constexpr Configuration a380{.055,.25,1.2,wide,true};
 struct Reference { double pitch=0, bank=0; };
 
 inline AirbusFBW::Guidance guidance(const Reference& ref,const AirbusFBW::State& s,const Configuration& c)
@@ -93,9 +98,12 @@ public:
         }
         else if (s.wow) inhibit="Loaded wheels";
         else if (!std::isfinite(clearance) || clearance<60) inhibit="Low or unavailable terrain clearance";
-        else if (!s.valid || !s.loadMeasured || !s.alphaEnvelope || !(s.qbar>=1800) || !(s.tas>=38) ||
-                 !std::isfinite(s.alpha) || !std::isfinite(s.alphaProt) || !std::isfinite(s.nz))
-            inhibit="Air or load data unavailable";
+        else if (!s.loadMeasured || !std::isfinite(s.nz)) inhibit="Load measurement unavailable";
+        else if (!s.valid || !std::isfinite(s.alpha) || !std::isfinite(s.qbar) || !std::isfinite(s.tas)) inhibit="Invalid air or motion data";
+        else if (!s.alphaEnvelope || !std::isfinite(s.alphaProt))
+            inhibit=alphaReason(s,c.wideBody);
+        else if (s.qbar<1800) inhibit="Dynamic pressure below 1800 Pa";
+        else if (s.tas<38) inhibit="TAS below 38 m/s";
         else if (law.phase!=AirbusFBW::Phase::Flight || law.flare.blend>0) inhibit="Flight law unavailable";
         else if (s.alpha>=s.alphaProt || (law.flags & (AirbusFBW::Alpha|AirbusFBW::Pitch|AirbusFBW::Bank|AirbusFBW::Load)))
             inhibit="Envelope limit";

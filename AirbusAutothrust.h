@@ -16,6 +16,7 @@ struct Sample
     double tas=0, climb=0, bankDegrees=0;
     std::optional<double> pathSpeed;
     double pathBound=24; // selected V/S magnitude or altitude-loop bound, m/s
+    const char* invalidReason=nullptr;
     const char* inhibition() const
     {
         if (!std::isfinite(pathBound) || pathBound<0 || !std::isfinite(tas) || !std::isfinite(climb) || (pathSpeed && !std::isfinite(*pathSpeed))) return "Invalid velocity";
@@ -25,7 +26,7 @@ struct Sample
         for (double v:{cas,mach,pressure,mass,available,thrust,vls,vmax,height,groundSquared,clearance})
             if (!std::isfinite(v)) return "Invalid measurement";
         if (!valid || groundSquared<0 || groundSquared>1e8 || std::abs(height)>1e6 || !(mass>0 && pressure>0 && cas>0 && mach>0 && mach<1 && vls>0 && vmax>vls))
-            return "Invalid flight data";
+            return invalidReason ? invalidReason : "Invalid flight data";
         if (available<=0 || thrust<0) return "Engine unavailable";
         return nullptr;
     }
@@ -34,6 +35,8 @@ struct Options
 {
     bool smooth=false, coordinate=false;
     double inducedEstimate=0; // Calibration-only ratio Di/W, never enabled by F11.
+    bool robust=false; // optional approach prediction and finite release
+    bool trial=false; // off-line attenuation comparison
 };
 
 struct Diagnostic
@@ -43,7 +46,8 @@ struct Diagnostic
     double pilot=0, request=0, command=0, selected=0, target=0, reference=0;
     double acceleration=0, integral=0, kinetic=0, potential=0, power=0;
     double maxSeconds=0, idleSeconds=0, relief=0, filteredCas=0;
-    double turbulenceWeight=0;
+    double turbulenceWeight=0, roughness=0, feedbackWeight=1;
+    bool anticipatory=false, releasing=false, pressureBound=false;
     int energy=0, reversals=0; // +1 deficit, -1 excess
     bool high=false, low=false, constrained=false, frozen=false;
     bool active() const { return mode==Mode::Speed || mode==Mode::Mach; }
@@ -108,14 +112,25 @@ public:
             pending=false;
         }
         const double raw=useMach ? FlightEnvelope::calibratedKnots(d.selected,s.pressure).value_or(0) : d.selected;
-        d.target=std::clamp(raw,s.vls,s.vmax);
+        const double bounded=std::clamp(raw,s.vls,s.vmax);
+        d.target=bounded;
+        // Protect a reference margin over the AP/trim pressure gate. Convert
+        // the pressure reserve with the same subsonic pitot relation as CAS.
+        // The existing 1 kt/s reference slew governs entry and withdrawal.
+        if (options.robust && options.coordinate && s.pathSpeed)
+        {
+            constexpr double reservePa=2050.;
+            const auto floor=FlightEnvelope::calibratedKnots(std::sqrt(reservePa/(.7*s.pressure)),s.pressure);
+            if (floor) d.target=std::clamp(*floor,bounded,s.vmax);
+        }
+        d.pressureBound=d.target>bounded;
         d.constrained=d.target!=raw;
         d.kinetic=.5*s.groundSquared;
         d.potential=9.80665*s.height;
         const double energy=d.kinetic+d.potential;
         d.power=first ? 0 : (energy-lastEnergy)/dt;
         lastEnergy=energy;
-        d.reason=d.constrained ? "Target bounded by VLS / VMAX" : "Tracking";
+        d.reason=d.pressureBound ? "AP pressure reserve" : d.constrained ? "Target bounded by VLS / VMAX" : "Tracking";
         if (first)
         {
             d.filteredCas=lastCas=d.reference=s.cas;
@@ -152,8 +167,21 @@ public:
         const double kp=(wide?.32:.36)*(1-.5*approach);
         const double kd=(wide?.70:.60)*(1-.35*approach);
         // Attenuate small, noisy innovations. Large sustained errors keep full gain.
-        const double quiet=1-.96*w*fraction((3.-std::abs(error))/1.8);
+        const double quiet=1-.96*w*fraction((3.-std::abs(error))/(options.trial ? 1.4 : 1.8));
+        d.roughness=roughness;
+        d.feedbackWeight=quiet;
+        // Project four seconds of deceleration at fixed density. Only the
+        // optional coordinator can spend this margin on early intervention.
+        const double margin=s.cas-s.vls;
+        const double q=.7*s.pressure*s.mach*s.mach;
+        const double ratio=1+std::clamp(4*d.acceleration/std::max(38.,s.tas),-.5,0.);
+        const double exposure=options.robust && options.coordinate && s.pathSpeed ?
+            fraction((12-margin)/5)*std::max(fraction((7+s.vls-bounded)/2)*fraction((2300-q*ratio*ratio)/200),
+                                               fraction(1+s.vls-bounded)) : 0.;
+        // Account for at most 1.5 m/s of pending loss during spool-up.
+        // Use proportional feedback only. No change to the tracked target.
         double feedback=gain*(quiet*(kp*error-kd*d.acceleration)+climbTerm);
+        if (exposure>0) feedback+=gain*kp*exposure*std::clamp(-3*d.acceleration,0.,1.5);
         if (options.inducedEstimate>0 && std::isfinite(s.bankDegrees))
         {
             const double tangent=std::tan(std::clamp(s.bankDegrees,-30.,30.)*.0174532925199433);
@@ -185,22 +213,28 @@ public:
 
         // Accumulate only against an active selected path. Positive relief
         // reduces climb. Release more slowly than the existing V/S slew.
+        d.anticipatory=d.releasing=false;
         if (!options.coordinate || !s.pathSpeed) d.relief=0;
         else
         {
-            // 20% pressure margin over the shared AP/trim eligibility gate.
-            // q = gamma/2 * static pressure * Mach^2. Near VLS alone also
-            // describes several healthy heavy-aircraft configurations.
-            const double q=.7*s.pressure*s.mach*s.mach;
             const bool falling=q<2160 && d.target<s.vls+6 && s.cas<s.vls+12 && d.acceleration<-.1 && s.climb> -3;
+            // During a level-off, waiting for falling CAS can leave less
+            // than one spool response before the climb consumes the margin.
+            const bool exposed=exposure>.25 && (s.climb< -1.5 || d.acceleration<-.10);
+            d.anticipatory=falling || exposed;
             double rate=0;
-            if (falling && d.relief<4) rate=.8;
+            if (exposed && !d.energy && d.relief<=4) rate=std::min(.8,(4-d.relief)/dt);
+            else if (falling && d.relief<4) rate=.8;
             else if (d.energy && (d.high || d.low))
                 rate=std::clamp(.12*gap,-.7,.7);
             else if ((!d.energy || d.energy*d.relief<0) && (!d.high || d.relief<0) && (!d.low || d.relief>0))
-                rate=std::clamp(-d.relief,-.18,.18);
+            {
+                d.releasing=d.relief!=0;
+                const double release=.22-.12*exposure;
+                rate=options.robust ? std::clamp(-d.relief/dt,-release,release) : std::clamp(-d.relief,-.18,.18);
+            }
             d.relief=std::clamp(d.relief+rate*dt,-std::min(s.pathBound,24.),std::min(s.pathBound,16.));
-            if (std::abs(d.relief)<.001 && !d.energy && !falling) d.relief=0;
+            if (std::abs(d.relief)<.001 && !d.energy && !d.anticipatory) d.relief=0;
         }
         if (d.high) d.reason="Maximum thrust command";
         if (d.low) d.reason="Idle thrust command";

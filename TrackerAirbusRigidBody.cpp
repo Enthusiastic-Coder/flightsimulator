@@ -508,6 +508,10 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         a={};
         a.normal=true;
         a.valid=s.valid && s.envelope && s.alphaEnvelope && (!selected || selected==this);
+        if (!a.valid)
+            a.invalidReason=!s.valid ? "Invalid air or motion data" :
+                !s.alphaEnvelope ? AirbusAP::alphaReason(s,&params==&AirbusFBW::a380) :
+                !s.envelope ? "Speed envelope unavailable" : "Aircraft changed";
         a.airborne=!s.wow && _fbw.diagnostics().phase==AirbusFBW::Phase::Flight;
         a.flare=_fbw.diagnostics().flare.holdTrim;
         a.cas=s.cas; a.mach=s.mach; a.pressure=s.pressure; a.mass=s.mass;
