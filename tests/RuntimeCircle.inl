@@ -49,6 +49,11 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     qInfo("Circular mesh origin MSL %.6f",o._height);
     const auto q=o.makeQOrientation();
     const bool car=vehicle=="Audi";
+    const bool study=recordings.contains("--tyre-study");
+    WheelLedger ledger(output);
+    if(study && !ledger.open()){sim.close();return;}
+    int variant=0;
+    double grade=0,crossGrade=0;
     auto run=[&](QString name,int hz,int lane,int direction,double speed,int seconds,bool film=false){
         GroundExperiment::Inputs input;
         input.circularGrip=name.contains("Disk");
@@ -56,6 +61,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         input.plane=name.startsWith("plane");
         input.dx=name.contains("Cross")?.08748866:0;
         input.dz=name.contains("Up")?-.08748866:name.contains("Down")?.08748866:0;
+        if(name.startsWith("planeSlope")){
+            input.dx=std::tan(DegreesToRadians(crossGrade));
+            input.dz=-std::tan(DegreesToRadians(grade));
+        }
         GroundExperiment::driver=manual?nullptr:&input;
         auto& weather=world.atmosphere();
         Atmosphere::Settings settings;
@@ -121,6 +130,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
         }
         const double dt=1./hz;
+        if(study){
+            WheelStudy::mode=static_cast<WheelStudy::Mode>(variant%6);
+            ledger.begin(name,hz,*body,wheels);
+        }
         if(film)body->startRecording();
         for(int i=0;i<hz*seconds;++i){
             const double t=i*dt;
@@ -142,7 +155,9 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             if(name=="fixed")input.accelerator=2;
             input.progressive=name=="partial" && t>=2;
             const bool braking=(name.contains("Brake")||name=="touch") && t>=2;
-            if(braking)body->applyBrakes(true);
+            // The toolbar is a switch. Reproduce the historical repeated reset
+            // separately from a single press on the identical model.
+            if(braking && (variant<6 || i==2*hz))body->applyBrakes(true);
             if(!car) {
                 // Pilot channels at the spring request interface. Preserve caster,
                 // scheduled steering, brake torque and production tyre dynamics.
@@ -173,6 +188,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                     if(force>.01)event<<name<<','<<hz<<','<<t<<",structural_Ns,"<<QString::fromStdString(id)<<','<<force*leaf.dt<<'\n';
                 }
             };
+            if(study)ledger.t=t;
             StepImpulseAudit::current=&audit;
             weather.advance(dt);
             QElapsedTimer clock;clock.start();
@@ -186,6 +202,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             Reading b(*body);
             const bool stop=!a.valid || !std::isfinite(b.r) || (!input.plane && std::abs(b.r-target)>85) || std::abs(body->getEuler().z)>65;
             if(sample || stop) {
+                if(study)ledger.publish((i+1)*dt,*body);
                 if(!sample && !car)body->clearFlowFrame();
                 const double time=(i+1)*dt;
                 cost<<name<<','<<hz<<','<<time<<','<<ns<<'\n';
@@ -224,6 +241,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
             if(stop){event<<name<<','<<hz<<','<<t<<",stop,screen,"<<b.r-target<<'\n';break;}
         }
+        WheelLedger::end();
         GroundExperiment::driver=nullptr;
         if(film) {
             body->setState(JSONRigidBody::STATE::NORMAL);
@@ -237,6 +255,39 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             std::clamp(argument("--speed","0").toDouble(),0.,80.),0);
         sim.refreshActiveCamera(true);sim.setRunning(true);ok=true;
         return;
+    }
+    if(study){
+        if(car) {
+            for(int j=0;j<12;++j){
+                variant=recordings.contains("--reverse-order")?11-j:j;
+                auto suffix=QString("_%1").arg(variant);
+                for(int hz:{30,60,120,240}) {
+                    run("fullBrake"+suffix,hz,6,1,20,variant<6?10:16);
+                    if(variant<6)run("coast"+suffix,hz,6,1,45,15);
+                }
+                if(variant<6)for(int dir:{1,-1})run((dir==1?"lapCW":"lapCCW")+suffix,60,6,dir,54,205);
+            }
+            variant=5;
+            for(int lane:{2,6,10})for(int dir:{1,-1})for(double speed:{5.,10.,20.,30.,40.,45.,50.,54.,55.59,60.,65.,70.})
+                run(QString("lapArc_%1_%2_%3").arg(lane).arg(dir).arg(speed),60,lane,dir,speed,15);
+        }
+        for(int a:{-20,-15,-10,-5,-3,-1,0,1,3,5,10,15,20})for(int axis:{0,1,2}){
+            grade=axis==1?0:a;
+            crossGrade=axis==0?0:a;
+            run(QString("planeSlope_%1_%2").arg(axis).arg(a),60,6,1,0,12);
+        }
+        for(int hz:{30,60,120,240}){
+            run("park",hz,6,1,0,22);
+            if(!car)run("fullBrake",hz,6,1,20,10);
+        }
+        run("partial",60,6,1,20,12);
+        if(!car){
+            run("touch",60,6,1,vehicle=="SR22"?32:60,18);
+            run("launch",60,6,1,0,40);
+        }
+        run("ride",60,6,1,car?50:8,6);
+        run("rideReverse",60,6,-1,car?50:8,6);
+        ok=true;sim.close();return;
     }
     if(recordings.contains("--bench")){
         for(int repeat=0;repeat<3;++repeat) {
