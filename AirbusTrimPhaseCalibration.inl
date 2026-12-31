@@ -366,7 +366,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         const double priorAGL=agl;
         const auto v0=body.velocity();
         const auto priorUp=body.toLocalFrame(body.position().Unit());
-        const auto priorForce=body.isLocalFrame()?body.getForce():body.toLocalFrame(body.getForce());
+        const auto priorForce=airbus.legacyControllerForce(); // historical comparison column
         for (auto& p:probes) p.load={};
         StepImpulseAudit audit;
         struct Scope {
@@ -521,7 +521,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 numbers(row,{sumY,data.step,data.compression,data.rate,data.spring,data.damper,data.strutStop,
                     data.bodyStop,worst ? worst->generator->Height() : 0.,point.x,point.y,point.z});
                 numbers(row,{priorUp.y,body.toLocalFrame(body.position().Unit()).y,
-                    (body.isLocalFrame()?body.getForce():body.toLocalFrame(body.getForce())).y});
+                    airbus.legacyControllerForce().y});
                 for (double sample:audit.branchY) numbers(row,{sample});
                 numbers(row,{dt,double(audit.branches),audit.peak,law.nzFiltered,double(law.energyEligible),law.unload,
                     double(law.contactLock),law.clearTime,double(m.goAround),double(m.loadMeasured),airbus.spoilerAngle(0),airbus.spoilerTarget(0)});

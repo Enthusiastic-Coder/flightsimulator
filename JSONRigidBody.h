@@ -5,6 +5,7 @@ namespace AeroFlow { struct Frame; }
 #include <QJsonObject>
 
 #include "GSRigidBody.h"
+#include "ForceMeasurement.h"
 #include "PivotObjects.h"
 #include "Hydraulics.h"
 #include "Camera.h"
@@ -86,6 +87,10 @@ public:
 		PLAYBACK
 	} _state;
 
+    const ForceMeasurement::Sample& forceSample() const { return _published; }
+    // Compatibility only. The historical controller treated body components
+    // as world numbers. Do not use for displays or new control paths.
+    Vector3D legacyControllerForce() const { return toLocalFrame(_legacyComponents); }
     void reset() override;
 
 	void setState(STATE state);
@@ -233,8 +238,10 @@ private:
     bool _bDrivingByMouse;
 	Type _typeFlags;
     bool _hasCompletedForceStep=false;
-    Vector3D _totalForceCache;
-    Vector3D _totalTorqueCache;
+    ForceMeasurement::Interval _integration;
+    ForceMeasurement::Sample _published;
+    Vector3D _legacyComponents{},_sampleGravity{};
+    const GSForceGenerator* _gravitySource=nullptr;
 	std::vector<GSForceGenerator::PivotObject*> _mesh_pivot_vector;
 	std::map<std::string,GSForceGenerator*>  _force_generator_map;
 	std::vector<GSForceGenerator*> _endList;

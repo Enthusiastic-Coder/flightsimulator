@@ -447,7 +447,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     const auto attitude=getEuler();
     auto* weather=_flightWorld->getWeather();
     const auto air = toLocalFrame(velocity()) - ambientWindBody(weather, cg());
-    const auto force=isLocalFrame() ? getForce() : toLocalFrame(getForce());
+    const auto force=legacyControllerForce();
     const auto gravityVector=toLocalFrame(position().Unit()*gravity().Magnitude());
     auto& s=_fbwMeasurements;
     s={};
@@ -483,7 +483,10 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         // Separate force validity from air data. A Direct or force-only
         // update can provide the initial load for a Normal Law engagement.
         s.loadMeasured=hasCompletedForceStep() && std::isfinite(specific.y) && std::isfinite(specific.x);
-        s.nz=s.loadMeasured ? specific.y : 1.0;
+        // Isolate longitudinal measurement migration from lateral feedback.
+        if (ForceMeasurement::comparison!=ForceMeasurement::Feedback::Legacy)
+            s.loadMeasured=s.loadMeasured && forceSample().valid;
+        s.nz=s.loadMeasured ? forceSample().normal(ForceMeasurement::comparison,specific.y) : 1.0;
         s.lateralG=s.loadMeasured ? specific.x : 0.0;
         const FlightEnvelope::State envelope{s.mass,s.mach,s.pressure,density,sound,s.alpha,
             configuration.lever,configuration.detent,s.flap,s.slat,s.gearOut,!s.wow,false};

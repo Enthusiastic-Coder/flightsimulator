@@ -175,6 +175,7 @@ private:
     QLabel* _atStatus=nullptr;
     QPushButton* _apEngage=nullptr;
     QPushButton* _apDisconnect=nullptr;
+    QLabel* _forceMeasurement=nullptr;
     QLabel* _fbwStatus=nullptr;
     QLabel* _fbwTelemetry=nullptr;
     QString _lastMassReport;

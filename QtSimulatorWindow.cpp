@@ -2276,11 +2276,10 @@ void QtSimulatorWindow::updateInstruments(float dt)
             }
         }
         parameters.verticalSpeedFeetPerMinute = vel * pos.Unit() * 3.2808 * 60.0;
-        if (pRigidBody->getMass() > 0.0 && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
+        if (pRigidBody->forceSample().valid && pRigidBody->getState() != JSONRigidBody::STATE::PLAYBACK)
         {
             constexpr double standardGravity = 9.80665;
-            const auto specificForce = pRigidBody->getForce() / pRigidBody->getMass() + pos.Unit() * standardGravity;
-            const double slip = -pRigidBody->toLocalFrame(specificForce).x / standardGravity;
+            const double slip = -pRigidBody->forceSample().specificEnd.x / standardGravity;
             if (std::isfinite(slip))
             {
                 const double target = std::clamp(slip, -0.3, 0.3);
@@ -3981,12 +3980,12 @@ void QtSimulatorWindow::paintFlightInfo(QPainter& painter, JSONRigidBody* focus)
     const auto position = focus ? focus->getGPSLocation() : GPSLocation();
     const double fps = renderedFps();
     QString load = unavailable;
-    if (focus && focus->getMass() > 0 && std::abs(focus->gravity().y) > 1e-9)
-        load = number(1 + focus->getForce().y / focus->getMass() / focus->gravity().y, 2);
+    if (focus && state != JSONRigidBody::STATE::PLAYBACK && focus->forceSample().valid)
+        load = number(focus->forceSample().specificEnd.y / ForceMeasurement::g0, 2);
     const std::array<Entry, 4> metrics{{
         {QStringLiteral("SPEED · KT"), focus ? number(MS_TO_KTS(focus->velocity().Magnitude()), 0) : unavailable},
         {QStringLiteral("ALTITUDE · M"), focus ? number(position._height, 0) : unavailable},
-        {QStringLiteral("LOAD · G"), load},
+        {QStringLiteral("NZ AVG · G"), load},
         {QStringLiteral("FPS"), !_videoCapture && fps > 0.0 ? number(fps, 1) : unavailable},
     }};
 

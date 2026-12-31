@@ -96,6 +96,8 @@ void JSONRigidBody::setState(STATE state)
 	_state = state;
     if (playbackChanged)
     {
+        _published={};
+        _legacyComponents.Reset();
         _hasCompletedForceStep=false;
         playbackStateChanged();
     }
@@ -210,8 +212,8 @@ void JSONRigidBody::clear()
 void JSONRigidBody::reset()
 {
     _hasCompletedForceStep=false;
-	_totalForceCache.Reset();
-	_totalTorqueCache.Reset();
+    _published={};
+    _legacyComponents.Reset();
 
 	for( auto& it : _endList )
 		it->reset();
@@ -223,6 +225,7 @@ void JSONRigidBody::reset()
 void JSONRigidBody::addForceGenerator(std::string sName, GSForceGenerator* pGenerator, int timeresolution)
 {
 	_force_generator_map[sName] = pGenerator;
+    if (dynamic_cast<GravityForceGenerator*>(pGenerator)) _gravitySource=pGenerator;
 
 	if( timeresolution )
 		_setList.insert( std::pair<int,GSForceGenerator*>(timeresolution,pGenerator) );
@@ -239,6 +242,8 @@ ForceGroup JSONRigidBody::aerodynamicGroup(const GSForceGenerator&) const
 
 void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, AerodynamicCapture* capture)
 {
+    if (&generator==_gravitySource)
+        _sampleGravity=-gravity().y*position().Unit();
     if (!capture)
     {
         generator.onApplyForce(this, dt);
@@ -299,15 +304,20 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
             }
         }
     }
+    const auto wrench=AerodynamicCapture::worldWrench(*this);
+    _integration.leaf({wrench.force,wrench.moment},getOrientation(),_sampleGravity,getMass(),dt);
     if (auto* audit=StepImpulseAudit::current)
     {
-        const auto world=AerodynamicCapture::worldWrench(*this).force;
+        const auto world=wrench.force;
         audit->impulse+=world*dt;
         if (audit->branches<8) audit->branchY[audit->branches]=toLocalFrame(world).y;
         ++audit->branches;
         audit->peak=std::max(audit->peak,world.Magnitude());
     }
     update(dt);
+    // RigidBody::update left these components in the pre-rotation body basis.
+    _legacyComponents=getForce();
+    _integration.sample.appliedMoment=getTorque();
     if (capture)
         capture->finishStep(*this);
 	_hydraulics.update(dt);
@@ -339,12 +349,6 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
         if( currentit == _cookedMapList.end() )
 		{
 			onUpdateFinal(dt, finalBranch);
-			
-			if( i == divides-1 )
-			{
-				_totalForceCache = getForce();
-				_totalTorqueCache = getTorque();
-			}
 		}
 		else
             onUpdateHelper(currentit, dt, finalBranch);
@@ -367,6 +371,8 @@ void JSONRigidBody::onUpdate(double dt)
 	// _restingMass = MAX( Mr, Md )
 	// Set float ConstraintForceGenerator::_restingMass
 	
+    _integration.begin(_published,velocity(),getOrientation(),getMass(),dt);
+    _sampleGravity.Reset();
     setTorque(Vector3D());
     setForce(Vector3D());
     auto* capture = takeAerodynamicCapture();
@@ -419,8 +425,10 @@ void JSONRigidBody::onUpdate(double dt)
         capture->flow={};
         capture->collectFlow=false;
     }
-	setForce( _totalForceCache );
-	setTorque( _totalTorqueCache );
+    _published=_integration.finish(velocity(),getOrientation(),getMass());
+    setWorldFrame();
+    setForce(_published.branch.force);
+    setTorque(QVRotate(_published.branchQ,_published.appliedMoment));
     _hasCompletedForceStep=true;
 	if( _state == STATE::RECORDING )
 	{

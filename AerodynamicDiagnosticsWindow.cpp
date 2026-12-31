@@ -3244,6 +3244,11 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _atStatus=new QLabel;
     _atStatus->setWordWrap(true);
     root->addWidget(_atStatus);
+    _forceMeasurement=new QLabel;
+    _forceMeasurement->setObjectName("forceMeasurement");
+    _forceMeasurement->setWordWrap(true);
+    _forceMeasurement->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    root->addWidget(_forceMeasurement);
     connect(_apEngage,&QPushButton::clicked,this,[this] {
         if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
             jet->requestAutopilot();
@@ -3334,7 +3339,32 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
 
 void AerodynamicDiagnosticsWindow::refreshFlightControl()
 {
-    auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+    auto* body=_focusedBody();
+    auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(body);
+    if (!body || body->getState()==JSONRigidBody::STATE::PLAYBACK || !body->forceSample().valid)
+        _forceMeasurement->setText(tr("CG force sample unavailable"));
+    else
+    {
+        const auto& s=body->forceSample();
+        auto xyz=[](const Vector3D& v) { return QString("(%1, %2, %3)").arg(v.x,0,'g',6).arg(v.y,0,'g',6).arg(v.z,0,'g',6); };
+        auto text=tr("CG · valid step %1 at %2 s · last of %3 branches (age %4 ms) · q %5 %6\n")
+            .arg(s.step).arg(s.end,0,'f',3).arg(s.branches).arg(1000*s.branchDt,0,'f',3)
+            .arg(s.branchQ.n,0,'g',6).arg(xyz(s.branchQ.v));
+        text+=tr("Net N world %1 · body %2 · moment Nm body %3\n")
+            .arg(xyz(s.branch.force),xyz(s.body.force),xyz(s.body.moment));
+        text+=tr("Specific m/s² end body %1 · Nz branch %2 / interval %3 g · Δp residual %4 N s")
+            .arg(xyz(s.specificEnd)).arg(s.specificBranch.y/ForceMeasurement::g0,0,'f',4)
+            .arg(s.specificEnd.y/ForceMeasurement::g0,0,'f',4).arg(s.residual.Magnitude(),0,'g',3);
+        if (aircraft)
+        {
+            const auto& m=aircraft->flightControlMeasurements();
+            text+=tr("\nPrevious interval feedback · %1 · raw %2 / filtered %3 g · loaded %4")
+                .arg(QString::fromLatin1(ForceMeasurement::label(ForceMeasurement::comparison)))
+                .arg(m.loadMeasured ? QString::number(m.nz,'f',4) : tr("N/A"))
+                .arg(aircraft->flightControlDiagnostic().nzFiltered,0,'f',4).arg(m.wow);
+        }
+        _forceMeasurement->setText(text);
+    }
     const bool playback=aircraft && aircraft->getState()==JSONRigidBody::STATE::PLAYBACK;
     _fbwLaw->setEnabled(aircraft && !playback);
     const bool live=aircraft && !playback;
