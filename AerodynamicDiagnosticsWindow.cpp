@@ -2,6 +2,7 @@
 #include "AerodynamicDiagnosticsWindow.h"
 #include "StructuralContact.h"
 #include "CircularTelemetry.h"
+#include "WheelStudy.h"
 #include <QPainter>
 #include "AeroFlowPanel.h"
 #include "A320CalibrationPanel.h"
@@ -3005,6 +3006,11 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
         auto* scale=new QDoubleSpinBox;
         scale->setRange(.1,5);scale->setValue(1);scale->setSuffix(" ×");scale->setObjectName("circleScale");
         controls->addWidget(view,3,0,1,3);controls->addWidget(scale,3,3);
+        auto* selected=new QComboBox;
+        selected->setObjectName("gripWheel");
+        selected->setToolTip(tr("Delivered force in the projected wheel frame"));
+        controls->addWidget(new QLabel(tr("Grip circle")),4,0);
+        controls->addWidget(selected,4,1,1,2);
         auto* text=new QLabel;
         text->setObjectName("circleText");text->setWordWrap(true);
         auto* diagram=new QLabel;
@@ -3125,7 +3131,14 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                     .arg(s.r,0,'f',2).arg(target,0,'f',2).arg(s.r-target,0,'f',2)
                     .arg(s.accel,0,'f',2).arg(s.speed*s.speed/s.r,0,'f',2);
             const auto scale=findChild<QDoubleSpinBox*>("circleScale")->value();
-            QPixmap pix(510,130);pix.fill(QColor("#142636"));
+            auto* selected=findChild<QComboBox*>("gripWheel");
+            QStringList names;
+            for(auto& [id,g]:body->forceGeneratorMap())
+                if(auto* w=dynamic_cast<SpringForceGenerator*>(g);w && w->spring().hasWheels())names<<QString::fromStdString(id);
+            QStringList previous;
+            for(int i=0;i<selected->count();++i)previous<<selected->itemText(i);
+            if(previous!=names){selected->clear();selected->addItems(names);}
+            QPixmap pix(654,154);pix.fill(QColor("#142636"));
             QPainter pen(&pix);
             pen.setPen(Qt::white);
             pen.drawText(6,15,tr("Per wheel XY · normal green · tyre amber · total white · %1 px/weight").arg(120*scale));
@@ -3152,6 +3165,32 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                     .arg(name).arg(x.load,0,'f',0).arg(x.compression*1000,0,'f',0).arg(x.spin-x.vz,0,'f',2)
                     .arg(x.vx,0,'f',2).arg(x.grip<0?"—":QString::number(x.grip,'f',2))
                     .arg(x.capacity,0,'f',0).arg(spring.getSteeringAngle(),0,'f',1);
+                if(name==selected->currentText()){
+                    const QPointF centre(577,81);
+                    pen.setPen(Qt::gray);
+                    pen.drawEllipse(centre,45,45);
+                    pen.drawLine(centre-QPointF(45,0),centre+QPointF(45,0));
+                    pen.drawLine(centre-QPointF(0,45),centre+QPointF(0,45));
+                    pen.drawText(509,15,tr("Forward ↑  right →"));
+                    if(x.capacity>0){
+                        pen.setPen(QPen(x.grip>1.001?Qt::red:Qt::cyan,6,Qt::SolidLine,Qt::RoundCap));
+                        pen.drawPoint(centre+QPointF(x.lateral,-x.longitudinal)*(45./x.capacity));
+                    }
+                    QStringList flags;
+                    if(x.load<=0)flags<<tr("unloaded");
+                    if(x.grip>=.999)flags<<tr("saturated");
+                    if(std::abs(x.vz)>1 && std::abs(x.spin)<.05)flags<<tr("locked");
+                    if(std::abs(x.spin)>std::abs(x.vz)+1)flags<<tr("spin");
+                    const double power=x.longitudinal*(x.vz-x.spin)+x.lateral*x.vx;
+                    if(power>1)flags<<tr("positive proxy");
+                    rows<<tr("%1 · Vlong %2 · Vside %3 · Rω %4 m/s · κ %5 · slip %6° · grip proxy %7 W · %8")
+                        .arg(name).arg(x.vz,0,'f',3).arg(x.vx,0,'f',3).arg(x.spin,0,'f',3)
+                        .arg(WheelStudy::slip(x.vz,x.spin),0,'f',3)
+                        .arg(RadiansToDegrees(WheelStudy::angle(x.vz,x.vx)),0,'f',2)
+                        .arg(power,0,'f',1).arg(flags.join(" / "));
+                    rows<<tr("Delivered longitudinal %1 N · lateral %2 N · post-spin estimate only")
+                        .arg(x.longitudinal,0,'f',1).arg(x.lateral,0,'f',1);
+                }
                 const QPointF base(48+count++*98,101);
                 pen.setPen(Qt::lightGray);pen.drawText(base+QPointF(-38,19),name.left(12));
                 auto line=[&](Vector3D f,QColor colour,int width){

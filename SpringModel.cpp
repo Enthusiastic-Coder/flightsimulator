@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "SpringModel.h"
 #include "GroundExperiment.h"
+#include "WheelStudy.h"
 #include <algorithm>
 
 SpringModel::SpringModel()
@@ -257,8 +258,21 @@ void SpringModel::update(double dt, double calibrationStopMass)
 	applyConstraints(dt,calibrationStopMass);
 
 	// Ground X-Z Friction + use of Normal Y force
-	if (isGroundContact())
-		applyGroundForce(dt);
+	if (isGroundContact()) {
+        const double before=-_wheel_linear_velocity;
+        applyGroundForce(dt);
+        if (_bHasWheels && WheelStudy::observer) {
+            WheelStudy::Basis frame(QVRotate(~_qBodyOrient,QVRotate(_heightData.qNormal().toDouble(),Vector3D(0,1,0))),
+                QVRotate(MathSupport<double>::MakeQHeading(_steering_angle),Vector3D(0,0,-1)));
+            const auto force=getBodyForce();
+            const auto spinMass=.5*_spring_mass;
+            const double locked=WheelStudy::mode==WheelStudy::Coupled && _DrivingState==DrivingState::BRAKE?
+                .5*spinMass*before*before:0.;
+            WheelStudy::observer(this,{dt,_velocityBody*frame.t,_velocityBody*frame.s,_velocityBody*frame.n,
+                before,-_wheel_linear_velocity,force*frame.t,force*frame.s,force*frame.n,_dMaxFriction,
+                spinMass,.5*_spring_constant*std::pow(_spring_length-_separator_distance,2),locked});
+        }
+    }
 
 	onUpdateWheelRotation(dt);
 }
@@ -403,7 +417,17 @@ void SpringModel::applyGroundForce(double dt)
 	_normalMass = _springForce / _gravity.y;
 	_dMaxFriction = fabs(groundFrictionCoefficient() * _springForce);
 
-	_forceBody = _velocityBodyGroundFrame * _normalMass / dt;
+	const auto mode=WheelStudy::mode;
+    if (_bHasWheels && mode!=WheelStudy::Reference && mode!=WheelStudy::DiskOnly) {
+        const WheelStudy::Basis frame(QVRotate(~_qBodyOrient,QVRotate(_heightData.qNormal().toDouble(),Vector3D(0,1,0))),
+            QVRotate(MathSupport<double>::MakeQHeading(_steering_angle),Vector3D(0,0,-1)));
+        const auto solution=WheelStudy::solve(_velocityBody*frame.t,_velocityBody*frame.s,-_wheel_linear_velocity,
+            _springForce,frame.valid?groundFrictionCoefficient():0.,dt,.5*_spring_mass,_DrivingState==DrivingState::BRAKE,mode);
+        _wheel_linear_velocity=-solution.u;
+        _forceBody=QVRotate(_qGround,frame.n*_springForce+frame.t*solution.x+frame.s*solution.y);
+        return;
+    }
+    _forceBody = _velocityBodyGroundFrame * _normalMass / dt;
     _forceBody.x = (_forceBody.x > 0 ? -1 : 1) * std::min(fabs(_forceBody.x), _dMaxFriction);
 	_forceBody.y = _springForce;
     _forceBody.z = (_forceBody.z > 0 ? -1 : 1) * std::min(fabs(_forceBody.z), _dMaxFriction);
@@ -412,7 +436,7 @@ void SpringModel::applyGroundForce(double dt)
         onApplySteeringForce(dt);
         // Isolated Audi A/B probe only. Never change the live friction law.
         const auto* study=GroundExperiment::driver;
-        if (study && study->circularGrip) {
+        if ((study && study->circularGrip) || mode==WheelStudy::DiskOnly) {
             const auto magnitude=std::hypot(_forceBody.x,_forceBody.z);
             if (magnitude>_dMaxFriction) {
                 _forceBody.x*=_dMaxFriction/magnitude;
@@ -574,6 +598,7 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
     contact.lateralSpeed = velocity * right;
     contact.omega = -_wheel_linear_velocity / _wheel_radius;
     contact.brakeRequest = _aircraftBrake >= 0 ? _aircraftBrake : (_DrivingState == DrivingState::BRAKE);
+    const double preSpin=-_wheel_linear_velocity;
     AircraftWheel::resolveTyre(contact, _aircraftWheel, dt, _wheel_radius, designLoad, _antiSkidEnabled);
     _wheel_linear_velocity = -contact.omega * _wheel_radius;
     onUpdateWheelRotation(dt);
@@ -583,5 +608,13 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
         _tyreContact = visual;
     _velocityBody = velocity;
     _forceBody = normal * contact.normal + forward * contact.longitudinal + right * contact.lateral;
+    if (WheelStudy::observer) {
+        const double depth=contact.compression*projection;
+        const double bump=std::max(0.,depth-.8*aircraftStroke());
+        const double storage=_spring_constant*(.5*depth*depth+bump*bump*bump/aircraftStroke());
+        WheelStudy::observer(this,{dt,contact.speed,contact.lateralSpeed,velocity*normal,preSpin,-_wheel_linear_velocity,
+            contact.longitudinal,contact.lateral,contact.normal,_dMaxFriction,
+            _aircraftWheel.inertia/(_wheel_radius*_wheel_radius),storage});
+    }
     return _forceBody;
 }

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "WheelStudy.h"
 #include "SpringForceGenerator.h"
 #include "WorldSystem.h"
 #include "StructuralContact.h"
@@ -48,7 +49,9 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 	if (spring().getHeightData().Height() > 10)// turn into configurable setting.
 		return;
 
-	const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + pBody->toLocalGroundFrame(spring().getHeightData().Velocity());
+	const auto surface=pBody->toLocalGroundFrame(spring().getHeightData().Velocity());
+    const bool matched=spring().hasWheels() && WheelStudy::mode!=WheelStudy::Reference && WheelStudy::mode!=WheelStudy::DiskOnly;
+    const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + (matched?-surface:surface);
     spring().setVelocityBody(velocity);
 	spring().setBodyOrientation(pBody->getGroundOrientation());
 	spring().setGravity(pBody->gravity());
