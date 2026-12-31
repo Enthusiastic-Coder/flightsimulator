@@ -1,0 +1,32 @@
+# ENERGY AND MOMENTUM
+
+Engineering evidence from VehicleWheelPhysicsStage4FC_20261231_151009_094. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).
+
+## EnergyAccounting
+
+### Separating speed increase, body work and energy creation
+
+All quantities below refer to the simulated Audi. The unpowered synthetic level coast is decisive. The fixture starts at 15 m/s, with wheel speeds matched, steering zero and no throttle. At 60 Hz after 9 s the reference reaches 15.029985 m/s. Chassis tangential work is +487.80 J, the model-implied wheel energy also increases, integrated tyre residual is +898.82 J, and the expanded estimate gains 0.6841 J/kg. Inter-update drive energy is zero. At 30, 120, 240 and 480 Hz the gains are +0.8617, +0.4818, +0.4818 and +0.2220 J/kg. The trend and the effective substep duplication at 120 and 240 implicate the explicit update. With model 5 these changes are -0.01274, -0.00574, -0.00575 and -0.00194 J/kg. Its 60 Hz result is -0.00935 J/kg and 14.99904 m/s. These supplementary cases are in AdditionalCases and ExtraAudi, separate from the regression executable.
+
+For the 45 m/s, 15 s ring coast the conclusion depends on the question. The earlier body-only gain at 60 Hz does not imply a whole-system gain. At 30 Hz even the expanded budget shows a gain. Positive local residuals occur at all four reference rates.
+
+| Outer Hz | Historical proxy J/kg | Expanded reference J/kg | Reference contact J | Coupled J/kg | Coupled contact J |
+|---:|---:|---:|---:|---:|---:|
+|30|2.108|0.335|660.3|-0.508|-88.0|
+|60|1.049|-1.018|-1671.6|-0.509|-86.5|
+|120|0.997|-1.239|-1945.5|-0.487|-85.9|
+|240|0.986|-1.239|-1944.9|-0.487|-85.9|
+
+At 60 Hz, 5,394 of 10,800 reference contact evaluations have positive discrete residual above 1e-8 J. Front left and right accumulate +6.10 and +4.67 kJ respectively. Rear left and right accumulate -6.19 and -6.24 kJ. These alternating transfers largely cancel. Summing only positive ticks would grossly overstate the net effect. The coupled model has zero positive residual ticks on all four ring coasts. This does not prove general energy conservation.
+
+### Ledger
+
+The historical proxy uses changes between emitted samples of half squared speed plus g times indicated height. The expanded ledger starts at initialisation. It adds body rotation (half omega dot I omega), gravity based on change in geocentric radius at constant g, spin and elastic storage. Use the system delta once per timestamp. Wheel rows repeat common body terms.
+
+Spin energy = half mSpin u², where u = R omega is peripheral speed. Aircraft mSpin = authored inertia/R². For Audi, the change cap in SpringModel implies half spring mass. This is a model inference. A different actual wheel inertia would change the inferred work. The Audi linear spring estimate uses half k x² with separator compression. For aircraft modelled progressive springs the additional storage is k max(x - 0.8 stroke,0)³ / stroke. An active normal-load cap or damping breaks correspondence with an uncapped elastic spring.
+
+For each force leaf, integrate chassis tangential work dt (Fx v + Fy side) at the force evaluation point, then add exact post-minus-pre spin energy and the explicit ideal-lock loss to form the signed contact residual. Positive means local generation under these assumptions. The change between a previous post-spin and a new pre-spin is kept separately as inter-update input. That term can include externally prescribed spin or unobserved gaps. Normal work is integrated separately from tangential work. Neither cumulative work nor friction losses are added again to stored energy. The full contact residual includes rolling and service-brake effects when inseparable. In particular, full braking in the legacy Audi has no faithful brake torque record.
+
+Instantaneous patch estimates dt times [Fx (v-u) + Fy side] depend on which spin sample is used. For the reference 60 Hz ring coast, pre-spin integration gives +1768 J and post-spin gives +3037 J. Neither equals the discrete spin change because legacy wheel reaction is not conjugate to delivered force. For model 5 these values are -87.5 and -85.5 J, bracketing the discrete -86.5 J.
+
+EnergyResiduals.unallocatedJ is expanded change minus contact residual and input, plus explicit lock heat. It includes suspension work and damping, unrecorded separator dynamics, missing contact intervals, aerodynamic work, propulsion, structural work and integration error as applicable. It is not a measure of integration error alone. Gravity is approximated as radial, and elapsed body and contact samples differ in phase. Surface motion work is zero in these stationary fixtures. The analytic moving-deck test uses relative velocity. Aircraft aero and engine projections are sampled, not fully integrated. No separate aircraft brake and rolling heat ledger, fully resolved unsprung kinetic energy or structural work integral was established. Do not infer full aircraft passivity from this budget.

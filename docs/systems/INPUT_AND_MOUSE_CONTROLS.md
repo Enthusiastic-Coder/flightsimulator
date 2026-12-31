@@ -1,0 +1,10 @@
+# Input paths
+
+QtGameLoop handles key and focus events. QtSimulatorWindow processes overlay drags, FCU, cockpit hit tests and mouse flight sampling. WorldSystem routes active vehicle input. MouseJoystickInput.h defines the response. Relative Mouse integrates captured movement. Virtual Joystick uses displacement in the right-hand rectangle. Respect aircraft-specific saved sensitivity, expo, dead zone, optional spring and centring. Amber marks raw displacement and cyan processed signal. Preserve the application's pitch inversion at the interface. Consume cockpit adjustments before flight capture. Centre on release and check focus, pause, switching and replay cleanup.
+
+Win32JoystickSystem.cpp handles physical inputs. Confirm neutral pickup, small axis noise, deliberate takeover and throttle priority using scripted tests, then label hardware results separately. F11 diagnostics, Ctrl+Shift+W tunnel, Ctrl+R record, F5 parking, F7 approach, F9 ILS display, F10 livery, F12 lights, G gear and Backspace AP disconnect are separate actions. SimulatorShortcuts.h maps A320 trim down/up/neutral to 3/4/0. Check F3/F4 spoiler routing in QtSimulatorWindow.cpp. SR22 uses 7/8 for rudder input. Consult the running keyboard reference before adding bindings.
+
+Audi DriveControls uses I/M drive directions, B progressive and Shift+B full brake or toolbar selection. Mouse steering is clamped to ±25° and requires centre after disarming. J/K/L apply diagnostic forces. Keep these out of passive coast trials. See [Audi](../aircraft/AUDI_A8.md).
+
+## Interaction
+Overlay blocking is checked before FCU hits. Mouse coordinates are mapped to framebuffer pixels. A captured drag owns motion and release. Wheel deltas accumulate only on the hovered number, with 120 units per detent. Drag uses six logical pixels per step. Fine/coarse increments are 1/10 kt, .001/.010 Mach, 1/10 degrees, 100/1000 ft and 100/500 ft/min. Ranges are 60–450 kt, .100–.990 Mach, 000–359 degrees, -1000–50000 ft and ±6000 ft/min. Only direction wraps. The existing relative-mode click to release capture has priority while captured. Focus loss clears drag and partial wheel input. No shortcuts added.

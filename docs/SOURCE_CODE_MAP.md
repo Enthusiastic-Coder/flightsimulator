@@ -1,0 +1,270 @@
+# Searchable source map
+
+Relative paths at 47a9da4. Headings give the subsystem and typical direction of control or data flow with verification points. Rows list declaration and implementation together, then searchable identifiers extracted from the indicated files. Header-only logic can own production behaviour. Names include helpers and local types. Line numbers drift, so search the symbol within its file. For invocation see [tests](calibration/TEST_INVENTORY.md) and [architecture](ARCHITECTURE.md).
+
+## Startup, timing and vehicle lifecycle
+
+Qt main → game loop → window → world → collection. Check pause and reset via F11 and RuntimeLifecycleSmoke.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`QtMain.cpp`|—|`main`|
+|`QtGameLoop.h`, `QtGameLoop.cpp`|`QtGameLoop`|`mouseControlNeutral`, `onUpdate`, `onRender`, `paintGL`, `QtGameLoop::paintGL`, `run`, `resetTimer`, `setFramePerSecond`|
+|`QtSimulatorWindow.h`, `QtSimulatorWindow.cpp`|`QtSimulatorWindow`, `TrackerAirbusRigidBody`, `AudiA8RigidBody`, `AircraftCarrierJSONRigidBody`, `SR22RigidBody`|`QtSimulatorWindow::onUpdate`, `toggleFlightRecording`, `manualWxWind`, `mouseControlNeutral`, `onUpdate`, `onRender`, `wheelEvent`, `RenderScene`|
+|`WorldSystem.h`, `WorldSystem.cpp`|`WorldSystem`, `RunwayMeshObject`, `CameraMode`, `ReplayCameraState`, `GroundSpawn`|`WorldSystem::update`, `captureReplayCamera`, `restoreReplayCamera`, `applyGroundSpawn`, `unloadAirportScene`, `update`, `loadBodyRecorderedData`, `focusReplayVehicle`|
+|`JSONRigidBodyCollection.h`, `JSONRigidBodyCollection.cpp`|`JSONRigidBodyCollection`, `Renderer`|`loadBodyRecorderedData`, `update`, `Render`, `RenderForceGenerators`, `focusReplayVehicle`, `persistWriteState`, `getHeightFromPosition`, `onMouseWheel`|
+|`JSONRigidBodyBuilder.h`, `JSONRigidBodyBuilder.cpp`|`JSONRigidBodyBuilder`, `HotMoveableList`|`load`, `JSONRigidBodyBuilder::load`, `HotMoveableListSort`, `build`, `parseQuad`, `parseVector`, `parseUV`, `parseNumber`|
+|`EnvironmentalClock.h`, `EnvironmentalClock.cpp`|`EnvironmentalClock`, `SkyConditions`|`utc`, `isLive`, `selectLive`, `selectUtc`, `selectTime`, `save`, `restore`, `angle`|
+
+## Solver and measurement
+
+Collection → JSON body → generators → leaf integration. Compare ForceMeasurement, StructuralContact and F11 load channels.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`JSONRigidBody.h`, `JSONRigidBody.cpp`|`JSONRigidBody`, `AeroFlow`, `MeshModel`, `Weather`, `ForceGroup`|`JSONRigidBody::onUpdateFinal`, `JSONRigidBody::onUpdateHelper`, `JSONRigidBody::onUpdate`, `addForceGenerator`, `loadRecorder`, `setRecorderHook`, `sampleMouseJoystick`, `onPlayRecording`|
+|`GSForceGenerator.h`, `GSForceGenerator.cpp`|`GSForceGenerator`, `JSONRigidBody`, `WorldSystem`, `GSRigidBody`, `PivotObject`|`onApplyForce`, `setRecorderHook`, `drawForceGenerator`, `applyTransform`, `setLengthForceLines`, `GSForceGenerator::drawForceGenerator`, `GSForceGenerator::onApplyForce`, `GSForceGenerator::onInitialise`|
+|`ForceGenerator.h`, `ForceGenerator.cpp`|`ForceGenerator`|`onApplyForce`, `onBeforeUpdate`, `onAfterUpdate`, `applyForce`, `getAppliedForce`, `ForceGenerator::onBeforeUpdate`, `ForceGenerator::onAfterUpdate`, `ForceGenerator::applyForce`|
+|`ReferenceFrame.h`, `ReferenceFrame.cpp`|`ReferenceFrame`, `VirtualType`, `GPSReferenceFrame`, `VirtualRigidBodyReferenceFrame`|`updateEuler`, `ReferenceFrame::updateEuler`, `GPSReferenceFrame::updateEuler`, `toVirtual`, `toReal`, `switchModes`, `toggleFrame`, `resetFrame`|
+|`GravityForceGenerator.h`, `GravityForceGenerator.cpp`|`GravityForceGenerator`|`onBeforeUpdate`, `onApplyForce`, `GravityForceGenerator::onBeforeUpdate`, `GravityForceGenerator::onApplyForce`|
+|`RigidBody.h`, `RigidBody.cpp`|`RigidBody`, `Particle`|`RigidBody::applyForce`, `RigidBody::update`, `getForce`, `setForce`, `applyForce`, `update`, `Height`, `Particle::getForce`|
+|`ForceMeasurement.h`|`ForceMeasurement`, `Feedback`, `WorldWrench`, `BodyWrench`, `Sample`|`label`, `bodyAt`, `validRotation`, `finiteVector`, `normal`, `begin`, `leaf`|
+|`StepImpulseAudit.h`|`StepImpulseAudit`, `Branch`|—|
+
+## Sectional aerodynamics and actuators
+
+Aircraft → force generator → element → subelement → captured load. Compare VirtualWindTunnel, strip diagnostics and flight calibration.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AeroForceGenerator.h`, `AeroForceGenerator.cpp`|`AeroForceGenerator`, `AeroSectionSubElementForceGenerator`, `SectionCoefficients`|`drawForceGenerator`, `setRecorderHook`, `onApplyForce`, `invalidateApplySchedule`, `clearControlSurface0`, `setControlSurface0`, `setGroundEffectSampler`, `addGroundEffectLoad`|
+|`AeroSectionForceGenerator.h`, `AeroSectionForceGenerator.cpp`|`AeroSectionForceGenerator`, `AeroForceGenerator`, `AeroControlSurface`, `AeroPivotObject`, `AeroPivotRTAdjustorComponent`|`drawForceGenerator`, `setRecorderHook`, `addControlSurface`, `controlSurfaceN`, `applyTransform`, `AeroSectionForceGenerator::onElementsChanged`, `AeroSectionForceGenerator::getEfficiency`, `AeroSectionForceGenerator::drawForceGenerator`|
+|`AeroSectionElementForceGenerator.h`, `AeroSectionElementForceGenerator.cpp`|`AeroSectionElementForceGenerator`, `AeroSectionForceGenerator`|`drawForceGenerator`, `AeroSectionElementForceGenerator::onElementsChanged`, `AeroSectionElementForceGenerator::drawForceGenerator`, `onElementsChanged`|
+|`AeroSectionSubElementForceGenerator.h`, `AeroSectionSubElementForceGenerator.cpp`|`AeroSectionSubElementForceGenerator`, `AeroSectionElementForceGenerator`, `AeroControlSurfaceBoundary`, `AeroControlSurface`, `SpoilerBinding`|`addControlSurfaceReference`, `transferControlSurface`, `onApplyForce`, `drawForceGenerator`, `setRecorderHook`, `controlArea`, `AeroSectionSubElementForceGenerator::parent`, `AeroSectionSubElementForceGenerator::addControlSurfaceReference`|
+|`AoaClData.h`, `AoaClData.cpp`|`AoaClData`, `DATA`, `Knot`|`load`, `loadTabulated`, `blend`, `AoaClData::load`, `AoaClData::loadTabulated`, `AoaClData::blend`, `ClCdCm`, `output`|
+|`SweptWingAerodynamics.h`|`SweptWingAerodynamics`, `LiftModel`|`attachedSlope`, `liftCoefficient`|
+|`AeroControlSurface.h`, `AeroControlSurface.cpp`|`AeroControlSurface`, `AeroSectionSubElementForceGenerator`, `AeroSectionForceGenerator`|`setRecorderHook`, `AeroControlSurface::setParent`, `AeroControlSurface::parent`, `AeroControlSurface::add`, `AeroControlSurface::includePanel`, `AeroControlSurface::preservePanelNeutralNormals`, `AeroControlSurface::setDeflection`, `AeroControlSurface::getDeflection`|
+|`Hydraulics.h`, `Hydraulics.cpp`|`Hydraulics`, `AeroControlSurface`, `Command`|`update`, `Hydraulics::update`, `getDeflection`, `setResponseRate`, `setDeflection`, `clearDeflection`, `Hydraulics::getDeflection`, `Hydraulics::setResponseRate`|
+|`AerodynamicDiagnostics.h`, `AerodynamicDiagnostics.cpp`|`ForceGroup`, `DiagnosticWrench`, `DiagnosticComponent`, `AerodynamicSnapshot`, `GSRigidBody`|`resolveComponents`, `finishStep`, `AerodynamicCapture::worldWrench`, `AerodynamicCapture::finishGenerator`, `AerodynamicCapture::addGearDrag`, `AerodynamicCapture::addPanel`, `AerodynamicCapture::resolveComponents`, `AerodynamicCapture::finishStep`|
+
+## Air data and atmosphere
+
+Environment → sampled wind → local airspeed → envelope. Check AtmosphericWind and F11 Atmosphere.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AirProperties.h`, `AirProperties.cpp`|`AirProperties`|`CalculateVSI`, `AirProperties::CalculateVSI`, `Density`, `SpeedOfSound`, `GeoPotential`, `Pressure`, `TAS`, `Airspeed`|
+|`Weather.h`, `Weather.cpp`|`Weather`, `Atmosphere`, `Source`, `WindLayer`, `Gust`|`sample`, `meanWindWorld`, `hasWind`, `Field::meanWindWorld`, `Field::sample`, `crabHeading`, `configure`, `setSurfaceReport`|
+|`EnvironmentWeather.h`, `EnvironmentWeather.cpp`|`EnvironmentWeather`, `CloudLayer`, `WeatherConditions`, `Profile`, `Area`|`surfaceWind`, `decodeSurfaceWind`, `update`, `EnvironmentWeather::surfaceWind`, `EnvironmentWeather::decodeSurfaceWind`, `EnvironmentWeather::update`, `coverageFor`, `conditions`|
+|`AtmospherePersistence.h`|`Atmosphere`|`windVectorJson`, `windVectorFromJson`, `settingsJson`, `settingsFromJson`|
+|`FlightEnvelopeSpeeds.h`, `FlightEnvelopeSpeeds.cpp`|`SpeedTapeEnvelope`, `Manoeuvre`, `FlightEnvelope`, `Aircraft`, `State`|`valid`, `maximumSpeed`, `setAlphaEnvelope`, `FlightEnvelope::calibratedKnots`, `FlightEnvelope::valid`, `FlightEnvelope::liftSpeed`, `FlightEnvelope::maximumSpeed`, `FlightEnvelope::setAlphaEnvelope`|
+|`A320FlightEnvelope.cpp`|`A320FlightEnvelope`|`actualProgress`|
+|`A380FlightEnvelope.cpp`|`Configuration`|`A380FlightEnvelope::calculate`, `estimatePeakLift`|
+
+## Airbus geometry and loading
+
+World → vehicle configuration → aerodynamic corrections and support. Check MassProperties and clean, high lift, gear and trim sweeps.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`TrackerAirbusRigidBody.h`, `TrackerAirbusRigidBody.cpp`|`TrackerAirbusRigidBody`, `LandingGearState`, `AeroForceGenerator`, `IWeather`, `FlightControlSurfaces`|`onBeforeUpdate`, `setFlightControlSettings`, `readFlightControlPreferences`, `saveFlightControlPreferences`, `setFlightControlPilot`, `flightControlParameters`, `updateSpoilerScheduling`, `setSpoilerRollInputRange`|
+|`BA320RigidBody.h`, `BA320RigidBody.cpp`|`A320TrimCondition`, `A320TrimPoint`, `BAAirbus320CustomForceGenerator`, `A320WakeWing`, `A320HighLiftConfig`|`onApplyForce`, `setRecorderHook`, `clearManualPitchInput`, `update`, `onMouseWheel`, `updateCameraView`, `applyBrakes`, `applyPower`|
+|`BA380RigidBody.h`, `BA380RigidBody.cpp`|`BAAirbus380CustomForceGenerator`, `A380HighLiftWing`, `BAAirbus380JSONRigidBody`, `AileronState`|`onApplyForce`, `setRecorderHook`, `useLegacyRightWingRecorder`, `onBeforeUpdate`, `update`, `onMouseWheel`, `applyBrakes`, `updateCameraView`|
+|`A320CleanAerodynamics.h`|`A320CleanAerodynamics`|—|
+|`A320HighLiftReference.h`|`A320HighLiftReference`, `Configuration`, `Coefficients`|`evaluate`, `interpolate`, `smooth`|
+|`A320HighLiftAerodynamics.h`|`A320HighLiftAerodynamics`, `SpanBand`, `Effect`|`evaluate`, `coverage`|
+|`A380CleanAerodynamics.h`|`A380CleanAerodynamics`, `Stage`, `AirframeEffects`|`legacyLift`|
+|`A380HighLiftAerodynamics.h`|`A380HighLiftAerodynamics`, `SpanRange`, `Strip`, `Calibration`, `Device`|`apply`, `coverage`, `smoothRamp`|
+|`A380GearAerodynamics.h`|`A380GearAerodynamics`, `Assembly`|`effectiveArea`|
+|`AircraftMassProperties.h`|`MassProperties`, `Aircraft`, `Distribution`, `Profile`, `Loading`|`testMasses`, `loading`, `profile`, `name`, `box`|
+|`MassProperties.h`|`MassProperties`, `PrincipalInertia`, `State`, `Component`|`diagonal`, `finite`, `fromColumns`, `parallelAxis`, `principal`, `realizable`, `rotatedInertia`, `conventional`|
+|`AircraftLandingGear.h`|`AircraftLandingGear`, `LandingGearState`|`setRecorderHook`, `update`, `downLocked`, `upLocked`, `toggle`, `reset`|
+
+## Power and propeller
+
+Vehicle → engine response → attachment forces. Check Engines, SR22 Stage 2 and HarrierPropulsion.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`A320EngineModel.h`, `A320EngineModel.cpp`|`A320EngineModel`|`advance`, `TurbofanDynamics::idle`, `A320EngineModel::advance`, `TurbofanDynamics::advance`|
+|`AircraftEngineForceGenerator.h`, `AircraftEngineForceGenerator.cpp`|`AircraftEngineForceGenerator`, `AircraftEnginePivotObject`, `ThrustResponse`, `TurbofanInverse`|`applyTransform`, `setRecorderHook`, `hookA320EngineRecorder`, `hookTurbofanRecorder`, `onApplyForce`, `updateRotorVelPos`, `AircraftEngineForceGenerator::engineProfile`, `AircraftEngineForceGenerator::onApplyForce`|
+|`EngineResponse.h`|—|`advanceEngineResponse`|
+|`TurbofanDynamics.h`|`TurbofanDynamics`, `Spool`, `Profile`, `State`|`advance`|
+|`SR22RigidBody.h`, `SR22RigidBody.cpp`|`SR22RigidBody`, `CalibrationStage`, `Propeller`, `AirframeDrag`, `Wing`|`renderMesh`, `updateCameraView`, `update`, `onMouseWheel`, `applyBrakes`, `setRecorderHook`, `onApplyForce`, `orderForceGroup`|
+|`SR22Reference.h`|`SR22Reference`, `Config`, `Coefficients`|`evaluate`, `updateFlap`, `mix`, `smooth`, `clMax`, `thrust`, `advancePropeller`|
+|`SR22Propeller.h`|`SR22Propeller`, `EngineMode`, `State`, `Loads`, `Strip`|`bladeLoads`, `evaluate`, `powerCommand`, `governorOmega`, `netTorque`, `advance`, `settle`|
+
+## Harrier
+
+Vehicle → assistance → limited bleed and vectoring. Check Harrier stage tests and F11 thrust.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`HarrierRigidBody.h`, `HarrierRigidBody.cpp`|`HarrierCustomForceGenerator`, `HarrierJSONRigidBody`, `SurfaceGeometry`, `HA`|`onApplyForce`, `onMouseWheel`, `updateCameraView`, `update`, `setReactionPilotInput`, `transitionLoadedWheels`, `renderMesh`, `hookAdditionalReplayChannels`|
+|`HarrierProfileDrag.h`|`HarrierProfileDrag`|`coefficient`|
+|`HarrierConventionalAerodynamics.h`|`HarrierConventionalAerodynamics`, `Surface`, `Coefficients`|`smoothTransition`, `incidence`, `circulationWeight`, `coefficients`|
+|`HarrierReactionControl.h`|`HarrierReactionControl`, `AxisDemand`|`demand`, `speedGate`, `budgetScale`|
+|`HarrierAssistance.h`|`HarrierAssistance`, `Mode`, `Output`, `Controller`|`finite`, `rotationError`, `rotation`, `reset`, `releaseOuterReference`, `managedScale`|
+|`HarrierHover.h`|`HarrierHover`, `Mode`, `Status`, `Settings`, `Ground`|`needsStep`, `horizontalControl`, `isHorizontal`, `horizontal`, `bounded`, `approach`, `reset`, `suspend`|
+|`HarrierTransition.h`|`HarrierTransition`, `Mode`, `Axis`, `State`, `Timing`|`modeLabel`, `allocate`, `smooth`|
+|`HarrierGroundEffect.h`|`HarrierGroundEffect`, `Surface`, `WingLoad`|`smoothBlend`, `inducedDragReduction`|
+|`AircraftEngineNozzleBleeder.h`, `AircraftEngineNozzleBleeder.cpp`|`AircraftEngineNozzleBleeder`, `AircraftEngineNozzleFeeder`, `ReactionLoad`|`updateNozzleAngle`, `onApplyForce`, `AircraftEngineNozzleBleeder::onApplyForce`, `forceApplied`, `AircraftEngineNozzleBleeder::updateNozzleAngle`, `setDirection`, `setFixedDirection`, `setDw`|
+|`AircraftEngineNozzleFeeder.h`, `AircraftEngineNozzleFeeder.cpp`|`AircraftEngineNozzleFeeder`, `AircraftEngineNozzleBleeder`, `ReactionState`, `R`, `T`|`setReactionInput`, `clearAssistanceForReplay`, `transitionNeedsInput`, `onApplyForce`, `AircraftEngineNozzleFeeder::setReactionInput`, `AircraftEngineNozzleFeeder::clearAssistanceForReplay`, `AircraftEngineNozzleFeeder::mainDirection`, `AircraftEngineNozzleFeeder::onApplyForce`|
+
+## Suspension, brake, structural and wheel reactions
+
+Audi or aircraft → spring generators → support and friction → wrench. Check GroundPhysics, TyreStudy, WheelBalance and F11 grip.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AudiA8RigidBody.h`, `AudiA8RigidBody.cpp`|`AudiA8RigidBody`, `QPointF`, `BrakeInput`, `DriverState`, `DriveControls`|`AudiA8RigidBody::applyBrakes`, `updateCameraView`, `applyBrakes`, `brakesSelected`, `clearDriveInput`, `onApplyForce`, `setUpForceGenerators`, `applyTransform`|
+|`SpringForceGenerator.h`, `SpringForceGenerator.cpp`|`SpringForceGenerator`, `Observation`, `SpringPivotObject`|`setRecorderHook`, `onApplyForce`, `Height`, `applyTransform`, `SpringForceGenerator::spring`, `SpringForceGenerator::reset`, `SpringForceGenerator::Height`, `SpringForceGenerator::setRecorderHook`|
+|`WheelSpringForceGenerator.h`, `WheelSpringForceGenerator.cpp`|`WheelSpringForceGenerator`, `WheelSpringPivotObject`|`onBeforeUpdate`, `onApplyForce`, `applyTransform`, `WheelSpringForceGenerator::onBeforeUpdate`, `WheelSpringForceGenerator::onApplyForce`, `WheelSpringForceGenerator::WheelSpringPivotObject::applyTransform`|
+|`AeroWheelSpringForceGenerator.h`, `AeroWheelSpringForceGenerator.cpp`|`AeroWheelSpringForceGenerator`|`onApplyForce`, `AeroWheelSpringForceGenerator::onApplyForce`, `AeroWheelSpringForceGenerator::setExtendedDragArea`, `AeroWheelSpringForceGenerator::setGearContactEnabled`, `setGearContactEnabled`, `setExtendedDragArea`, `setGearDeployment`|
+|`SpringModel.h`, `SpringModel.cpp`|`SpringModel`, `DrivingState`, `LegacyLoadSample`, `TyreContact`|`SpringModel::update`, `SpringModel::updateAircraftContact`, `calculateSpringConstant`, `springForce`, `staticCompressionLoad`, `setLegacyLoadSample`, `unloadedLength`, `getMaxFrictionForce`|
+|`AircraftWheelContact.h`|`AircraftWheel`, `Parameters`, `Contact`, `LoadTerms`|`compliantLoad`, `normalLoad`, `resolveTyre`, `normal`, `longitudinalGrip`|
+|`AircraftWheelStaticSupport.h`|`AircraftWheel`, `StaticSupportMode`, `StaticSupport`|`staticSupport`|
+|`StructuralContact.h`|`StructuralContact`, `Response`, `Study`|`evaluate`|
+|`WheelStudy.h`|`WheelStudy`, `Basis`, `Solution`, `Sample`|`brake`, `slip`, `angle`, `solve`|
+|`GroundExperiment.h`|`GroundExperiment`, `Inputs`|—|
+
+## Terrain and ring
+
+Support query → local triangle → height and normal. Check CircularSurface and F11 lane placement.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`CircularRunwayRigidBody.h`, `CircularRunwayRigidBody.cpp`|`CircularRunwayRigidBody`|`getHeightFromPosition`, `CircularRunwayRigidBody::getHeightFromPosition`|
+|`CircularSurface.h`|`CircularSurface`, `Hit`|`contactFrame`, `origin`, `local`, `triangle`, `query`, `vertices`, `centre`, `layout`|
+|`CircularTelemetry.h`|`CircularSurface`, `Reading`, `Wheel`|—|
+|`GPSTerrainData.h`, `GPSTerrainData.cpp`|`GPSTerrainData`|`GPSTerrainData::GetMaxDistance`, `GPSTerrainData::GetDimensions`, `GPSTerrainData::operator`, `GPSTerrainData::GetGroundVertex`, `GPSTerrainData::GetIndex`, `GPSTerrainData::GetLocation`, `GPSTerrainData::Build`, `Build`|
+|`HeightTerrainData.h`, `HeightTerrainData.cpp`|`HeightTerrainData`|`HeightTerrainData::GetLocation`, `HeightTerrainData::operator`, `HeightTerrainData::GetDimensions`, `HeightTerrainData::GetDimCoord`, `HeightTerrainData::interpolateZ`, `GetLocation`, `operator`, `GetDimensions`|
+|`SceneryManager.h`, `SceneryManager.cpp`|`SceneryManager`, `WorldSystem`|`getHeightFromPosition`, `SceneryManager::getHeightFromPosition`, `flatGradientFromGPSDiff`|
+|`AircraftCarrierRigidBody.h`, `AircraftCarrierRigidBody.cpp`|`AircraftCarrierCustomForceGenerator`, `AircraftCarrierJSONRigidBody`|`onApplyForce`, `update`, `onMouseWheel`, `getHeightFromPosition`, `UpdatePlane`, `AircraftCarrierCustomForceGenerator::onApplyForce`, `AircraftCarrierJSONRigidBody::update`, `AircraftCarrierJSONRigidBody::onMouseWheel`|
+
+## Airbus control and allocation
+
+Tracker body → Normal Law → trim and actuators. Check AirbusFlightControl and F11 limits.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AirbusFlightControl.h`|`AirbusFBW`, `Law`, `Phase`, `Settings`, `Axes`|`approach`, `ramp`, `lerp`, `filter`, `stick`, `reset`, `inhibit`, `holdTarget`|
+|`AirbusAlphaCalibrationData.h`|`FlightEnvelope`, `Boundary`|—|
+|`AirbusAutomaticPitchTrim.h`|`AirbusAutoTrim`, `Status`, `Parameters`, `Input`, `Diagnostic`|`statusName`, `reset`, `setClearance`|
+|`AirbusFlare.h`|`AirbusFlare`, `Mode`, `Parameters`, `Input`, `Diagnostic`|`modeName`|
+|`AirbusSpoilerController.h`|`AirbusSpoilers`, `Schedule`, `MainContact`, `Conditions`, `GroundStatus`|`toggleDiagnosticSpeedbrake`, `any`, `both`, `setRollDemand`, `rollDemand`, `toggleDiagnosticSide`, `toggleDiagnosticDump`, `diagnosticActive`|
+|`AirbusSpoilerAerodynamics.h`|`AirbusSpoilers`, `Mode`, `Parameters`, `Group`, `Increment`|`evaluate`|
+|`A380AileronSchedule.h`|`A380Ailerons`, `Limits`, `Allocation`, `WingAllocation`|`virtualTravel`, `transition`, `schedule`, `allocate`, `distribute`|
+
+## Automation
+
+FCU or F11 → arbitration → path or speed → law or engines. AirbusFCU, AirbusGuidance, AirbusAutopilot and AirbusAutothrust tests.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AirbusFCU.h`|`AirbusFCU`, `Targets`, `Panel`|`step`, `set`, `disable`|
+|`AirbusAvionics.h`|`AirbusFCU`|`field`, `press`, `warning`, `presentState`, `present`|
+|`AirbusAutopilot.h`|`AirbusAP`, `SelectedTargets`, `Configuration`, `Reference`, `Mode`|`alphaReason`, `guidance`, `active`, `requested`, `select`, `reset`, `disconnect`, `request`|
+|`AirbusGuidance.h`|`AirbusAP`, `Lateral`, `Vertical`, `Navigation`, `GuidanceParameters`|`update`, `trackValid`, `bearing`, `difference`, `usesTrack`, `slew`, `selected`, `select`|
+|`AirbusAutothrust.h`|`AirbusAT`, `Mode`, `Sample`, `Options`, `Diagnostic`|`update`, `active`, `requested`, `disconnect`, `select`|
+
+## Cockpit and input
+
+Window → commands and instruments. Check RuntimeFCU and manual override traces.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AirbusCockpitDisplays.h`, `AirbusCockpitDisplays.cpp`|`AirbusCockpitDisplays`, `Statistics`, `Entry`|`initialise`, `release`, `invalidate`, `ready`, `ensureSide`, `refreshRate`, `setRefreshRate`, `save`|
+|`PfdRenderer.h`, `PfdRenderer.cpp`|`PfdRenderer`, `QPainter`, `QRect`, `QRectF`, `FlightDirectorIndication`|`update`, `render`, `FlightDirectorIndication::update`, `PfdRenderer::render`, `PfdRenderer::drawInnerBankAngleMarkers`, `PfdRenderer::drawBankAngleMarkers`, `PfdRenderer::drawAttitudeIndicator`, `PfdRenderer::drawFixedWings`|
+|`NavigationDisplayRenderer.h`, `NavigationDisplayRenderer.cpp`|`NavigationDisplayRenderer`, `QPainter`, `QRectF`, `NdParameters`|`render`, `NavigationDisplayRenderer::render`, `label`|
+|`EngineDisplayRenderer.h`, `EngineDisplayRenderer.cpp`|`EngineDisplayRenderer`, `QPainter`, `EngineDisplayReading`, `EngineDisplaySet`, `Layout`|`render`, `EngineDisplayRenderer::render`, `dialAngle`, `label`, `digitalValue`, `drawN1`, `drawHighLift`, `drawFourEngines`|
+|`ThrottleQuadrantRenderer.h`, `ThrottleQuadrantRenderer.cpp`|`ThrottleQuadrantRenderer`, `QPainter`, `ThrottleQuadrantParameters`|`controlBounds`, `render`, `ThrottleQuadrantRenderer::controlBounds`, `ThrottleQuadrantRenderer::commandAt`, `ThrottleQuadrantRenderer::render`, `commandAt`, `leverY`, `drawLabel`|
+|`InstrumentOverlay.h`, `InstrumentOverlay.cpp`|`InstrumentOverlay`, `QPainter`, `Gesture`|`paintChrome`, `InstrumentOverlay::paintChrome`, `reset`, `interacting`, `visible`, `toggle`, `bounds`, `displayRect`|
+|`SR22CockpitRenderer.h`, `SR22CockpitRenderer.cpp`|`SR22CockpitRenderer`, `QPainter`, `SR22CockpitParameters`|`render`, `SR22CockpitRenderer::render`, `label`, `frame`, `attitude`, `tape`, `compass`, `primary`|
+|`MouseJoystickInput.h`|`MouseJoystickInput`, `MouseJoystickProfile`, `MouseFlightMode`, `MouseJoystickAxes`, `RelativeMouseSettings`|`decay`, `defaultsFor`, `mapAxis`, `MouseJoystickSettings::defaultsFor`|
+|`Win32JoystickSystem.h`, `Win32JoystickSystem.cpp`|`Win32JoystickSystem`|`joyUpdate`, `Win32JoystickSystem::joyUpdate`, `joyInit`, `isAvailable`, `joyGetX`, `joyGetY`, `joyGetZ`, `joyGetR`|
+|`SimulatorShortcuts.h`|`SimulatorShortcuts`|—|
+
+## Camera, geometry, LOD and drawing
+
+Window → view and scene → GPU. Check F11 performance, forced levels and capture comparisons.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`Camera.h`, `Camera.cpp`|`Camera`, `FlightRecorder`, `HandheldTarget`|`onUpdate`, `sampleHandheldTarget`, `Camera::onUpdate`, `Camera::sampleHandheldTarget`, `Camera::renderView`, `moveForwards`, `moveUp`, `incrOrientation`|
+|`CameraView.h`, `CameraView.cpp`|`CameraView`|`persistWriteState`, `CameraView::persistWriteState`, `setDescription`, `setPosition`, `setOrientation`, `setZoom`, `setSmoothMode`, `setFixedTrackingMode`|
+|`CameraViewProvider.h`, `CameraViewProvider.cpp`|`CameraViewProvider`|`updateCameraView`, `persistWriteState`, `CameraViewProvider::updateCameraView`, `CameraViewProvider::persistWriteState`, `selectView`, `nextView`, `prevView`, `curViewIdx`|
+|`ObjMeshRigidBody.h`, `ObjMeshRigidBody.cpp`|`ObjMeshRigidBody`, `LegacyGeometry`|`loadVisualMesh`, `renderMesh`, `ObjMeshRigidBody::loadVisualMesh`, `ObjMeshRigidBody::renderBounds`, `ObjMeshRigidBody::renderMesh`, `initialiseGeometry`, `releaseGraphics`, `ObjMeshRigidBody::initialiseGeometry`|
+|`TrackerAircraftExterior.h`, `TrackerAircraftExterior.cpp`|`TrackerAircraftExterior`, `Renderer`, `QOpenGLShaderProgram`, `JSONRigidBody`, `AircraftSpotlight`|`cycleForcedLod`, `render`, `renderLights`, `isLoading`, `loading`, `applyMotion`, `TrackerAircraftExterior::cycleForcedLod`, `TrackerAircraftExterior::render`|
+|`AircraftObjMesh.h`, `AircraftObjMesh.cpp`|`Renderer`, `AircraftObj`, `Part`, `Geometry`, `Model`|`upload`, `Model::upload`, `bind`, `draw`, `release`, `Model::bind`, `Model::draw`, `Model::release`|
+|`RigidBodyMeshManager.h`, `RigidBodyMeshManager.cpp`|`RigidBodyMeshManager`, `MeshModel`|`unLoadAll`, `RigidBodyMeshManager::unLoadAll`, `get`, `addModel`, `referenceModel`, `RigidBodyMeshManager::get`, `RigidBodyMeshManager::addModel`, `RigidBodyMeshManager::referenceModel`|
+|`MeshModel.h`, `MeshModel.cpp`|`MeshModel`|`Render`, `RenderIndex`, `MeshModel::Render`, `MeshModel::RenderIndex`, `getName`, `size`, `getTextureIdx`, `InFrustum`|
+|`TextureManager.h`, `TextureManager.cpp`|`QOpenGLTexture`, `OpenGLTextureManager`, `MapEntry`|`get`, `release`, `OpenGLTextureManager::get`, `OpenGLTextureManager::release`, `OpenGLTextureManager::getImage`|
+|`OpenGLRenderer.h`, `OpenGLRenderer.cpp`|`OpenGLRenderer`, `QOpenGLTexture`, `QOpenGLBuffer`, `QOpenGLShaderProgram`, `FramePerformance`|`Render`, `Renderer::useProgram`, `Renderer::releaseProgram`, `Renderer::progId`, `Renderer::Render`, `Renderer::countDraw`, `Renderer::bindMaterial`, `Renderer::bindTexture`|
+|`OpenGLPipeline.h`, `OpenGLPipeline.cpp`|`OpenGLPipeline`, `QOpenGLShaderProgram`, `OpenGLMatrixStack`|`ApplyShadowModelMatrix`, `LoadIdentity`, `applyScreenProjection`, `ApplyMaterialToShader`, `ApplyLightToShader`, `ApplyLightBPMV`, `OpenGLMatrixStack::ApplyShadowModelMatrix`, `OpenGLMatrixStack::LoadIdentity`|
+|`OpenGLFrameBuffer.h`, `OpenGLFrameBuffer.cpp`|`OpenGLFrameBuffer`|`attachDepthRenderBuffer`, `attachStencilRenderBuffer`, `OpenGLFrameBuffer::attachDepthRenderBuffer`, `OpenGLFrameBuffer::attachStencilRenderBuffer`, `generate`, `bind`, `unbind`, `attachColorTexture2D`|
+|`FramePerformance.h`, `FramePerformance.cpp`|`FramePerformance`, `Sample`, `InstrumentCache`, `Scope`, `Segment`|`recordPhysics`, `recordView`, `recordContext`, `recordLod`, `recordInstrument`, `recordInstrumentCache`, `recordDraw`, `recordTexture`|
+|`QtSimulatorBenchmark.cpp`|`Test`, `Result`, `QtSimulatorWindow`, `Phase`|`QtSimulatorWindow::startPerformanceBenchmark`, `QtSimulatorWindow::startBenchmarkCase`, `QtSimulatorWindow::updateBenchmarkReplay`, `QtSimulatorWindow::benchmarkFramePresented`, `QtSimulatorWindow::cancelPerformanceBenchmark`, `QtSimulatorWindow::finishBenchmarkCase`, `QtSimulatorWindow::finishPerformanceBenchmark`, `QtSimulatorWindow::benchmarkProgress`|
+
+## Recording and export
+
+Body samples → recorder → replay window or movie. NativeRecordingRoundTrip and runtime seeking.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`FlightRecorder.h`, `FlightRecorder.cpp`|`FlightRecorder`, `RecordedMouseJoystick`|`seekForVideo`, `FlightRecorder::seekForVideo`, `FlightRecorder::interpolateChannels`, `FlightRecorder::hookEuler`, `FlightRecorder::hookWorldPosition`, `FlightRecorder::worldPositionAt`, `FlightRecorder::hookMouseJoystick`, `FlightRecorder::interpolateDouble`|
+|`DataRecorder.h`, `DataRecorder.cpp`|`DataRecorder`, `IDataRecordable`, `FileInfo`, `DataValue`, `Record`|`setRecorderHook`, `hasRecording`, `recordInitialSample`, `record`, `seek`, `load`, `sampleDoubleVector`, `apply`|
+|`PlaybackPanel.h`, `PlaybackPanel.cpp`|`PlaybackPanel`, `QPainter`, `Control`, `Button`|`controlAt`, `paint`, `graduationStep`, `PlaybackPanel::controlAt`, `PlaybackPanel::paint`, `contains`, `fractionAt`, `speedMenuAnchor`|
+|`ReplayLibrary.h`, `ReplayLibrary.cpp`|`ReplayLibrary`, `JSONRigidBody`, `Entry`|`ReplayLibrary::aircraftCode`, `ReplayLibrary::unusedStem`, `ReplayLibrary::checkDirectory`, `ReplayLibrary::inspect`, `ReplayLibrary::save`, `save`, `occupied`|
+|`QtSimulatorVideo.cpp`|`CaptureContext`, `CaptureGlState`|`QtSimulatorWindow::GetScreenDims`, `QtSimulatorWindow::renderSeconds`, `QtSimulatorWindow::renderStepSeconds`, `QtSimulatorWindow::showVideoExport`, `QtSimulatorWindow::beginVideoCapture`, `QtSimulatorWindow::captureVideoFrame`, `QtSimulatorWindow::endVideoCapture`, `isCurrent`|
+|`ReplayVideoExportDialog.h`, `ReplayVideoExportDialog.cpp`|`ReplayVideoExportDialog`, `QCheckBox`, `QComboBox`, `QDoubleSpinBox`, `QLabel`|`stopCapture`, `ReplayVideoExportDialog::suggestPath`, `ReplayVideoExportDialog::startExport`, `ReplayVideoExportDialog::pump`, `ReplayVideoExportDialog::showProgress`, `ReplayVideoExportDialog::readEncoderErrors`, `ReplayVideoExportDialog::encoderFinished`, `ReplayVideoExportDialog::stopCapture`|
+
+## Diagnostics and calibration
+
+F11 → isolated evaluation or live observer. Check VirtualWindTunnel and runtime flow.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AerodynamicDiagnosticsWindow.h`, `AerodynamicDiagnosticsWindow.cpp`|`AerodynamicDiagnosticsWindow`, `BAAirbus320JSONRigidBody`, `JSONRigidBody`, `MouseResponsePlot`, `QComboBox`|`showWindTunnel`, `toggleRecording`, `stopRecording`, `isRecording`, `isNativeRecording`, `showRecordingLibrary`, `playLastReplay`, `updatePolling`|
+|`AeroFlow.h`, `AeroFlow.cpp`|`AeroFlow`, `Aircraft`, `Mode`, `Quality`, `Colour`|`updateRate`, `finite`|
+|`AeroFlowDisplay.h`, `AeroFlowDisplay.cpp`|`OpenGLPipeline`, `Renderer`, `AeroFlow`, `Display`, `Impl`|`previewLoading`, `renderLines`, `main`, `Display::previewLoading`, `reset`, `release`, `draw`, `preview`|
+|`AeroFlowPanel.h`, `AeroFlowPanel.cpp`|`AeroFlowPanel`, `QtSimulatorWindow`, `QComboBox`, `QDoubleSpinBox`, `QLabel`|`evaluate`, `applyCondition`, `stepSweep`, `paintEvent`, `AeroFlowPanel::applyCondition`, `AeroFlowPanel::evaluate`, `AeroFlowPanel::stepSweep`, `activate`|
+|`VirtualWindTunnel.h`, `VirtualWindTunnel.inl`|`JSONRigidBody`, `AeroFlow`, `TunnelResult`, `Tunnel`, `State`|`Tunnel::evaluate`, `configure`, `supported`, `Tunnel::diagnosticTrajectory`|
+|`VirtualWindTunnelTests.h`, `VirtualWindTunnelTests.cpp`|—|`runVirtualWindTunnelTests`|
+|`FlightCalibration.h`, `FlightCalibration.cpp`|`FlightCalibration`, `GPSLocation`, `JSONRigidBody`, `WorldSystem`, `Aircraft`|`apply`, `runAirbusFlightControlBatch`, `testHarrierLateralEquilibrium`, `testHarrierPropulsion`, `testHarrierReactionControl`, `testHarrierAssistance`, `testHarrierTransition`, `testHarrierStage8BHandover`|
+|`LongitudinalTrim.h`, `LongitudinalTrim.cpp`|`TrimSearchBounds`|`squared`, `converged`, `std::abs`|
+|`A320TrimSolver.h`, `A320TrimSolver.cpp`|`A320TrimSolver`, `A320TrimCase`, `A320TrimCondition`, `A320TrimPoint`, `A320TrimDerivative`|`setTestElevator`, `advanceTestStep`, `controlGeometryReady`, `a320EstimatedStallIas`, `finite`, `planformArea`, `ready`, `clearLimiterDiagnostics`|
+|`A320DynamicValidation.h`, `A320DynamicValidation.cpp`|`FlightRecorder`, `JSONRigidBody`, `A320DynamicCase`, `A320Disturbance`, `A320DynamicResult`|`advanceIsolatedFlightStep`, `writeSample`, `writeWrench`, `writeHeader`|
+
+## Test harnesses
+
+QtMain or calibration driver → fixtures → numerical outputs. See test inventory for entry points.
+
+|Paths|Types and namespaces|Method and function anchors|
+|---|---|---|
+|`AirbusFCURenderer.inl`|—|`QtSimulatorWindow::fcuHit`, `QtSimulatorWindow::renderFcu`|
+|`AirbusTrimPhaseCalibration.inl`|`PhaseExercise`, `DiagnosticPilot`, `PhaseScenario`, `SpringProbe`, `Scope`|`phaseRun`, `FlightCalibration::runAirbusTrimPhases`|
+|`AirbusFlightControlCalibration.inl`|`FBWExercise`, `FBWTest`|`flyFBWTest`, `flightControlParameters`, `measureFlightControlCost`, `FlightCalibration::runAirbusFlightControlBatch`, `fixedFBWAuthority`, `runFBWRefinement`, `FlightCalibration::runAirbusAlphaSweep`, `FlightCalibration::runAirbusAutomaticPitchTrim`|
+|`AtmosphereCalibration.inl`|`HarrierWindProbe`, `WindCase`, `DisturbanceCase`|`windRequire`, `testAtmosphereField`, `windPerformance`, `writeWindFixed`, `runWindFlight`, `readAerodynamicState`, `FlightCalibration::runAtmosphereValidation`|
+|`GroundPhysicsCalibration.inl`|`GroundCase`|`groundMathChecks`, `groundProbe`, `a380HeavyParkingCheck`, `FlightCalibration::runGroundCalibration`|
+|`MassPropertiesCalibration.inl`|`mp`, `LoadPoint`, `RestoreMassProperties`|`massMathTests`, `exportLoading`, `forceReferenceAudit`, `staticMassWheelProbe`, `loadingDerivatives`, `loadingFlightAudit`, `checked`, `matrixFields`|
+|`SR22Calibration.inl`|—|`sr22FixedTests`, `sr22ReplayCheck`, `propFields`, `sr22PropellerGrid`, `sr22Cost`, `sr22GeometryAndStability`, `sr22TimeHistories`, `FlightCalibration::runSR22Calibration`|
+|`SR22Stage2Calibration.inl`|—|`QObject::tr`, `sr22Stage2Audits`|
+|`tests/RuntimeForceMeasurement.inl`|—|—|
+|`tests/StructuralContactTest.inl`|—|`testStructuralContact`|
+|`tests/ForceMeasurementTest.inl`|—|`testForceMeasurement`|
+|`tests/ForceMeasurementTrace.inl`|`ForceMeasurementTrace`|`before`, `header`, `append`|
+|`tests/CircularTest.inl`|—|`testCircular`|
+|`tests/TyreTest.inl`|—|`testTyre`|
+|`tests/WheelBalance.cpp`|—|`main`|
+|`tests/RuntimeCircle.inl`|—|—|
+|`tests/WheelLedger.h`|`WheelLedger`, `Account`|`sample`, `open`, `end`|
+|`tests/RuntimeFlowSmoke.h`|—|`runRuntimeFlowSmoke`|
+|`tests/RuntimeLifecycleSmoke.h`|—|`runRuntimeLifecycleSmoke`, `runRuntimeApproachSmoke`|
+|`tests/RuntimeFCU.inl`|—|—|
+|`tests/RuntimeAutopilot.inl`|—|—|
+|`tests/AirbusRecoverySweep.inl`|—|`longitudinalSweep`|
+|`tests/AirbusAutothrustCalibration.inl`|—|`FlightCalibration::testAutothrust`, `FlightCalibration::runAutothrust`|
+|`tests/AirbusAutopilotCalibration.inl`|—|`FlightCalibration::testAutopilotStage1`, `FlightCalibration::runAutopilotStage1`|
+|`tests/AirbusGuidanceCalibration.inl`|—|`FlightCalibration::testGuidance`, `FlightCalibration::runGuidance`|
+|`tests/AirbusFCUTests.inl`|—|`checkFcu`, `runFcuPairs`|

@@ -1,0 +1,65 @@
+# FlightSimulator documentation
+
+Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md), [project context](PROJECT_CONTEXT.md), [roadmap](DEVELOPMENT_ROADMAP.md), [issues](KNOWN_ISSUES.md) and [decisions](ENGINEERING_DECISIONS.md). For physics read the physics reference, coordinate systems, accepted baselines and regression procedures before selecting specialist pages. The [4F-A brief](next-stage/STAGE_4F_A_BRIEF.md) is preparation only.
+
+## Project
+
+- [ARCHITECTURE](ARCHITECTURE.md)
+- [ASSET LOCATIONS](ASSET_LOCATIONS.md)
+- [BUILD AND TEST](BUILD_AND_TEST.md)
+- [DEVELOPMENT ROADMAP](DEVELOPMENT_ROADMAP.md)
+- [ENGINEERING DECISIONS](ENGINEERING_DECISIONS.md)
+- [KNOWN ISSUES](KNOWN_ISSUES.md)
+- [NEW CODEX CHAT](NEW_CODEX_CHAT.md)
+- [PROJECT CONTEXT](PROJECT_CONTEXT.md)
+- [SESSION HANDOVER](SESSION_HANDOVER.md)
+- [SOURCE CODE MAP](SOURCE_CODE_MAP.md)
+
+## Physics
+
+- [AERODYNAMIC MODEL](physics/AERODYNAMIC_MODEL.md)
+- [ATMOSPHERE AND WIND](physics/ATMOSPHERE_AND_WIND.md)
+- [COORDINATE SYSTEMS](physics/COORDINATE_SYSTEMS.md)
+- [ENERGY AND MOMENTUM](physics/ENERGY_AND_MOMENTUM.md)
+- [FORCE MEASUREMENT](physics/FORCE_MEASUREMENT.md)
+- [MASS CG INERTIA](physics/MASS_CG_INERTIA.md)
+- [PHYSICS REFERENCE](physics/PHYSICS_REFERENCE.md)
+- [RIGID BODY DYNAMICS](physics/RIGID_BODY_DYNAMICS.md)
+- [STRUCTURAL CONTACT](physics/STRUCTURAL_CONTACT.md)
+- [WHEEL AND SUSPENSION](physics/WHEEL_AND_SUSPENSION.md)
+
+## Aircraft
+
+- [A320](aircraft/A320.md)
+- [A380](aircraft/A380.md)
+- [AUDI A8](aircraft/AUDI_A8.md)
+- [HARRIER](aircraft/HARRIER.md)
+- [SR22](aircraft/SR22.md)
+
+## Systems
+
+- [AUTOPILOT AND AUTOTHRUST](systems/AUTOPILOT_AND_AUTOTHRUST.md)
+- [COCKPIT AND INSTRUMENTS](systems/COCKPIT_AND_INSTRUMENTS.md)
+- [FLIGHT CONTROLS](systems/FLIGHT_CONTROLS.md)
+- [INPUT AND MOUSE CONTROLS](systems/INPUT_AND_MOUSE_CONTROLS.md)
+- [PERFORMANCE](systems/PERFORMANCE.md)
+- [RECORDING AND REPLAY](systems/RECORDING_AND_REPLAY.md)
+- [RENDERING AND LODS](systems/RENDERING_AND_LODS.md)
+- [WIND TUNNEL](systems/WIND_TUNNEL.md)
+
+## Calibration
+
+- [ACCEPTED BASELINES](calibration/ACCEPTED_BASELINES.md)
+- [ARCHIVE INDEX](calibration/ARCHIVE_INDEX.csv)
+- [CALIBRATION HISTORY](calibration/CALIBRATION_HISTORY.md)
+- [REGRESSION PROCEDURES](calibration/REGRESSION_PROCEDURES.md)
+- [REJECTED CANDIDATES](calibration/REJECTED_CANDIDATES.md)
+- [STORAGE MANAGEMENT](calibration/STORAGE_MANAGEMENT.md)
+- [TEST INVENTORY](calibration/TEST_INVENTORY.md)
+
+## Next-Stage
+
+- [STAGE 4F A BRIEF](next-stage/STAGE_4F_A_BRIEF.md)
+- [STAGE 4F D BRIEF](next-stage/STAGE_4F_D_BRIEF.md)
+- [STAGE 4F E BRIEF](next-stage/STAGE_4F_E_BRIEF.md)
+- [STAGE 4G BRIEF](next-stage/STAGE_4G_BRIEF.md)

@@ -1,0 +1,11 @@
+# Atmosphere and wind
+
+AirProperties.cpp supplies ISA-style helpers. Density uses T=288.15−.0065h K, p=101325(1−.0065h/288.15)^5.2561 Pa and ρ=p/(287.05T). SpeedOfSound uses √(1.4×287.05×T) with nonnegative altitude and temperature offset. Trace pressure, geopotential and temperature helpers at the caller. Avoid extrapolating a tropospheric lapse rate indefinitely or substituting terrain height for MSL.
+
+Weather.cpp Atmosphere::Field::sample takes world position and simulation seconds. F11 Atmosphere configures the shared field. In east/up/south a meteorological wind **from** true bearing θ at speed U travels (−U sinθ, vertical, U cosθ). Positive vertical is up. Interpolate layer components with smoothstep in MSL, then rotate at the queried location. The parallel mean diagnostic holds one world vector for matched-airflow tests. A curved Earth makes that different from uniform local heading.
+
+A gust front uses peak × (1−cos(2πphase))/2 within one pulse. Subtract distance along propagation divided by propagation speed before normalizing by duration. Zero propagation setting removes the delay. Twelve seeded Fourier modes sample position and advected time, with approximate spatial frequencies 0.5/L to 2/L. Vertical target RMS is 65% of horizontal. Synthetic recurrence and finite spectrum limit interpretation. Query order must not advance time. Keep seeds, epoch, origin, MSL and physical duration fixed for comparisons.
+
+METAR surface updates blend over 12 simulation seconds. Variable wind uses configured fallback or calm, missing mean is calm. Gust excess is synthesized and tapered aloft. Upper layers require separate inputs. The shared wind report records 132 completed airborne runs, 28 ground probes and 175 identical repeats. Live network retrieval was unverified there.
+
+Use local relative air for aerodynamic loads, Mach, protection and reaction scheduling. Use relative support motion for tyres and ground velocity for track, drift and position. Adding wind to inertial launch speed preserves calibrated airflow. Applying wind to unchanged ground velocity intentionally disturbs it. The tunnel uses isolated samples. [Replay](../systems/RECORDING_AND_REPLAY.md) v8 preserves CG wind and time, insufficient to reconstruct old panel fields.

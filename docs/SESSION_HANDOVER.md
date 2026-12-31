@@ -1,0 +1,90 @@
+# FlightSimulator • current engineering handover
+
+Updated 2026-12-31 16:40:26, development machine local time. Start here after [AGENTS.md](../AGENTS.md). This file is the first maintenance target at each engineering handoff. Check live Git state again before changing anything.
+
+```text
+Latest completed stage:
+Stage 4F-C — Tyre-force consistency and passivity investigation.
+
+Next stage:
+Stage 4F-A — Coupled structural-contact impulse investigation.
+
+Production tyre solver:
+Existing implementation retained.
+
+Experimental coupled tyre solver:
+Diagnostic-only.
+
+Production Airbus feedback:
+Legacy-compatible measurement retained pending migration.
+
+Stage 5 ILS:
+Deferred pending core physics and recovery validation.
+```
+
+## Workspace and provenance
+
+The Windows desktop project at `C:\Project\GIT\FlightSimulator` combines aircraft simulation and ground vehicle dynamics. Current vehicles are the Airbus A320, Airbus A380, Cirrus SR22, Harrier and Audi A8. Heathrow and Gibraltar are the two main airport fixtures. The banked circular runway is an experiment. Read [context](PROJECT_CONTEXT.md) for the scope of the evidence. All results describe the simulator.
+
+The documentation pass started on master at `47a9da4f8410ef2634de9d61026cefb510b667ed` with no staged, unstaged or untracked changes reported. The preceding production commit was `9ffc7ea`. Together they separate the 4F-C diagnostic and experimental code from validation and reporting. Historical pre-commit reports describe the earlier worktree at test time. The SDK checkout at `C:\Project\GIT\FlightSimulator\sdk` was clean and matched the recorded gitlink `5ba6beab8067435905efbfacc5d00b39ad6fe8cd`. This handover adds uncommitted AGENTS.md and docs for continuity and ignored build\handover materials for independent review. There was no pre-existing user diff to reconcile. Preserve any later edits. An independent clone cannot see uncommitted documents or this machine's ignored evidence.
+
+The latest checked RelWithDebInfo build is `C:\Project\GIT\FlightSimulator\build\perf-relwithdebinfo\FlightSimulator.exe`, C++17 with Visual Studio 18 Community MSVC 14.52.37025 x64, Qt 6.11.3 msvc2022_64, CMake and Ninja. Its independently read SHA-256 is `5a0aafdd7c987364b4f62d0e72ba49a13ca9eea985d112fadd08110643af9fb4`, matching 4F-C's final executable record. CTestFinal.log reports 26 of 26 passed in 6.43 seconds. These are prior build and test results. This documentation task ran no new physics or application tests. See [build instructions](BUILD_AND_TEST.md) and [test inventory](calibration/TEST_INVENTORY.md).
+
+## Evidence to open first
+
+The following are absolute local paths. Use the matching working directory for CSVs and the [archive index](calibration/ARCHIVE_INDEX.csv) to confirm paths and hashes before selective restoration. These paths are machine-local, so transfer the evidence separately if the next session runs elsewhere.
+
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4EForceCacheMeasurement_20261231_120540_888\EngineeringReport.md`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4EForceCacheMeasurement_20261231_120540_888.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4EForceCacheMeasurement_20261231_120540_888_Review.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4FStructuralContact_20261231_130331_050\EngineeringReport.md`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4FStructuralContact_20261231_130331_050.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\AirbusStage4FStructuralContact_20261231_130331_050_Review.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\CircularRunwayStage4FB_20261231_135547_432\EngineeringReport.md`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\CircularRunwayStage4FB_20261231_135547_432.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\CircularRunwayStage4FB_20261231_135547_432_Review.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\VehicleWheelPhysicsStage4FC_20261231_151009_094\EngineeringReport.md`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\VehicleWheelPhysicsStage4FC_20261231_151009_094.zip`
+- `C:\Project\GIT\FlightSimulator\build\calibration-results\VehicleWheelPhysicsStage4FC_20261231_151009_094_Review.zip`
+
+The [calibration history](calibration/CALIBRATION_HISTORY.md) maps older runs to reports. Begin with ExecutiveSummary and EngineeringReport. For 4F read Impact.json and the angular balance, geometry audit and candidate comparison. For 4F-C inspect RegressionReview, ExecutableIdentity, EnergyAccounting, BrakingTimestepAnalysis, WheelExplorer and the retained failed attempts. Preserve CTestFinal.log, the reference launch inputs, raw per-leaf data and the original control files. Review ZIPs omit data. A missing extracted CSV is not evidence that a run never occurred.
+
+## Current technical position
+
+QtGameLoop and QtSimulatorWindow service input, simulation and rendering. Live controls reach vehicle-specific allocation, force generators and actual dynamics. A parent update can contain several integration leaves. Force stacks restore accumulated loads while state continues to advance. Recording occurs after the completed sample and before painting. Replay supplies historical state. Never allow live assistance to drive a replayed body. The [architecture](ARCHITECTURE.md) explains ownership and two prior lifetime failures. Check the [source map](SOURCE_CODE_MAP.md) against the current revision.
+
+Keep body right/up/forward as +X/+Y/−Z. Transform vectors with the correct orientation at the sample time. Positions also need translation. Subtract CG once for an application arm. Earth-centred Y is not local vertical. Distinguish support normals from radial up. Use air-relative motion for aerodynamic forces and ground-relative motion for drift. Check [frames](physics/COORDINATE_SYSTEMS.md) and [integration](physics/RIGID_BODY_DYNAMICS.md) before interpreting the old A380 evidence.
+
+The ordinary Airbus law defaults to Direct. Normal Law, automatic trim, flare, independent aileron allocation and automation require their own settings. Verify saved preferences on the actual vehicle. AP and A/THR have separate ownership. Keep Stage 4 FCU, advisory flight director and truthful annunciation intact. The 4B, 4C and 4D longitudinal experiments remain off in the baseline. Optional energy coordination, filtering and pressure reserve are not recovery guarantees. A deliberate AP disconnect leaves manual flight with independent thrust control. Under low dynamic pressure an unfavourable retained stabiliser and engine nose-up moment can defeat unloading. Neither type met the sustained recovery requirement. Do not automatically reconnect guidance or raise limits.
+
+Stage 4E fixed reporting of the frame and timing of completed loads. Production Normal Law retains legacy feedback. At the historical A380 impact, legacy 36.160 g, corrected final branch 40.553 g and corrected interval end 15.128 g describe different readings of the same integration. A direct closed-loop replacement caused a severe 500 t bounce and an A320 clearance termination. Keep feedback migration and gain decisions out of the structural experiment.
+
+## Findings from the last two stages
+
+4F-B brought circular runway containment, diagonal and normal calculations into the same frame as the drawn mesh. The corrected central 54 m/s clockwise drive achieved 1.066 laps at .146 m radial RMS. The geometry improvement did not make a rectangular grip envelope passive. The aircraft ring tests are limited by ground behaviour, structural loads and spatial guards.
+
+4F-C retained the ordinary Audi force and wheel update. A 60 Hz unpowered level coast added .684 J/kg in the expanded estimate. Diagnostic model 5 gave −.009 J/kg. Reference peak combined grip reached 141.42% compared with 100% in the trial. On the ring, 5394 positive contact updates fell to zero. The choice of energy boundary matters. The older 60 Hz body proxy showed +1.049 J/kg where the expanded estimate showed −1.018 J/kg. A 30 Hz gain remained. Inspect individual contact work even when a total is negative.
+
+One historical 240 Hz braking anomaly had a separate input cause. Calling applyBrakes repeatedly cleared steering on every parent step. With one leaf there was no later evaluation to restore it. Keep that fixture as a negative control. Apply the persistent switch once at two seconds in the corrected trial. Reference radial RMS changed from 1.04127 to .04975 m. Model 5 delivered .28474 m against a .20 m screen and increased stopping distance from 77.26 to 103.58 m. Its ideal brake lock, estimated wheel inertia and local proxy mass do not resolve finite brake torque or full suspension work. Do not promote this model. See [wheel audit](physics/WHEEL_AND_SUSPENSION.md) and [energy ledger](physics/ENERGY_AND_MOMENTUM.md).
+
+The aircraft tyre calculation is separate. Finite lateral slip produces support on a bank, explaining much of the conventional aircraft parking creep. A320 predicted .10824 m/s versus .10832 observed. Harrier underside support confounds this comparison. SR22 steep gradients can unload the nose. Use these as distinct regressions. Harrier Stage 5 remains the default assistance path. Stage 9 supplies the current ground reference. Full Harrier transitions remain unvalidated.
+
+The final evidence includes 410 primary cases, 631 supplementary lab cases and 313 historical circular trajectories. All 28 deterministic pairs and 669 reversed-order comparisons matched. Among 7204 historical comparisons, 7182 were exact, 21 were timing outputs and one was equivalent SR22 geometry row ordering. The extra LabFC harness has its own binary. Final production regression used the identified simulator and a 61-command plan. Preserve this distinction. Scripted live and replay checks are separate from human driving, flight or physical joystick validation.
+
+## What the next investigation must establish
+
+Read the [4F-A brief](next-stage/STAGE_4F_A_BRIEF.md) before proposing any change. Wait for explicit implementation instructions. Stage 4F-A follows 4F-C despite the identifiers. Reproduce the 350 t engine_under_pod_1 event at 46.15 s and distinguish the measured normal closure from the plotted gap. The separator displacement and global height offset are separate from the actual rendered skin. Inspect all loaded structural and wheel contacts in the same leaf.
+
+The off-centre reaction contributes a real linear impulse. The body solver caps the entire summed torque when any component crosses its threshold. The 19.448 MN m s raw angular impulse was reduced to about 1.207 MN m s applied. An isolated effective mass assumes the corresponding angular response is available. Replacing assigned mass alone worsened depression. Relaxing the stop further increased recurrent strikes. Neither candidate addresses the coupled residual. Compare per-contact and accumulated impulses, changing attitude, gyroscopic balance, support work and missing energy terms. Require timestep and ordering controls and keep unsuccessful trajectories. No solver is preselected.
+
+## Preservation and continuation
+
+The calibration directory has exceeded 60 GB. The inventory includes 100 ZIPs totalling nearly 48 GB. Twelve concurrent historical batches encountered storage exhaustion. Use serial jobs and stream hashes where possible. Preserve existing ZIPs and check extracted dependencies before any separately authorised cleanup. The [storage guide](calibration/STORAGE_MANAGEMENT.md) describes restoration and verification.
+
+Follow the [roadmap](DEVELOPMENT_ROADMAP.md). Finite braking and wheel inertia follow structural investigation, then static support, corrected feedback, longitudinal recovery and presentation stalls. ILS and later automation, other aircraft, worldwide scenery and the future racing application stay separate. Do not change physical calibration, existing guards, user controls, recording compatibility, SDK or external assets incidentally. Do not stage, commit or push without instruction.
+
+At completion refresh this file, [decisions](ENGINEERING_DECISIONS.md), [issues](KNOWN_ISSUES.md), baselines, history, archive index and affected specialist pages. Record failed and rejected work along with accepted behaviour and actual executable identity. A new session should be able to explain the next step without reconstructing a private conversation.
+
+## Evidence gaps to keep visible
+
+The A380 heavy parking investigation has Verification.md and local logs but no standalone paired ZIP in this inventory. Its 500 t flat-plane takeoff exceeded the old 45-second observation window. Do not treat that as an airport placement check. The trim-phase and flare validation sets have Review archives without corresponding Full ZIPs here. Keep those extracted working directories. Earlier reports do not always identify a final executable unambiguously. [Asset locations](ASSET_LOCATIONS.md) records the actual tracker path and an unresolved Folkestone scene. No new calibration or import is implied by this inventory.

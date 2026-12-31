@@ -1,0 +1,7 @@
+# Rendering
+
+QtSimulatorWindow orchestrates context-bound drawing. Follow OpenGLRenderer, OpenGLPipeline, shaders, texture and framebuffer wrappers. ObjMeshRigidBody and TrackerAircraftExterior connect OBJ geometry and MTL material textures to vehicle pose. Keep hinge pivots and material grouping across meshes. Check texture paths, transparency and depth behaviour when changing batching. Batch compatible state and cull unseen geometry per pass. Shadow maps need caster visibility beyond the main camera. Verify reflection and shadow passes separately from colour.
+
+Models/TrackerA380 uses unsuffixed and _1 through _5 OBJ levels. Verify near and distant automatic detail and each forced level. Do not assume identical asset numbering or distances for other vehicles. Check actual animated surfaces, bogies and gear doors before and after swaps. Compare HarrierExteriorOptimisation results with matching cameras before touching draw grouping.
+
+SceneryManager and terrain mesh/tile classes manage local coverage. Inspect sky, cloud and weather layers separately from the atmospheric solver. Gibraltar ocean animation, reflections and lighting have their own pass costs. Camera, CameraView and WorldSystem handle internal, chase, remote and handheld views. Preserve double-to-relative conversion, ground clearance and cockpit FOV. The overlays composite already painted instrument images. Inspect [performance](PERFORMANCE.md) before changing refresh or allocation.

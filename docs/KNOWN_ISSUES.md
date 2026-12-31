@@ -1,0 +1,20 @@
+# Open issues by investigation order
+
+|Priority and owner stage|Reproduction and risk|Evidence required for closure|
+|---|---|---|
+|Blocking 4F-A|350 t A380 off-centre pod impact at 46.15 s. Net torque clipping suppresses rotation while translation survives. Concurrent wheel and other anchors matter.|[Impulse brief](next-stage/STAGE_4F_A_BRIEF.md), bounded penetration, passivity, momentum and rate/order convergence.|
+|High 4F-D|Audi square grip reaches 141.42%. Unpowered level coast gains .684 J/kg. Repeated brake activation also clears steering. Coupled trial drifts .285 m.|Finite torque and inertia, rolling and locked tests, full work ledger.|
+|High 4F-E|Finite lateral slip causes parking creep. Harrier underside reactions and SR22 nose unloading invalidate tyre-only interpretation.|Static feasibility, release, incline and bank support checks.|
+|Blocking 4G|Legacy load is frame-inconsistent. Closed-loop corrected variants can worsen 500 t bounce and A320 clearance.|Controlled migration with measured acquisition, filtering and protection authority.|
+|Blocking 4G-B|Both Airbus types fail sustained recovery following deliberate withdrawal. Reserve cannot guarantee energy. A380 may remain near VLS.|Extended unassisted trajectories with final settled interval and no repeated departure.|
+|4H|Presentation stalls and slow cockpit reports vary across setups.|Matched CPU, GPU, instrument and presentation traces.|
+|Before automatic landing validation|Both scripted A380 Heathrow runs touched down nose gear first with the accepted gains. The nose loaded about 0.50 s before the mains with flare off and 0.52 s before them with flare on.|Investigate contact order using matched pilot inputs, terrain and gear support geometry before validating automatic landing.|
+|Other vehicles|Harrier full transition unvalidated. SR22 low-speed trim incomplete. Moving support sign unverified.|Independent initial equilibrium, authority and contact tests.|
+|Environment and evidence|Live METAR, human piloting, physical devices and broad airport placement are incompletely verified. Historical archives reside outside Git.|Separate scripted checks from device or user results. Restore evidence selectively.|
+|Data provenance|Tracker path differs from supplied spelling. Folkestone asset unresolved. Commercial rights incomplete.|[Asset audit](ASSET_LOCATIONS.md) before import.|
+
+Stage 5 ILS, automatic approach and landing are deferred. A working indication or retained failure trajectory does not clear those gates.
+
+## A380 Heathrow flare evidence
+
+See `build/calibration-results/A380FlareResponseRefinement_20261228_210713_242/EngineeringReport.md` and its 60 Hz wheel-load traces in `Visual/Heathrow/FlareOff_LiveContacts.csv` and `Visual/Heathrow/FlareOn_LiveContacts.csv`. The running simulator used Heathrow terrain and support geometry. Keep those observations separate from the isolated flat-runway comparisons, where contact order varied with the fixture and pilot inputs. The Heathrow pair alone cannot establish the cause.
