@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <array>
 #include "IlsGuidance.h"
 #include "FlightEnvelopeSpeeds.h"
 
@@ -35,7 +36,7 @@ struct PfdParameters
     FlightDirectorIndication flightDirector;
     std::optional<SpeedTapeEnvelope> speedEnvelope;
     enum class FlightControlNotice { None, Direct, Normal, Alpha, AlphaAvailable, Overspeed, Limited };
-    QString autopilotStatus, thrustStatus;
+    std::array<QString,15> modes;
     int thrustTargetKnots=0;
     FlightControlNotice flightControlNotice = FlightControlNotice::None;
 

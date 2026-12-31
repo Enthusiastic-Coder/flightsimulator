@@ -348,6 +348,7 @@ static void releaseAutopilot(JSONRigidBody* previous)
     if (auto* airbus=dynamic_cast<TrackerAirbusRigidBody*>(previous))
     {
         airbus->disconnectAutopilot("Aircraft changed");
+        airbus->fcu={};
         airbus->disconnectAutothrust();
     }
 }

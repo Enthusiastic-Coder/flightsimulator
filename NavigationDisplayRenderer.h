@@ -13,6 +13,7 @@ struct NdParameters
     bool available = false;
     double headingDegrees = 0;
     double trackDegrees = 0;
+    std::optional<int> selectedTrue;
     double groundSpeedKnots = 0;
     double trueAirspeedKnots = 0;
     std::vector<QLineF> heathrowRunways; // Existing name; holds active airport runways.

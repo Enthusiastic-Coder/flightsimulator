@@ -3153,7 +3153,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         grid->addWidget(b,row,col);
         connect(b,&QPushButton::clicked,this,[this,action](){
             auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
-            if (jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK && jet->autopilot().active())
+            if (jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK && jet->cue().active())
                 action(*jet);
         });
     };
@@ -3169,7 +3169,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         j.selectGuidance(V::Speed,climb->value()*.3048/60,altitude->value()*.3048);
     });
     button(3,2,"apCancel",tr("Cancel ALT → hold V/S"),[](auto& j){
-        j.selectGuidance(V::Speed,j.autopilot().path.nav.climb);
+        j.selectGuidance(V::Speed,j.cue().path.nav.climb);
     });
     button(0,3,"apBank",tr("Capture bank"),[](auto& j){j.selectGuidance(L::Attitude);});
     button(1,3,"apPitch",tr("Capture pitch"),[](auto& j){j.selectGuidance(V::Attitude);});
@@ -3212,6 +3212,15 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
             [mach,value](auto& j){j.selectAutothrust(mach,value->value());});
         atButton(row,2,mach?"atCaptureMach":"atCaptureSpeed",mach?tr("Capture Mach"):tr("Capture CAS"),
             [mach](auto& j){j.selectAutothrust(mach);});
+    }
+    const char* targetNames[]={"atSpeed","atMach","apHeading","apTrack","apAltitude","apSpeed"};
+    for (int i=0;i<6;++i) {
+        auto* box=(i<2?_atControls:_apModes)->findChild<QDoubleSpinBox*>(targetNames[i]);
+        connect(box,&QDoubleSpinBox::valueChanged,this,[this,i](double value){
+            auto* j=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody());
+            if (j && j->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                j->fcu.targets.set(AirbusFCU::Field(i),std::round(value*(i==1?1000:1)));
+        });
     }
     for (bool energy:{false,true})
     {
@@ -3318,13 +3327,21 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     _apEngage->setEnabled(live && !aircraft->autopilot().requested());
     _apDisconnect->setEnabled(live && aircraft->autopilot().requested());
     _apModes->setVisible(aircraft!=nullptr);
-    _apModes->setEnabled(live && aircraft->autopilot().active());
+    _apModes->setEnabled(live && aircraft->cue().active());
     _apStatus->setVisible(aircraft!=nullptr);
     _atControls->setVisible(aircraft!=nullptr);
     _atControls->setEnabled(live);
     _atStatus->setVisible(aircraft!=nullptr);
     if (live)
     {
+        const char* names[]={"atSpeed","atMach","apHeading","apTrack","apAltitude","apSpeed"};
+        for (int i=0;i<6;++i) {
+            auto* box=(i<2?_atControls:_apModes)->findChild<QDoubleSpinBox*>(names[i]);
+            if (box && !box->hasFocus()) {
+                QSignalBlocker guard(box);
+                box->setValue(aircraft->fcu.targets.value[i]*(i==1?.001:1.));
+            }
+        }
         _atControls->findChild<QCheckBox*>("atEnergy")->setChecked(aircraft->thrustOptions.coordinate);
         _atControls->findChild<QCheckBox*>("atSmooth")->setChecked(aircraft->thrustOptions.smooth);
         _atControls->findChild<QCheckBox*>("atPredict")->setChecked(aircraft->thrustOptions.robust);
@@ -3414,6 +3431,11 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
                 text+=tr("\nReference %1 / %2° · Error %3 / %4° · Δnz %5 g · Bank target %6° · Protected %7 g")
                     .arg(number(ap.reference.pitch),number(ap.reference.bank),number(ap.reference.pitch-s.pitch),
                          number(ap.reference.bank-s.bank),number(ap.demand.deltaNz),number(ap.demand.bankTarget),number(law.protectedNz));
+        }
+        if (aircraft->fcu.fd) {
+            const auto& cue=aircraft->cue();
+            text+=tr("\nFD %1 · %2 / %3 · %4").arg(cue.active()?tr("active"):tr("unavailable"),
+                QString(cue.path.lateralLabel()),QString(cue.path.verticalLabel()),QString(cue.reason));
         }
         _apStatus->setText(text);
     }

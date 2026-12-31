@@ -95,8 +95,7 @@ bool PfdParameters::operator==(const PfdParameters &other) const noexcept
         && ils == other.ils
         && flightDirector == other.flightDirector
         && speedEnvelope == other.speedEnvelope
-        && flightControlNotice == other.flightControlNotice && autopilotStatus==other.autopilotStatus
-        && thrustStatus==other.thrustStatus && thrustTargetKnots==other.thrustTargetKnots;
+        && modes==other.modes && flightControlNotice == other.flightControlNotice && thrustTargetKnots==other.thrustTargetKnots;
 }
 
 void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
@@ -125,6 +124,29 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
     drawIls(painter, parameters.ils);
     drawHeading(painter, parameters);
     drawModesSeparatorLines(painter);
+    if (!parameters.modes[0].isEmpty()) {
+        static const QFont mode=cockpitDisplayFont(17), small=cockpitDisplayFont(15);
+        constexpr int edge[]={0,105,215,330,430,512};
+        for (int i=0;i<15;++i) {
+            const auto& label=parameters.modes[i];
+            if (label.isEmpty()) continue;
+            const int c=i%5;
+            const QRectF cell(edge[c]+2,2+21*(i/5),edge[c+1]-edge[c]-4,21);
+            const bool caution=(i>=10 && !(i==13 && parameters.modes[8]=="ALT ARM")) ||
+                label.endsWith("INH") || label.endsWith("DISC");
+            painter.setPen(caution ? QColor(255,186,65) : i>=5 ? QColor(94,218,255) :
+                label.endsWith("OFF") || label.endsWith("N/A") || label=="MAN" ? QColor(190,199,205) : QColor(97,255,148));
+            painter.setFont(i<5 && label.size()<=7 ? mode : small);
+            painter.save();
+            painter.translate(cell.center());
+            const double fit=std::min(1.,cell.width()/std::max(1,painter.fontMetrics().horizontalAdvance(label)));
+            painter.scale(fit,1);
+            painter.drawText(QRectF(-cell.width()/(2*fit),-10,cell.width()/fit,20),Qt::AlignCenter,label);
+            painter.restore();
+        }
+        painter.restore();
+        return;
+    }
     using Notice=PfdParameters::FlightControlNotice;
     if (parameters.flightControlNotice!=Notice::None)
     {
@@ -139,26 +161,6 @@ void PfdRenderer::render(QPainter &painter, const QRectF &viewport,
             mode==Notice::Overspeed ? QStringLiteral("NORMAL / OVERSPEED") :
             mode==Notice::AlphaAvailable ? QStringLiteral("NORMAL / ALPHA AVAIL") : QStringLiteral("NORMAL");
         painter.drawText(QRectF(0,6,DesignSize,18),Qt::AlignHCenter|Qt::AlignVCenter,label);
-    }
-    if (!parameters.thrustStatus.isEmpty())
-    {
-        static const QFont atFont=cockpitDisplayFont(10);
-        painter.setFont(atFont);
-        painter.setPen(parameters.thrustStatus.contains("LIM") || parameters.thrustStatus.contains("MAX") ||
-            parameters.thrustStatus.endsWith(" E") || parameters.thrustStatus.contains("IDLE") || parameters.thrustStatus.contains("DISC") ?
-            QColor(255,190,80) : QColor(98,217,233));
-        painter.drawText(QRectF(DesignSize-140,6,135,18),Qt::AlignCenter,parameters.thrustStatus);
-    }
-    if (!parameters.autopilotStatus.isEmpty())
-    {
-        static const QFont apFont=cockpitDisplayFont(12);
-        static const QFont guidanceFont=cockpitDisplayFont(9);
-        painter.setFont(parameters.autopilotStatus.size()>13 ? guidanceFont : apFont);
-        const auto& status=parameters.autopilotStatus;
-        painter.setPen(status==QStringLiteral("AP TEST") ? QColor(70,240,110) :
-            (status.contains(QStringLiteral("LIM")) || status.contains(QStringLiteral("INHIB"))) ?
-            QColor(255,190,80) : status.size()>8 ? QColor(70,240,110) : QColor(156,187,196));
-        painter.drawText(QRectF(5,6,118,18),Qt::AlignCenter,status);
     }
     painter.restore();
 }

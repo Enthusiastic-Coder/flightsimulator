@@ -332,6 +332,19 @@ private:
     EngineDisplayParameters _renderedEngines;
     std::optional<HighLiftDisplayReading> _renderedHighLift;
     std::optional<ThrottleQuadrantParameters> _renderedThrottle;
+    struct FcuTiming {
+        qint64 snapshot=0, draw=0, repaint=0;
+        bool allocated=false;
+    };
+    std::vector<FcuTiming> _fcuTimings;
+    QRect _fcuRect;
+    int _fcuPress=-1, _fcuHover=-1, _fcuWheel=0;
+    qreal _fcuY=0;
+    QStringList _fcuLast;
+    QImage _fcuImage;
+    QOpenGLTexture _fcuTexture{QOpenGLTexture::Target2D};
+    void renderFcu(const QRect& rect);
+    int fcuHit(QPointF point) const;
     QRectF _cockpitThrottleViewport;
     JSONRigidBody* _throttleDragBody = nullptr;
     bool _cockpitView = false;

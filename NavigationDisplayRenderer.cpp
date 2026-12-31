@@ -41,7 +41,7 @@ QRectF ring(double distance)
 
 bool NdParameters::operator==(const NdParameters& other) const
 {
-    return available == other.available && headingDegrees == other.headingDegrees &&
+    return selectedTrue==other.selectedTrue && available == other.available && headingDegrees == other.headingDegrees &&
         trackDegrees == other.trackDegrees && groundSpeedKnots == other.groundSpeedKnots &&
         trueAirspeedKnots == other.trueAirspeedKnots && heathrowRunways == other.heathrowRunways &&
         airport == other.airport && approachExtension == other.approachExtension;
@@ -140,6 +140,18 @@ void NavigationDisplayRenderer::render(QPainter& painter, const QRectF& viewport
         }
     }
 
+    if (parameters.available && parameters.selectedTrue) {
+        const double offset=std::remainder(*parameters.selectedTrue-heading,360.);
+        if (std::abs(offset)<arcSpan/2) {
+            painter.save();
+            painter.translate(ownship);
+            painter.rotate(offset);
+            painter.setPen(QPen(QColor(75,221,255),2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPolygon(QPolygonF{{0,-radius+23},{7,-radius+34},{-7,-radius+34}});
+            painter.restore();
+        }
+    }
     painter.setPen(QPen(white, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter.drawPolyline(QPolygonF{ownship + QPointF(-14, 5), ownship, ownship + QPointF(14, 5)});
     painter.drawLine(ownship + QPointF(0, -12), ownship + QPointF(0, 13));

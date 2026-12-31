@@ -209,6 +209,7 @@ void TrackerAirbusRigidBody::resetFlightControl()
     _manualLever.reset();
     _atSample={};
     _autopilot.reset();
+    fcu={};
     _fbw.reset();
     _fbwMeasurements={};
     _fbwPilot={};
@@ -303,7 +304,9 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         const auto pilot=_fbwPilot;
         const bool manualOverride=_manualTrimOverride;
         const bool lostChannel=autopilot().requested();
+        const auto targets=fcu.targets;
         resetFlightControl();
+        fcu.targets=targets;
         if (lostChannel) _autopilot.disconnect("Flight law changed");
         _fbwPilot=pilot;
         _manualTrimOverride=manualOverride;
@@ -377,10 +380,45 @@ void TrackerAirbusRigidBody::moveThrottleLever(float value)
     _manualLever=std::clamp(value,0.f,100.f);
 }
 
+void TrackerAirbusRigidBody::setDirector(bool enabled)
+{
+    fcu.disable();
+    if (!enabled || getState()==STATE::PLAYBACK || !normalFlightControl()) return;
+    fcu.fd=true;
+    if (!autopilot().requested()) fcu.director.request(true);
+}
+
+void TrackerAirbusRigidBody::selectGuidance(AirbusAP::Lateral mode,double angle)
+{
+    if (getState()==STATE::PLAYBACK || !cue().active() || !std::isfinite(angle)) return;
+    (autopilot().active() ? _autopilot : fcu.director).select(mode,angle);
+    if (mode!=AirbusAP::Lateral::Attitude) {
+        auto& t=fcu.targets;
+        t.track=AirbusAP::usesTrack(mode);
+        fcu.syncLateral=mode==AirbusAP::Lateral::TrackHold || mode==AirbusAP::Lateral::HeadingHold;
+        if (!fcu.syncLateral) t.set(t.bearing(),AirbusAP::bearing(std::round(angle)));
+    }
+}
+
+void TrackerAirbusRigidBody::selectGuidance(AirbusAP::Vertical mode,double speed,std::optional<double> altitude)
+{
+    if (getState()==STATE::PLAYBACK || !cue().active() || !std::isfinite(speed) ||
+        std::abs(speed)>31 || (altitude && !std::isfinite(*altitude))) return;
+    (autopilot().active() ? _autopilot : fcu.director).select(mode,speed,altitude);
+    if (mode==AirbusAP::Vertical::Speed) fcu.targets.set(AirbusFCU::VS,speed*60/.3048);
+    if (altitude) fcu.targets.set(AirbusFCU::Altitude,*altitude/.3048);
+    fcu.syncVertical=mode==AirbusAP::Vertical::Altitude;
+}
+
 void TrackerAirbusRigidBody::selectAutothrust(bool mach,std::optional<double> value)
 {
     if (getState()==STATE::PLAYBACK) return;
     _at.select(mach,value,getPower(0));
+    if (_at.state().requested()) {
+        fcu.targets.mach=mach;
+        fcu.syncSpeed=!value;
+        if (value) fcu.targets.set(fcu.targets.speed(),*value*(mach?1000.:1.));
+    }
     if (!normalFlightControl()) _at.disconnect("Select Normal Law");
     _manualLever.reset();
 }
@@ -486,7 +524,7 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
     pilot.directDegrees.yaw=AirbusFBW::stick(pilot.processed.yaw)*params.rudderTravel;
     prepareRollAllocation(surfaces,s);
     const AirbusFBW::Guidance* guidance=nullptr;
-    if (autopilot().requested())
+    if (autopilot().requested() || fcu.fd)
     {
         if (selected && selected!=this)
             _autopilot.disconnect("Aircraft changed");
@@ -499,8 +537,22 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             const AirbusAP::Navigation nav{AirbusAP::bearing(attitude.y),
                 AirbusAP::bearing(GPSLocation::calcBearingXZ({},ground)),ground.MagnitudeXZ(),altitude,ground.y,
                 thrustOptions.coordinate && autothrust().active() ? autothrust().relief : 0.};
-            guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,
-                                       _fbwSettings.automaticTrim && !_manualTrimOverride,nav);
+            const bool trim=_fbwSettings.automaticTrim && !_manualTrimOverride;
+            if (autopilot().requested()) {
+                guidance=_autopilot.update(dt,s,_fbw.diagnostics(),pilot,config,clearance,trim,nav);
+                fcu.director.reset();
+                if (!guidance) fcu.disable();
+            } else {
+                // Advisory only. Ignore manual stick override on this private channel.
+                fcu.director.update(dt,s,_fbw.diagnostics(),{},config,clearance,trim,nav);
+            }
+            if (cue().active()) {
+                const auto& path=cue().path;
+                auto& t=fcu.targets;
+                if (fcu.syncLateral) t.set(t.bearing(),AirbusAP::bearing(std::round(path.direction)));
+                if (fcu.syncVertical) t.set(AirbusFCU::Altitude,path.altitude/.3048);
+            }
+            fcu.syncLateral=fcu.syncVertical=false;
         }
     }
     {
@@ -540,6 +592,9 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
                 a.pathBound=hold ? 6. : std::abs(g.speed);
             }
             const auto command=_at.update(dt,a,&params==&AirbusFBW::a380,thrustOptions);
+            if (fcu.syncSpeed && autothrust().active())
+                fcu.targets.set(fcu.targets.speed(),autothrust().selected*(fcu.targets.mach?1000.:1.));
+            fcu.syncSpeed=false;
             if (_at.state().active()) applyPower(float(command));
         }
     }

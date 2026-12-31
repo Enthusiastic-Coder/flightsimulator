@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "AirbusAvionics.h"
+#include <QInputDialog>
+#include <QMenu>
 #include "AerodynamicDiagnosticsWindow.h"
 #include "AtmospherePersistence.h"
 #include "A320TrimSolver.h"
@@ -149,8 +152,10 @@ struct QtSimulatorWindow::ApproachResetJob
     bool cancelled = false;
 };
 
+#include "AirbusFCURenderer.inl"
 void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (_fcuPress>=0) { _fcuPress=-1; e->accept(); return; }
     if (_flowMode==AeroFlow::Mode::Tunnel)
     {
 
@@ -230,6 +235,8 @@ void QtSimulatorWindow::mouseReleaseEvent(QMouseEvent* e)
 
 void QtSimulatorWindow::focusOutEvent(QFocusEvent* e)
 {
+    _fcuPress=_fcuHover=-1;
+    _fcuWheel=0;
     releaseRelativeMouse();
     _consumeMouseControlRelease = false;
     releaseInstrumentOverlays();
@@ -260,6 +267,21 @@ void QtSimulatorWindow::wheelEvent(QWheelEvent* e)
     }
     if (benchmarkRunning())
         return;
+    if (const int id=fcuHit(e->position()); id>=0) {
+        auto* jet=dynamic_cast<AirbusFCU::Jet*>(_WorldSystem.focusedRigidBody());
+        if (jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK) {
+            auto& t=jet->fcu.targets;
+            if (const auto field=AirbusFCU::field(id,t)) {
+                if (_fcuHover!=id) _fcuWheel=0;
+                _fcuHover=id;
+                _fcuWheel+=e->angleDelta().y();
+                t.step(*field,_fcuWheel/120,e->modifiers().testFlag(Qt::ShiftModifier));
+                _fcuWheel%=120;
+                update();
+            }
+        }
+        e->accept();return;
+    }
     if (mouseOverInstrumentControls(e->position()))
         return;
     constexpr int unitsPerStep = 120;
@@ -291,6 +313,24 @@ void QtSimulatorWindow::mouseMoveEvent(QMouseEvent* e)
     }
     if (benchmarkRunning())
         return;
+    if (_fcuPress>=0 && !(e->buttons() & Qt::LeftButton)) _fcuPress=-1;
+    if (!_relativeMouseBody) {
+        const int id=fcuHit(e->position());
+        if (id!=_fcuHover) { _fcuHover=id; _fcuWheel=0; update(); }
+        if (_fcuPress>=0) {
+            auto* jet=dynamic_cast<AirbusFCU::Jet*>(_WorldSystem.focusedRigidBody());
+            if (jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK) {
+                auto& t=jet->fcu.targets;
+                if (const auto field=AirbusFCU::field(_fcuPress,t)) {
+                    const int ticks=int((_fcuY-e->position().y())/6);
+                    t.step(*field,ticks,e->modifiers().testFlag(Qt::ShiftModifier));
+                    _fcuY-=6*ticks;
+                    update();
+                }
+            }
+            e->accept(); return;
+        }
+    }
     if (_relativeMouseBody)
         return; // Qt motion events, including generated recenter events, never feed raw flight input.
     if (_relativeMousePressed && !e->buttons().testFlag(Qt::LeftButton))
@@ -643,6 +683,54 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
         _consumeMouseControlRelease = true;
         releaseRelativeMouse();
         update();
+        return;
+    }
+    if (const int id=fcuHit(e->position()); id>=0) {
+        e->accept();
+        auto* jet=dynamic_cast<AirbusFCU::Jet*>(_WorldSystem.focusedRigidBody());
+        if (!jet || jet->getState()==JSONRigidBody::STATE::PLAYBACK) return;
+        auto& t=jet->fcu.targets;
+        const auto field=AirbusFCU::field(id,t);
+        if (id==AirbusFCU::Energy && e->button()==Qt::RightButton) {
+            auto* menu=new QMenu;
+            connect(this,&QObject::destroyed,menu,&QObject::deleteLater);
+            connect(menu,&QMenu::aboutToHide,menu,&QObject::deleteLater);
+            auto option=[&](QString label,bool AirbusAT::Options::*setting) {
+                auto* item=menu->addAction(label);
+                item->setCheckable(true);
+                item->setChecked(jet->thrustOptions.*setting);
+                connect(item,&QAction::triggered,this,[this,jet,setting](bool enabled) {
+                    if (_WorldSystem.focusedRigidBody()==jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                        jet->thrustOptions.*setting=enabled;
+                });
+            };
+            option(tr("Energy-aware V/S"),&AirbusAT::Options::coordinate);
+            option(tr("Cruise turbulence filter"),&AirbusAT::Options::smooth);
+            option(tr("Pressure reserve (requires energy-aware V/S)"),&AirbusAT::Options::robust);
+            menu->popup(e->globalPosition().toPoint());
+        } else if (e->button()==Qt::RightButton && field) {
+            const auto f=*field;
+            const double unit=f==AirbusFCU::Mach?.001:1.;
+            auto* dialog=new QInputDialog;
+            connect(this,&QObject::destroyed,dialog,&QObject::deleteLater);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->setWindowTitle(tr("FCU selection"));
+            dialog->setLabelText(_fcuLast.value(id-1));
+            dialog->setInputMode(QInputDialog::DoubleInput);
+            dialog->setDoubleDecimals(f==AirbusFCU::Mach?3:0);
+            dialog->setDoubleRange(unit*t.low[f],unit*t.high[f]);
+            dialog->setDoubleValue(unit*t.value[f]);
+            connect(dialog,&QInputDialog::doubleValueSelected,this,[this,jet,f,unit](double value){
+                if (_WorldSystem.focusedRigidBody()==jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK)
+                    jet->fcu.targets.set(f,std::round(value/unit));
+            });
+            dialog->open();
+        } else if (e->button()==Qt::LeftButton) {
+            _fcuPress=id;
+            _fcuY=e->position().y();
+            if (!field) AirbusFCU::press(*jet,id);
+            update();
+        }
         return;
     }
     const bool instruments = instrumentOverlaysAvailable();
@@ -1473,6 +1561,7 @@ void QtSimulatorWindow::releaseGraphics()
     _flightEffects.release();
     _shadowDepthMap1.destroy();
     _shadowTextureMap1.destroy();
+    _fcuTexture.destroy();
     _cockpitPanelTexture.destroy();
     _airbusDisplays.release();
     _performance.release();
@@ -2101,30 +2190,6 @@ void QtSimulatorWindow::updateInstruments(float dt)
                 parameters.flightControlNotice=diagnostics.alphaAvailable
                     ? Notice::AlphaAvailable : Notice::Normal;
         }
-        if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody))
-        {
-            const auto& at=jet->autothrust();
-            const bool replay=jet->getState()==JSONRigidBody::STATE::PLAYBACK;
-            parameters.thrustStatus=replay ? tr("A/THR N/A") : tr("A/THR %1%2").arg(at.label(),at.limit());
-            if (!replay && at.active())
-            {
-                if (jet->autopilot().active() && jet->autopilot().path.energyLimited)
-                    parameters.thrustStatus=at.energy ? tr("V/S LIM%1").arg(at.limit()) : tr("A/THR V/S LIM");
-                else if (at.constrained && !at.energy && !at.high && !at.low)
-                    parameters.thrustStatus=tr("A/THR LIM %1").arg(qRound(at.target));
-                else if (!at.energy && !at.high && !at.low)
-                    parameters.thrustStatus+=" "+QString::number(at.selected,'f',at.mode==AirbusAT::Mode::Mach?3:0);
-                parameters.thrustTargetKnots=qRound(at.target);
-            }
-            const auto& ap=jet->autopilot();
-            if (jet->getState()==JSONRigidBody::STATE::PLAYBACK)
-                parameters.autopilotStatus=QStringLiteral("AP N/A");
-            else if (ap.active() && (ap.path.selected() || ap.path.lateralLimit))
-                parameters.autopilotStatus=QStringLiteral("AP %1 %2%3").arg(
-                    QString::fromLatin1(ap.path.lateralLabel()),QString::fromLatin1(ap.path.verticalLabel()),
-                    ap.limited ? QStringLiteral(" LIM") : QString());
-            else parameters.autopilotStatus=QString::fromLatin1(ap.status());
-        }
         parameters.pitchDegrees = -euler.x;
         parameters.bankDegrees = euler.z;
         parameters.headingDegrees = std::fmod(euler.y, 360.0);
@@ -2227,6 +2292,11 @@ void QtSimulatorWindow::updateInstruments(float dt)
             _ndParameters.available = true;
             _ndParameters.airport = _airport;
             _ndParameters.headingDegrees = parameters.headingDegrees;
+            if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(pRigidBody);
+                jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK) {
+                const auto& selected=jet->fcu.targets;
+                _ndParameters.selectedTrue=selected.value[selected.bearing()];
+            }
             _ndParameters.groundSpeedKnots = groundSpeed;
             _ndParameters.trueAirspeedKnots = trueAirspeedKnots;
             const double track = GPSLocation::calcBearingXZ(Vector3D(), groundVelocity);
@@ -2884,6 +2954,7 @@ void QtSimulatorWindow::onRender()
         _renderer->setPerformance(nullptr);
     });
     _cockpitView = _WorldSystem.isCockpitCamera();
+    _fcuRect={};
     _cockpitThrottleViewport = {};
     _cockpitInstrumentViewports = {};
     if (!_cockpitView)
@@ -3443,8 +3514,10 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
                                                 (!_videoCapture && relativeMouseIndicatorVisible(*mouseProfile)));
     const int rightSpace = showJoystick
         ? sidestickAreaWidth(width, panelHeight) : 0;
+    const bool hasFcu=dynamic_cast<const TrackerAirbusRigidBody*>(focus);
+    const int strip=hasFcu ? std::clamp(panelHeight/7,48,92) : 0;
     const double scale = std::min((width - rightSpace - 2 * margin) / static_cast<double>(cockpitPanelWidth),
-                                  (panelHeight - 2 * margin) / static_cast<double>(displaySize));
+                                  (panelHeight - (hasFcu ? strip+margin : 2*margin)) / static_cast<double>(displaySize));
     if (scale <= 0)
         return;
 
@@ -3467,6 +3540,12 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
     const double directorStep = _videoCapture ? _videoCapture->step : elapsedMs * 0.001;
     _flightDirector.update(pfdParameters.ils, pfdParameters.bankDegrees, directorStep);
     pfdParameters.flightDirector = _flightDirector;
+    if (const auto* jet=dynamic_cast<const TrackerAirbusRigidBody*>(focus)) {
+        QElapsedTimer clock;
+        if (_performance.capturing() && _fcuTimings.size()<10000) clock.start();
+        AirbusFCU::present(pfdParameters,*jet);
+        if (clock.isValid()) _fcuTimings.push_back({clock.nsecsElapsed()});
+    }
     const auto roundPower = [](float value)
     {
         return std::isfinite(value) ? qRound(std::clamp(value, -100.0f, 100.0f)) : 0;
@@ -3694,8 +3773,9 @@ void QtSimulatorWindow::renderCockpitPanel(int width, int height, int panelHeigh
 
     const int textureWidth = qRound(cockpitPanelWidth * scale);
     const int textureHeight = qRound(displaySize * scale);
-    const QRect panel(width - rightSpace - margin - textureWidth, top + (panelHeight - textureHeight) / 2,
+    const QRect panel(width - rightSpace - margin - textureWidth, top + strip + (panelHeight - strip - textureHeight) / 2,
                       textureWidth, textureHeight);
+    if (hasFcu) renderFcu(QRect(margin,top+2,width-rightSpace-2*margin,strip-3));
     _cockpitThrottleViewport = QRectF(
         panel.x() + throttleDesignViewport.x() * panel.width() / cockpitPanelWidth, panel.y(),
         throttleDesignViewport.width() * panel.width() / cockpitPanelWidth, panel.height());

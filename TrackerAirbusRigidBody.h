@@ -4,7 +4,7 @@
 #include "TrackerAircraftExterior.h"
 #include "AeroControlSurface.h"
 #include "AirbusSpoilerController.h"
-#include "AirbusAutopilot.h"
+#include "AirbusFCU.h"
 #include "AirbusAutothrust.h"
 #include "TurbofanDynamics.h"
 #include "AirbusAutomaticPitchTrim.h"
@@ -48,11 +48,13 @@ public:
     }
     void disconnectAutopilot(const char* reason)
     {
-        if (_autopilot.diagnostics().requested()) _autopilot.disconnect(reason,true);
+        if (autopilot().requested()) { _autopilot.disconnect(reason,true); fcu.disable(); }
     }
-    void selectGuidance(AirbusAP::Lateral mode,double angle=0) { _autopilot.select(mode,angle); }
-    void selectGuidance(AirbusAP::Vertical mode,double speed=0,std::optional<double> altitude={})
-    { _autopilot.select(mode,speed,altitude); }
+    AirbusFCU::Panel fcu;
+    void setDirector(bool enabled);
+    const AirbusAP::Diagnostic& cue() const { return autopilot().requested() ? autopilot() : fcu.director.diagnostics(); }
+    void selectGuidance(AirbusAP::Lateral mode,double angle=0);
+    void selectGuidance(AirbusAP::Vertical mode,double speed=0,std::optional<double> altitude={});
     void resetAutopilot() { _autopilot.reset(); }
     const AirbusAP::Diagnostic& autopilot() const { return _autopilot.diagnostics(); }
     const AirbusFBW::Settings& flightControlSettings() const { return _fbwSettings; }
