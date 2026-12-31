@@ -164,7 +164,7 @@ private:
     QLabel* _harrierGroundEffectStatus=nullptr;
     QCheckBox* _groundAntiSkid=nullptr;
     QComboBox* _fbwLaw=nullptr;
-    QCheckBox* _fbwOptions[10]{};
+    QCheckBox* _fbwOptions[11]{};
     QLabel* _aileronAllocationStatus=nullptr;
     QTableWidget* _aileronAllocation=nullptr;
     std::array<QLabel*,4> _fbwBarLabels{};

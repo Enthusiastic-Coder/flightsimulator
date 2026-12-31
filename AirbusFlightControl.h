@@ -18,6 +18,7 @@ struct Settings
     bool automaticTrim=false;
     bool flare=false;
     bool independentAilerons=false;
+    bool recovery=false;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -75,6 +76,7 @@ struct Diagnostic
     bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
     AirbusFlare::Diagnostic flare;
     double normalElevatorDemand=0;
+    double alphaRate=0, recovery=0;
 };
 
 inline double approach(double value,double target,double step)
@@ -138,6 +140,10 @@ public:
             _reference=std::clamp(_d.nzFiltered,-1.,2.5);
             _lastLoadMeasured=s.loadMeasured && s.valid;
         }
+        _d.normalElevatorDemand=_d.recovery=0;
+        _d.alphaRate=alphaAvailable && _hadAlpha ? (s.alpha-_previousAlpha)/dt : 0.;
+        _previousAlpha=s.alpha;
+        _hadAlpha=alphaAvailable;
         _d.flags=0;
         _d.positionAxes=_d.rateAxes=_d.antiWindupAxes=0;
         _d.pitchPriority=static_cast<Limiter>(0);
@@ -229,9 +235,18 @@ public:
                 _d.pitchPriority=Pitch;
             }
         }
+        // Blend in only below the existing AP pressure boundary. A short
+        // high-q gust must retain the accepted Normal Law response.
+        const double recoveryWeight=settings.recovery && alphaWeight>0. && _d.loadMeasured
+            ? 1.-ramp(s.qbar,1700.,1800.) : 0.;
         if (alphaWeight>0)
         {
-            const auto alphaCeiling=lerp(_d.maxNz,.38,alphaWeight);
+            double alphaCeiling=lerp(_d.maxNz,.38,alphaWeight);
+            // Optional simulator recovery. Use the existing alpha blend onset
+            // but reach the existing load ceiling earlier as tail authority falls.
+            if (recoveryWeight>0.)
+                alphaCeiling=lerp(alphaCeiling,lerp(_d.maxNz,.38,
+                    ramp(s.alpha,s.alphaProt-1.5,s.alphaProt-.45)*ramp(s.cas,42,68)),recoveryWeight);
             // Fade the nose-low recovery floor as alpha protection takes over.
             // At and above alpha max the forward pilot command is unopposed.
             floor=lerp(floor,_d.minNz,alphaWeight);
@@ -300,6 +315,13 @@ public:
         _d.damping={p.pitchD*std::sqrt(_d.pitchScale)*s.pitchRate,
             (p.rollDampingClean+(p.rollDampingFlap-p.rollDampingClean)*highLift)*rate,yawAuto};
 
+        // Positive native elevator unloads. Include the bounded contribution
+        // in the existing anti-windup test before position and slew limiting.
+        if (recoveryWeight>0.)
+        {
+            _d.recovery=16.*recoveryWeight*ramp(s.alpha,s.alphaProt-1.5,s.alphaProt+.5)*ramp(s.cas,42,68);
+            _d.flags|=Alpha;
+        }
         const auto integrate=[&](double error,double gain,double feed,double previous,double actual,
                                   double limit,double travel,unsigned axis,bool measured) {
             const double target=feed+previous;
@@ -318,7 +340,7 @@ public:
             return std::clamp(previous+gain*error*dt,-limit,limit);
         };
         if (flareBlend<.5)
-            _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch,
+            _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch+_d.recovery,
                                       _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
         _trimmedLoop.roll=integrate(rError,p.rollI*_d.rollScale,_d.proportional.roll+_d.damping.roll,
                                  _trimmedLoop.roll,s.actual.roll,5,rollTravel,Diagnostic::Aileron,true);
@@ -332,7 +354,7 @@ public:
             }
             return std::clamp(command,-limit,limit);
         };
-        const double normalPitch=_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch;
+        const double normalPitch=_d.proportional.pitch+_d.damping.pitch+_d.integral.pitch+_d.recovery;
         _d.normalElevatorDemand=normalPitch;
         const auto flight=Axes{
             position(lerp(normalPitch,_d.flare.target,flareBlend),p.elevatorTravel,Diagnostic::Elevator),
@@ -402,6 +424,8 @@ private:
     Diagnostic _d;
     AirbusFlare::Computer _flare;
     Axes _trimmedLoop;
+    bool _hadAlpha=false;
+    double _previousAlpha=0;
     double _contactTime=0,_reference=1;
     bool _initialised=false,_contact=true,_wasRolling=false,_lastLoadMeasured=false;
 };

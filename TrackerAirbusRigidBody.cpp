@@ -342,6 +342,7 @@ void TrackerAirbusRigidBody::readFlightControlPreferences()
         settings.value(QStringLiteral("automaticTrim"),false).toBool(),
         settings.value(QStringLiteral("flare"),true).toBool(),
         &flightControlParameters()==&AirbusFBW::a380 && settings.value(QStringLiteral("independentAilerons"),false).toBool()};
+    _fbwSettings.recovery=settings.value(QStringLiteral("alphaRecovery4B"),false).toBool();
     _spoilerController.rollEnabled=settings.value(QStringLiteral("rollSpoilers"),true).toBool();
 }
 
@@ -361,6 +362,7 @@ void TrackerAirbusRigidBody::saveFlightControlPreferences() const
     settings.setValue(QStringLiteral("flare"),_fbwSettings.flare);
     if (&flightControlParameters()==&AirbusFBW::a380)
         settings.setValue(QStringLiteral("independentAilerons"),_fbwSettings.independentAilerons);
+    settings.setValue(QStringLiteral("alphaRecovery4B"),_fbwSettings.recovery);
     settings.setValue(QStringLiteral("rollSpoilers"),_spoilerController.rollEnabled);
 }
 

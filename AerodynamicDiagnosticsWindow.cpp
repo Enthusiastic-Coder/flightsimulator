@@ -3097,7 +3097,7 @@ constexpr bool AirbusFBW::Settings::*flightControlOptions[]{
     &AirbusFBW::Settings::alpha,&AirbusFBW::Settings::load,&AirbusFBW::Settings::pitch,
     &AirbusFBW::Settings::bank,&AirbusFBW::Settings::yaw,&AirbusFBW::Settings::coordination,
     nullptr,&AirbusFBW::Settings::automaticTrim,&AirbusFBW::Settings::flare,
-    &AirbusFBW::Settings::independentAilerons
+    &AirbusFBW::Settings::independentAilerons,&AirbusFBW::Settings::recovery
 };
 }
 
@@ -3256,7 +3256,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     auto* options=new QGridLayout;
     const QStringList labels{tr("Alpha"),tr("Load factor"),tr("Pitch attitude"),tr("Bank"),
         tr("Yaw damping"),tr("Turn coordination"),tr("Roll spoiler assistance"),tr("Automatic pitch trim"),
-        tr("Landing flare mode"),tr("Independent aileron scheduling")};
+        tr("Landing flare mode"),tr("Independent aileron scheduling"),tr("Stage 4B alpha recovery")};
     for (int i=0;i<labels.size();++i)
     {
         _fbwOptions[i]=new QCheckBox(labels[i]);
@@ -3297,6 +3297,7 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _aileronAllocation->setMinimumHeight(_aileronAllocation->horizontalHeader()->sizeHint().height()+
         6*_aileronAllocation->verticalHeader()->defaultSectionSize()+4);
     root->addWidget(_aileronAllocation);
+    _fbwOptions[10]->setObjectName("alphaRecovery4B");
     _fbwOptions[7]->setToolTip(tr("Normal Law only. Manual pitch trim takes priority. "
         "Switch automatic trim off and on to re-arm it after manual trim."));
     const QStringList barLabels{tr("Demand g"),tr("Measured g"),tr("Demand deg/s"),tr("Measured deg/s")};
@@ -3558,6 +3559,25 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     QStringList spoilers;
     for (std::size_t i=0;i<aircraft->spoilerCount();++i)
         spoilers<<QStringLiteral("%1/%2").arg(number(aircraft->spoilerTarget(i),1),number(aircraft->spoilerAngle(i),1));
+    const bool moments=_sample && _sampleBody==aircraft;
+    const auto recoveryState=!d.alphaAvailable ? tr("Alpha unavailable") :
+        (d.positionAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Travel limit") :
+        (d.rateAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Rate limit") :
+        (d.flags & AirbusFBW::Alpha) ? tr("Alpha limiting") : tr("Monitoring");
+    rows<<tr("Stage 4B longitudinal protection · %1 · %2").arg(settings.recovery ? tr("On") : tr("Off"),recoveryState)
+        <<tr("Stick %1  |  Requested / protected / actual g   %2 / %3 / %4")
+            .arg(number(p.processed.pitch),number(d.requestedNz),number(d.protectedNz),s.loadMeasured ? number(s.nz) : unavailable)
+        <<tr("Alpha / Prot / Max (deg)  %1 / %2 / %3   Rate %4 deg/s")
+            .arg(number(s.alpha),s.alphaEnvelope ? number(s.alphaProt) : unavailable,
+                 s.alphaEnvelope ? number(s.alphaMax) : unavailable,d.alphaAvailable ? number(d.alphaRate) : unavailable)
+        <<tr("Elevator demand / actual / down travel left (deg)  %1 / %2 / %3")
+            .arg(number(d.normalElevatorDemand),number(s.actual.pitch),number(aircraft->flightControlParameters().elevatorTravel-s.actual.pitch))
+        <<tr("Integral %1 deg · %2    Engine / net pitch (kNm) %3 / %4")
+            .arg(number(d.integral.pitch),(d.antiWindupAxes & AirbusFBW::Diagnostic::Elevator) ? tr("Anti-windup") :
+                 std::abs(d.integral.pitch)>=7.999 ? tr("At limit") : tr("In range"),
+                 moments ? number(subtotal(*_sample,{ForceGroup::LeftEngine,ForceGroup::RightEngine}).moment.x/1000) : unavailable,
+                 moments ? number(_sample->total.moment.x/1000) : unavailable)
+        <<tr("AP %1 · A/THR %2").arg(aircraft->autopilot().reason,aircraft->autothrust().label());
     rows<<tr("Spoilers target/actual (deg)        %1").arg(spoilers.join("  "));
     rows<<tr("Landing flare                       %1   |   Blend %2%")
             .arg(QString::fromLatin1(AirbusFlare::modeName(d.flare.mode))).arg(100*d.flare.blend,0,'f',0)
