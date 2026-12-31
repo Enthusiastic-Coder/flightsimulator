@@ -167,6 +167,8 @@ if (phase>=200 && phase<=217) {
         {
             auto* opt=f11.findChild<QCheckBox*>("alphaRecovery4B");
             const bool saved=opt && opt->isChecked();
+            auto* energy=f11.findChild<QCheckBox*>("energyRecovery4C");
+            const bool savedC=energy && energy->isChecked();
             if (opt) opt->setChecked(true);
             for (auto* scroll:f11.findChildren<QScrollArea*>())
                 if (opt && scroll->isAncestorOf(opt))
@@ -174,6 +176,9 @@ if (phase>=200 && phase<=217) {
             report("4B on",opt && jet->flightControlSettings().recovery);
             if (opt) opt->setChecked(false);
             report("4B off",opt && !jet->flightControlSettings().recovery);
+            if (energy) energy->setChecked(true);
+            report("4C selected",energy && jet->flightControlSettings().sustained && !jet->flightControlSettings().recovery);
+            if (energy) energy->setChecked(savedC);
             if (opt) opt->setChecked(saved);
         }
         report("F11",f11.grab().save(output.filePath("F11.png")));

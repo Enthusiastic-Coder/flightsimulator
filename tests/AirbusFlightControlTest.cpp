@@ -182,6 +182,29 @@ int main(int argc,char**)
         normal.law=Law::Normal;
         constexpr auto dt=1./60;
         {
+            Computer studyC;
+            auto c=normal;
+            c.sustained=true;
+            auto low=s;
+            low.alpha=5; low.pitch=10; low.vls=low.cas+5;
+            for (int i=0;i<90;++i)
+                studyC.update(dt,{},low,p,c);
+            check(studyC.diagnostics().unload>0 && studyC.diagnostics().protectedNz<1 &&
+                  studyC.diagnostics().recovery==0,"Energy unloading failed");
+            c.recovery=true;
+            low.qbar=1600; low.alpha=14; low.pitch=19;
+            studyC.update(dt,{},low,p,c);
+            check(studyC.diagnostics().recovery==0,"Stacked protection");
+            low.vls=0;
+            studyC.update(dt,{},low,p,c);
+            check(!studyC.diagnostics().energyEligible && !studyC.diagnostics().unload,"Invalid VLS");
+            low.vls=low.cas; low.pitch=low.alpha-2;
+            studyC.update(dt,{},low,p,c);
+            check(!studyC.diagnostics().unload,"Descent release");
+            Guidance ap;
+            low.pitch=20;
+            studyC.update(dt,{},low,p,c,nullptr,&ap);
+            check(!studyC.diagnostics().energyEligible,"AP command ownership");
             Computer reference,study;
             auto options=normal;
             options.recovery=true;

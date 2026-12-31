@@ -85,11 +85,13 @@ int FlightCalibration::testAutothrust()
 }
 
 #include "AirbusFCUTests.inl"
+#include "AirbusRecoverySweep.inl"
 
 int FlightCalibration::runAutothrust(const QString& directory,QString suite)
 {
     using L=AirbusAP::Lateral;
     using V=AirbusAP::Vertical;
+    if (suite=="tail-sweep") return longitudinalSweep(directory);
     if (suite=="effectiveness")
     {
         QDir out(directory);
@@ -143,13 +145,15 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     const bool probe=suite=="probe", perf=suite=="perf";
     const bool devices=suite=="devices";
     const bool bankTest=suite=="bank";
-    const bool study4=suite=="protection-on" || suite=="protection-off";
+    const bool extended4=suite=="sustained-a" || suite=="sustained-b" || suite=="sustained-c";
+    const bool stageC=suite=="recovery" || suite=="sustained-c";
+    const bool study4=stageC || extended4 || suite=="protection-on" || suite=="protection-off";
     const bool candidate=suite=="candidate", comparison=suite=="sensitivity", robust=study4 || suite=="robust";
     const bool extended=robust || candidate || comparison || suite=="attenuation";
     const bool authority=suite=="authority";
     const bool baseline=authority || suite=="original", refined=suite=="refined", combined=extended || suite=="energy";
     const bool study=bankTest || baseline || refined || combined || suite=="diagnose";
-    if (!cockpit && !study && !devices && !probe && !perf && suite!="phases" && suite!="matrix") return 19;
+    if (!cockpit && !study && !devices && !probe && !perf && suite!="phases" && suite!="phases-c" && suite!="matrix") return 19;
     try
     {
         QDir out(directory);
@@ -176,7 +180,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
             }
             boundary.finish();
         }
-        if (suite=="phases")
+        if (suite=="phases" || suite=="phases-c")
         {
             ValidationTable summary(out,"PhaseSummary","test,status,native_replay,seconds,rotation_s,wheels_clear_s,climb_above_6m_s,"
                 "flare_s,first_main_s,first_nose_s,contact_loss_s,recontact_s,go_around_command_s,peak_loaded_cmd_degps,"
@@ -195,6 +199,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     const bool ground=command==PhaseExercise::Departure;
                     Input input{type,A320TrimCase::Approach,mass,230,speed+(ground?12:0),ground?3:4,-3,true};
                     PhaseScenario phase{name,input,command,true,true};
+                    phase.sustained=suite=="phases-c";
                     phase.thrustInterlock=true;
                     phaseRun(out,raw,phase,summary,idle);
                 };
@@ -343,10 +348,12 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     t.record=id=="Record";
                     if (study4)
                     {
-                        t.protectionStudy=int(suite=="protection-on");
-                        t.record=t.name=="TailDrop" && i==2;
+                        t.protectionStudy=int(suite=="protection-on" || suite=="sustained-b");
+                        if (stageC) t.protectionStudy=2;
+                        t.record=(t.name=="TailDrop" || t.name=="TailDrop300") && i==2;
                         if (id=="Alpha") t.initialAlpha=12.;
                         if (id=="AlphaHigh") t.initialAlpha=16.;
+                        if (id=="TailDropHigh") t.startHeight=1500.;
                         if (id=="TailDropClose") t.startHeight=95.;
                         if (id=="TailDropLow") t.speedScale=.95;
                         if (id=="TailDropTrim") t.manualTrim=true;
@@ -409,6 +416,25 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                 };
                 if (study4)
                 {
+                    if (extended4)
+                    {
+                        if (i==2)
+                        {
+                            fly("TailDrop300",0,0,0,60,300);
+                            fly("TailDropHigh",0,0,0,60,300);
+                        }
+                        continue;
+                    }
+                    if (stageC && i<4)
+                    {
+                        fly("Gear");
+                        fly("Transfer");
+                        fly("Reverse");
+                        fly("Turn",10);
+                        fly("Capture",0,2,45);
+                        fly("ResponseUp");
+                        fly("ResponseDown");
+                    }
                     if (i==2)
                     {
                         fly("TailDrop");
@@ -421,7 +447,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                         for (int hz:{30,120,240}) fly("TailDropHz"+QString::number(hz),0,0,0,hz);
                     }
                     if (i<2) {
-                        fly("Turn",25);
+                        if (!stageC) fly("Turn",25);
                         fly("Turbulence",5);
                         for (int hz:{30,120,240})
                         {

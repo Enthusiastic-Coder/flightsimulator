@@ -46,6 +46,70 @@ auto atPress=[&](const char* id){
     if (!button || !button->isEnabled()) report(id,false);
     else button->click();
 };
+if (recordings.contains("--live-recovery"))
+{
+    auto recordKey=[&] {
+        QKeyEvent down(QEvent::KeyPress,Qt::Key_R,Qt::ControlModifier);
+        QKeyEvent up(QEvent::KeyRelease,Qt::Key_R,Qt::ControlModifier);
+        QApplication::sendEvent(&sim,&down);
+        QApplication::sendEvent(&sim,&up);
+    };
+    if (phase==100)
+    {
+        camera(true);
+        auto settings=jet->flightControlSettings();
+        settings.law=AirbusFBW::Law::Normal;
+        settings.automaticTrim=true;
+        settings.recovery=false;
+        settings.sustained=true;
+        jet->setFlightControlSettings(settings);
+        // One isolated initial condition before the first integrated step.
+        auto v=QVRotate(~body->getQGps(),body->velocity())*.87;
+        v.y=4.;
+        body->setVelocity(QVRotate(body->getQGps(),v));
+        body->setOrientation(body->getOrientation()*MathSupport<double>::MakeQ(7.,0.,0.));
+        sim.setRunning(true);
+        next(220);
+    }
+    else if (phase==220 && age>400)
+    {
+        const auto& diag=jet->flightControlDiagnostic();
+        qInfo()<<"Energy test"<<diag.unload<<jet->flightControlMeasurements().cas<<jet->flightControlMeasurements().vls;
+        if (diag.unload<=.001 && age<3000) return;
+        report("energy active",diag.unload>.001 && shot("_Energy"));
+        recordKey();
+        report("Ctrl R start",f11.isNativeRecording());
+        f11.showAndActivate();
+        for (auto* tabs:f11.findChildren<QTabWidget*>())
+            for (int i=0;i<tabs->count();++i)
+                if (tabs->tabText(i)=="Flight Controls") tabs->setCurrentIndex(i);
+        next(221);
+    }
+    else if (phase==221 && age>650)
+    {
+        auto* box=f11.findChild<QCheckBox*>("energyRecovery4C");
+        for (auto* scroll:f11.findChildren<QScrollArea*>())
+            if (box && scroll->isAncestorOf(box)) scroll->ensureWidgetVisible(box,10,300);
+        report("energy F11",box && box->isChecked() && f11.grab().save(output.filePath("EnergyF11.png")));
+        if (f11.isNativeRecording()) recordKey();
+        report("Ctrl R stop",!f11.isRecording());
+        f11.showRecordingLibrary();
+        next(222);
+    }
+    else if (phase==222 && age>650)
+    {
+        report("library",f11.grab().save(output.filePath("Library.png")));
+        f11.playLastReplay();
+        next(223);
+    }
+    else if (phase==223 && age>600)
+    {
+        auto* playback=sim._WorldSystem.focusedRigidBody();
+        report("library playback",playback && playback->getState()==JSONRigidBody::STATE::PLAYBACK);
+        next(14);
+    }
+    return;
+}
 #include "RuntimeFCU.inl"
 if (phase==100)
 {

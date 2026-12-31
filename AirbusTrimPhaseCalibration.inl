@@ -20,6 +20,7 @@ struct PhaseScenario
     std::optional<double> goAroundClearance, goAroundAfterNose;
     bool goAroundAfterBounce=false;
     bool thrustInterlock=false;
+    bool sustained=false;
 };
 
 void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
@@ -51,6 +52,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     auto point=equilibrium.sample->point;
     const auto settingsBefore=airbus.flightControlSettings();
     auto settings=settingsBefore;
+    settings.sustained=test.sustained;
     settings.law=test.directLaw ? AirbusFBW::Law::Direct : AirbusFBW::Law::Normal;
     settings.automaticTrim=test.automaticTrim;
     settings.flare=test.flare.value_or(false);
