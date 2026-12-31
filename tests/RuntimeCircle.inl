@@ -50,6 +50,11 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     const auto q=o.makeQOrientation();
     const bool car=vehicle=="Audi";
     const bool study=recordings.contains("--tyre-study");
+    const bool finite=car && study && recordings.contains("--finite-wheel");
+    WheelDynamicsLedger dynamics(output);
+    if(finite && !dynamics.open()){sim.close();return;}
+    WheelDynamics::Set set;
+    double demand=1;
     WheelLedger ledger(output);
     if(study && !ledger.open()){sim.close();return;}
     int variant=0;
@@ -130,7 +135,13 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
         }
         const double dt=1./hz;
-        if(study){
+        WheelDynamics::Scope scope(finite?&set:nullptr);
+        if(finite){
+            set.acceleration=set.demand=0;
+            set.count=0;
+            set.reverse=recordings.contains("--reverse-wheels");
+            dynamics.begin(name,hz,*body,set);
+        }else if(study){
             WheelStudy::mode=static_cast<WheelStudy::Mode>(variant%6);
             ledger.begin(name,hz,*body,wheels);
         }
@@ -158,6 +169,17 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             // The toolbar is a switch. Reproduce the historical repeated reset
             // separately from a single press on the identical model.
             if(braking && (variant<6 || i==2*hz))body->applyBrakes(true);
+            if(finite){
+                set.demand=braking?demand:0;
+                if(name.startsWith("release") && i>=4*hz){
+                    if(i==4*hz)body->applyBrakes(false);
+                    set.demand=0;
+                }
+                if(name=="rampBrake")set.demand=std::clamp((t-2.)/1.,0.,1.);
+                if(name.startsWith("planeDrive"))input.accelerator=t<3?3:-3;
+                if(name.startsWith("turnDrive"))input.accelerator=2;
+                if(name.startsWith("released"))input.steer=0;
+            }
             if(!car) {
                 // Pilot channels at the spring request interface. Preserve caster,
                 // scheduled steering, brake torque and production tyre dynamics.
@@ -202,7 +224,8 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             Reading b(*body);
             const bool stop=!a.valid || !std::isfinite(b.r) || (!input.plane && std::abs(b.r-target)>85) || std::abs(body->getEuler().z)>65;
             if(sample || stop) {
-                if(study)ledger.publish((i+1)*dt,*body);
+                if(finite)dynamics.publish((i+1)*dt,*body);
+                else if(study)ledger.publish((i+1)*dt,*body);
                 if(!sample && !car)body->clearFlowFrame();
                 const double time=(i+1)*dt;
                 cost<<name<<','<<hz<<','<<time<<','<<ns<<'\n';
@@ -257,6 +280,53 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         return;
     }
     if(study){
+        if(finite){
+            variant=6; // One toolbar transition per brake run.
+            const bool reversed=recordings.contains("--reverse-order");
+            for(int i=0;i<5;++i){
+                const int model=reversed?4-i:i;
+                set.method=static_cast<WheelDynamics::Method>(model);
+                const auto suffix=QString("_")+QChar(char('C'+model));
+                for(int hz:{30,60,120,240}){
+                    demand=1;
+                    run("planeSlopeCoast"+suffix,hz,6,1,15,9);
+                    run("fullBrake"+suffix,hz,6,1,20,16);
+                }
+                if(recordings.contains("--finite-quick") || model<3)continue;
+                if(model==3){
+                    for(int dir:{1,-1})run(dir>0?"lapCW_F":"lapCCW_F",60,6,dir,54,205);
+                    continue;
+                }
+                for(int dir:{1,-1})run(dir>0?"lapCW_G":"lapCCW_G",60,6,dir,54,402);
+                for(double v:{0.,1.,5.,10.,15.,20.,30.,40.,45.,50.,54.,60.})
+                    run(QString("planeSpeed_%1").arg(v),60,6,1,v,6);
+                for(double level:{0.,.1,.25,.5,.75,1.}){
+                    demand=level;
+                    run(QString("planeBrake_%1").arg(int(level*100)),60,6,1,20,17);
+                    run(QString("turnBrake_%1").arg(int(level*100)),60,6,1,20,17);
+                }
+                demand=1;
+                for(double scale:{.5,1.5,2.}){
+                    set.scale=scale;
+                    run(QString("inertiaBrake_%1").arg(scale),60,6,1,20,16);
+                }
+                set.scale=1;
+                for(QString label:{"planeUpBrake","planeDownBrake","planeCrossBrake","planeCrossUpBrake",
+                                   "rampBrake","releaseBrake","planeDrive","turnDrive","releasedOpen","coastRing"})
+                    run(label,60,6,1,label=="planeDrive"?1:20,14);
+            }
+            ok=dynamics.stream.status()==QTextStream::Ok;
+            sim.close();return;
+        }
+        if (car && recordings.contains("--level-coast")) {
+            grade=crossGrade=0;
+            for (int model:{0,5}) {
+                variant=model;
+                for (int hz:{30,60,120,240,480})
+                    run(QString("planeSlopeCoast_%1_0").arg(model),hz,6,1,15,9);
+            }
+            ok=true;sim.close();return;
+        }
         if(car) {
             for(int j=0;j<12;++j){
                 variant=recordings.contains("--reverse-order")?11-j:j;
@@ -338,6 +408,40 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         camera.insert("ActiveCamera",active);
         world.persistReadState(QJsonObject{{"ActiveCamera",active}});
     }
+    if (recordings.contains("--contact-frame")) {
+        QJsonObject state;
+        world.persistWriteState(state);
+        auto view=state.value("ActiveCamera").toObject();
+        const double range=vehicle=="A380"?110.:vehicle=="A320"?62.:car?10.:24.;
+        view.insert("ChaseDistance",range);
+        view.insert("ChaseHeight",range*.16);
+        view.insert("ChaseAngle",65.);
+        world.persistReadState(QJsonObject{{"ActiveCamera",view}});
+    }
+    if (recordings.contains("--contact-frame")) {
+        QFile geometry(output.filePath("Anchors.csv"));
+        if (!geometry.open(QIODevice::WriteOnly|QIODevice::NewOnly)) {sim.close();return;}
+        QTextStream g(&geometry);
+        g.setRealNumberPrecision(15);
+        g<<"vehicle,key,mass,channel,separatorMass,length,stroke,k,damping,mu,valid,gap";
+        for (auto field:{"anchor","arm","query","normal","pointWorld"})
+            for (auto axis:{"x","y","z"}) g<<','<<field<<'_'<<axis;
+        g<<"\n";
+        for (auto& [id,gen]:body->forceGeneratorMap()) {
+            auto* p=dynamic_cast<SpringForceGenerator*>(gen);
+            if (!p || p->spring().hasWheels() || p->spring().usesAircraftWheelContact()) continue;
+            const auto& s=p->observation();
+            auto& spring=p->spring();
+            const auto a=p->getContactPoint();
+            g<<vehicle<<','<<QString::fromStdString(id)<<','<<body->getMass()<<','<<spring.channelMass()
+             <<','<<spring.springMass()<<','<<spring.unloadedLength()<<','<<spring.aircraftStroke()
+             <<','<<spring.aircraftSpringStiffness()<<','<<spring.aircraftDamping()<<','<<spring.groundFrictionCoefficient()
+             <<','<<s.valid<<','<<s.gap;
+            for (auto v:{a,a-body->cg(),a+spring.suspensionAxis()*s.separator,s.normal,s.pointWorld})
+                g<<','<<v.x<<','<<v.y<<','<<v.z;
+            g<<'\n';
+        }
+    }
     world.updateCameraView();
     sim.refreshActiveCamera(true);
     auto& panel=sim.aerodynamicWindow();
@@ -393,6 +497,15 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
             world.persistReadState(QJsonObject{{"ActiveCamera",previous.value("ActiveCamera")}});
             sim.refreshActiveCamera(true);
+        }
+        const int old=recordings.indexOf("--historical-bin");
+        if (old>=0) {
+            const auto message=sim.loadReplayEntry(ReplayLibrary::inspect(recordings.value(old+1)));
+            if (!message.isEmpty()) {qWarning()<<message;sim.close();return;}
+            sim.seekPlayback(*body,3.);
+            sim.seekPlayback(*body,.25);
+            sim.toggleMemoryReplay();
+            qInfo("Historical recording reopened and seeks requested");
         }
         auto error=sim.loadReplayEntry(ReplayLibrary::inspect(output.filePath("ride.bin")));
         if(error.isEmpty()) {

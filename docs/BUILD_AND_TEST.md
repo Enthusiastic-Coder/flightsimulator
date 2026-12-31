@@ -55,4 +55,4 @@ if (!$leaf) { throw 'Missing leaf evidence' }
 python tests/report_structural_contact.py $leaf.DirectoryName "$fresh\StructuralSummary.csv"
 ```
 
-Historical Methods scripts may hardcode source paths. Read before adapting to scratch. No rebuild or calibration was performed for this handover. See [archive procedure](calibration/STORAGE_MANAGEMENT.md).
+Historical Methods scripts may hardcode source paths. Read before adapting to scratch. The original documentation pass did not rebuild. See SESSION_HANDOVER for the later 4F-A image. See [archive procedure](calibration/STORAGE_MANAGEMENT.md).

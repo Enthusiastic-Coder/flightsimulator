@@ -749,3 +749,11 @@ Flat plane only. Three CTests passed. No paired ZIP found.
 - Executable evidence ExecutableIdentity.csv 5a0aafdd7c987364b4f62d0e72ba49a13ca9eea985d112fadd08110643af9fb4
 - Full VehicleWheelPhysicsStage4FC_20261231_151009_094.zip
 - Review VehicleWheelPhysicsStage4FC_20261231_151009_094_Review.zip
+
+## Stage 4F-A • 2026-12-31
+
+From documentation commit 1364d1b, reproduced 18 archived structural controls on shared columns. All 294 final legacy control CSVs matched the starting executable. Across 72 lab trajectories, 933289 integration leaves were accounted for and 296 repeat CSVs matched. The 350 t 60 Hz D result reduced biased depression from 0.209 to 0.126 m and episodes from nine to five. Severe 300 t peaks and rate sensitivity prevent promotion. Evidence is under build/calibration-results/StructuralContactStage4FA_20261231_171344_247. See [handover](../SESSION_HANDOVER.md) for identity and scope.
+
+## Stage 4F-D wheel results
+
+The 4F-A image reproduced the 4F-C passive defect and single-switch inputs before wheel changes. Final 4F-D ran 81 finite cases twice with reversed policy order, 243 matching numerical groups and 40 wheel-order comparisons. In G the 60 Hz full brake reached 0.5 m/s after 108.47 m on the ring and 87.22 m on the flat. Two laps each way at 54 m/s yielded 0.227 m RMS. No promotion. Results are under build/calibration-results/VehicleWheelDynamicsStage4FD_20261231_191200_835. See [handover](../SESSION_HANDOVER.md).

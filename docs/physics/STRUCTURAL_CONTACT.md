@@ -8,7 +8,7 @@ SpringForceGenerator queries height at separatorPosition, then supplies point ve
 
 At each solver leaf the stop sends j/dt through the ordinary spring-force path and the integrator multiplies the summed force by that same dt. There is no second direct velocity kick. Force and moment are accumulated from the leaf's starting velocities. Next leaf evaluation uses the new velocities. Simultaneous springs do not solve for each other's impulses. Consecutive positive stops can represent persisting closure. No separating body stop was observed across 144 primary trajectories. A loaded wheel and a loaded pod have distinct application points. The same physical normal motion can still receive excess correction when independent constraints respond concurrently.
 
-Only --stop-A, --stop-C and --stop-H preceding --autothrust-contact select the study. Production keeps Study::Off. This leaves wheel paths, feedback and the calibrated controller unchanged. The recorder uses the optional StepImpulseAudit observer after integration. The F11 Ground Physics checkbox defaults off. It draws a body X/Y projection with a reference line, amber loads and cyan normal projections. The anchor and each normal are label-specific. The limited torque is the net rigid-body torque. The F11 view shows the last sampled branch only. Fast impacts can be missed. Replay has no synthetic load history. Read the branch CSVs for transients.
+At Stage 4F only --stop-A, --stop-C and --stop-H preceding --autothrust-contact selected the study. Production keeps Study::Off. This leaves wheel paths, feedback and the calibrated controller unchanged. The recorder uses the optional StepImpulseAudit observer after integration. The F11 Ground Physics checkbox defaults off. The original 4F view used amber loads and cyan normal projections. See the revised 4F-A legend below. The anchor and each normal are label-specific. The limited torque is the net rigid-body torque. The F11 view shows the last sampled branch only. Fast impacts can be missed. Replay has no synthetic load history. Read the branch CSVs for transients.
 
 ## Contact geometry and velocity
 
@@ -52,3 +52,9 @@ B was unnecessary on the audited static support. D and E were not applied becaus
 ## Reproduction and decision
 
 The 350 t strike at 46.15 s uses assigned 138,400 kg versus isolated 105,092.69 kg, giving 730,110 versus 554,402 N s. Read the [4F-A brief](../next-stage/STAGE_4F_A_BRIEF.md) for formulas, timestep controls and total-vector limit. Both C and H were rejected. Retain A as comparator and study Off in production.
+
+## Stage 4F-A • 2026-12-31
+
+The external outer left A380 pod is at (-26.4, 2.33, -1.83) m. At 350 t the CG-relative arm was (-26.393423, -4.049847, 1.138354) m. Velocity uses the anchor. Ground height uses the separator endpoint and includes a 0.15 m bias. A -0.154792 m reading represents about 4.79 mm of endpoint intrusion. Neither that reading nor separator travel measures penetration of the rendered nacelle.
+
+The lab collects only transmitted, bottomed positive body stops. Internal free-separator stops can occur above ground. The 138400 kg assigned channel stays fixed after loading. With a_i = r_i × n_i, K_ij = n_i·n_j/m + a_i·I⁻¹a_j. The trial iterates nonnegative normal impulses with projected tangent disks, at most 32 sites and 128 sweeps. Wheel forces and compliant sites remain prescribed. K passes the joint wrench through the combined limiter. D limits continuous torque and restores the full impact moment once. P additionally requests up to 0.25 m/s separation. None is a production selection. See the [handover](../SESSION_HANDOVER.md) for failed trajectories and archive paths.

@@ -2,6 +2,7 @@
 #include "SpringModel.h"
 #include "GroundExperiment.h"
 #include "WheelStudy.h"
+#include "WheelDynamics.h"
 #include <algorithm>
 
 SpringModel::SpringModel()
@@ -260,7 +261,11 @@ void SpringModel::update(double dt, double calibrationStopMass)
 	// Ground X-Z Friction + use of Normal Y force
 	if (isGroundContact()) {
         const double before=-_wheel_linear_velocity;
-        applyGroundForce(dt);
+        if (_bHasWheels && WheelDynamics::active) {
+            // The leaf solver owns both tangent components and spin.
+            const auto n=QVRotate(~_qBodyOrient,QVRotate(_heightData.qNormal().toDouble(),Vector3D(0,1,0))).Unit();
+            _forceBody=QVRotate(_qGround,n*std::max(0.,_springForce));
+        } else applyGroundForce(dt);
         if (_bHasWheels && WheelStudy::observer) {
             WheelStudy::Basis frame(QVRotate(~_qBodyOrient,QVRotate(_heightData.qNormal().toDouble(),Vector3D(0,1,0))),
                 QVRotate(MathSupport<double>::MakeQHeading(_steering_angle),Vector3D(0,0,-1)));

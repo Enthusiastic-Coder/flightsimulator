@@ -11,11 +11,16 @@
 #include <cstring>
 #include "tests/ForceMeasurementTest.inl"
 #include "tests/StructuralContactTest.inl"
+#include "tests/CoupledImpactTest.inl"
 #include "tests/CircularTest.inl"
 #include "tests/TyreTest.inl"
+#include "tests/WheelDynamicsTest.inl"
 
 int main(int argc, char *argv[])
 {
+    if (argc==2 && !std::strcmp(argv[1],"--impact-test")) return testCoupledImpact(false);
+    if (argc==2 && !std::strcmp(argv[1],"--impact-cost")) return testCoupledImpact(true);
+    if(argc==2 && !std::strcmp(argv[1],"--wheel-dynamics-test"))return testWheelDynamics();
     if(argc==2 && !std::strcmp(argv[1],"--tyre-test"))return testTyre();
     if (argc==2 && std::strcmp(argv[1],"--circular-test")==0) return testCircular();
     if (argc==2 && std::strcmp(argv[1],"--structural-contact-test")==0)
@@ -26,6 +31,10 @@ int main(int argc, char *argv[])
         if (!std::strcmp(argv[1],"--stop-A")) study=Study::Reference;
         if (!std::strcmp(argv[1],"--stop-C")) study=Study::Effective;
         if (!std::strcmp(argv[1],"--stop-H")) study=Study::Relaxed;
+        if (!std::strcmp(argv[1],"--stop-R")) study=Study::Audit;
+        if (!std::strcmp(argv[1],"--stop-K")) study=Study::Combined;
+        if (!std::strcmp(argv[1],"--stop-D")) study=Study::Split;
+        if (!std::strcmp(argv[1],"--stop-P")) study=Study::Recovery;
         if (study!=Study::Off) { --argc; argv[1]=argv[2]; argv[2]=argv[3]; argv[3]=nullptr; }
     }
     if (argc==2 && std::strcmp(argv[1],"--force-measurement-test")==0)

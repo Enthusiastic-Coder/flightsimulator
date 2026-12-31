@@ -1,6 +1,14 @@
 # FlightSimulator documentation
 
-Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md), [project context](PROJECT_CONTEXT.md), [roadmap](DEVELOPMENT_ROADMAP.md), [issues](KNOWN_ISSUES.md) and [decisions](ENGINEERING_DECISIONS.md). For physics read the physics reference, coordinate systems, accepted baselines and regression procedures before selecting specialist pages. The [4F-A brief](next-stage/STAGE_4F_A_BRIEF.md) is preparation only.
+Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md), [project context](PROJECT_CONTEXT.md), [roadmap](DEVELOPMENT_ROADMAP.md), [issues](KNOWN_ISSUES.md) and [decisions](ENGINEERING_DECISIONS.md). For physics read the physics reference, coordinate systems, accepted baselines and regression procedures before selecting specialist pages. The [4F-A brief](next-stage/STAGE_4F_A_BRIEF.md) records the original investigation plan. See the current handover for the experimental decision.
+
+## Future development
+
+- [Flight challenges GC1–GC13](gameplay/FLIGHT_CHALLENGES.md)
+- [Scoring and debrief](gameplay/CHALLENGE_SCORING.md)
+- [Air racing, valley navigation and bush flying](gameplay/AIR_RACING.md)
+- [Carrier operations HC1–HC10](gameplay/CARRIER_OPERATIONS.md)
+- [Integrated contact brief 4F-F](next-stage/STAGE_4F_F_BRIEF.md)
 
 ## Project
 

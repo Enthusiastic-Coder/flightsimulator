@@ -2,7 +2,8 @@
 #include "WheelStudy.h"
 #include "SpringForceGenerator.h"
 #include "WorldSystem.h"
-#include "StructuralContact.h"
+#include "CoupledImpact.h"
+#include "WheelDynamics.h"
 
 
 SpringModel& SpringForceGenerator::spring()
@@ -84,8 +85,45 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
         else spring().setLegacyLoadSample(nullptr);
         s.force=spring().getBodyForce();
         s.valid=true;
+        // At a bottomed stop keep the compliant normal response. Replace
+        // the hard stop and its friction once, after all wheel loads arrive.
+        if (auto* set=ImpactLab::active; set && spring().isGroundContact() && s.load.bodyStop>0) {
+            auto& c=set->append();
+            c.r=s.arm;
+            c.n=s.normal;
+            c.free=velocity;
+            c.mu=std::abs(spring().groundFrictionCoefficient());
+            c.target=s.rest*std::max(0.,-s.load.rate);
+            if (study==Study::Recovery)
+                c.target+=ImpactLab::bias(spring().unloadedLength()-spring().aircraftStroke()-s.separator-s.gap,dt);
+            c.force=&s.force;
+            c.stop=&s.load.bodyStop;
+            s.force=s.normal*std::max(0.,s.force*s.normal-s.load.bodyStop);
+            pBody->setBodyFrame();
+            applyForce(pBody,s.force);
+            return;
+        }
     }
 
 	pBody->setBodyFrame();
 	applyForce(pBody, spring().getBodyForce());
+    if (auto* lab=WheelDynamics::active; lab && spring().hasWheels()) {
+        auto& w=lab->append();
+        w.spring=&spring();
+        const auto normal=QVRotate(~pBody->getGroundOrientation(),
+            QVRotate(spring().getHeightData().qNormal().toDouble(),Vector3D(0,1,0)));
+        WheelStudy::Basis basis(normal,QVRotate(MathSupport<double>::MakeQHeading(spring().getSteeringAngle()),Vector3D(0,0,-1)));
+        const auto patch=spring().separatorPosition(getContactPoint());
+        w.arm=patch-pBody->cg();
+        w.velocity=pBody->getTotalBodyVelocity(patch)-surface;
+        w.t=basis.t;w.s=basis.s;
+        w.normal=basis.valid?std::max(0.,spring().getBodyForce()*basis.n):0.;
+        w.mu=std::abs(spring().groundFrictionCoefficient());
+        w.radius=spring().getWheelRadius();
+        w.inertia=lab->scale*2.0;
+        w.omega=-spring().getWheelSpeed()/w.radius;
+        const double share=getContactPoint().z<0?.29:.21;
+        w.brake=lab->demand*share*pBody->getMass()*9.80665*.25*w.radius;
+        w.drive=.25*pBody->getMass()*lab->acceleration*w.radius;
+    }
 }

@@ -14,3 +14,7 @@ The ADS-B Flight Tracker checkout contains the AW109 under `C:\Project\GIT\qml-q
 - `C:\Project\Models` contains turbosquid\F1\F1.zip and turbosquid\F1\prep\F1.3DS, turbosquid\AHarrier\prep\av8bh2.3ds and av8bh2_3ds.zip one level up, helicopter\Dauphin\zip\Dauphin_Ambulance_3ds.zip and Dauphin_Ambulance_Lwo.zip, Custom\unitrunway.bdf, turbosquid\CityStreetSystem and HighwayStreetInterchange. Preserve original user assets. No confirmed Folkestone racing scene was identifiable by filename. Do not substitute a generic road for the original.
 
 The tracker licenses/license_RPP_ec135.txt names RipPipPip and CC-BY-4.0. Retain author, attribution, changes and licence record. Check the separate R44 and AN124 records. data/aviation/LICENSE contains public-domain language for software. It alone cannot establish all underlying data, model, livery, trademark, texture or commercial distribution rights. Audit each source and dependency before reuse. No permission inferred from local possession.
+
+## Challenge planning
+
+For [future challenges](gameplay/FLIGHT_CHALLENGES.md), review C:\Project\Models and C:\Project\GIT\qml-qtatcx for scenery, aircraft, AW109 and ADS-B navigation candidates. The identified Formula car asset is `C:\Project\Models\turbosquid\F1\prep\F1.3DS`. The Folkestone racing scenery remains unidentified. Verify licensing and commercial redistribution rights before any import or release.

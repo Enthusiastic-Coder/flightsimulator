@@ -28,3 +28,11 @@ When studying the new modes run the explicitly labelled tyre study. The historic
 - [4B–D](../systems/AUTOPILOT_AND_AUTOTHRUST.md). Guarded unloading, sustained bias and phase handover remain experimental. Short windows and CAS minima alone cannot qualify them.
 - Keep attempted bank compensation, guidance, turbulence and thrust refinements tied to their individual Stage 3B/3C dispositions. Avoid enabling rejected feedforward by inference from a chart. Preserve the 8B Harrier reference release without representing timed launches as equilibrium.
 - Avoid clearing shared scenery from isolated trim work or reinstating unused Qt GPU timer wrappers. See [ownership](../ARCHITECTURE.md).
+
+## Stage 4F-A • 2026-12-31
+
+Exclude RejectedTrial (2c662143758f8d9f795c68852f0e35d7aa31f4146c67762ab7a9d92568439dac). Internal separator stops were incorrectly admitted, and 400 t used 155 instead of 177 kt. Corrected K still delivered up to 3.901 m/s inward after predicting closure. D showed 29.87% impulse spread at 350 t and 110.47 g at 300 t / 120 Hz. P reached 120.40 g at 300 t / 240 Hz. No promotion. Historical isolated effective mass C and relaxation H remain rejected. See CandidateComparison.md and CandidateScreens.csv in the [handover evidence](../SESSION_HANDOVER.md).
+
+## Stage 4F-D wheel results
+
+Audi C/D reached √2 utilisation, E produced positive work in the independent solve, and F/G reached 4.448/7.515 m RMS at 60 Hz against 0.20 m. G stopped in 110.68 to 105.53 m across four frequencies, outside 2%. The first build used an invalid symmetry expectation with a non-diagonal tensor and ordered updates. Its failed output is preserved. The corrected test reflects the tensor and reverses the sweep. No numerical acceptance tolerance was relaxed. The supplementary Split65 research image 7fa39494a32d5d8f34be408d01122d9f2d6e255abbc1bb0c1bbc3304ff8a277a improved the flat response but left 5.55 m first-ten-second ring RMS and approximately 196° integrated body yaw rate at 60 Hz.

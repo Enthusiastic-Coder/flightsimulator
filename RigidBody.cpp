@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "RigidBody.h"
+#include "CoupledImpact.h"
 
 
 Particle::Particle() 
@@ -143,6 +144,7 @@ const Vector3D& RigidBody::getTorque() const
 
 void RigidBody::update(double dt)
 {
+
 	setWorldFrame();
 	Particle::update(dt);
 	setBodyFrame();
@@ -150,11 +152,17 @@ void RigidBody::update(double dt)
 	double MAX_FORCE = 8e8;
 
 	MAX_FORCE = 1e8; // Configurable setting per Body
+    // Only split lab runs supply an impact. The raw wrench already
+    // contains J/h. Limit continuous torque, then restore the impact once.
+    const auto* impact=ImpactLab::active;
+    const bool split=impact && impact->count && StructuralContact::study>=StructuralContact::Study::Split;
+    if (split) _torque -= impact->angular/dt;
 
 	if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
 		_torque = _torque.Unit() * MAX_FORCE;
 
-	_angular_vel += (_inverse_inertia * ( _torque - (_angular_vel  ^ (_inertia * _angular_vel ) ) ) ) * dt;
+	if (split) _torque += impact->angular/dt;
+    _angular_vel += (_inverse_inertia * ( _torque - (_angular_vel  ^ (_inertia * _angular_vel ) ) ) ) * dt;
 
 	if( fabs(_angular_vel.x) > MAX_FORCE || fabs(_angular_vel.y) > MAX_FORCE || fabs(_angular_vel.z) > MAX_FORCE)
 		_angular_vel = _angular_vel.Unit() * MAX_FORCE;

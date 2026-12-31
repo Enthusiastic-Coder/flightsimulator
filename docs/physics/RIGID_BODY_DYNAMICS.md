@@ -17,3 +17,7 @@ q1 = normalize(q0 + q0 (0,ω1) h/2)
 Particle::update is semi-implicit for translation. Rotation uses body rates and the full Euler gyroscopic term. The effective MAX_FORCE value is 1e8. Any absolute component strictly above it triggers normalization of the **entire** torque vector to magnitude 1e8 N m. A vector below the component thresholds can have a larger norm. Angular velocity has a separate analogous numeric bound. This branch leaves linear force intact. It acts on total torque and cannot be attributed to one contact by looking at a force arrow.
 
 JSONRigidBody then records the audit residual and advances hydraulics for that leaf. Compare angular momentum using both boundary orientations. The finite quaternion update, moving application points and split force sampling imply discretization error even with exact body Euler balance. See [4F evidence](STRUCTURAL_CONTACT.md). A fixed graphics refresh is no guarantee of fixed integration.
+
+## Stage 4F-A • 2026-12-31
+
+The opt-in contact experiment runs after the force generators on each integration leaf. D and P remove the impact torque from the continuous cap calculation, then add it once to the Euler update. Translation already contains the same impulse divided by leaf duration. Speed safeguards still apply. The default retains combined limiting. Compare the body Euler equation and the rotated inertial momentum change separately.

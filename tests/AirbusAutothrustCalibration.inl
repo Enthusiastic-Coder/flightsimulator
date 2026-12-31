@@ -233,6 +233,8 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                         for (int hz:{60,30,120,240})
                         for (int perturb=0;perturb<=(hz==60 ? 4 : 0);++perturb)
                         {
+                            if (StructuralContact::laboratory() &&
+                                (perturb || controller==0 || (controller==3 && hz!=60))) continue;
                             if (ForceMeasurement::trace && (perturb || (heavy && hz!=60))) continue;
                             if (suite=="impact" && (controller!=2 || heavy || hz!=60 || perturb)) continue;
                             phase.hz=hz;
@@ -242,6 +244,15 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                             phase.keepFixture=hz==60 && !perturb;
                             phase.name=QString("Bounce%1Hz%2P%3").arg(controller).arg(hz).arg(perturb);
                             phaseRun(out,raw,phase,summary,idle);
+                            if (StructuralContact::laboratory() && !heavy && controller==2) {
+                                for (double kg:{300000.,400000.}) {
+                                    auto extra=phase;
+                                    extra.input.massKg=kg;
+                                    // Historic SupplementA/C/H used the heavy launch at 400 t.
+                                    extra.input.speed=kg==400000.?177.:155.;
+                                    phaseRun(out,raw,extra,summary,idle);
+                                }
+                            }
                         }
                         return;
                     }

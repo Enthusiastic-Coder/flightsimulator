@@ -30,3 +30,13 @@ For each force leaf, integrate chassis tangential work dt (Fx v + Fy side) at th
 Instantaneous patch estimates dt times [Fx (v-u) + Fy side] depend on which spin sample is used. For the reference 60 Hz ring coast, pre-spin integration gives +1768 J and post-spin gives +3037 J. Neither equals the discrete spin change because legacy wheel reaction is not conjugate to delivered force. For model 5 these values are -87.5 and -85.5 J, bracketing the discrete -86.5 J.
 
 EnergyResiduals.unallocatedJ is expanded change minus contact residual and input, plus explicit lock heat. It includes suspension work and damping, unrecorded separator dynamics, missing contact intervals, aerodynamic work, propulsion, structural work and integration error as applicable. It is not a measure of integration error alone. Gravity is approximated as radial, and elapsed body and contact samples differ in phase. Surface motion work is zero in these stationary fixtures. The analytic moving-deck test uses relative velocity. Aircraft aero and engine projections are sampled, not fully integrated. No separate aircraft brake and rolling heat ledger, fully resolved unsprung kinetic energy or structural work integral was established. Do not infer full aircraft passivity from this budget.
+
+## Stage 4F-A • 2026-12-31
+
+For frozen relative point velocities u and impulses J use Jᵀu + ½JᵀKJ including cross terms. Separate prescribed surface work from relative work. Isolated passive screens passed. Penetration bias can inject energy. Positive impulses alone do not establish passivity. The full bounce still lacks independent separator, wheel, heat and propulsion work closure.
+
+At 46.15 s the original world angular increment differed from the raw integral by 18.323 MN m s and from the limited integral by 271.42 N m s. Check delivered response as well as predicted closure. D closed positive stops to numerical precision with remaining continuous torque limiting and finite inertial-frame residual. See DeliveredResponse.csv and IntervalBalance.csv in the [new evidence](../SESSION_HANDOVER.md).
+
+## Stage 4F-D wheel results
+
+For signed axle impulse b subtracted from wheel momentum, heat = b(ωbefore + ωafter)/2. The hold reaction at rest removes no energy. For a patch impulse J use J·u + ½ JᵀKJ including spin and cross terms. Remove the held part from the spin quadratic. F/G update relative velocity after each contact. At 60 Hz G gave −0.02393 J of coast exchange and −0.00935 J/kg total. The system residual was −17.13 J on that coast and +352 J on the 16 s ring stop. These include work from other subsystems. Do not classify the residual as tyre heat or claim complete closure. See EnergyAccounting.md in the new evidence.

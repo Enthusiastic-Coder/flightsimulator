@@ -11,3 +11,11 @@
 ## 4F-C control totals
 
 From EngineeringReport.md, RegressionReview.md and ExecutableIdentity.csv in VehicleWheelPhysicsStage4FC_20261231_151009_094. 26/26 CTests passed. 410 primary cases, 631 supplemental laboratory cases, 313 historical circular trajectories. Four extra A380 references were separate. 28/28 deterministic file pairs and 669/669 reversed grouped comparisons matched. Of 7,204 historical comparisons, 7,182 exact, 21 timing and one equivalent SR22 wing geometry row ordering. The 61-command final-image plan includes serial retries after disk exhaustion. LabFC was a separate supplemental binary. Never attribute its extra cases to the production executable. Byte-identical adverse cases remain adverse.
+
+## Stage 4F-A • 2026-12-31
+
+Freeze criteria before running. Verify 400 t launch at 177 kt and require the ground transmission gate. Compare all leaves, positive stop delivered velocity, signed work, torque before and after limiting, matched trajectories and guard censoring. Repeat in reverse policy order. The four-rate impulse and depression spread screen is (max − min)/max ≤ 10%. Inspect the failed 300 t D and P histories even when the 350 t screen improves. Recheck all disabled controls and keep timing and row permutations separate from byte matches.
+
+## Stage 4F-D wheel results
+
+Compare the first 10 seconds of radial error. Use the 16 second single-switch record for interpolation of speed down to 0.5 m/s from 2 s. Leave missing stops censored. Check dt and calls in Dynamics.csv. At 120 and 240 Hz the leaf interval is 1/240 s in both fixtures. Compare ordered work, peak utilisation, cumulative heat and actual spin balance. Hash per case before comparing reversed runs. Validate disk headroom before each batch.

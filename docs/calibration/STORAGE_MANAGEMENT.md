@@ -44,3 +44,11 @@ with out.open('rb') as f:
 ```
 
 Only consider later cleanup after explicit approval, byte-identical retained archive proof, restoration checks and confirming no active consumer depends on those extracted files. Never assume two similarly named runs are equivalent.
+
+## Stage 4F-A • 2026-12-31
+
+The previous inventory of 100 historical ZIPs predates the two 4F-A deliverables. The stage also retains intermediate verified batch ZIPs locally. These nested evidence containers are included in Full and are not additional top-level releases. Preserve the external ArchiveVerification.json and historical archives. Desktop contains asset junctions and is excluded from packaging. Never recursively clean through those links.
+
+## Stage 4F-D wheel results
+
+The two 4F-D releases follow the 102 prior top-level archives. Internal verified batches from this study are included in Full. Desktop under the run directory contains junctions to deployed assets and must be excluded from recursive operations. Retain ArchiveVerification.json outside the archives. Review inputs, scripts and original paths before reproduction.

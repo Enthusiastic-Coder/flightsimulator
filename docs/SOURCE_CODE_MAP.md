@@ -268,3 +268,11 @@ QtMain or calibration driver → fixtures → numerical outputs. See test invent
 |`tests/AirbusAutopilotCalibration.inl`|—|`FlightCalibration::testAutopilotStage1`, `FlightCalibration::runAutopilotStage1`|
 |`tests/AirbusGuidanceCalibration.inl`|—|`FlightCalibration::testGuidance`, `FlightCalibration::runGuidance`|
 |`tests/AirbusFCUTests.inl`|—|`checkFcu`, `runFcuPairs`|
+
+## Stage 4F-A • 2026-12-31
+
+[CoupledImpact.h](../CoupledImpact.h) owns the fixed-size projected solver and [tests/CoupledImpactTest.inl](../tests/CoupledImpactTest.inl) its analytical and timing fixtures. QtMain.cpp dispatches diagnostic options. StructuralContact.h and SpringForceGenerator.cpp gate and gather transmitted stops. RigidBody.cpp and JSONRigidBody.cpp handle integration and branch timing. StepImpulseAudit.h carries observations. Follow tests/ForceMeasurementTrace.inl, tests/AirbusAutothrustCalibration.inl and AirbusTrimPhaseCalibration.inl for exports. AerodynamicDiagnosticsWindow.cpp presents live observations. tests/RuntimeCircle.inl supplies the scripted geometry, frame and old-recording controls.
+
+## Stage 4F-D wheel results
+
+[WheelDynamics.h](../WheelDynamics.h) contains the axle and tyre impulse operators. AudiA8RigidBody.cpp routes scripted acceleration only inside scope. SpringModel.cpp keeps normal support, SpringForceGenerator.cpp gathers the patch, JSONRigidBody.cpp submits the wrench once, and [WheelDynamicsLedger.h](../tests/WheelDynamicsLedger.h) exports per-wheel data. [RuntimeCircle.inl](../tests/RuntimeCircle.inl) owns fixture selection. [WheelDynamicsTest.inl](../tests/WheelDynamicsTest.inl) provides CTest checks. See [test inventory](calibration/TEST_INVENTORY.md).

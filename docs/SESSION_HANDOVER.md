@@ -1,5 +1,29 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-D wheel investigation • 2026-12-31
+
+Base commit 1364d1ba170ebe31039fe2a8a66192979925caf2 plus preserved local Stage 4F-A changes. Original image 78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c passed 27 CTests. The new RelWithDebInfo image cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28, including WheelDynamics. No production tyre, brake, feedback or structural selection changed. Use build/calibration-results/VehicleWheelDynamicsStage4FD_20261231_191200_835 for measurements and the two sibling ZIPs. Use a fresh destination for further runs.
+
+At 60 Hz the 15 m/s coast under G ended at 14.998774 m/s with no flagged tyre energy gains. The original gained +0.684107 J/kg. The 60 Hz G ring stop took 108.47 m with 7.515 m RMS and about 257° integrated body yaw rate. It failed both the 0.20 m braking screen and 2% distance convergence screen. In the separate Split65 sensitivity, flat-road rotation fell from 177.25° to about 0.01°. Banked instability remained. Read BrakeStability.md before using any stopping distances. These settings are not production candidates.
+
+All 243 numerical groups matched for each of the two candidate-order comparisons. Across 20 targeted regressions 2544 historical CSVs matched, seven contained timing observations and one SR22 geometry export was a verified row permutation. See GeometryOrder.csv. Measured compatibility includes historical failures. The approved [challenge programme](gameplay/FLIGHT_CHALLENGES.md) is documented only. Investigate static support in isolated [4F-E](next-stage/STAGE_4F_E_BRIEF.md) fixtures after authorisation. Revisit directional stability before any road-model adoption. Joint contact remains [4F-F](next-stage/STAGE_4F_F_BRIEF.md).
+
+## Stage 4F-A investigation • 2026-12-31
+
+**Disposition: experimental only. Structural coupling remains unresolved.** The documentation baseline is committed at `1364d1ba170ebe31039fe2a8a66192979925caf2`. The stage changes are local. SDK HEAD and gitlink remain `5ba6beab8067435905efbfacc5d00b39ad6fe8cd`. Direct, manual engagement, legacy Airbus feedback, original tyres and the assigned-mass stop are unchanged in normal operation.
+
+The revised MSVC 14.52.37025 x64 / Qt 6.11.3 Ninja RelWithDebInfo image is `C:\Project\GIT\FlightSimulator\build\perf-relwithdebinfo\FlightSimulator.exe`, SHA-256 `78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c`. All 27 CTests passed. The earlier 4F-C executable is preserved as Accepted.exe in the new run directory. Read `C:\Project\GIT\FlightSimulator\build\calibration-results\StructuralContactStage4FA_20261231_171344_247\EngineeringReport.md`, ImpactTimeline.html, CandidateScreens.csv and ArchiveVerification.json. Full and Review ZIPs are siblings of the directory. Never rerun into that directory.
+
+The 350 t reference reproduced the 46.15 s interval. The applied moment discrepancy is real. A fully delivered normal impulse closes the isolated point. Joint hard stops with the existing combined limiter (K) left up to 3.901 m/s inward. Splitting impact from continuous torque limiting (D) reduced the 350 t 60 Hz depression from .209 to .126 m and clusters from nine to five. Across rates impulse spread was 29.87%. D reached 110.47 g at 300 t and 120 Hz. Bounded recovery P reached 120.40 g at 300 t and 240 Hz. No production promotion. Corrected R/D/K/P runs observed 933,289 leaves and all 296 repeat CSVs matched. RejectedTrial used a wrong 400 t speed and admitted internal separator stops above the transmission gate. Do not use those runs as controls.
+
+The final 61-job regression plan produced 6888 exact historical CSV matches, 21 timing files and one SR22 geometry row permutation across 6910 comparisons, plus 294 exact A/C/H control matches. See GeometryOrdering.csv for the retained 4D raw comparison and intermediate hash chain. All 50 ground comparisons matched, including the inherited Audi energy defect. The Windows test used scripted camera, recording and replay controls. The ten encoded clips show ride views. Strike/Measurement.png is a separate banked fixture, not a historical impact frame.
+
+Next, seek explicit scope for [4F-D](next-stage/STAGE_4F_D_BRIEF.md) in isolated wheel fixtures. Do not depend on the experimental structural solver. Before combined production use, revisit compliant gear and structural coupling, severe light-mass strikes, moving support sign, work accounting and rate sensitivity. Feedback migration, recovery tuning and ILS remain deferred. Ground overlays are last-branch projections. Windows tests were scripted. Human and hardware validation remain separate.
+
+## Archived 4F-C handover and pre-4F-A plan
+
+The following records the state before the documentation commit and the 4F-A investigation. References to uncommitted documentation, the next task and the installed executable below are historical.
+
 Updated 2026-12-31 16:40:26, development machine local time. Start here after [AGENTS.md](../AGENTS.md). This file is the first maintenance target at each engineering handoff. Check live Git state again before changing anything.
 
 ```text

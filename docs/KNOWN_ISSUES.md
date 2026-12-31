@@ -2,7 +2,7 @@
 
 |Priority and owner stage|Reproduction and risk|Evidence required for closure|
 |---|---|---|
-|Blocking 4F-A|350 t A380 off-centre pod impact at 46.15 s. Net torque clipping suppresses rotation while translation survives. Concurrent wheel and other anchors matter.|[Impulse brief](next-stage/STAGE_4F_A_BRIEF.md), bounded penetration, passivity, momentum and rate/order convergence.|
+|Blocking 4F-A|350 t A380 off-centre pod impact at 46.15 s. Net torque clipping suppresses rotation while translation survives. Concurrent wheel and other anchors matter. Split trial D closed individual active stops but reached 110.47 g at 300 t / 120 Hz. Recovery P reached 120.40 g at 300 t / 240 Hz. The 350 t D normal impulse spread is 29.87%.|[Impulse brief](next-stage/STAGE_4F_A_BRIEF.md), bounded penetration, passivity, momentum and rate/order convergence.|
 |High 4F-D|Audi square grip reaches 141.42%. Unpowered level coast gains .684 J/kg. Repeated brake activation also clears steering. Coupled trial drifts .285 m.|Finite torque and inertia, rolling and locked tests, full work ledger.|
 |High 4F-E|Finite lateral slip causes parking creep. Harrier underside reactions and SR22 nose unloading invalidate tyre-only interpretation.|Static feasibility, release, incline and bank support checks.|
 |Blocking 4G|Legacy load is frame-inconsistent. Closed-loop corrected variants can worsen 500 t bounce and A320 clearance.|Controlled migration with measured acquisition, filtering and protection authority.|
@@ -18,3 +18,7 @@ Stage 5 ILS, automatic approach and landing are deferred. A working indication o
 ## A380 Heathrow flare evidence
 
 See `build/calibration-results/A380FlareResponseRefinement_20261228_210713_242/EngineeringReport.md` and its 60 Hz wheel-load traces in `Visual/Heathrow/FlareOff_LiveContacts.csv` and `Visual/Heathrow/FlareOn_LiveContacts.csv`. The running simulator used Heathrow terrain and support geometry. Keep those observations separate from the isolated flat-runway comparisons, where contact order varied with the fixture and pilot inputs. The Heathrow pair alone cannot establish the cause.
+
+## Stage 4F-D wheel results
+
+The production Audi still gains 0.684 J/kg on the 60 Hz neutral coast. Experimental G removes that gain but at full circular braking records 7.515 m ten-second RMS and 4.66% stopping-distance spread. Other work remains unclosed. The provisional 2 kg m² inertia and 58/42 brake distribution lack vehicle-specific measurements. Existing aircraft creep, SR22 nose unloading, Harrier underside support and severe A380 dynamic strikes remain open. Do not merge this experiment with the split structural solver.

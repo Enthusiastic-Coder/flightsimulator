@@ -1,6 +1,6 @@
 # Test inventory
 
-At the documentation snapshot, generated Ninja CTest definitions yielded these commands. Run via CTest to inherit configured environment and working directories. Runtime PATH values and absolute tool prefixes are deliberately omitted. Confirm registration in CMakeLists.txt. Re-enumerate after configuration changes.
+At the documentation snapshot with the Stage 4F-A addition, generated Ninja CTest definitions yielded these commands. Run via CTest to inherit configured environment and working directories. Runtime PATH values and absolute tool prefixes are deliberately omitted. Confirm registration in CMakeLists.txt. Re-enumerate after configuration changes.
 
 |CTest|Program and arguments|
 |---|---|
@@ -8,6 +8,7 @@ At the documentation snapshot, generated Ninja CTest definitions yielded these c
 |FlightSimulator.TyreStudy|`FlightSimulator.exe --tyre-test`|
 |FlightSimulator.WheelBalance|`WheelBalanceTests.exe`|
 |FlightSimulator.CircularSurface|`FlightSimulator.exe --circular-test`|
+|FlightSimulator.CoupledImpact|`FlightSimulator.exe --impact-test`|
 |FlightSimulator.StructuralContact|`FlightSimulator.exe --structural-contact-test`|
 |FlightSimulator.ForceMeasurement|`FlightSimulator.exe --force-measurement-test`|
 |FlightSimulator.AirbusAutothrust|`FlightSimulator.exe --autothrust-test`|
@@ -154,3 +155,11 @@ Use the argument parser or inspect the script before running it. Some utilities 
 - tests/report_sr22_stage2.py
 - tests/report_structural_contact.py
 - tests/report_virtual_wind_tunnel.py
+
+## Stage 4F-A • 2026-12-31
+
+Run FlightSimulator.exe --impact-test for isolated checks and --impact-cost separately for timings. For each X in R K D P run FlightSimulator.exe --stop-X --autothrust-contact NEW_DIRECTORY with the literal single letter substituted. R observes the assigned response. Compare with historical A C H separately. Use a different destination per invocation. Methods in the 4F-A archive record the actual launch sequences and analysis. The scripts embed historical locations and must be reviewed before reuse.
+
+## Stage 4F-D wheel results
+
+FlightSimulator.exe --wheel-dynamics-test runs the permanent analytical fixture. Use --runtime-flow-test DEST --circle Audi --heathrow --circle-run --tyre-study --finite-wheel for C through G. Append --reverse-order for reversed policy order, or --finite-quick --reverse-wheels for contact permutations. DEST must be fresh. For historical controls remove --finite-wheel and test --level-coast separately. See the [build guide](../BUILD_AND_TEST.md).

@@ -12,4 +12,12 @@ Resolve a stage in [history](CALIBRATION_HISTORY.md), locate the exact Full, Rev
 |Other aircraft|SR22 Stage 2 and Harrier 1–9 including 8B. Use Stage 5 default reaction and separate optional assistance.|
 |Shared systems|SharedAtmosphericWindCalibration, SharedVirtualWindTunnel, Stage 4 scripted avionics and 4F-C native round trip.|
 
-Latest baseline executable SHA-256 `5a0aafdd7c987364b4f62d0e72ba49a13ca9eea985d112fadd08110643af9fb4`. Its [comparison totals](REGRESSION_PROCEDURES.md) are archived results. Do not treat every legacy failure as an acceptance threshold. Do not use a Review subset as a complete numerical oracle.
+Stage 4F-C baseline executable SHA-256 `5a0aafdd7c987364b4f62d0e72ba49a13ca9eea985d112fadd08110643af9fb4`. Its [comparison totals](REGRESSION_PROCEDURES.md) are archived results. Do not treat every legacy failure as an acceptance threshold. Do not use a Review subset as a complete numerical oracle.
+
+## Stage 4F-A • 2026-12-31
+
+Preserve assigned stops, legacy Airbus feedback, existing tyre model and limits. No experimental calibration was accepted. Original 4F-C executable SHA-256 5a0aafdd7c987364b4f62d0e72ba49a13ca9eea985d112fadd08110643af9fb4 remains the comparison image. Final investigation image SHA-256 78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c passed 27 CTests. Use its default path for comparisons and R for extended structural observation. Neither successful completion nor reduced peak implies recovery.
+
+## Stage 4F-D wheel results
+
+Retain A, the historical single activation at 2 s and the original aircraft resolvers. The 4F-D image cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28 CTests. New fixture results establish finite axle and single impulse accounting controls only. The pre-change comparison image 78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c remains preserved locally as Accepted.exe in the 4F-D evidence directory.

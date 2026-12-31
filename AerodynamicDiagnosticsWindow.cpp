@@ -3188,6 +3188,21 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                         .arg(WheelStudy::slip(x.vz,x.spin),0,'f',3)
                         .arg(RadiansToDegrees(WheelStudy::angle(x.vz,x.vx)),0,'f',2)
                         .arg(power,0,'f',1).arg(flags.join(" / "));
+                    const double radius=spring.getWheelRadius();
+                    const double inertia=spring.usesAircraftWheelContact()?spring.aircraftWheelParameters().inertia:
+                        .5*spring.springMass()*radius*radius;
+                    const double omega=radius>0?x.spin/radius:0.;
+                    rows<<tr("Production · R %1 m · I %2 kg m² %3 · ω %4 rad/s · %5 rpm · spin %6 J")
+                        .arg(radius).arg(inertia).arg(spring.usesAircraftWheelContact()?tr("group"):tr("legacy estimate"))
+                        .arg(omega,0,'f',2).arg(omega*30/3.141592653589793,0,'f',1).arg(.5*inertia*omega*omega,0,'f',1);
+                    rows<<tr("Tyre torque %1 Nm · contact %2 · requested forces and cumulative work require lab trace")
+                        .arg(-radius*x.longitudinal).arg(x.load>0?tr("loaded"):tr("free"));
+                    if(spring.usesAircraftWheelContact()){
+                        const auto& c=spring.aircraftContact();
+                        rows<<tr("Brake request %1% · delivered %2 Nm · heat proxy %3 W · rolling %4 Nm")
+                            .arg(100*c.brakeRequest).arg(c.brakeTorque).arg(c.brakeTorque*std::abs(c.omega))
+                            .arg(spring.aircraftWheelParameters().rollingResistance*c.normal*radius);
+                    }
                     rows<<tr("Delivered longitudinal %1 N · lateral %2 N · post-spin estimate only")
                         .arg(x.longitudinal,0,'f',1).arg(x.lateral,0,'f',1);
                 }
@@ -3221,7 +3236,7 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
         QPainter painter(&map);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::white);
-        painter.drawText(8,16,tr("Body X/Y projection · amber loaded · cyan normal"));
+        painter.drawText(8,16,tr("XY · green normal / red force / yellow velocity / cyan tangent"));
         painter.setPen(QColor("#708398"));
         painter.drawLine(10,130,440,130);
         double scale=15.;
@@ -3245,8 +3260,22 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
             painter.drawEllipse(pos,3.,3.);
             if (!s.valid) continue;
             total+=s.force;
-            painter.setPen(Qt::cyan);
-            painter.drawLine(pos,pos+QPointF(22*s.normal.x,-22*s.normal.y));
+            auto arrow=[&](Vector3D v,QColor color,double length){
+                painter.setPen(QPen(color,2));
+                if (v.Magnitude()>1e-10) painter.drawLine(pos,pos+QPointF(v.x,-v.y)*(length/v.Magnitude()));
+            };
+            const auto tangent=s.force-s.normal*(s.normal*s.force);
+            arrow(s.normal,Qt::green,22);
+            arrow(s.force,Qt::red,35);
+            arrow(s.velocity,Qt::yellow,25);
+            arrow(tangent,Qt::cyan,18);
+            const auto offset=p->spring().suspensionAxis()*s.separator;
+            painter.setPen(QPen(QColor("#ff921d"),2));
+            painter.drawRect(QRectF(pos+QPointF(scale*offset.x,-scale*offset.y)-QPointF(2,2),QSizeF(4,4)));
+            if (loaded && (sample.body.moment-sample.appliedMoment).Magnitude()>1) {
+                painter.setPen(Qt::magenta);
+                painter.drawEllipse(pos,6.,6.);
+            }
             if (!loaded && s.gap>.12) continue;
             auto a=StructuralContact::evaluate(sample.mass,body->inertiaMatrix(),s.arm,s.normal,s.velocity,s.rest,s.load.step);
             lines<<tr("%1 · structural spring · %2 · anchor body %3 / world %4 m\n"
@@ -3258,10 +3287,19 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                 .arg(a.valid ? QString::number(a.mass) : tr("N/A")).arg(s.rest)
                 .arg(s.load.spring).arg(s.load.damper).arg(s.load.strutStop).arg(s.load.bodyStop)
                 .arg(xyz(s.force*s.load.step),xyz(s.arm^s.force));
+            const auto post=QVRotate(~sample.branchQ,body->velocity())+(body->angularVelocity()^s.arm);
+            const auto j=s.force*s.load.step;
+            const double estimate=s.velocity*j+.5*((j*j)/sample.mass+
+                (s.arm^j)*(body->inertiaMatrix().Inverse()*(s.arm^j)));
+            lines<<tr("Force %1 N · Jn %2 / |Jt| %3 Ns · separator %4 / gap %5 m · post vn %6 m/s (frozen, static) · isolated ΔK estimate %7 J")
+                .arg(xyz(s.force)).arg(j*s.normal).arg(tangent.Magnitude()*s.load.step)
+                .arg(s.separator).arg(s.gap).arg(post*s.normal).arg(estimate);
         }
         painter.end();
         _structuralMap->setPixmap(map);
         if (lines.isEmpty()) lines<<tr("No loaded or near structural springs");
+        lines<<tr("Mass %1 kg · last of %2 leaves only · %3 near sites · orange query / magenta net limit · unit arrows · production, no iterations")
+            .arg(sample.mass).arg(sample.branches).arg(lines.size()/2);
         lines<<tr("Structural sum %1 N (wheels excluded) · net moment %2 → applied %3 Nm · limiter %4")
             .arg(xyz(total),xyz(sample.body.moment),xyz(sample.appliedMoment),
                  (sample.body.moment-sample.appliedMoment).Magnitude()>1 ? tr("ON") : tr("off"));

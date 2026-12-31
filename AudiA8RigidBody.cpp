@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AudiA8RigidBody.h"
+#include "WheelDynamics.h"
 #include "GroundExperiment.h"
 #include "WorldSystem.h"
 
@@ -391,6 +392,10 @@ void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
     for (auto* wheel : _body.driveWheels())
     {
         wheel->setDrivingState(mode);
+        if (WheelDynamics::active) {
+            WheelDynamics::active->acceleration=acceleration;
+            continue;
+        }
         if (_body._brakeInput == BrakeInput::Progressive)
         {
             const double speed = wheel->getWheelSpeed();

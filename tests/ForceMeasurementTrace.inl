@@ -37,6 +37,8 @@ struct ForceMeasurementTrace
             double(s.branches),s.branchDt,q.n,q.v.x,q.v.y,q.v.z});
         vec(s.branch.force); vec(s.body.force); vec(s.branch.moment); vec(s.body.moment); vec(s.appliedMoment);
         vec(s.specificBranch); vec(s.specificEnd); vec(s.acceleration); vec(s.impulse); vec(s.residual);
+        if (audit && audit->branches>8 && !audit->complete())
+            throw std::runtime_error("4E preview overflow without full leaf stream");
         if (audit)
             for (const auto& b:audit->detail)
             {

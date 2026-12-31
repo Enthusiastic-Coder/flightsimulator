@@ -18,3 +18,7 @@ Use HarrierRigidBody.cpp and the Harrier headers in the [source map](../SOURCE_C
 At 8000 kg, 300 m, 90° nozzles the 120 s Stage 7 hover ended about .267 m from target with .060 m peak height error. The .50 m/s descent gave about .392 m/s first contact. At 8800 kg and 3000 m full thrust could not maintain altitude. Earlier stress peaks near 602 and 1153 kN involved chassis bottoming. Stage 9 is the contact reference. Ground-effect approximations do not establish reliable behaviour over arbitrary moving decks or slopes. Underside support corrupts some banked tyre comparisons.
 
 A smooth handover does not demonstrate full forward-to-hover or hover-to-forward flight. Both remain unvalidated. Keep reaction controls and atmospheric gates intact. Dedicated cockpit, improved nozzle selection and commanded versus actual angle indication and transition refinement remain planned.
+
+## Stage 4F-D wheel results
+
+Four spin groups including outriggers. Retain quarter-lump disc estimates and existing brake allocation. Isolated checks at 8000 and 8800 kg. Exclude underside reaction from tyre work. See [carrier planning](../gameplay/CARRIER_OPERATIONS.md). The isolated fixtures prescribe load and speed and exercise the existing tyre resolver. They are not complete flight trials. See [handover](../SESSION_HANDOVER.md).

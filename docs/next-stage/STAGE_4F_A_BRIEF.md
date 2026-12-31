@@ -1,6 +1,6 @@
 # Stage 4F-A • Coupled structural-contact investigation
 
-**Next, awaiting the owner's full prompt.** No implementation chosen. Investigate the mismatch between linear and angular response in the presence of structural stops, separator dynamics and simultaneous wheel support. A low peak load alone is an unsafe selection metric. Treat this as an investigation with the option to retain existing production behaviour.
+**Historical brief.** The 2026-12-31 investigation retained production behaviour. See the [handover](../SESSION_HANDOVER.md) for outcomes, new selectors and outstanding failures. The original objectives follow. Investigate the mismatch between linear and angular response in the presence of structural stops, separator dynamics and simultaneous wheel support. A low peak load alone is an unsafe selection metric. Treat this as an investigation with the option to retain existing production behaviour.
 
 ## Reconstruct before changing code
 

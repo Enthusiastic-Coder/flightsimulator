@@ -2,6 +2,8 @@
 #include "AtmospherePersistence.h"
 #include "JSONRigidBody.h"
 #include "StepImpulseAudit.h"
+#include "CoupledImpact.h"
+#include "WheelDynamics.h"
 #include "AerodynamicDiagnostics.h"
 #include "AirProperties.h"
 #include "GravityForceGenerator.h"
@@ -245,11 +247,23 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     if (&generator==_gravitySource)
         _sampleGravity=-gravity().y*position().Unit();
     auto* audit=StepImpulseAudit::current;
-    const bool spring=audit && dynamic_cast<SpringForceGenerator*>(&generator);
+    auto* support=audit ? dynamic_cast<SpringForceGenerator*>(&generator) : nullptr;
+    const bool spring=support!=nullptr;
+    const bool track=audit && StructuralContact::laboratory();
+    const auto incoming=track ? AerodynamicCapture::worldWrench(*this).moment : Vector3D{};
+    auto tally=[&] {
+        if (!track) return;
+        const auto group=aerodynamicGroup(generator);
+        int index=group==ForceGroup::LeftEngine || group==ForceGroup::RightEngine ? 1 : 0;
+        if (support) index=support->spring().usesAircraftWheelContact() || support->spring().hasWheels() ? 2 : 3;
+        else if (group==ForceGroup::Other || group==ForceGroup::Gravity) return;
+        audit->torqueWorld[index]+=AerodynamicCapture::worldWrench(*this).moment-incoming;
+    };
     const auto initial=spring ? AerodynamicCapture::worldWrench(*this).force : Vector3D{};
     if (!capture)
     {
         generator.onApplyForce(this, dt);
+        tally();
         if (spring) audit->springWorld+=AerodynamicCapture::worldWrench(*this).force-initial;
         return;
     }
@@ -276,6 +290,7 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     generator.onApplyForce(this, dt);
     if (spring) audit->springWorld+=AerodynamicCapture::worldWrench(*this).force-initial;
     const auto wrench=AerodynamicCapture::worldWrench(*this)-before;
+    tally();
     capture->finishGenerator(wrench,generator.getContactPoint());
     if (capture->collectFlow && capture->flow.loads.size()<512)
         capture->flow.loads.push_back({static_cast<int>(capture->group()),generator.getContactPoint(),
@@ -287,6 +302,55 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
 	for(auto& it : _endList )
         applyObservedForce(*it, dt, capture);
 
+    if (auto* lab=WheelDynamics::active; lab && lab->count) {
+        setBodyFrame();
+        const auto w=angularVelocity();
+        const auto inv=inertiaMatrix().Inverse();
+        const auto dv=getForce()*(dt/getMass());
+        const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
+        for(int i=0;i<lab->count;++i) {
+            auto& p=lab->points[i];
+            p.velocity+=dv+(dw^p.arm);
+        }
+        lab->solve(getMass(),inv,dt);
+        for(int i=0;i<lab->count;++i) {
+            auto& p=lab->points[i];
+            const auto f=(p.t*p.x+p.s*p.y)/dt;
+            applyForce(p.arm,f);
+            p.spring->setWheelSpeed(-p.radius*p.omega);
+            if (auto* a=StepImpulseAudit::current) {
+                a->springWorld+=toNonLocalFrame(f);
+                a->torqueWorld[2]+=toNonLocalFrame(p.arm^f);
+            }
+            if(lab->observe) lab->observe(p,dt);
+        }
+        lab->count=0;
+    }
+    auto* impacts=ImpactLab::active;
+    if (impacts && impacts->count) {
+        setBodyFrame();
+        const auto w=angularVelocity();
+        const auto inv=inertiaMatrix().Inverse();
+        const auto dv=getForce()*(dt/getMass());
+        const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
+        for (int i=0;i<impacts->count;++i) {
+            auto& c=impacts->points[i];
+            c.free+=dv+(dw^c.r);
+        }
+        impacts->solve(getMass(),inv);
+        for (int i=0;i<impacts->count;++i) {
+            auto& c=impacts->points[i];
+            const auto force=c.impulse()/dt;
+            if (!(force.Magnitude()<=8e8)) throw std::runtime_error("impact force guard");
+            applyForce(c.r,force);
+            *c.force+=force;
+            *c.stop=c.lambda/dt;
+            if (auto* a=StepImpulseAudit::current) {
+                a->springWorld+=toNonLocalFrame(force);
+                a->torqueWorld[3]+=toNonLocalFrame(c.r^force);
+            }
+        }
+    }
     if (capture)
     {
         readAerodynamicState(*capture, dt);
@@ -325,9 +389,9 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     // RigidBody::update left these components in the pre-rotation body basis.
     _legacyComponents=getForce();
     _integration.sample.appliedMoment=getTorque();
-    if (audit && audit->branches<=8)
+    if (audit)
     {
-        auto& b=audit->detail[audit->branches-1];
+        StepImpulseAudit::Branch b;
         b.dt=dt;
         b.force=wrench.force;
         b.torque=wrench.moment;
@@ -336,8 +400,9 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         b.angularChange=inertiaMatrix()*(angularVelocity()-omega);
         b.gyro=omega^(inertiaMatrix()*omega);
         b.error=b.angularChange-(b.applied-b.gyro)*dt;
-        if (audit->observe) audit->observe(b,omega,_integration.sample.branchQ);
+        audit->emitBranch(b,omega,_integration.sample.branchQ);
     }
+    if (impacts && impacts->count) *impacts={};
     if (capture)
         capture->finishStep(*this);
 	_hydraulics.update(dt);
@@ -359,6 +424,9 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
 	{
 		push();
         auto* audit=StepImpulseAudit::current;
+        const auto parents=audit ? audit->torqueWorld : std::array<Vector3D,4>{};
+        const int prefix=audit ? audit->nestedIndex : 0;
+        if (audit) audit->nestedIndex=prefix*divides+i;
         const auto parentSpring=audit ? audit->springWorld : Vector3D{};
 
         // The solver publishes its last branch, not a sum over every substep.
@@ -376,7 +444,11 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
             onUpdateHelper(currentit, dt, finalBranch);
 
 		pop();
-        if (audit) audit->springWorld=parentSpring;
+        if (audit) {
+            audit->springWorld=parentSpring;
+            audit->torqueWorld=parents;
+            audit->nestedIndex=prefix;
+        }
 	}
 }
 
@@ -394,6 +466,14 @@ void JSONRigidBody::onUpdate(double dt)
 	// _restingMass = MAX( Mr, Md )
 	// Set float ConstraintForceGenerator::_restingMass
 	
+    if (auto* audit=StepImpulseAudit::current) {
+        double interval=dt;
+        for (const auto& group:_cookedMapList) {
+            const int n=std::max(1.f,ceilf(group.first*interval));
+            audit->expected*=n;
+            interval/=n;
+        }
+    }
     _integration.begin(_published,velocity(),getOrientation(),getMass(),dt);
     _sampleGravity.Reset();
     setTorque(Vector3D());

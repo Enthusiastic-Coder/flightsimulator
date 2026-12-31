@@ -27,6 +27,7 @@ inline Response evaluate(double m,Matrix3x3D I,Vector3D r,Vector3D n,Vector3D re
 }
 
 // Set only by the isolated calibration entry point, never by live UI.
-enum class Study { Off, Reference, Effective, Relaxed };
+enum class Study { Off, Reference, Effective, Relaxed, Audit, Combined, Split, Recovery };
 inline thread_local Study study=Study::Off;
+inline bool laboratory() { return study>=Study::Audit; }
 }

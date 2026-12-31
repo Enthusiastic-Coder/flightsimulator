@@ -2,15 +2,16 @@
 
 Completed investigations include aerodynamic and ground calibration, Airbus FBW and automation through Stage 4, experimental 4B–D, measurement audit 4E, structural audit 4F, circular surface corrections 4F-B and tyre investigation 4F-C. Harrier reached Stage 9 and SR22 Stage 2. See [history](calibration/CALIBRATION_HISTORY.md) and [open defects](KNOWN_ISSUES.md).
 
-**Next is [4F-A](next-stage/STAGE_4F_A_BRIEF.md)**, pending a separate implementation request. Investigate structural coupling before adopting any new tyre path. Resolve brake dynamics before static support. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
+[4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Resolve brake dynamics before static support. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
 
 ### Phase 1 — Remaining core physics
 
 | Stage | Development |
 |---|---|
-| 4F-A | Coupled structural impulses, effective mass, angular response and energy |
+| 4F-A | Investigation completed. Structural integration remains unresolved. |
 | 4F-D | Finite brake torque, wheel inertia and passive tyre solver |
 | 4F-E | Static friction, parking stability and inclined ground |
+| 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4H | Rendering performance and intermittent presentation stalls |
@@ -25,7 +26,10 @@ The stage numbering reflects the historical investigation order. Preserve these 
 | 5B | A320 and A380 thrust reversers |
 | 6 | Automatic landing, flare and rollout |
 | 7 | Integrated flight validation |
+| GC1–GC3 | [First playable challenges](gameplay/FLIGHT_CHALLENGES.md) with reproducible scenery, scoring and replay |
 | 8 | Final Airbus handling and performance calibration |
+
+The approved challenge programme runs from [GC1 to GC13](gameplay/FLIGHT_CHALLENGES.md). See the [scoring proposal](gameplay/CHALLENGE_SCORING.md), [racing and low-level missions](gameplay/AIR_RACING.md) and [Harrier carrier programme](gameplay/CARRIER_OPERATIONS.md). Prioritise GC1–GC3 after integrated flight validation. Preserve the separate final Airbus calibration.
 
 ### Phase 3 — Other aircraft
 

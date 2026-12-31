@@ -222,10 +222,26 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         stream<<"t,leaf,dt,name,mass,channel,meff,vn,rate,rest,ideal_J,gap,separator,compression,elastic,damper,strut,stop";
         for (auto key:{"r","n","v","rot","F","M","omega","netWorld","rawWorld","limited","dL","gyro","error","springWorld","vEnd","pointWorld"})
             for (auto axis:{"x","y","z"}) stream<<','<<key<<'_'<<axis;
-        stream<<",qw,qx,qy,qz\n";
+        stream<<",qw,qx,qy,qz";
+        if (StructuralContact::laboratory()) stream<<",postFrozenVn";
+        stream<<'\n';
+    }
+    QFile balance(raw.filePath(id+"_Balance.csv"));
+    QTextStream ledger(&balance);
+    int expected=0, observed=0, stored=0;
+    double worstLinear=0,worstEuler=0;
+    Vector3D priorVelocity;
+    const bool lab=StructuralContact::laboratory();
+    if (lab) {
+        if (!balance.open(QIODevice::WriteOnly|QIODevice::Truncate)) throw std::runtime_error("balance trace");
+        ledger.setRealNumberPrecision(16);
+        ledger<<"parent,leaf,index,start,end,dt,count,iterations,residual,relativeWork,linearError,eulerError,energyBefore,energyAfter";
+        for (auto key:{"aero","engine","wheel","structure","other","raw","applied","deltaL","J","deltaP","split"})
+            for (auto axis:{"x","y","z"}) ledger<<','<<key<<'_'<<axis;
+        ledger<<"\n";
     }
     ForceMeasurementTrace measurement;
-    if (ForceMeasurement::trace) measurement.header(header,test.audit);
+    if (lab || ForceMeasurement::trace) measurement.header(header,test.audit && !lab);
     ValidationTable telemetry(raw,id,header.toUtf8().constData());
     const bool fixture=test.fullRate ? test.keepFixture :
         test.flare.value_or(test.automaticTrim) && !idleCase && !manual && !recovery;
@@ -387,7 +403,37 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             ~Scope(){ StepImpulseAudit::current=previous; }
         } scope{StepImpulseAudit::current};
         if (test.audit) StepImpulseAudit::current=&audit;
+        std::optional<ImpactLab::Set> constraints;
+        struct RestoreSet {
+            ImpactLab::Set* previous=ImpactLab::active;
+            ~RestoreSet(){ ImpactLab::active=previous; }
+        } restoreSet;
+        if (StructuralContact::study>=StructuralContact::Study::Combined)
+            ImpactLab::active=&constraints.emplace();
+        priorVelocity=v0;
         if (contacts.isOpen()) audit.observe=[&](const auto& b,Vector3D omega,QuarternionD q) {
+            if (lab) {
+                const auto dp=(body.velocity()-priorVelocity)*body.getMass();
+                const double err=(dp-b.force*b.dt).Magnitude();
+                worstLinear=std::max(worstLinear,err);
+                worstEuler=std::max(worstEuler,b.error.Magnitude());
+                const auto& m=audit.torqueWorld;
+                {
+                    const auto& I=body.inertiaMatrix();
+                    auto energy=[&](Vector3D v,Vector3D w){return .5*(body.getMass()*(v*v)+w*(I*w));};
+                    auto dl=QVRotate(body.getOrientation(),I*body.angularVelocity())-QVRotate(q,I*omega);
+                    ledger<<t<<','<<audit.branches<<','<<audit.nestedIndex<<','<<t+audit.elapsed<<','<<t+audit.elapsed+b.dt
+                          <<','<<b.dt<<','<<(constraints?constraints->count:0)<<','<<(constraints?constraints->iterations:0)
+                          <<','<<(constraints?constraints->residual:0)<<','<<(constraints?constraints->work:0)
+                          <<','<<err<<','<<b.error.Magnitude()<<','<<energy(priorVelocity,omega)
+                          <<','<<energy(body.velocity(),body.angularVelocity());
+                    for (auto v:{m[0],m[1],m[2],m[3],b.torque-m[0]-m[1]-m[2]-m[3],b.torque,
+                                 QVRotate(q,b.applied),dl,b.force*b.dt,dp,constraints?QVRotate(q,constraints->angular):Vector3D{}})
+                        ledger<<','<<v.x<<','<<v.y<<','<<v.z;
+                    ledger<<'\n';
+                }
+                priorVelocity=body.velocity();
+            }
             for (auto& p:probes)
             {
                 const auto& s=p.generator->observation();
@@ -400,11 +446,20 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 for (auto v:{s.arm,s.normal,s.velocity,s.rotational,s.force,s.arm^s.force,omega,b.force,b.torque,
                              b.applied,b.angularChange,b.gyro,b.error,b.spring,body.velocity(),s.pointWorld})
                     stream<<','<<v.x<<','<<v.y<<','<<v.z;
-                stream<<','<<q.n<<','<<q.v.x<<','<<q.v.y<<','<<q.v.z<<'\n';
+                stream<<','<<q.n<<','<<q.v.x<<','<<q.v.y<<','<<q.v.z;
+                if (lab) stream<<','<<s.normal*(QVRotate(~q,body.velocity())+(body.angularVelocity()^s.arm));
+                stream<<'\n';
             }
         };
-        if (ForceMeasurement::trace) measurement.before(airbus);
+        if (lab || ForceMeasurement::trace) measurement.before(airbus);
         aircraft->step(dt);
+        if (lab) {
+            expected+=audit.expected;
+            observed+=audit.branches;
+            stored+=audit.stored;
+            if (!audit.complete() || std::abs(dt-audit.elapsed)>1e-10)
+                throw std::runtime_error("incomplete contact observation");
+        }
         elapsed=t+dt;
         const auto& s=aircraft->snapshot();
         if (!finite(s.total.force) || !finite(s.total.moment) || !std::isfinite(s.tas) ||
@@ -577,7 +632,7 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     numbers(row,{terms.spring,terms.damper,terms.bumpStop,w.longitudinal,w.lateral,patch.x,patch.y,patch.z,gap});
                 }
             }
-            if (ForceMeasurement::trace) measurement.append(row,airbus,test.audit ? &audit : nullptr);
+            if (lab || ForceMeasurement::trace) measurement.append(row,airbus,test.audit && !lab ? &audit : nullptr);
             telemetry.row(row);
             ++rows;
         }
@@ -594,6 +649,17 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         if (go>=0 && body.Height()<20) status="Go-around climb incomplete";
         if (test.exercise==PhaseExercise::EarlyGoAround && (go<0 || firstMain>=0))
             status="Pre-touchdown go-around contacted runway or was not reached";
+    }
+    if (lab) {
+        ledger.flush();
+        stream.flush();
+        QFile file(raw.filePath(id+"_Coverage.csv"));
+        if (ledger.status()!=QTextStream::Ok || stream.status()!=QTextStream::Ok ||
+            !file.open(QIODevice::WriteOnly|QIODevice::Truncate)) throw std::runtime_error("contact output failed");
+        QTextStream coverage(&file);
+        coverage<<"ExpectedLeafCount,ObservedLeafCount,StoredLeafCount,DroppedLeafCount,AuditComplete,maxLinearNs,maxEulerNms\n"
+                <<expected<<','<<observed<<','<<stored<<','<<observed-stored<<','<<int(expected==stored)
+                <<','<<worstLinear<<','<<worstEuler<<'\n';
     }
     telemetry.finish();
     QString replay;

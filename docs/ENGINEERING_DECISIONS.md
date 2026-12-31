@@ -12,7 +12,12 @@ Read [history](calibration/CALIBRATION_HISTORY.md) for dated supporting reports 
 |Wind and replay|Use world-position and simulation-time sampling. v8 stores CG wind. No decorative automation reconstruction.|Explicit schema migration with compatibility tests.|
 |4B–D|Keep optional. Reduced peaks and better late throttle do not meet sustained recovery criteria.|4G-B after feedback testing.|
 |4E|Publish corrected loads while preserving legacy controller input. Closed-loop changes introduced clearance and rebound failures.|4G after contact validation.|
-|4F|Keep existing stop law and diagnostic comparators. Net torque clipping and simultaneous reactions break isolated mass reasoning.|4F-A next.|
+|4F|Keep existing stop law and diagnostic comparators. Net torque clipping and simultaneous reactions break isolated mass reasoning.|4F-A tested below.|
+|4F-A|Keep the production stop and guard. Accept the isolated response derivation and streamed audit. Reject K, D and P for production. K clips collision moment. D and P show large light-aircraft strikes and timestep sensitivity.|Require joint compliant support, complete work and improved rate convergence. Independent 4F-D studies may proceed separately.|
 |4F-B|Accept mesh and normal alignment. Improved radial tracking does not clear tyre energy or aircraft operations.|Preserve ring as a control fixture.|
 |4F-C|Accept diagnostics and one-shot brake protocol. Keep reference tyre in ordinary driving. Model 5 fails drift and lacks finite torque.|4F-D then 4F-E.|
 |Performance|Keep cached display textures and on-demand owned GL queries. Paused timing cannot diagnose intermittent presentation stalls.|4H matched instrumentation.|
+
+## Stage 4F-D wheel results
+
+Keep the original wheels and 4F-A structural settings in ordinary operation. The opt-in Audi C/D proposals exceed the disk, E can still generate local work, and F/G lose the prescribed braking line. Accept the finite axle and local work checks as laboratory evidence. Keep 4F-E independent of any assumption that G is a validated road tyre. Reconcile suspension, wheel and body wrench in [4F-F](next-stage/STAGE_4F_F_BRIEF.md).
