@@ -1,5 +1,9 @@
 # REJECTED CANDIDATES
 
+## SDK-M1 review
+
+Absolute float epsilon rejects valid scaled matrices even in double. Historical adjugate retained only in the engineering comparator.
+
 ## Stage 4F-K3 review
 
 Withhold B3/B4, unrestricted operation and combined timing/rotation changes. Lower leaf peaks coexist with large post-travel demand, incomplete convergence, changed bounce histories and residual energy losses.

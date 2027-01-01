@@ -1,5 +1,9 @@
 # FlightSimulator • current engineering handover
 
+## SDK-M1 review
+
+SDK-M1 published on SDK origin/master. FlightSimulator now pins `21df28312e653a528f9aac5ddda1678b914eb5f9`. [Consumer locations and deployment](next-stage/SDK_M1_BRIEF.md). The previous intentional SDK mismatch is resolved. Both tracker pointers remain unchanged. K2 M2/R0/T0 unchanged. K0 now follows the compiled SDK. The historical H2 column remains test-only. Final Windows RelWithDebInfo f2dee4036cd526592dcb7da6050491e2b331b1c2157fef34bcd880c9c8e81fe5 passed 54/54 after updating two defect-dependent tests. Standalone tests passed 4112/4112. Evidence in `D:\FlightSimulator\calibration-results\SDKMatrixInverseM1_20270101_230620_170` with sibling Review ZIP. [SDK-M2](next-stage/SDK_M2_BRIEF.md) is provisional after 4H. [K3A](next-stage/STAGE_4F_K3A_BRIEF.md) remains the next mechanical task.
+
 ### K3 Audi presentation addendum
 
 Latest K3 display follow-up. Final RelWithDebInfo b46ffaae3b3a2d8bb405ef921e1a52e6aa6802055995048ede36e946b825ab22 passed 54/54. See [frame investigation](physics/SUSPENSION_TIMING.md). Use the consolidated FrameAudit Review and original mechanics Full plus FrameAudit Full. D:\FlightSimulator\calibration-results\MechanicalContactIntegrationStage4FK3_FrameAudit_20270101_222549_717 contains AudiStutter.md. The earlier hash below identifies the mechanics matrix.

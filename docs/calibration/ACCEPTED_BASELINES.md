@@ -1,5 +1,9 @@
 # Baseline selection
 
+## SDK-M1 review
+
+Retain archived K0 against original SDK only. Historical H2 matrix probe SHA-256 remains identical in the corrected build. K2 production settings unchanged.
+
 ## Stage 4F-K3 review
 
 Keep K2 defaults and K2 numerical controls. Use the K3 Review tables as reproducible research references only. The 301.448 g historical leaf and 6.102 g window are distinct. Do not adopt B3 as a replacement baseline.

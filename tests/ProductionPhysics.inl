@@ -1,6 +1,7 @@
 #pragma once
 #include "../PhysicsKernel.h"
 #include "../RotationLab.h"
+#include "MathPolicy.inl"
 #include <chrono>
 
 namespace ProductionPhysics {
@@ -22,7 +23,12 @@ inline int check(){
     }
     verify(b.setMassProperties(10,sdk(centre),sdk(scaledTensor)),"valid");
     const M old=toGL(b.inverseInertia());
-    verify((norm(scaledTensor*old-M(1.))<1e-12)==bool(id),"scaledTensor inverse or rollback");
+    const M historical=toGL(historicalSDKInverse(sdk(scaledTensor)));
+    verify(norm(scaledTensor*historical-M(7.2e-8))<1e-20,"historical adjugate");
+    if(id || CheckedSDK<Matrix3x3D>::value)
+        verify(norm(scaledTensor*old-M(1.))<1e-12,"scaledTensor inverse");
+    else
+        verify(norm(old-historical)<1e-20,"pinned SDK rollback");
     if(id){
         for(M bad:{M(0.),M(-1.),M(1,0,0,0,1,0,0,0,3),M(1,0,0,.1,1,0,0,0,1),
                    M(std::numeric_limits<double>::infinity()),M(std::numeric_limits<double>::quiet_NaN())}){

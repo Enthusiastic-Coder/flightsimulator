@@ -1,5 +1,9 @@
 # Development order
 
+## SDK-M1 review
+
+[Shared inverse audit](next-stage/SDK_M1_BRIEF.md) completed and published as `21df28312e653a528f9aac5ddda1678b914eb5f9`. FlightSimulator adopted this revision. Next targeted mechanics is [K3A](next-stage/STAGE_4F_K3A_BRIEF.md). GLM-M1 remains separate.
+
 ## Stage 4F-K3 review
 
 [K3](physics/CONTACT_ARCHITECTURE.md) completed as an experiment. Before contact promotion require [K3A](next-stage/STAGE_4F_K3A_BRIEF.md), a targeted deformation and convergence correction. Keep SDK-M1 separate before 4G. Preserve the remaining camera, lighting, GLM-M1, 4G-B, 4G-C and gameplay programmes.
@@ -36,11 +40,13 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-K1 | [Production mathematics and rotation](next-stage/STAGE_4F_K_BRIEF.md) • K2 profile, M2/R0/T0, smooth R3 deferred |
 | 4F-K2 | [Fixed timestep, interpolation, spring integration and parking](next-stage/STAGE_4F_K2_BRIEF.md) |
 | 4F-K3 | [Mechanical-stop convergence, tyre and structural compliance, collision load transfer and MAX_FORCE removal](next-stage/STAGE_4F_K3_BRIEF.md) |
-| SDK-M1 | [Matrix inversion correction and dependency audit](next-stage/SDK_M1_BRIEF.md) immediately after 4F-K3 and before 4G. LIGHT by default. |
+| SDK-M1 | [Matrix inversion correction and dependency audit](next-stage/SDK_M1_BRIEF.md) completed and published |
+| 4F-K3A | [Post-bottoming deformation, identical impacts, convergence, energy closure, SR22 and Harrier equilibrium and conditional limiter retirement](next-stage/STAGE_4F_K3A_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4G-C | [Aircraft longitudinal geometry, equilibrium and touchdown C1–C4](next-stage/STAGE_4G_C_BRIEF.md) for A320, A380 and SR22. Required before ILS. |
-| 4H | Rendering performance and intermittent presentation stalls |
+| 4H | Rendering performance, presentation stalls and remaining Audi judder |
+| SDK-M2 | [Shared Matrix4x4 inversion and consumer compatibility](next-stage/SDK_M2_BRIEF.md), provisionally after 4H and before Stage 5, subject to review |
 
 The stage numbering reflects the historical investigation order. Preserve these identifiers even though Stage 4F-A is scheduled after Stage 4F-C.
 
@@ -148,7 +154,7 @@ Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft 
 
 ## 4F-H2 handoff and clipping removal
 
-Retain M0/R0 for explicit rollback from [K1 mathematics](physics/PHYSICS_MATHEMATICS.md). The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then SDK-M1, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.
+Retain M0/R0 for explicit rollback from [K1 mathematics](physics/PHYSICS_MATHEMATICS.md). The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Following SDK-M1 and K3A, continue with 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance, provisional SDK-M2 and 5 ILS. All gameplay and longer-term plans stand.
 
 ### K3 Audi presentation addendum
 

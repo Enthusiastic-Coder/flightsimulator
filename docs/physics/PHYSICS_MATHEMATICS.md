@@ -1,12 +1,14 @@
 # Physics mathematics after 4F-H2
 
+The published [SDK-M1](../next-stage/SDK_M1_BRIEF.md) changes legacy 3x3 inversion. [SDK-M2](../next-stage/SDK_M2_BRIEF.md) will separately assess 4x4 transforms and fast paths after Stage 4H.
+
 ## Current policy • 4F-K1
 
-QtMain selects profile K2 on ordinary startup. M2 uses double GLM vector, matrix and quaternion kernels with checked inertia. R0/T0 retain the old rotation and scheduler. Choose `--physics=K0` as the first startup option after closing the simulator for M0/R0 including the defective small inverse. K1 is M1/R0. K3 to K5 are M2 with R3 to R5 for comparison only. Restart with no option to restore K2. The old explicit maths laboratory and F11 local overrides are isolated research paths. Earlier tables below describe H2.
+QtMain selects profile K2 on ordinary startup. M2 uses double GLM vector, matrix and quaternion kernels with checked inertia. R0/T0 retain the old rotation and scheduler. Choose `--physics=K0` as the first startup option after closing the simulator for M0/R0 using the compiled SDK inverse. K1 is M1/R0. K3 to K5 are M2 with R3 to R5 for comparison only. Restart with no option to restore K2. The old explicit maths laboratory and F11 local overrides are isolated research paths. Earlier tables below describe H2.
 
 PhysicsMath.h adapts named fields. PhysicsKernel.h uses Hamilton sandwich frame transforms in production. RigidBody.cpp computes GLM force and torque sums, velocity-first translation, body inertia and angular derivatives in doubles. The reference frame normalises on assignment. SDK storage, CG and attachment interfaces, force-generator inputs, contact geometry, assets and recordings retain their native types. This migration does not rewrite all simulator maths.
 
-Validate the candidate inertia and inverse before changing either. Use scaled physical factorisation and finite, symmetry, triangle, conditioning and residual checks. Inspect warnings above 1e8, reject above 1e12. An invalid update keeps the previous pair and reports failure. An uninitialised rejected body does not integrate. Validate coupled changes via setMassProperties. This does not roll back unrelated configuration fields or repair nonfinite simulation states. K0 reproduces legacy inverse behaviour.
+Validate the candidate inertia and inverse before changing either. Use scaled physical factorisation and finite, symmetry, triangle, conditioning and residual checks. Inspect warnings above 1e8, reject above 1e12. An invalid update keeps the previous pair and reports failure. An uninitialised rejected body does not integrate. Validate coupled changes via setMassProperties. This does not roll back unrelated configuration fields or repair nonfinite simulation states. K0 reproduces the defective inverse only with the original SDK. SDK-M1 changes M0. Tests retain historicalSDKInverse solely for archived comparisons.
 
 ## Backend selection and ownership
 

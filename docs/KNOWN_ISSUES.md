@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## SDK-M1 review
+
+FlightSimulator pins the published 3x3 correction. Older tracker gitlinks retain the original method. Singular fallback changes, poorly conditioned results can lose precision, [SDK-M2](next-stage/SDK_M2_BRIEF.md) will investigate the separate 4x4 absolute cutoff. No visual defect has been attributed to it. Android rollout unverified.
+
 ## Stage 4F-K3 review
 
 K3 B3 350 t extra normal demand reaches 554 mm at 960 Hz. Neither material deformation nor damage capacity is known. The 180 Hz B3 path misses the later pod hit and reversing rows changes state. SR22 still exhausts 48 passes. Harrier tail support remains. See [follow-up](next-stage/STAGE_4F_K3A_BRIEF.md).

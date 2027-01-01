@@ -1,5 +1,9 @@
 # Test inventory
 
+## SDK-M1 review
+
+SDK tests/validate.py and tests/MatrixInverse.cpp cover 4112 cases. Simulator ProfileK0 and MatrixPolicy distinguish the pinned legacy API from the SDK-M1 checked API.
+
 ## Stage 4F-K3 review
 
 54 CTests. FlightSimulator.Compliance tests 24 oscillator cases against unilateral release time and energy. FlightSimulator.LoadPath checks 84 three-row combinations of travel, static and moving support, ordering, momentum and potential derivatives.

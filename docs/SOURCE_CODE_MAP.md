@@ -1,5 +1,9 @@
 # Searchable source map
 
+## SDK-M1 review
+
+SDK include/jibbs/matrix/Matrix3x3.h provides TryInverse. tests/MathPolicy.inl owns the historical comparator. See [consumer map](next-stage/SDK_M1_BRIEF.md).
+
 ## Stage 4F-K3 review
 
 IntegratedContact.h owns the B3/B4 implicit normal response. MechanicalTravel.h maps the frozen strut and swept hull rows. JSONRigidBody.cpp passes leaf duration. ImpactExperiment.h and QtMain.cpp restrict selection to calibration. tests/ComplianceFixture.inl checks duration and coupled loads. AerodynamicDiagnosticsWindow.cpp contains the isolated F11 comparison.

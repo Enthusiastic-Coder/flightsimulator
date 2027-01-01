@@ -1,5 +1,9 @@
 # Decision register
 
+## SDK-M1 review
+
+Reject the absolute determinant cutoff. Use scaled pivoting, TryInverse and unchanged-on-failure output. Inverse returns zero on failure. Keep physical validity rules in the simulator. Adopt the published [SDK-M1](next-stage/SDK_M1_BRIEF.md) in FlightSimulator only. Review [SDK-M2](next-stage/SDK_M2_BRIEF.md) separately after 4H because rendering consumers use 4x4 inverses.
+
 ## Stage 4F-K3 review
 
 Keep clipped production controls reproducible. Independent angular clipping removes 97.057% at the sampled pod peak. B3/B4 use the experimental split route only. Do not remove force, torque or angular-speed safeguards until invalid states fail safely and full energy, deformation, solver and flight screens pass. R5 remains a conservation reference.

@@ -1,5 +1,9 @@
 # Calibration history
 
+## SDK-M1 review
+
+Initial ProfileK0 and MatrixPolicy failures expected the historical defect. Final 54/54, 12207 unchanged H2 rows and 75 rotation comparisons with changes confined to inverseDelta and customResidual. See SDKMatrixInverseM1_20270101_230620_170.
+
 ## Stage 4F-K3 review
 
 K3 job `D:\FlightSimulator\calibration-results\MechanicalContactIntegrationStage4FK3_20270101_215341_000`, SHA-256 `0ae25d672adc0fcdf3e22b4f40733706147888ff6030bf8c3eb262ce97ac3680` for the simulator. See ComparisonAudit.csv for exact and nonmatching files, TestManifest.csv for guards and ContactLedger.csv for unmet gates.

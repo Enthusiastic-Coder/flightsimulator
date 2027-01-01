@@ -1,7 +1,18 @@
 #pragma once
 #include "../PhysicsKernel.h"
 #include <random>
+#include <type_traits>
 namespace PhysicsMath {
+// Test-only compatibility with the older pinned submodule and archived H2 columns.
+template<class T, class = void> struct CheckedSDK : std::false_type {};
+template<class T> struct CheckedSDK<T, std::void_t<decltype(&T::TryInverse)>> : std::true_type {};
+inline Matrix3x3D historicalSDKInverse(Matrix3x3D a){
+    double d=a.det();
+    if(std::abs(d)<std::numeric_limits<float>::epsilon())d=1;
+    return {(a.e22*a.e33-a.e23*a.e32)/d, (a.e13*a.e32-a.e12*a.e33)/d, (a.e12*a.e23-a.e13*a.e22)/d,
+            (a.e23*a.e31-a.e21*a.e33)/d, (a.e11*a.e33-a.e13*a.e31)/d, (a.e13*a.e21-a.e11*a.e23)/d,
+            (a.e21*a.e32-a.e22*a.e31)/d, (a.e12*a.e31-a.e11*a.e32)/d, (a.e11*a.e22-a.e12*a.e21)/d};
+}
 inline int audit(bool verbose){
     std::mt19937_64 rng(42802);
     auto random=[&]{return double(rng()>>11)*0x1p-52-1;};
@@ -18,7 +29,7 @@ inline int audit(bool verbose){
         if(verbose){
             std::cout<<n<<','<<tag<<','<<inertia<<','<<label(r.status)<<','<<r.scale<<','<<r.condition
                      <<','<<r.left<<','<<r.right<<','<<residual<<','<<norm(x-truth)<<',';
-            if(finite(m))std::cout<<norm(m*toGL(sdk(m).Inverse())-M(1.));
+            if(finite(m))std::cout<<norm(m*toGL(historicalSDKInverse(sdk(m)))-M(1.));
             for(int j=0;j<3;++j)for(int k=0;k<3;++k)std::cout<<','<<m[k][j];
             std::cout<<'\n';
         }
@@ -68,7 +79,8 @@ inline int audit(bool verbose){
         s.I=s.I*.001;
         l.reset(s);for(int i=0;i<1500;++i)l.tick();
         double change=(l.b.angularVelocity()-w).Magnitude();
-        if(!std::isfinite(change)||(id==0?change<1.:change>1e-11))++errors;
+        const bool original=id==0 && !CheckedSDK<Matrix3x3D>::value;
+        if(!std::isfinite(change)||(original?change<1.:change>1e-11))++errors;
         for(double t:{1e8,std::nextafter(1e8,INFINITY)}){
             s=RotationStudy::Setup{};s.hz=180;s.w={};s.torque={t,t,0};
             l.reset(s);l.tick();
