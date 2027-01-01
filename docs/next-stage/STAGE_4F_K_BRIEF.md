@@ -1,5 +1,9 @@
 # Stage 4F-K • Conditional production physics integration
 
+## Gate after [4F-J2](../physics/MECHANICAL_TRAVEL.md)
+
+Await owner review and use Comprehensive testing. No shared contact promotion until the A320 30.34 g peak, A380 500 t regression, redundant stops, iteration exhaustion, surface work, angular errors, Harrier interference and severe Audi rollover are resolved. Require long fitted placement, controlled leaf comparisons and independent limiter rollback tests. Audit mathematics separately. Immediately after 4F-K schedule [SDK-M1](SDK_M1_BRIEF.md) before 4G.
+
 After [4F-J](STAGE_4F_J_BRIEF.md), review each candidate independently against preserved M0/R0 and variable scheduling. Require Comprehensive testing before promotion. No automatic promotion by stage number.
 
 - Recheck scale-aware inversion, invalid tensor recovery and M2 double GLM conversions.

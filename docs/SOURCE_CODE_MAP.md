@@ -1,5 +1,7 @@
 # Searchable source map
 
+[4F-J2](physics/MECHANICAL_TRAVEL.md) uses MechanicalTravel.h for frozen comparisons, IntegratedContact.h for stop impulses and JSONRigidBody.cpp for routing. AirbusTrimPhaseCalibration.inl records WH leaves. tests/MechanicalReport.py reduces closed experimental logs. tests/RuntimeCircle.inl adds long fitted SR22 cases.
+
 Relative paths at 47a9da4. Headings give the subsystem and typical direction of control or data flow with verification points. Rows list declaration and implementation together, then searchable identifiers extracted from the indicated files. Header-only logic can own production behaviour. Names include helpers and local types. Line numbers drift, so search the symbol within its file. For invocation see [tests](calibration/TEST_INVENTORY.md) and [architecture](ARCHITECTURE.md).
 
 ## Startup, timing and vehicle lifecycle

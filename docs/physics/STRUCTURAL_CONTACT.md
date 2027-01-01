@@ -1,5 +1,7 @@
 # STRUCTURAL CONTACT
 
+See [4F-J2 travel and wrench transfer](MECHANICAL_TRAVEL.md). A reduced pod depth alone does not validate the support mechanism.
+
 Engineering evidence from AirbusStage4FStructuralContact_20261231_130331_050. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).
 
 ## Force generation and integration

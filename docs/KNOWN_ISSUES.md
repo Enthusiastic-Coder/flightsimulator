@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## 4F-J2
+
+High load after bottoming, 128-iteration exhaustion, surface replacement work and angular drift remain open. The 500 t B2 bounce reaches 52.61 g. Keep [finite travel](physics/MECHANICAL_TRAVEL.md) disabled in production.
+
 |Priority and owner stage|Reproduction and risk|Evidence required for closure|
 |---|---|---|
 |Blocking 4F-A|350 t A380 off-centre pod impact at 46.15 s. Net torque clipping suppresses rotation while translation survives. Concurrent wheel and other anchors matter. Split trial D closed individual active stops but reached 110.47 g at 300 t / 120 Hz. Recovery P reached 120.40 g at 300 t / 240 Hz. The 350 t D normal impulse spread is 29.87%.|[Impulse brief](next-stage/STAGE_4F_A_BRIEF.md), bounded penetration, passivity, momentum and rate/order convergence.|

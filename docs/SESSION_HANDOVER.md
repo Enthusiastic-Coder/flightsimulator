@@ -1,5 +1,13 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-J2 • 2027-01-01 • Standard
+
+Production stays M0/R0/T0. The historical 1.528 m A380 nose row is normal overlap. L3 stores elastic energy beyond the 0.410 m stroke even though the patch stops. B1 separates the mechanical impulse. B2 couples it with the active contacts and avoids a pod strike in the principal run, but exhausts iterations and leaves the A320 at 30.34 g versus production 21.17 g. No limiter removal or promotion. Keep the nose-first arrival separate from impact response.
+
+RelWithDebInfo d6bae7b7c72857aa7914f2b19c4a66d918af10d14d8e5b64745378dec5d718c7, 42/42 CTests. Evidence under D:\FlightSimulator\calibration-results\MechanicalSuspensionStage4FJ2_20270101_182945_774. See [mechanical travel](physics/MECHANICAL_TRAVEL.md). Await owner review. [4F-K](next-stage/STAGE_4F_K_BRIEF.md) is conditional and Comprehensive. Immediately afterwards schedule [SDK-M1](next-stage/SDK_M1_BRIEF.md) before 4G. Earlier next steps below are historical.
+
+Record 357 matching archived files including 14 pre-change checks and five additional timing files. Final same-order B2 repeats matched on both vehicles. Reversed contacts changed low-order results. Preserve A320 missing bounce/recontact at B1, B2 960 Hz and B2 T2. The 40 SR22 fitted holds stayed upright with ≤0.753 mm/min settled net drift but exhausted iterations. See archive inventory for the verified pair and sibling _Verification.json. Use the 17 additional Review references in the offline catalogue.
+
 ## Stage 4F-J • 2027-01-01 • Standard
 
 The [structural investigation](physics/STRUCTURAL_CONTACT.md) keeps production M0/R0/T0 and all legacy safeguards. Experimental coupled impulses can bypass torque clipping, but contact-order sensitivity, iteration exhaustion and the guarded 300 t trajectory block adoption. Historical A380 nose-first contact precedes the pod strike. SR22 initial support balance matters. Await owner review. [4F-K](next-stage/STAGE_4F_K_BRIEF.md) remains conditional and Comprehensive.

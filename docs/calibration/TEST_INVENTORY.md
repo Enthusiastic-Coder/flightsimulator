@@ -1,5 +1,7 @@
 # Test inventory
 
+FlightSimulator.MechanicalTravel adds isolated spring, bottoming, coupled, normal-change, guard and release assertions. 42 CTests at [4F-J2](../physics/MECHANICAL_TRAVEL.md).
+
 At the documentation snapshot with the Stage 4F-A addition, generated Ninja CTest definitions yielded these commands. Run via CTest to inherit configured environment and working directories. Runtime PATH values and absolute tool prefixes are deliberately omitted. Confirm registration in CMakeLists.txt. Re-enumerate after configuration changes.
 
 |CTest|Program and arguments|

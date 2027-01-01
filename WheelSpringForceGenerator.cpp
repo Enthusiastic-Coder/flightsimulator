@@ -6,6 +6,7 @@
 #include "WorldSystem.h"
 #include "StaticSupport.h"
 #include "IntegratedContact.h"
+#include "ImpactExperiment.h"
 
 
 WheelSpringForceGenerator::WheelSpringForceGenerator()
@@ -51,12 +52,18 @@ void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
         }
         pBody->setBodyFrame();
         pBody->applyForce(patch - pBody->cg(), force);
-        if(auto* batch=JointLab::active; batch && wheel.aircraftContact().normal>0){
+        const double projection=-(wheel.suspensionAxis()*normal);
+        const bool eligible=ImpactExperiment::bottom>0 && projection>.2 && clearance<0;
+        if(auto* batch=JointLab::active; batch && (wheel.aircraftContact().normal>0 || eligible)){
             auto& p=batch->add();
             const auto& params=wheel.aircraftWheelParameters();
             p.previous=force;p.force=&_appliedForce;
             p.spring=&wheel;p.n=normal;p.v=velocity;p.r=patch-pBody->cg();
             p.depth=-clearance;p.k=wheel.aircraftSpringStiffness();
+            if(ImpactExperiment::bottom>=0){
+                p.stroke=wheel.aircraftStroke();p.projection=projection;
+                p.deck=pBody->toLocalGroundFrame(surface.Velocity());
+            }
             p.c=wheel.aircraftDamping()*std::min(1.,p.depth/.012);
             p.onset=.8*wheel.aircraftStroke();p.bump=3*p.k/wheel.aircraftStroke();
             p.basis(QVRotate(MathSupport<double>::MakeQHeading(wheel.getSteeringAngle()),Vector3D(0,0,-1)));

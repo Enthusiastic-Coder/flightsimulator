@@ -427,8 +427,23 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             ImpactLab::active=&constraints.emplace();
         std::optional<JointLab::Batch> joint;
         JointLab::Scope scope4FF(StructuralContact::study>=StructuralContact::Study::Joint?&joint.emplace():nullptr);
+        ImpactExperiment::parentTime=t;
         priorVelocity=v0;
         if (contacts.isOpen()) audit.observe=[&](const auto& b,Vector3D omega,QuarternionD q) {
+            if(ImpactExperiment::bottom>=0){
+                for(const auto& [name,wheel]:wheels){
+                    auto& s=wheel->spring();
+                    const auto& contact=s.aircraftContact();
+                    const double clearance=s.getHeightData().Height()+AircraftWheel::legacyHeightBias;
+                    if(clearance>.05 && contact.normal==0)continue;
+                    const auto n=QVRotate(~body.getGroundOrientation(),
+                        QVRotate(s.getHeightData().qNormal().toDouble(),Vector3D(0,1,0)));
+                    std::fprintf(stderr,"WH,%llu,%.15g,%d,%.15g,%s,%.15g,%.15g,%.15g,%.15g,%.15g,%.15g,%.15g,%.15g,%.15g,%.15g\n",
+                        PhysicsMath::counts.steps,t,audit.branches,b.dt,name.c_str(),clearance,
+                        contact.compression,s.aircraftStroke(),s.unloadedLength()-s.separatorDistance(),
+                        contact.compressionRate,contact.normal,contact.omega,n.x,n.y,n.z);
+                }
+            }
             if(rotations.isOpen()){
                 const auto& I=body.inertiaMatrix();
                 const auto end=body.getOrientation();

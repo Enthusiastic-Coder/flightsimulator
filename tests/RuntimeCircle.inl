@@ -600,6 +600,17 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             supportLab.observe={};
             trace.flush();ok=true;sim.close();return;
         }
+        if(vehicle=="SR22" && recordings.contains("--travel-grade")){
+            for(double kg:{1250.,1400.,1600.,3600*.45359237})
+            for(int slope:{0,12,13,14,15})for(QString option:{"OffFit","Fit"}){
+                ImpactExperiment::SlopeScope scope(option.contains("Off"),false);
+                massTest=kg;grade=slope;crossGrade=0;
+                run("planeSlope"+option+"_"+QString::number(kg,'f',1)+"_"+QString::number(slope),
+                    60,6,1,0,kg>=1600 && slope==13?120:60);
+            }
+            supportLab.observe={};
+            trace.flush();ok=true;sim.close();return;
+        }
         if(vehicle=="SR22" && recordings.contains("--strike-grade")){
             for(double kg:{1250.,1400.,1600.,3600*.45359237})
             for(int slope:{12,13,14,15})for(QString option:{"Base","Off","OffWheel","OffFit","Fit"}){

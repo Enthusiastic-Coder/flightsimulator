@@ -1,5 +1,7 @@
 # Stage 4F-I • Suspension and time
 
+[4F-J2](MECHANICAL_TRAVEL.md) retains 180 Hz as a comparison point. Parent samples miss short stop impulses. Compare per-leaf impulses, integrated velocity change and constraint exhaustion before changing schedules.
+
 QtGameLoop measures nanoseconds. QtSimulatorWindow passes floating seconds into the world update. JSONRigidBodyCollection calls activation, before, update or replay and after. JSONRigidBody::onUpdateHelper recursively subdivides each parent by max(1,ceilf(rate × dt)), preserving parent loads for descendants. End-list forces execute per leaf. Particle advances velocity before position. Outer 30/60/120/240 Hz produced 150/180/240/240 Hz. Production remains unchanged.
 
 Use a dedicated --runtime-flow-test output with --circle Audi --heathrow --circle-run --suspension-clock. SuspensionClock.h uses integer elapsed units for controlled schedules. T1 evaluates every group once per tick. T2 splits the innermost group and body update twice. The display interpolation probe never writes back. The F11 Ground Physics button compares isolated springs. These are experiments, not switches for a live aircraft.

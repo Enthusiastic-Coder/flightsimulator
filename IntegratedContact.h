@@ -8,6 +8,23 @@ namespace JointLab {
 using V=Vector3D;
 struct Row {
     V r{},n{},v{},t{},side{},previous{},deck{};
+    // J2. Projection maps axial travel into the frozen normal coordinate.
+    double projection=1,stroke=0,stopJ=0;
+    int mechanical=0;
+    double limit() const {return projection*stroke;}
+    double demand() const {return std::max(0.,depth)/projection;}
+    double travel() const {return std::min(stroke,demand());}
+    double excess() const {return std::max(0.,depth-limit());}
+    void finiteTravel(int method){
+        if(!(projection>.2 && projection<1.00001 && stroke>0 && k>0))
+            throw std::domain_error("invalid strut geometry");
+        mechanical=method;
+        // Fnormal dxNormal = Faxial dxAxial. Transform stiffness and damping.
+        k/=projection*projection;
+        c/=projection*projection;
+        onset=.8*limit();
+        bump=3*k/limit();
+    }
     double stopStiffness=0,mu=0,depth=0,k=0,c=0,onset=0,bump=0,target=0;
     double inertia=0,radius=0,spin=0,drive=0,brake=0;
     double j=0,x=0,y=0,b=0,initial=0;
@@ -16,10 +33,12 @@ struct Row {
     double* stop=nullptr;
     int corner=-1;
     double elastic(double d) const {
+        if(mechanical)d=std::min(d,limit());
         double u=std::max(0.,d-onset);
         return k*std::max(d,0.)+bump*u*u;
     }
     double energy(double d) const {
+        if(mechanical)d=std::min(d,limit());
         double u=std::max(0.,d-onset);
         return .5*k*std::pow(std::max(0.,d),2)+bump*u*u*u/3;
     }
@@ -72,14 +91,26 @@ struct Batch {
                     // Backward Euler: j=h max(0,k d+B(d)-c v), d=d0-h v.
                     // Monotone scalar root. Above onset solve the quadratic
                     // in compression using the cancellation-safe positive root.
-                    double d0=p.depth-h*u;
+                    const double start=p.mechanical?std::min(p.depth,p.limit()):p.depth;
+                    double d0=start-h*u;
                     double den=1+h*kn*(p.c+h*p.k);
-                    double d=(d0+h*kn*p.c*p.depth)/den;
+                    double d=(d0+h*kn*p.c*start)/den;
                     if(d>p.onset && p.bump>0){
                         double excess=d-p.onset;
                         d=p.onset+2*excess/(1+std::sqrt(1+4*h*h*kn*p.bump*excess/den));
                     }
                     j=d>0?std::max(0.,(d0-d)/(h*kn)):0;
+                    if(p.mechanical && d>p.limit()){
+                        // No velocity bias to eject an existing overlap. At the
+                        // boundary only the excess over compliant support is rigid.
+                        const double target=(start-p.limit())/h;
+                        if(p.mechanical==2){
+                            j=std::max(0.,(target-u)/kn);
+                            p.stopJ=std::max(0.,j-h*std::max(0.,p.elastic(p.limit())-p.c*target));
+                        }else{
+                            j=std::max(0.,h*(p.elastic(p.limit())-p.c*u)/(1+h*kn*p.c));
+                        }
+                    }else p.stopJ=0;
                 }
                 double dj=j-p.j;p.j=j;
                 kick(p.n*dj,a*dj);
@@ -136,6 +167,17 @@ struct Batch {
             iterations=pass+1;error=change;
             if(change<1e-9)break;
         }
+        // B1 comparator. One sequential residual pass after the bounded
+        // compliant solve. B2 instead couples end stops inside every sweep.
+        for(int z=0;z<count;++z){
+            auto& p=rows[reverse?count-1-z:z];
+            if(p.mechanical!=1)continue;
+            const V a=p.r^p.n;
+            const double target=std::min(0.,(p.depth-p.limit())/h);
+            p.stopJ=std::max(0.,(target-(p.v+delta(p))*p.n)/(1/m+a*(inv*a)));
+            p.j+=p.stopJ;
+            kick(p.n*p.stopJ,a*p.stopJ);
+        }
         for(int i=0;i<count;++i){
             auto& p=rows[i];
             auto mid=p.v+delta(p)*.5;
@@ -146,9 +188,13 @@ struct Batch {
             support+=p.impulse()*p.deck;
             double finalSpeed=p.n*(p.v+delta(p));
             if(p.k>0){
-                double d=p.depth-h*finalSpeed;
-                loss+=(p.j-h*p.elastic(d))*(-finalSpeed);
-                if(d>0)error=std::max(error,std::abs(p.j-h*std::max(0.,p.elastic(d)-p.c*finalSpeed))/m);
+                double d=(p.mechanical?std::min(p.depth,p.limit()):p.depth)-h*finalSpeed;
+                loss+=(p.j-p.stopJ-h*p.elastic(d))*(-finalSpeed);
+                if(d>0)error=std::max(error,std::abs(p.j-p.stopJ-h*std::max(0.,p.elastic(d)-p.c*finalSpeed))/m);
+                if(p.mechanical){
+                    const double gap=(p.limit()-d)/h;
+                    error=std::max(error,p.stopJ>0?std::abs(gap):std::max(0.,-gap));
+                }
             }else error=std::max(error,p.j>0?std::abs(finalSpeed-p.target):std::max(0.,p.target-finalSpeed));
         }
         if(!std::isfinite(work)||!(dv.Magnitude()<200)||!(dw.Magnitude()<20))

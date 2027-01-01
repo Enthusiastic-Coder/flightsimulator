@@ -1,5 +1,7 @@
 # REJECTED CANDIDATES
 
+[4F-J2](../physics/MECHANICAL_TRAVEL.md) rejects L3 unrestricted storage and sequential B1 as production solutions. B1 missed the A320 bounce/recontact criterion. B2 is unresolved.
+
 Engineering evidence from VehicleWheelPhysicsStage4FC_20261231_151009_094. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).
 
 ## CandidateComparison

@@ -1,5 +1,9 @@
 # Decision register
 
+## 4F-J2 decision
+
+Accept bounded potential and isolated stop mechanics for research. Reject B1 and withhold B2 integration. Preserve all limiter and production paths. See [measured limits](physics/MECHANICAL_TRAVEL.md).
+
 Read [history](calibration/CALIBRATION_HISTORY.md) for dated supporting reports and [rejections](calibration/REJECTED_CANDIDATES.md) before reopening an alternative.
 
 |Scope|Disposition and reason|Revisit when|

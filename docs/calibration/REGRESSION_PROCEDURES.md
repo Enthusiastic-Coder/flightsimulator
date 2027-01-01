@@ -1,5 +1,7 @@
 # Engineering validation protocol
 
+For [4F-J2](../physics/MECHANICAL_TRAVEL.md), rerun B0 and B2 on both principal masses, reverse rows, compare per-leaf reaction and archived CSV hashes. Preserve non-convergence and missed recontact. Do not compare asynchronous parent peaks as impulses.
+
 1. Define the question, scope, safety guards, quantitative success screens, rejection conditions and exclusions before tuning. Record Git, SDK, compiler, build configuration, executable SHA-256 and asset versions. Preserve the installed baseline separately. A clean rebuild can differ in metadata.
 2. Reproduce accepted and failed reference cases unchanged. Audit source and initial state, controller ownership, units, timebase, seeds, contact geometry and clearance. Log every mismatch. Classify invalid initial fixtures separately. Keep original guard outcomes.
 3. Compare isolated candidates one change at a time. Match controls in physical seconds, actuator states, mass properties, weather and initial velocity frame. Use 30/60/120/240 Hz plus isolated 480 Hz where informative. Record leaf counts, first divergence, reversal and release. Reject adverse tradeoffs before combining candidates.

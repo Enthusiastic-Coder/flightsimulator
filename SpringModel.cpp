@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SpringModel.h"
+#include "ImpactExperiment.h"
 #include "SuspensionClock.h"
 #include "GroundExperiment.h"
 #include "WheelStudy.h"
@@ -565,6 +566,8 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
     auto& contact = _aircraftContact;
     const double projection = -(_spring_normal * normal);
     contact.compression = projection > 0.2 ? std::max(0.0, -clearance / projection) : 0.0;
+    if(ImpactExperiment::bottom>0)
+        contact.compression=std::min(contact.compression,aircraftStroke());
     contact.compressionRate = -(velocity * normal);
     if(auto* p=SuspensionStudy::probe){++p->dampers;if(contact.compression>0)++p->tyres;}
     const double designLoad = 9.80665 * _channel_mass;

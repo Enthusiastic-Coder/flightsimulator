@@ -4,6 +4,7 @@
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
 #include "ImpactExperiment.h"
+#include "MechanicalTravel.h"
 #include "IntegratedContact.h"
 #include "PhysicsKernel.h"
 #include "SuspensionClock.h"
@@ -373,7 +374,33 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     }
     auto* impacts=ImpactLab::active;
     if(auto* batch=JointLab::active;batch && batch->count){
-        if(batch->road || batch->strike){
+        bool predicted=false,nearTravel=false;
+        const int method=ImpactExperiment::bottom;
+        if(method>=0 && !batch->road){
+            for(int i=0;i<batch->count;++i){
+                auto& p=batch->rows[i];
+                nearTravel|=TravelLab::nearStop(p,dt);
+                predicted|=p.spring && p.depth-dt*std::min(0.,p.v*p.n)>=p.limit();
+            }
+            if(method==0 && predicted && !ImpactExperiment::firstBottom && !batch->strike){
+                // Freeze the original control without toggling its integration frame.
+                auto free=*batch;
+                const auto loads=AerodynamicCapture::worldWrench(*this);
+                auto force=toLocalFrame(loads.force),moment=toLocalFrame(loads.moment);
+                for(int i=0;i<free.count;++i){
+                    const auto& p=free.rows[i];
+                    force-=p.previous;moment-=p.r^p.previous;
+                }
+                const auto w=angularVelocity();
+                const auto inv=PhysicsMath::inverse(inertiaMatrix());
+                const auto dw=inv*(moment-(w^(inertiaMatrix()*w)))*dt;
+                for(int i=0;i<free.count;++i)
+                    free.rows[i].v+=force*(dt/getMass())+(dw^free.rows[i].r);
+                TravelLab::compare(free,getMass(),inv,dt,w+dw,1);
+                ImpactExperiment::firstBottom=true;
+            }
+        }
+        if(batch->road || batch->strike || (method>0 && nearTravel)){
             setBodyFrame();
             const double mass=getMass();
             const auto inv=PhysicsMath::inverse(inertiaMatrix());
@@ -395,7 +422,12 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                 auto& p=batch->rows[i];
                 p.v+=dv+(dw^p.r);
             }
-            if(ImpactExperiment::coupled() && batch->strike){
+            if(method==0 && batch->strike && !ImpactExperiment::firstHull){
+                TravelLab::compare(*batch,mass,inv,dt,w+dw,2);
+                ImpactExperiment::firstHull=true;
+            }
+            if(method>0)TravelLab::prepare(*batch,method);
+            if(method<0 && ImpactExperiment::coupled() && batch->strike){
                 // Clone the complete free manifold before committing any impulses.
                 for(int variant=0;variant<4;++variant){
                     auto trial=*batch;
@@ -427,6 +459,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                 }
             }
             batch->solve(mass,inv,dt,w+dw);
+            if(method>=0)TravelLab::trace(*batch,dt,mass,inv,method,0);
             auto& road=Proving::lab;
             for(int i=0;i<batch->count;++i){
                 auto& p=batch->rows[i];
@@ -571,6 +604,8 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
         if(p->mode==2 && std::next(it)==_cookedMapList.end())divides=2;
         p->rate=it->first;
     }
+    if(ImpactExperiment::leafRate)
+        divides=std::next(it)==_cookedMapList.end()?ImpactExperiment::leafRate/60:1;
 	dt /= divides;
 
 	for( int i=0; i < divides; i++ )
@@ -627,6 +662,8 @@ void JSONRigidBody::onUpdate(double dt)
                 // The audit predicts leaves independently of the observed count.
                 n=SuspensionStudy::probe->mode==2 && &group==&*_cookedMapList.rbegin()?2:1;
             }
+            if(ImpactExperiment::leafRate)
+                n=&group==&*_cookedMapList.rbegin()?ImpactExperiment::leafRate/60:1;
             audit->expected*=n;
             interval/=n;
         }

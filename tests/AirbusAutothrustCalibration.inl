@@ -227,7 +227,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     phase.thrustInterlock=true;
                     if (contact)
                     {
-                        if (narrow!=(ImpactExperiment::mass==62500) || command!=PhaseExercise::Bounce) return;
+                        if (narrow!=(ImpactExperiment::mass==62500 || ImpactExperiment::mass==42800) || command!=PhaseExercise::Bounce) return;
                         if(ImpactExperiment::mass==300000)phase.input.massKg=300000;
                         phase.audit=phase.fullRate=true;
                         for (int controller:{0,2,3})

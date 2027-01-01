@@ -18,7 +18,9 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-H | [Direct rotational integration audit](next-stage/STAGE_4F_H_BRIEF.md) |
 | 4F-I | [Suspension and fixed-step investigation completed](physics/SUSPENSION_TIMING.md). Experimental only. |
 | 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) • investigated, promotion blocked |
-| 4F-K | [Conditional production mathematics and integrator integration](next-stage/STAGE_4F_K_BRIEF.md) after 4F-J |
+| 4F-J2 | [Mechanical travel and structural load transfer](physics/MECHANICAL_TRAVEL.md) investigated. Dynamic integration blocked. |
+| 4F-K | [Conditional Comprehensive production physics integration](next-stage/STAGE_4F_K_BRIEF.md) after 4F-J2 review |
+| SDK-M1 | [Matrix inversion correction and dependency audit](next-stage/SDK_M1_BRIEF.md) immediately after 4F-K and before 4G. LIGHT by default. |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4G-C | [Aircraft longitudinal geometry, equilibrium and touchdown C1–C4](next-stage/STAGE_4G_C_BRIEF.md) for A320, A380 and SR22. Required before ILS. |

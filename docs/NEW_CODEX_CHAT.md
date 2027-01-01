@@ -1,5 +1,9 @@
 # First message for a fresh conversation
 
+## Resume after 4F-J2
+
+Run storage preflight. Read [handover](SESSION_HANDOVER.md) and [travel evidence](physics/MECHANICAL_TRAVEL.md). Wait for owner review before [4F-K](next-stage/STAGE_4F_K_BRIEF.md). [SDK-M1](next-stage/SDK_M1_BRIEF.md) follows immediately before 4G. Earlier resume notes are historical.
+
 ```text
 Work in C:\Project\GIT\FlightSimulator. This is a read-only handover. Use tools/Storage.cmd preflight --dry-run here. Before each later engineering task run tools/Storage.cmd preflight unless read-only or deliberately offline. Follow AGENTS.md and docs/calibration/CODEX_STORAGE_WORKFLOW.md. Keep the Windows task disabled. Read AGENTS.md, docs/SESSION_HANDOVER.md and the mandatory context, roadmap, issues and decisions. Inspect Git status, staged and unstaged changes, HEAD and the SDK checkout and pointer. Preserve the SDK, unrelated work, original assets and calibration evidence.
 

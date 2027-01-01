@@ -1,5 +1,9 @@
 # Calibration history
 
+## 4F-J2 • MechanicalSuspensionStage4FJ2_20270101_182945_774
+
+[Bottoming study](../physics/MECHANICAL_TRAVEL.md) reproduced J controls and tested sequential and coupled stops. Preserve negative results including A320 amplification and the severe 500 t case.
+
 Chronological evidence register at the handover revision. Each heading is the exact extracted directory under `build/calibration-results` from the repository root. ZIP names are relative to that same root. See [index](ARCHIVE_INDEX.csv) for paths, receipts, variants and dependencies. A report may survive only in a Review or working directory. Missing means absent from this inventory. A source stem points to today's implementation family. See the [map](../SOURCE_CODE_MAP.md).
 
 The indented observations are selected historical passages from local project reports, including superseded diagnoses and failures. Read them at the stated stage date. They are not fresh runs or proof that every trial was adopted. [Accepted baselines](ACCEPTED_BASELINES.md) and [rejections](REJECTED_CANDIDATES.md) govern interpretation. Executable hashes are only assigned where identified. Consult the original manifest for intermediate binaries.
