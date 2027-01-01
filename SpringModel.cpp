@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SpringModel.h"
+#include "SuspensionClock.h"
 #include "GroundExperiment.h"
 #include "WheelStudy.h"
 #include "WheelDynamics.h"
@@ -255,12 +256,17 @@ void SpringModel::update(double dt, double calibrationStopMass)
     if (_legacyLoadSample) *_legacyLoadSample={dt,_spring_length-_separator_distance};
 	// Normal Force Y
 	resetSpringForces();
+    if(auto* p=SuspensionStudy::probe){++p->springs;++p->dampers;}
 	applyGravity(dt);
 	applySpringForce(dt);
+    const double beforeStop=SuspensionStudy::probe?_springForce:0;
 	applyConstraints(dt,calibrationStopMass);
+    if(auto* p=SuspensionStudy::probe)
+        p->sample(dt,_springForce,_spring_length-_separator_distance,_springForce-beforeStop,_bHasWheels);
 
 	// Ground X-Z Friction + use of Normal Y force
 	if (isGroundContact()) {
+        if(SuspensionStudy::probe && _bHasWheels)++SuspensionStudy::probe->tyres;
         const double before=-_wheel_linear_velocity;
         if (_bHasWheels && (WheelDynamics::active || StaticSupport::active)) {
             // The leaf solver owns both tangent components and spin.
@@ -555,10 +561,12 @@ void SpringModel::clearAircraftContact()
 Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const Vector3D& normal,
                                              const Vector3D& velocity)
 {
+    if(SuspensionStudy::probe)++SuspensionStudy::probe->springs;
     auto& contact = _aircraftContact;
     const double projection = -(_spring_normal * normal);
     contact.compression = projection > 0.2 ? std::max(0.0, -clearance / projection) : 0.0;
     contact.compressionRate = -(velocity * normal);
+    if(auto* p=SuspensionStudy::probe){++p->dampers;if(contact.compression>0)++p->tyres;}
     const double designLoad = 9.80665 * _channel_mass;
     if (_aircraftWheel.compliantTravelStop)
     {
@@ -573,6 +581,8 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
         contact.normal = AircraftWheel::normalLoad(contact.compression * projection,
             aircraftStroke(), contact.compressionRate, _spring_constant, _spring_friction, designLoad);
     _separator_distance = _spring_length - std::min(contact.compression, aircraftStroke());
+    if(auto* p=SuspensionStudy::probe)
+        p->sample(dt,contact.normal,contact.compression,contact.bumpStop,true);
     _springForce = contact.normal;
     _normalMass = contact.normal / 9.80665;
     contact.surfaceFriction = _aircraftWheel.friction * _surfaceGrip;

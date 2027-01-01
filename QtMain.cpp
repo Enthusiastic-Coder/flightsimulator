@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SuspensionClock.h"
 #include "QtSimulatorWindow.h"
 #include "FlightCalibration.h"
 #include "VirtualWindTunnelTests.h"
@@ -63,6 +64,10 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--abs-test"))return ABSFixture::test(false);
     if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
     if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();
+    if(argc==2 && !std::strcmp(argv[1],"--clock-test"))return SuspensionStudy::check();
+    if(argc==2 && !std::strcmp(argv[1],"--spring-test"))return JointFixture::parkingCheck();
+    if(argc==2 && !std::strcmp(argv[1],"--spring-block"))return JointFixture::matrix(false,false,true);
+    if(argc==2 && !std::strcmp(argv[1],"--spring-reverse"))return JointFixture::matrix(true,false,true);
     if(argc==2 && !std::strcmp(argv[1],"--joint-test"))return JointFixture::check();
     if(argc==2 && !std::strcmp(argv[1],"--joint-matrix"))return JointFixture::matrix(false,false);
     if(argc==2 && !std::strcmp(argv[1],"--joint-reverse"))return JointFixture::matrix(true,false);

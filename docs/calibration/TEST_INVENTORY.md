@@ -195,3 +195,8 @@ FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse sig
 ## H2 matrix and backend tests
 
 38 CTests passed. MatrixPolicy adds seeded, singularity, scale, physical validation and limiter thresholds. RotationM1 and RotationM2 exercise the existing rotation suite through the corrected backends.
+
+
+## Stage 4F-I update
+
+40 CTests including SuspensionClock (six rates, frame patterns, pause, reset and midpoint conservation) and SuspensionBlock (finite brake coupling, contact order, 1 to 16 supports and lateral disturbances).

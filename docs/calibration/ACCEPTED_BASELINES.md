@@ -49,3 +49,8 @@ History I = diag(3,4,6), w = (0.7,1.3,−0.55) rad/s for 1500 leaves at 150 Hz. 
 ## H2 repeatability anchors
 
 R4, 150 Hz, 10 s, diag(.003,.004,.006). Legacy orientation error 155.334 degrees. M1/M2 about 0.009521 degrees. History R0 still gains 0.06059123 J. At 180 Hz a clipped 1e8 N m moment contributes 555555.56 kg m²/s before split restoration. Regression anchors only.
+
+
+## Stage 4F-I update
+
+Retain the H2-compatible M0/R0 reference, 180 Hz 61-second joint parking, normal and severe drops, the step discontinuity and the 65-second heavy takeoff ceiling. Fixed tick equivalence is limited to measured fixtures.

@@ -86,9 +86,31 @@ inline int check(){
     return failures?1:0;
 }
 
+inline int parkingCheck(){
+    for(int n:{1,2,4,8,16})for(bool reverse:{false,true})for(double bank:{0.,.05,-.05}){
+        Batch b;b.paired=true;b.reverse=reverse;
+        for(int i=0;i<n;++i){
+            auto& p=b.add();p.r={n==1?0.:i%2?.8:-.8,-.8,n<4?0.:i%4<2?-1.4:1.4};
+            p.n={0,1,0};p.basis({0,0,-1});p.mu=.267949;
+            p.v={bank/180,-9.80665/180,0};p.k=18000./(.06*n);p.depth=.06;
+            p.c=40000./n;p.brake=500./180;p.radius=.35577;p.inertia=1.6;
+        }
+        b.solve(18000./9.80665,diagonal(1./3600,1./4700,1./1200),1./180,{});
+        double residual=0,cap=0;
+        for(int i=0;i<n;++i){
+            auto& p=b.rows[i];auto v=p.v+b.delta(p);
+            residual=std::max({residual,std::abs(v*p.t-p.radius*(p.spin+b.dw*p.side)),std::abs(v*p.side)});
+            cap=std::max(cap,std::hypot(p.x,p.y)/(p.mu*p.j));
+        }
+        std::printf("%d,%d,%g,%d,%.12g,%.12g,%.12g\n",n,int(reverse),bank,b.iterations,b.error,residual,cap);
+        if(!(b.error<1e-9 && residual<1e-8 && cap<=1.001 && b.iterations<128))return 1;
+    }
+    return 0;
+}
+
 // Fixed-basis translational and small-angle rotational rig. Each mount
 // samples a prescribed road or deck. No orientation feedback or clamps.
-inline int matrix(bool reverse,bool timed){
+inline int matrix(bool reverse,bool timed,bool paired=false){
     const double mass=1833.5,g=9.80665;
     const auto I=diagonal(3612.6822,4784.15374,1171.47155),inv=I.Inverse();
     const char* cases[]={"Park","Drop","Pitch","Roll","Single","Front","Rear","Alternating","Wave","Step",
@@ -97,6 +119,7 @@ inline int matrix(bool reverse,bool timed){
     else std::puts("case,hz,step,time,y,speed,roll,pitch,vn,depth,travel,bottom,load,J,H,spin,KE,rotation,spinJ,potential,spring,bump,damper,brake,sliding,deck,normalWork,numerical,closure,Perror,Herror,iterations,error,grip,active,contactTime,FL,FR,RL,RR");
     for(int index=0;index<22;++index)for(int hz:{150,180,240,480,960}){
         int id=reverse?21-index:index;
+        if(paired && id!=0 && id!=1 && id!=9 && id!=10 && id!=19 && id!=4 && id!=5 && id!=11)continue;
         if(timed && (hz!=180 || (id!=1 && id!=16)))continue;
         double h=1./hz;
         const bool roof=id>=20;
@@ -113,7 +136,7 @@ inline int matrix(bool reverse,bool timed){
             auto kinetic=[&](){return .5*(mass*(v*v)+w*(I*w));};
             double before=kinetic(),spring=0,bump=0,spinE=0;
             v.y-=g*h;
-            Batch b;b.reverse=reverse;
+            Batch b;b.reverse=reverse;b.paired=paired;
             const V omega=id==15?V(0,.08,0):id==16?V(.01*std::cos(t),.03,.01*std::cos(t)):V{};
             for(int i=0;i<4;++i){
                 auto& p=b.add();

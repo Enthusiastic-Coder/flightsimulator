@@ -44,6 +44,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
+#include "SuspensionClock.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -2924,6 +2925,38 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
     RotationStudy::panel(page(_tabs,tr("Rigid Body / Rotation")));
     auto* root=page(_tabs,tr("Ground Physics"));
 #include "BrakePanel.inl"
+    auto* compare=new QPushButton(tr("Suspension timing · isolated spring comparison"));
+    compare->setObjectName("springComparison");
+    root->addWidget(compare);
+    connect(compare,&QPushButton::clicked,this,[this]{
+        QString text=tr("400 kg · 40 kN/m · 2 kN s/m · 30 mm release\n60 FPS · final frame 16.667 ms · 0.25 simulated seconds\n");
+        for(int mode:{0,1,2}){
+            SuspensionStudy::Clock clock(150);
+            SuspensionStudy::Oscillator a;
+            int steps=0,frameSteps=0;
+            double heat=0,h=0;
+            for(int frame=0;frame<15;++frame){
+                frameSteps=0;
+                auto step=[&](std::int64_t,double dt){
+                    int n=mode==2?2:1;
+                    h=dt/n;
+                    for(int i=0;i<n;++i){
+                        const double v=a.v;
+                        a.midpoint(40000,2000,400,h,0);
+                        heat+=500*h*(a.v+v)*(a.v+v);
+                        ++steps;++frameSteps;
+                    }
+                };
+                if(mode)clock.advance(12000,false,step);
+                else for(int i=0;i<3;++i)step(i,1./180);
+            }
+            text+=tr("\nT%1 · %2 Hz · %3 ms · %4 steps this frame · %5 evaluations · remainder %6 ms\nx %7 mm · v %8 m/s · elastic %9 N · damping %10 N\nStored %11 J · loss %12 J · residual %13 J\n")
+                .arg(mode).arg(1/h).arg(h*1000,0,'f',3).arg(frameSteps).arg(steps).arg(clock.alpha()*1000/150,0,'f',3)
+                .arg(a.x*1000).arg(a.v).arg(-40000*a.x).arg(-2000*a.v).arg(20000*a.x*a.x).arg(heat).arg(20000*a.x*a.x+200*a.v*a.v+heat-18);
+        }
+        auto* box=new QMessageBox(QMessageBox::Information,tr("Suspension laboratory"),text,QMessageBox::Close,this);
+        box->setAttribute(Qt::WA_DeleteOnClose);box->show();
+    });
     {
         auto* controls=new QGridLayout;
         root->addLayout(controls);

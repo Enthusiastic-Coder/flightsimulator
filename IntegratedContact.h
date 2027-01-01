@@ -35,6 +35,8 @@ struct Batch {
     Row rows[32];
     int count=0,iterations=0;
     double roadInertia=1.6;
+    // 4F-I opt-in pair solve. Leave finite-bound rows to projected sweeps.
+    bool paired=false;
     bool strike=false,reverse=false,road=false;
     V dv{},dw{},angular{};
     double error=0,work=0,heat=0,input=0,sliding=0,support=0,loss=0;
@@ -109,6 +111,22 @@ struct Batch {
                         if(xx*xx+yy*yy>cap*cap)lo=l;else hi=l;
                     }
                     x=tx/(kt+hi);y=ty/(ks+hi);
+                }
+                if(paired && p.inertia>0 && std::abs(p.b)<p.brake){
+                    // Eliminate the brake row from the rolling row. Increasing b
+                    // reduces relative spin, so d(ux)/db = R/I - at.Ibody^-1.side.
+                    const double kb=1/p.inertia+p.side*(inv*p.side);
+                    const double coupling=p.radius/p.inertia-at*(inv*p.side);
+                    const double schur=kt-coupling*coupling/kb;
+                    if(schur>0){
+                        const double step=-ux/schur;
+                        const double db=-coupling*step/kb;
+                        if(std::abs(p.b+db)<=p.brake && std::hypot(p.x+step,y)<=cap){
+                            x=p.x+step;p.b+=db;
+                            kick({},p.side*(-db));p.spin-=db/p.inertia;
+                            change=std::max(change,std::abs(db)*kb);
+                        }
+                    }
                 }
                 double dx=x-p.x,dy=y-p.y;p.x=x;p.y=y;
                 kick(p.t*dx+p.side*dy,at*dx+as*dy);

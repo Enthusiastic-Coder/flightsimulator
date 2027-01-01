@@ -70,3 +70,8 @@ Use R1 I w1 − R0 I w0 minus received world angular impulse with R here denotin
 ## H2 limiter accounting
 
 For fixed state compare raw and delivered J. A principal-axis impulse changes energy by w·J + J·inverse(I)J/2. Clipping a decelerating impulse can leave more energy than the requested result. Compare raw and applied reactions before diagnosing an integrator defect.
+
+
+## Stage 4F-I update
+
+See [discrete suspension work](SUSPENSION_TIMING.md). Compare both ends of a leaf at consistent geometry before assigning an energy residual.

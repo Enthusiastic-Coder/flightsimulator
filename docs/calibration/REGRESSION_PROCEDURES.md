@@ -53,3 +53,8 @@ Plans/Columns.txt describes the Audi brake study only. For rotation, each whites
 ## H2 matched comparisons
 
 Use --monitor-limits before --math=M0, M1 or M2 (include the --math= prefix each time) for instrumented vehicle batches. Use separate output files for each process. Compare integration keys by case, method and Hz in Forward and Reverse. Do not conflate the production archive hash check, migrated trajectory differences and frozen single-leaf agreement.
+
+
+## Stage 4F-I update
+
+Compare --joint-matrix against --spring-block and --spring-reverse. Use the [timing study](../physics/SUSPENSION_TIMING.md) command with --reverse-study. Match completed ticks and event times. Exclude timing columns only from deterministic comparisons.

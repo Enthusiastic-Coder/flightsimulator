@@ -11,3 +11,8 @@ Capture identical pre-leaf state, including inertia, rates, contact manifold and
 ## Required H2 follow-up • eliminate unjustified clipping
 
 Reproduce H2 AngularImpulseDeficit and CommonImpact. Match pre-contact state including orientation, gear compression, CG, inertia, active contacts, actuator state and requested wrenches. Compare the same captured manifold across all stop laws. Separate per-generator force, continuous torque, impulsive contact and angular speed. Preserve valid finite-state guards. Remove unjustified clipping only when stable suspension, integration, multi-contact angular impulse and whole-vehicle energy closure are demonstrated across dt and direction. Include both A380 bounce masses, moving supports, overlapping road, severe landing and rollover.
+
+
+## Stage 4F-I update
+
+Replay the [4F-I failures](../physics/SUSPENSION_TIMING.md) including the 40 mm support switch, residual cap hits, SR22 nose unloading and A380 under-pod stop. Compare T0, T1 at 180 Hz and T2 at 180/360 Hz. Preserve paired and sequential paths. Eliminate unjustified MAX_FORCE clipping only after stable impulse routing, contact and energy validation. Require [4F-K](STAGE_4F_K_BRIEF.md) before production integration.

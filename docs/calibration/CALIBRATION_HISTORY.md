@@ -795,3 +795,8 @@ RigidBodyRotationStage4FH_20270101_151339_457 compared R0–R7, two maths librar
 ## 4F-H2 mathematics migration
 
 PhysicsGLMMigrationStage4FH2_20270101_162022_040 measured actual body updates with M0/M1/M2. 12,207 policy probes and 2,829 matched configurations. See [handover](../SESSION_HANDOVER.md) for identity. Retain all structural divergence evidence.
+
+
+## Stage 4F-I update
+
+Standard job `SuspensionFixedTimestepStage4FI_20270101_171710_904` reproduced the 4F-F failures. The paired 180 Hz rig avoided all parking caps but left drop losses. See the [study](../physics/SUSPENSION_TIMING.md).

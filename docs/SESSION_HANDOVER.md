@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-I • 2027-01-01 • Standard
+
+The [suspension study](physics/SUSPENSION_TIMING.md) keeps production M0/R0 and nested subdivisions. The opt-in 180 Hz clock removes presentation dependence from the controlled Audi case. Pairing brake and rolling constraints ends persistent parking exhaustion in the prescribed rig. Drop residuals and surface discontinuities remain. Preserve the failed SR22, A380 and Audi fixtures.
+
+RelWithDebInfo SHA-256 `9e87ddc79bf4f1d36d35a3d5baffb88f09ae74d2e851aa3fee0fc321f73e1d68`. 40/40 CTests. Managed evidence in `D:\FlightSimulator\calibration-results\SuspensionFixedTimestepStage4FI_20270101_171710_904\EngineeringReport.md` and adjacent ZIPs. Check storage preflight before each task. Await review before [4F-J](next-stage/STAGE_4F_J_BRIEF.md). Conditional [4F-K](next-stage/STAGE_4F_K_BRIEF.md) requires Comprehensive testing before any production adoption. Keep 4G-C before ILS.
+
 ## Stage 4F-H2 • physics mathematics and legacy limits • 2027-01-01
 
 Production remains M0 + R0. M1 fixes the scale defect in simulator-owned inertia operations. M2 uses that policy with GLM double state arithmetic at the rigid-body boundary. F11 offers a separate lab. The full A380 bounce is sensitive to small initial attitude changes despite agreement on 316 matched single steps. The 100 MN m limiter still clips the requested structural wrench. Do not promote a backend, alter the SDK or remove either guard on this evidence.

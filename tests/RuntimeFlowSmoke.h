@@ -1,4 +1,6 @@
 #pragma once
+#include "../SuspensionClock.h"
+#include "../PhysicsMath.h"
 
 #include "AerodynamicDiagnosticsWindow.h"
 #include "ReplayLibrary.h"

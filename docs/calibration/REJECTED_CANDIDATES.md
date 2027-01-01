@@ -64,3 +64,8 @@ R1 and R7 inherit explicit-rate energy growth. R4 retains high-rate phase error.
 ## H2 promotion gates
 
 The small determinant fallback is unsuitable for scaled systems. Do not promote M2 on ordinary smooth agreement alone. Do not remove safeguards or use L1 as a production model. The L2 norm threshold changes the envelope and L3 requires an independently justified impulse source.
+
+
+## Stage 4F-I update
+
+Reject interpreting low visible displacement as convergence, increasing the pass cap as a fix, and labelling a terrain teleport as support work. Do not promote the paired solver for impacts or 960 Hz solely on drop refinement.

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "WheelStudy.h"
 #include "SpringForceGenerator.h"
+#include "SuspensionClock.h"
 #include "WorldSystem.h"
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
@@ -49,6 +50,7 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 	GSRigidBody* pBody = static_cast<GSRigidBody*>(p);
 	_last.valid=false;
     if(Proving::lab.car==pBody && Proving::contact(*pBody,spring(),getContactPoint(),dt))return;
+    if(SuspensionStudy::probe && getWorld())++SuspensionStudy::probe->queries;
     if(getWorld())
 		getWorld()->getHeightFromPosition(pBody->toNonLocalTranslateFrame(spring().separatorPosition(getContactPoint())), spring().getHeightData());
 

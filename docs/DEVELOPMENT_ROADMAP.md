@@ -16,8 +16,9 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) • experimental results, integration open |
 | 4F-G | [Brake distribution and ABS](next-stage/STAGE_4F_G_BRIEF.md) • experimental, promotion blocked |
 | 4F-H | [Direct rotational integration audit](next-stage/STAGE_4F_H_BRIEF.md) |
-| 4F-I | [Suspension energy and convergence](next-stage/STAGE_4F_I_BRIEF.md) |
+| 4F-I | [Suspension and fixed-step investigation completed](physics/SUSPENSION_TIMING.md). Experimental only. |
 | 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) |
+| 4F-K | [Conditional production mathematics and integrator integration](next-stage/STAGE_4F_K_BRIEF.md) after 4F-J |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4G-C | Airbus cruise and approach pitch-attitude calibration before Stage 5 ILS. Investigate nose-down approaches and nose-first touchdowns using virtual wind-tunnel analysis of wing incidence, zero-lift angle, high-lift aerodynamics and thrust equilibrium. Separate aerodynamic trim from control commands and contact response. |
@@ -124,4 +125,4 @@ Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft 
 
 ## 4F-H2 handoff and clipping removal
 
-Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. Next is [4F-I](next-stage/STAGE_4F_I_BRIEF.md) including the fixed-step study. Then [4F-J](next-stage/STAGE_4F_J_BRIEF.md) must account for coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.
+Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. Next, [4F-J](next-stage/STAGE_4F_J_BRIEF.md) must account for coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then conditional 4F-K production integration, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.

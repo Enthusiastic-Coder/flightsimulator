@@ -138,6 +138,12 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     double massTest=0;
     int variant=0;
     double grade=0,crossGrade=0;
+    const bool schedule=recordings.contains("--suspension-clock");
+    bool failed=false;
+    QFile frames(output.filePath("Schedule.csv"));
+    if(schedule && !frames.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+    QTextStream scheduleOut(&frames);scheduleOut.setRealNumberPrecision(17);
+    int fps=60,mode=0,interpolate=0;
     auto run=[&](QString name,int hz,int lane,int direction,double speed,int seconds,bool film=false){
         GroundExperiment::Inputs input;
         input.circularGrip=name.contains("Disk");
@@ -214,6 +220,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         if(d2 && sideSeed!=0)body->setVelocity(QVRotate(q,forward*speed+(forward^n)*sideSeed));
         body->GSRigidBody::update(0.);
         if(manual){ GroundExperiment::driver=nullptr;return; }
+#include "SuspensionRuntime.inl"
         if(name=="ride"){
             QFile meta(output.filePath("Placement.csv"));
             if(meta.open(QIODevice::WriteOnly|QIODevice::NewOnly)){
@@ -479,6 +486,26 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         }
         motion.flush();wheel.flush();event.flush();cost.flush();
     };
+    if(schedule){
+        scheduleOut<<"case,mode,hz,fps,interp,frame,units,rate,h,substeps,leaves,calls,time,alpha,queries,springs,dampers,tyres,outerAge,x,y,z,speed,pitch,sampled,peak,impulse,wheelSeconds,stroke,stop,nonWheelPeak,view,ns\n";
+        QFile specs(output.filePath("Springs.csv"));
+        if(!specs.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+        QTextStream spec(&specs);spec.setRealNumberPrecision(15);
+        spec<<"vehicle,mass,channel,springMass,k,c,length,stroke\n";
+        for(auto* w:wheels){const auto& s=w->spring();spec<<vehicle<<','<<body->getMass()<<','<<s.channelMass()<<','<<s.springMass()<<','<<s.aircraftSpringStiffness()<<','<<s.aircraftDamping()<<','<<s.unloadedLength()<<','<<s.aircraftStroke()<<'\n';}
+        const bool reverse=recordings.contains("--reverse-study");
+        std::vector<int> rates{120,150,180,240,480,960},patterns{15,30,45,60,90,120,144,240,0,-1,-2,-3,-4};
+        if(reverse){std::reverse(rates.begin(),rates.end());std::reverse(patterns.begin(),patterns.end());}
+        for(int m:{0,1,2})for(int r:rates)for(int pattern:patterns){
+            if(m==0 && r!=150)continue;
+            if(!car && (pattern!=60 || (r!=150 && r!=240)))continue;
+            if(m && r!=180 && pattern!=60 && pattern!=-1)continue;
+            mode=m;fps=pattern;interpolate=0;
+            run("touch",r,6,1,5,2);
+            if(m==1 && r==180 && pattern==-1){interpolate=1;run("touch",r,6,1,5,2);}
+        }
+        scheduleOut.flush();spec.flush();ok=!failed;sim.close();return;
+    }
     if(d2){
         QFile plan(argument("--brake-plan",""));
         if(!plan.open(QIODevice::ReadOnly)){sim.close();return;}
@@ -532,6 +559,14 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     if(hold){
         const bool quick=recordings.contains("--static-quick");
         const double base=body->getMass();
+        if(vehicle=="SR22" && recordings.contains("--spring-grade")){
+            for(double kg:{1250.,1400.,1600.,3600*.45359237}){
+                massTest=kg;grade=12;crossGrade=0;
+                run("planeSlopePitch_"+QString::number(kg,'f',1)+"_12",60,6,1,0,8);
+            }
+            supportLab.observe={};
+            trace.flush();ok=true;sim.close();return;
+        }
         for(int hz:{30,60,120,240}){
             if(quick && hz!=60)continue;
             run("park",hz,6,1,0,22);
@@ -833,6 +868,15 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     QTimer::singleShot(1800,&sim,[&,body,car]{
         sim.grabFramebuffer().save(output.filePath("Chase.png"));
         sim.aerodynamicWindow().grab().save(output.filePath("F11.png"));
+        if(recordings.contains("--spring-panel")){
+            auto& window=sim.aerodynamicWindow();
+            if(auto* button=window.findChild<QPushButton*>("springComparison")){
+                button->click();
+                for(auto* dialog:window.findChildren<QDialog*>())if(dialog->isVisible()){
+                    dialog->grab().save(output.filePath("SpringPanel.png"));dialog->close();break;
+                }
+            }
+        }
         if(recordings.contains("--layout-check")){
             auto& window=sim.aerodynamicWindow();
             const auto previous=window.size();

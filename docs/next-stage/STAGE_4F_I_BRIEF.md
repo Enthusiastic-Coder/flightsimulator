@@ -15,3 +15,8 @@ Retain R0 paired with R3 or R4. Separate damper work, elastic and bump-stop ener
 Compare variable outer-frame subdivision and existing force-group scheduling with a fixed-step accumulator, independently substepped suspension and rendering interpolation. Run fixed 120, 150, 180, 240, 480 and 960 Hz, including irregular graphical intervals with identical simulation-time input histories. Log actual leaf durations, group evaluations, changing support geometry, suspension elastic and stop energy, damping work, static equilibrium residuals, redundant constraints and parking iteration exhaustion.
 
 Quantify every activation of the legacy 8e8 N and 1e8 N m guards, and the distinct 1e8 rad/s guard. Separate force impulses from independently routed angular impulses. Establish stable compliant response and energy accounting before eliminating unjustified clipping in collaboration with 4F-J. Preserve fail-fast invalid-state protection.
+
+
+## Stage 4F-I update
+
+Investigation completed. See the [findings and remaining limits](../physics/SUSPENSION_TIMING.md). No production switch.

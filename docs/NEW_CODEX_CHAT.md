@@ -29,3 +29,8 @@ Read the latest handover, storage preflight and RotationStudy.h. Resolve the 4F-
 ## After the H2 review
 
 Run the mandatory storage preflight. Read [maths policy](physics/PHYSICS_MATHEMATICS.md) and both [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md). Recover H2 RotationSummary, CommonImpact and LimiterActivation before changing timestep schedules. Retain M0/R0, guard counts and authored parameters. Wait for the owner's next stage prompt.
+
+
+## Stage 4F-I update
+
+Review [4F-I results](physics/SUSPENSION_TIMING.md) and the handover before 4F-J. Conditional 4F-K requires Comprehensive tests. Retain 4G-C before ILS.

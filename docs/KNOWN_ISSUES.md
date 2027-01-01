@@ -56,3 +56,8 @@ Body Euler rate integration adds 0.060591 J to a 5.0225 J free top in 10 s at 15
 ## 4F-H2 remaining issues
 
 M0 retains the absolute determinant defect. M1/M2 correct it inside selected simulator operations. M2 differs in full bounce response. The component-triggered moment limit clips even in some Airbus calibration runs. ForceGenerator applies a const_cast to its argument. Caller aliasing and mutation need a separate compatibility audit. Zero hits on one batch do not prove a guard redundant.
+
+
+## Stage 4F-I update
+
+The 4F-I rig still caps once on each 180 Hz drop with paired constraints. Audi stop force scales with frequency. The SR22 nose unloads on positive grades before the initial geometry estimate. Preserve A380 torque saturation and guarded go-around cases.

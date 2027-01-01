@@ -5,6 +5,7 @@
 #include "CoupledImpact.h"
 #include "IntegratedContact.h"
 #include "PhysicsKernel.h"
+#include "SuspensionClock.h"
 #include "WheelDynamics.h"
 #include "BrakeStudy.h"
 #include "StaticSupport.h"
@@ -304,6 +305,9 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
 
 void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
 {
+    if(auto* p=SuspensionStudy::probe){
+        ++p->leaves;p->last=dt;p->age=std::max(p->age,p->time-p->outer);p->time+=dt;
+    }
 	for(auto& it : _endList )
         applyObservedForce(*it, dt, capture);
 
@@ -515,6 +519,12 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
 
 	std::map<int, std::vector<GSForceGenerator*>>::iterator currentit = it;
     int divides = std::max(1.0f,ceilf(it->first * dt));
+    if(auto* p=SuspensionStudy::probe){
+        ++p->groups;
+        if(p->mode) divides=1;
+        if(p->mode==2 && std::next(it)==_cookedMapList.end())divides=2;
+        p->rate=it->first;
+    }
 	dt /= divides;
 
 	for( int i=0; i < divides; i++ )

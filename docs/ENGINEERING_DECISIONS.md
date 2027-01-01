@@ -53,3 +53,8 @@ Retain R0. Compare R3 for smooth phase, R4 for free invariants and R5 for delive
 ## 4F-H2 backend selection
 
 Use M0/R0 for production compatibility. M1 and M2 share the scale-aware inversion policy. Reject unconditional GLM rollout while changes to pre-impact state alter A380 clip counts. No guard removal or rotation algorithm promotion. See [maths policy](physics/PHYSICS_MATHEMATICS.md).
+
+
+## Stage 4F-I update
+
+Carry T1 180 Hz forward as a matched reference. Retain T2 180/360 Hz and constrained brake pairing as experimental. Preserve production nesting and clipping. Neither higher rates nor better parking convergence remove the geometry energy jump.

@@ -94,3 +94,8 @@ See [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [rotational equations](physics/RIGID
 ## 4F-H2 mathematics
 
 Read [backend choice and numerical policy](physics/PHYSICS_MATHEMATICS.md) before working on inertia or limiters.
+
+
+## Stage 4F-I update
+
+See [suspension timing and convergence](physics/SUSPENSION_TIMING.md) and the conditional [4F-K integration gate](next-stage/STAGE_4F_K_BRIEF.md).

@@ -308,3 +308,8 @@ RigidBody.cpp retains R0 and dispatches opt-in RotationStudy.h. RotationLab.h dr
 ## H2 backend entry points
 
 PhysicsMath.h contains the GLM adapters, validation and solves. PhysicsKernel.h contains R0–R7 double kernels, process/backend selection and instrumentation. RigidBody.cpp, JSONRigidBody.cpp and StructuralContact.h dispatch the physical calculations. ForceGenerator.cpp observes clipping. RotationPanel.h uses thread-scoped selection. QtMain.cpp exposes the diagnostic switches. tests/MathPolicy.inl and tests/MathPlans.py cover numerical probes and schedules.
+
+
+## Stage 4F-I update
+
+SuspensionClock.h defines tick accounting and scoped counters. tests/SuspensionRuntime.inl runs native cases, tests/IntegratedContactTest.inl exercises IntegratedContact.h brake pairing, tests/SuspensionReport.py reconstructs energy. AerodynamicDiagnosticsWindow.cpp owns the isolated F11 comparison.

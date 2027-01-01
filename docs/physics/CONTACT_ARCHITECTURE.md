@@ -19,3 +19,8 @@ See [handover](../SESSION_HANDOVER.md) for the job and [next braking stage](../n
 ## 4F-G • controller boundary
 
 BrakeStudy::Policy::control points into the synchronous study only. No structural branch is required. Sample once before the axle or coupled solve. Never advance pressure per solver iteration. Do not infer convergence from short parking drift. Preserve the 4F-F 128-iteration and B7 48-iteration observations separately.
+
+
+## Stage 4F-I update
+
+See the [paired rolling and brake experiment](SUSPENSION_TIMING.md). The historical sequential solver remains selectable and unchanged by default.

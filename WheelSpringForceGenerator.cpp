@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "WheelSpringForceGenerator.h"
+#include "SuspensionClock.h"
 #include "SpringModel.h"
 #include "GSRigidBody.h"
 #include "WorldSystem.h"
@@ -27,6 +28,7 @@ void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
     {
         if (!getWorld() || dt <= 0)
             return;
+        if(SuspensionStudy::probe)++SuspensionStudy::probe->queries;
         auto& surface = wheel.getHeightData();
         const auto unloaded = wheel.aircraftUnloadedPoint(getContactPoint());
         if (!getWorld()->getHeightFromPosition(pBody->toNonLocalTranslateFrame(unloaded), surface))
