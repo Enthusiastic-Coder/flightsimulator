@@ -1,5 +1,9 @@
 # Searchable source map
 
+## Stage 4F-K2
+
+SimulationTiming.h owns credit arithmetic, CLI parsing and recording scope. PresentationPose.h owns render-only snapshots. QtMain.cpp, QtGameLoop, QtSimulatorWindow, JSONRigidBody, DataRecorder and AerodynamicDiagnosticsWindow connect them. See [timing](physics/SUSPENSION_TIMING.md), tests/TimingFixture.inl, tests/RuntimeCircle.inl and tests/SuspensionRuntime.inl.
+
 ## Startup and production maths • 4F-K1
 
 QtMain.cpp parses --physics before startup. PhysicsKernel.h selects profiles and advances GLM angular state. PhysicsMath.h owns named conversions and factored inversion. RigidBody.cpp owns pair validation, cache, translation and dynamics. JSONRigidBody.cpp reuses the cache. RotationStudy.h scopes overrides. AerodynamicDiagnosticsWindow.cpp publishes F11 status. tests/ProductionPhysics.inl exercises dispatch, inverse, recovery, reset and cost. RuntimeLifecycleSmoke.h and RuntimeCircle.inl contain scripted probes.

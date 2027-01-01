@@ -25,9 +25,11 @@
 #include "tests/MathPolicy.inl"
 #include "tests/ProductionPhysics.inl"
 #include "PhysicsKernel.h"
+#include "SimulationTiming.h"
 #include "tests/IntegratedContactTest.inl"
 #include "tests/ContactPlatformTest.inl"
 #include "tests/MechanicalTravelTest.inl"
+#include "tests/TimingFixture.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
@@ -37,6 +39,12 @@ int main(int argc, char *argv[])
         std::atexit(PhysicsMath::summary);
         for(int i=1;i<argc;++i)argv[i]=argv[i+1];
         --argc;
+    }
+    if(argc>1 && !std::strncmp(argv[1],"--timing=",9)){
+        if(!SimulationTiming::parse(argv[1]+9,SimulationTiming::config))return 2;
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+        if(argc>1 && !std::strncmp(argv[1],"--timing=",9))return 2;
     }
     int profile=PhysicsMath::production;
     const bool explicitProfile=argc>1 && !std::strncmp(argv[1],"--physics=",10);
@@ -110,6 +118,9 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--abs-test"))return ABSFixture::test(false);
     if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
     if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();
+    if(argc==2 && !std::strcmp(argv[1],"--check-FixedSchedule"))return timingFixture(1);
+    if(argc==2 && !std::strcmp(argv[1],"--check-Presentation"))return timingFixture(2);
+    if(argc==2 && !std::strcmp(argv[1],"--check-SpringClosure"))return timingFixture(3);
     if(argc==2 && !std::strcmp(argv[1],"--clock-test"))return SuspensionStudy::check();
     if(argc==2 && (!std::strcmp(argv[1],"--platform-test") || !std::strcmp(argv[1],"--platform-cost"))){
         try{return ContactLab::validation(!std::strcmp(argv[1],"--platform-cost"));}
@@ -473,7 +484,9 @@ int main(int argc, char *argv[])
         QCoreApplication app(argc,argv);
         return FlightCalibration::runAtmosphereValidation(argc==3 ? app.arguments().at(2):QString(),argc==2);
     }
-    std::fprintf(stderr,"Startup K%d M%d R%d double T0\n",PhysicsMath::selected,int(PhysicsMath::backend),RotationStudy::method);
+    const auto timing=SimulationTiming::config;
+    std::fprintf(stderr,"Startup K%d M%d R%d double T%d Hz=%d interpolation=%d\n",
+        PhysicsMath::selected,int(PhysicsMath::backend),RotationStudy::method,timing.mode,timing.hz,int(timing.interpolate));
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;

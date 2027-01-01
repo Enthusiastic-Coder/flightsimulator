@@ -1,5 +1,9 @@
 # ENERGY AND MOMENTUM
 
+## 4F-K2 frozen and trajectory balances
+
+At 180 Hz the paired contact update retained −448.017 J normal and −3342.713 J severe trajectory residuals. The support step introduced +286.649 J on its worst transition. The isolated discrete-gradient reference accounts for a change in geometry separately from physical support work. Keep that distinction in [K3](../next-stage/STAGE_4F_K3_BRIEF.md).
+
 ## 4F-K1 drift remains in production
 
 The 150 Hz asymmetric 10 s control retains +0.0605912 J on 5.0225 J and 0.5564% peak relative angular momentum drift. R3 reduces those to about 2.1e-12 J and 3.26e-11 relative but changes impacts. Do not combine limiter deficit, contact work and free-body integration error.

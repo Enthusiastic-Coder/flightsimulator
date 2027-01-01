@@ -1,5 +1,9 @@
 # 4F-F • Experimental contact architecture
 
+## 4F-K2 schedule boundary
+
+See [timing](SUSPENSION_TIMING.md). The live opt-in fixed scheduler sets the existing subdivision probe for each world tick. It never enables TravelLab, StaticSupport, JointLab or unrestricted impact mode. Contact and display state remain separate. Count all updated bodies when interpreting live leaf totals.
+
 The default chain remains JSONRigidBody, registered generators, RigidBody and its torque limiter. WheelSpringForceGenerator and SpringModel sample support, suspension and tyre forces. SpringForceGenerator and StructuralContact supply separate hull reactions. The [force audit](FORCE_MEASUREMENT.md) distinguishes a leaf force from the outer interval impulse.
 
 ## Opt-in calculation

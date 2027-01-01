@@ -1,5 +1,9 @@
 # SDK-M1 — Matrix inversion correction and dependency audit
 
+## Scheduling following 4F-K2
+
+Keep this lightweight shared Matrix3x3 inversion task immediately after K-series integration and before 4G. Confirm actual consumer usage in FlightSimulator, ADS-B Flight Tracker and London TfL Tracker. Limit regressions to affected paths. Preserve the independence of [GLM-M1](GLM_M1_BRIEF.md). Reconcile the existing SDK checkout and parent gitlink with the owner before a shared release.
+
 Schedule immediately after [4F-K](STAGE_4F_K_BRIEF.md) and before 4G. Future separately authorised work. LIGHT testing by default.
 
 The original SDK Matrix3x3::Inverse() compares the determinant with absolute float epsilon even in double precision. The admissible tensor diag(0.003, 0.004, 0.006) has determinant 7.2e-8 and condition number 2. The fallback gives the wrong inverse. The simulator-owned 4F-H2 M1 and M2 paths worked around this. The SDK itself still needs investigation.

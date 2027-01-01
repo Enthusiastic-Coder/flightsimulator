@@ -1,5 +1,9 @@
 # Test inventory
 
+## 4F-K2 additions
+
+52 permanent CTests. FlightSimulator.FixedSchedule covers credit, causality, catch-up and parsing. FlightSimulator.Presentation covers sign, cuts and scope lifetime. FlightSimulator.SpringClosure checks 24 midpoint damping and rate combinations. The managed schedule and parking matrices are separate experiments.
+
 ## 4F-K1 tests
 
 49 permanent tests including six startup profiles and the default. See tests/ProductionPhysics.inl. NativeRecordingRoundTrip exercises v5–v8. Separate managed plans exercise 2,829 analytical profile cases, reversal, 12,207 matrix probes, common-state impact, full vehicle and live UI paths.

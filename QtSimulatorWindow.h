@@ -129,6 +129,9 @@ protected:
     void onUnInitialise() override;
     bool canClose() override;
     void onUpdate() override;
+    void updateInterval(double seconds);
+    const void* _tickBody=nullptr;
+    bool _resetTiming=false;
     void onRender() override;
     void onKeyDown(QKeyEvent* e) override;
     bool handleEscape() override;
@@ -297,6 +300,7 @@ private:
     bool _flowWasRunning=false;
     QPointF _flowDrag;
     Airport _airport = Airport::EGLL;
+    Airport _tickAirport=Airport::EGLL;
     struct GibraltarGraphics
     {
         std::unique_ptr<QOpenGLShaderProgram> shadowShader, reflectionShader, waterShader, enhancedOceanShader;

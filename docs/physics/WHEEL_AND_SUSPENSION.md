@@ -1,5 +1,9 @@
 # WHEEL AND SUSPENSION
 
+## 4F-K2 parking qualification
+
+The dedicated fitted SR22 test passed the 40 upright comparisons at 180 Hz with minimum sampled nose force 355.89 N. Each case still exhausted the 48-pass static constraint limit between 1481 and 2828 times. No ongoing positional correction is used. Withhold spawn adoption. The 128-pass joint rig and the prescribed-load static solver are different systems. See [timing](SUSPENSION_TIMING.md).
+
 Engineering evidence from VehicleWheelPhysicsStage4FC_20261231_151009_094. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).
 
 ## WheelPhysicsAudit

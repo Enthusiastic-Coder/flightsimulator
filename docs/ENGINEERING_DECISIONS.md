@@ -1,5 +1,9 @@
 # Decision register
 
+## 4F-K2 • retain variable T0 in production
+
+Independent integer credit and short-arc pose interpolation are useful opt-in experiments. The old 720000-unit laboratory base cannot exactly divide 165 FPS. Use cumulative nanosecond boundaries for schedule tests. The fixed 180 Hz reference matches the common 60 Hz parent subdivision count. It changes parent work cadence. The paired rolling and brake update cleared all 10980 limit hits on the 61 s joint parking rig but left normal and severe energy errors near −448 and −3343 J. Keep the existing rotational integrator, safeguards, contact and placement. See [timing](physics/SUSPENSION_TIMING.md).
+
 ## Stage 4F-K1 • promote checked GLM independently
 
 Choose outcome B, M2/R0/T0. Double GLM with explicit adapters and checked inversion corrected the small-tensor trajectory from 155.334° error to 2.678° at 150 Hz. M1 also repairs the inverse. M0 remains rollback. One normalisation and Hamilton frame transforms preserve sensitive impact arithmetic better than the H2 GLM path. Keep R3 opt-in despite its smooth accuracy. The A380 peak changes from 36.16 to 24.99 g and Audi Sequence38 ends with up component 0.210 instead of 1.000. R4/R5 do not restore that landing. No hybrid, retune or limiter removal. See [K3](next-stage/STAGE_4F_K3_BRIEF.md).

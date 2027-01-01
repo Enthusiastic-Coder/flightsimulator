@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## 4F-K2 open risks
+
+Fixed-rate tick identity applies to identical prescribed inputs. Device polling, immediate commands, pause boundaries, real-time weather, camera smoothing, omitted articulated pose channels and replay cadence need further tests. A 32-tick budget can build debt. F11 leaves aggregate multiple bodies. Never infer force convergence from identical tick count. Physical contact remains rate sensitive. SR22 fitted starts still exhaust the static solver. Harrier tail and rear-body support contaminates wheel-only interpretations. Keep K1 torque and force safeguards through [K3 review](next-stage/STAGE_4F_K3_BRIEF.md).
+
 ## 4F-K1 retained risks
 
 R0 gains rotational energy. Switching to R3 alters clipped impacts and jump landing. K0 still has the SDK inverse defect. Checked inertia protects the pair, not arbitrary file loading. Crosswind Harrier contact divergence after landing changes peak attitude error by 0.026° without changing pass flags. Preserve legacy guards, failed flight cases and [K3 constraints](next-stage/STAGE_4F_K3_BRIEF.md).

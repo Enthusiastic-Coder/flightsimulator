@@ -7,6 +7,7 @@
 #include "MechanicalTravel.h"
 #include "IntegratedContact.h"
 #include "PhysicsKernel.h"
+#include "PresentationPose.h"
 #include "SuspensionClock.h"
 #include "WheelDynamics.h"
 #include "BrakeStudy.h"
@@ -658,7 +659,7 @@ void JSONRigidBody::onUpdate(double dt)
         double interval=dt;
         for (const auto& group:_cookedMapList) {
             int n=std::max(1.f,ceilf(group.first*interval));
-            if(ImpactExperiment::rate && SuspensionStudy::probe){
+            if(SuspensionStudy::probe && SuspensionStudy::probe->mode){
                 // The audit predicts leaves independently of the observed count.
                 n=SuspensionStudy::probe->mode==2 && &group==&*_cookedMapList.rbegin()?2:1;
             }
@@ -828,6 +829,9 @@ std::optional<BoundingBox> JSONRigidBody::renderBounds() const
 void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMapCount)
 {
     const auto bounds = renderBounds();
+    const auto& poses=SimulationTiming::presentation;
+    auto location=getGPSLocation();
+    if(SimulationTiming::draws(this))location=PhysicsMath::sdk(poses.vehicle.sample(SimulationTiming::live.alpha).x);
 #ifdef WIN32
 	if (!bounds)
 	{
@@ -835,7 +839,7 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
         r->releaseProgram();
         OpenGLPipeline& mat = OpenGLPipeline::Get(r->camID);
 		mat.Push();
-        mat.GetModel().TranslateLocation(getGPSLocation());
+        mat.GetModel().TranslateLocation(location);
 		if (bReflection)
 			mat.GetModel().Scale(1, -1, 1);
         applyModelMatrix(mat.GetModel());
@@ -851,7 +855,7 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
 
     OpenGLPipeline& mat = OpenGLPipeline::Get(r->camID);
 	mat.Push();
-    mat.GetModel().TranslateLocation(getGPSLocation());
+    mat.GetModel().TranslateLocation(location);
 	if(bReflection)
 		mat.GetModel().Scale(1, -1, 1);
 	applyModelMatrix(mat.GetModel());
@@ -862,7 +866,7 @@ void JSONRigidBody::Render(Renderer *r, bool bReflection, unsigned int shadowMap
         for (unsigned int shadowID = r->camID + 1; shadowID <= r->camID + shadowMapCount; ++shadowID)
 		{
 			OpenGLPipeline::Get(shadowID).Push();
-            OpenGLPipeline::Get(shadowID).GetModel().TranslateLocation(getGPSLocation());
+            OpenGLPipeline::Get(shadowID).GetModel().TranslateLocation(location);
 			applyModelMatrix(OpenGLPipeline::Get(shadowID).GetModel());
             OpenGLPipeline::Get(shadowID).ApplyLightBPMV(r->progId());
 		}
@@ -964,7 +968,11 @@ void JSONRigidBody::renderMesh(Renderer* r, unsigned int shadowMapCount)
 void JSONRigidBody::applyModelMatrix(OpenGLMatrixStack& mv)
 {
 	mv.Translate(cg());
-	mv.Rotate(getEuler());
+    if(SimulationTiming::draws(this)){
+        const auto p=SimulationTiming::presentation.vehicle.sample(SimulationTiming::live.alpha);
+        const GPSLocation gps=PhysicsMath::sdk(p.x);
+        mv.Rotate(-MathSupport<double>::MakeEuler(~gps.makeQOrientation()*PhysicsMath::sdk(p.q)));
+    }else mv.Rotate(getEuler());
 	mv.Translate(-cg());
 }
 

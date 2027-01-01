@@ -1,5 +1,9 @@
 # Calibration history
 
+## Stage 4F-K2 • Comprehensive • 2027-01-01
+
+[Timing study](../physics/SUSPENSION_TIMING.md) at `D:\FlightSimulator\calibration-results\FixedTimestepSuspensionStage4FK2_20270101_204827_317`. 49 baseline and 52 revised CTests passed. Six rates, multirate comparison, matched repeats, inclined holds and unmodified historical suites. See EngineeringReport.md and receipt beside the results. Production unchanged.
+
 ## 4F-K1 • ProductionPhysicsStage4FK1_20270101_191215_436
 
 Comprehensive Windows RelWithDebInfo verification, 49 tests. Checked M2/R0/T0 startup and K0 restart. All 2,829 analytical comparisons repeat and reverse exactly. Of 1,834 archive rows, 1,809 exact, 18 timing, one geometry permutation, six quantified changes in fitted SR22 and Harrier support. No outcome changes across 1,985 paired results including guard, limited and skipped rows. Retain the 26 Airbus control terminations and two Harrier clearance guards. Pinned isolated leaf cost rose from about 201 to 312 ns. Matched vehicle medians varied less than 5% on that processor, with noisy unrestricted runs and long tails. See [handover](../SESSION_HANDOVER.md) and the indexed EngineeringReport. No promotion of R3 or experimental contact.

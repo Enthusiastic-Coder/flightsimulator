@@ -73,8 +73,11 @@ void QtGameLoop::paintGL()
     if (!_initialised || width() <= 0 || height() <= 0)
         return;
 
-    const qint64 elapsed = _frameClock.nsecsElapsed();
-    _frameClock.restart();
+    const qint64 now = _frameClock.nsecsElapsed();
+    const qint64 elapsed = SimulationTiming::config.mode ? now-frameNs : now;
+    if(SimulationTiming::config.mode)frameNs=now;
+    else _frameClock.restart();
+    frameDurationNs=elapsed;
     _frameIntervalMs = elapsed / 1.0e6;
     _dt = _running ? static_cast<float>(elapsed / 1.0e9) : 0.0f;
     onUpdate();
@@ -90,6 +93,7 @@ void QtGameLoop::onSize(int width, int height)
 
 void QtGameLoop::resetTimer()
 {
+    frameNs=0;
     _frameClock.start();
 }
 
@@ -100,6 +104,7 @@ void QtGameLoop::setFramePerSecond(float fps)
 
 void QtGameLoop::setRunning(bool running)
 {
+    if(timedInput && !running)clearTimedKeys();
     _running = running;
     resetTimer();
     if (_initialised && _running)
@@ -125,8 +130,33 @@ void QtGameLoop::postQuit()
     QMetaObject::invokeMethod(this, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
 }
 
+// Delay continuous flight/driving keys until the first causal tick.
+static bool physicalKey(int key){
+    return key==Qt::Key_B || (key>=Qt::Key_I && key<=Qt::Key_M) ||
+           (key>=Qt::Key_Left && key<=Qt::Key_Down) || key==Qt::Key_Shift;
+}
+void QtGameLoop::clearTimedKeys(){
+    _changes.clear();
+    _pressedKeys.clear();
+}
+void QtGameLoop::consumeTimedKeys(qint64 boundary){
+    while(!_changes.empty() && _changes.front().tick<=boundary){
+        const auto e=_changes.front();
+        _changes.pop_front();
+        if(e.down){
+            _pressedKeys.insert(e.key);
+            QKeyEvent press(QEvent::KeyPress,e.key,e.mods);
+            onKeyDown(&press);
+        }else _pressedKeys.remove(e.key);
+    }
+}
 void QtGameLoop::keyPressEvent(QKeyEvent* event)
 {
+    if(timedInput && _running && physicalKey(event->key())){
+        if(!event->isAutoRepeat())
+            _changes.push_back({_simulationClock.boundary(_frameClock.nsecsElapsed()-frameNs),event->key(),true,event->modifiers()});
+        return;
+    }
     _pressedKeys.insert(event->key());
     if (event->key() == Qt::Key_Escape)
     {
@@ -144,13 +174,16 @@ void QtGameLoop::keyPressEvent(QKeyEvent* event)
 
 void QtGameLoop::keyReleaseEvent(QKeyEvent* event)
 {
-    if (!event->isAutoRepeat())
-        _pressedKeys.remove(event->key());
+    if (!event->isAutoRepeat()){
+        if(timedInput && _running && physicalKey(event->key()))
+            _changes.push_back({_simulationClock.boundary(_frameClock.nsecsElapsed()-frameNs),event->key(),false,event->modifiers()});
+        else _pressedKeys.remove(event->key());
+    }
 }
 
 void QtGameLoop::focusOutEvent(QFocusEvent* event)
 {
-    _pressedKeys.clear();
+    clearTimedKeys();
     QOpenGLWindow::focusOutEvent(event);
 }
 

@@ -5,6 +5,7 @@
 /// (C) Copyright 2014 Mohamed Jebara
 #include "stdafx.h"
 #include "DataRecorder.h"
+#include "SimulationTiming.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -92,7 +93,17 @@ void DataRecorder::record(double dt)
         return;
 
     _time = nextTime;
+    const auto old=_records.size();
     appendSample(_time);
+    // Keep the most recent completed sample of each 1/60 s bin, including
+    // the exact endpoint. The initial sample at t=0 has its own slot.
+    if(SimulationTiming::recordingTick && old && _records.size()==old+1){
+        const auto slot=[](double t){return std::ceil(t*60.-1e-7);};
+        if(slot(_records[old-1].time)==slot(_time)){
+            _records[old-1]=std::move(_records.back());
+            _records.pop_back();
+        }
+    }
 }
 
 void DataRecorder::recordInitialSample()

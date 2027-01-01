@@ -1,5 +1,15 @@
 # Development order
 
+## 4F-K2 review and future ownership
+
+Retain K1 M2/R0/T0 pending review of the [clock experiments](physics/SUSPENSION_TIMING.md). Next review [4F-K3](next-stage/STAGE_4F_K3_BRIEF.md), then [SDK-M1](next-stage/SDK_M1_BRIEF.md) immediately after the K integration series, before 4G. Preserve 4G corrected Airbus physical feedback, 4G-B sustained recovery and 4G-C pitch attitude and nose-first arrival before 4H presentation performance, 5 ILS, 5B thrust reversers and 6 automatic landing. Retain the later validation, calibration, distribution and gameplay programmes below.
+
+Three independent proposed programmes now have dedicated briefs.
+
+* [Global camera management](next-stage/GLOBAL_CAMERA_BRIEF.md) separates persistent preferences, attachment geometry, interpolation and camera cuts across replay and live challenges.
+* [Vehicle lights and ground illumination](next-stage/VEHICLE_LIGHTING_BRIEF.md) covers Audi, Harrier and SR22 using the existing controls and Airbus lighting review.
+* [GLM-M1](next-stage/GLM_M1_BRIEF.md) addresses remaining simulator-owned mathematics with per-subsystem validation, precision boundaries and rollback. Keep the shared SDK task separate.
+
 Completed investigations include aerodynamic and ground calibration, Airbus FBW and automation through Stage 4, experimental 4B–D, measurement audit 4E, structural audit 4F, circular surface corrections 4F-B and tyre investigation 4F-C. Harrier reached Stage 9 and SR22 Stage 2. See [history](calibration/CALIBRATION_HISTORY.md) and [open defects](KNOWN_ISSUES.md).
 
 [4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Static support was investigated independently. 4F-D2 found unresolved reverse and banked stability limits. Carry these into joint contact and reserve a separate brake proportioning and slip control investigation before production. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.

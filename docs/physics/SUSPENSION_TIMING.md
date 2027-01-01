@@ -1,5 +1,13 @@
 # Stage 4F-I • Suspension and time
 
+## 4F-K2 • current operating instructions
+
+Launch without switches for production K2/M2/R0/T0. Use `FlightSimulator.exe --timing=T1-180-interp` for a separate experimental process. Remove `-interp` for raw display. T1 accepts 120, 150, 180, 240, 480 or 960. T2-180 splits just the last force group twice. Use a single timing option before any explicit physics profile. Restart without arguments to restore production. Historical arithmetic uses `--physics=K0`. The timing option governs the live loop. Direct calibration drivers own their own integration calls. F11 Rigid Body / Rotation displays mode and credit diagnostics.
+
+QtGameLoop samples monotonic elapsed nanoseconds. SimulationTiming.h credits elapsed × Hz and charges 10^9 per tick, preserving debt above 32 updates per paint. Pause stops the clock. Changes of body, airport, reset or replay eligibility create a new epoch on detection. Continuous queued keys use ceiling boundaries. Immediate UI and analog polling remain separate. QtSimulatorWindow updates the world for each whole tick. PresentationPose.h blends completed focused-body and camera positions and short-arc quaternions for eligible draws. The ideal display trails wall time by 1/hz seconds. Playback, handheld camera and export bypass blending. RecordingScope coalesces newly appended records within 60 Hz bins without changing the binary schema.
+
+The dedicated suspension-clock study now uses the live clock arithmetic. Ticks.csv contains a cumulative FNV-1a state signature on each outer update, Schedule.csv contains per-frame timing and load diagnostics. Compare mode, rate and tick ordinal before matching. The historical 720000-unit fixture remains for the original CTest. Use --static-study --tick-park on the separate circle harness for fitted SR22 and prescribed-contact runs. A suffix of 99 means a 5 degree cross slope. No solver changes are enabled during ordinary play.
+
 [4F-J2](MECHANICAL_TRAVEL.md) retains 180 Hz as a comparison point. Parent samples miss short stop impulses. Compare per-leaf impulses, integrated velocity change and constraint exhaustion before changing schedules.
 
 QtGameLoop measures nanoseconds. QtSimulatorWindow passes floating seconds into the world update. JSONRigidBodyCollection calls activation, before, update or replay and after. JSONRigidBody::onUpdateHelper recursively subdivides each parent by max(1,ceilf(rate × dt)), preserving parent loads for descendants. End-list forces execute per leaf. Particle advances velocity before position. Outer 30/60/120/240 Hz produced 150/180/240/240 Hz. Production remains unchanged.

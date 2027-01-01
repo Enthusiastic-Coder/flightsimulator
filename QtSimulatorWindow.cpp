@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
+#include "PresentationPose.h"
+#include "SuspensionClock.h"
 #include "AirbusAvionics.h"
 #include <QInputDialog>
 #include <QMenu>
@@ -448,6 +450,8 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     switch (action)
     {
     case Action::ResetPosition:
+        _resetTiming=true;
+        SimulationTiming::presentation.clear();
     {
         cancelPendingApproachResets();
         using SpawnStatus = WorldSystem::GroundSpawn::Status;
@@ -1241,6 +1245,7 @@ bool QtSimulatorWindow::onInitialise()
 
 void QtSimulatorWindow::refreshActiveCamera(bool snap)
 {
+    if(SimulationTiming::config.mode)SimulationTiming::presentation.clear();
     releaseRelativeMouse();
     _airbusDisplays.invalidate();
     _flightEnvelope.reset();
@@ -2035,6 +2040,63 @@ void QtSimulatorWindow::onUpdate()
         updateInstruments(dt);
         return;
     }
+    using namespace SimulationTiming;
+    const auto timing=SimulationTiming::config;
+    auto* body=_WorldSystem.focusedRigidBody();
+    const bool fixed=timing.mode && _flowMode!=AeroFlow::Mode::Tunnel &&
+        body && body->getState()!=JSONRigidBody::STATE::PLAYBACK;
+    if(timing.mode && (timedInput!=fixed || body!=_tickBody || _tickAirport!=_airport || _resetTiming)){
+        // Explicit timeline discontinuity. Preserve a receipt for retired credit.
+        live.retired+=_simulationClock.credit;
+        live.leaves=0;
+        _simulationClock=Clock(timing.hz);
+        _tickBody=body;
+        _tickAirport=_airport;
+        _resetTiming=false;
+        timedInput=fixed;
+        presentation.clear();
+        clearTimedKeys();
+    }
+    if(!fixed || !isRunning()){
+        if(timing.mode)presentation.clear();
+        updateInterval(dt);
+        return;
+    }
+    auto pose=[&](){return Pose{PhysicsMath::toGL(body->position()),PhysicsMath::toGL(body->getOrientation())};};
+    auto camera=[&](){
+        const auto view=_camera.localView();
+        const auto gps=view->getPosition();
+        return Pose{PhysicsMath::toGL(gps.position()),PhysicsMath::toGL(gps.makeQOrientation(view->getOrientation().toDouble()))};
+    };
+    if(presentation.body==body && (glm::length(pose().x-presentation.vehicle.after.x)>1e-5 ||
+        std::abs(glm::dot(pose().q,presentation.vehicle.after.q))<.999999))
+        presentation.clear();
+    QElapsedTimer timer;timer.start();
+    auto& clock=_simulationClock;
+    live.work=clock.advance(frameDurationNs,false,[&](qint64 tick,double h){
+        consumeTimedKeys(tick);
+        SuspensionStudy::Probe probe;
+        probe.mode=timing.mode;
+        SuspensionStudy::Scope observe(probe);
+        RecordingScope samples;
+        const auto a=pose(),c=camera();
+        updateInterval(h);
+        live.leaves+=probe.leaves;
+        if(timing.interpolate && body==_WorldSystem.focusedRigidBody()){
+            presentation.body=body;
+            presentation.vehicle.publish(a,pose());
+            presentation.camera.publish(c,camera());
+        }
+    });
+    live.physicsMs=timer.nsecsElapsed()*1e-6;
+    live.ticks=clock.ticks;live.debt=clock.due();live.wall=clock.elapsed;
+    live.remainder=clock.credit%second;
+    live.alpha=clock.alpha();live.frameMs=frameIntervalMilliseconds();
+}
+
+void QtSimulatorWindow::updateInterval(double seconds)
+{
+    const float dt=static_cast<float>(seconds);
 
     if (_flowMode==AeroFlow::Mode::Tunnel)
         return;
@@ -2135,7 +2197,7 @@ void QtSimulatorWindow::onUpdate()
             _harrier->setReactionPilotInput({},false);
         QElapsedTimer physicsTimer;
         physicsTimer.start();
-        _WorldSystem.update(dt);
+        _WorldSystem.update(seconds);
         _performance.recordPhysics(physicsTimer.nsecsElapsed() / 1.0e6);
         _flightEffects.updateLive(_WorldSystem, dt, _environment.weather().conditions(), _environment.effects());
         if (disableMouse)
@@ -2761,6 +2823,17 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
     const double cameraSeconds = replay ? replay->timeSoFar() : presentationSeconds;
     _renderCameraView = _camera.renderView(_WorldSystem.isHandheldCamera(), cameraSeconds,
                                            presentationSeconds, replay, !_videoCapture);
+    auto& views=SimulationTiming::presentation;
+    const bool blend=SimulationTiming::config.interpolate && !replay && !_videoCapture &&
+        isRunning() && views.body==cameraBody && views.camera.valid && views.vehicle.valid &&
+        !_WorldSystem.isHandheldCamera();
+    SimulationTiming::DrawScope renderOnly(blend?cameraBody:nullptr);
+    if(blend){
+        const auto p=views.camera.sample(SimulationTiming::live.alpha);
+        const GPSLocation gps=PhysicsMath::sdk(p.x);
+        _renderCameraView.setPosition(gps);
+        _renderCameraView.setOrientation((-MathSupport<double>::MakeEuler(~gps.makeQOrientation()*PhysicsMath::sdk(p.q))).toFloat());
+    }
     const int outsideHeight = cy - panelHeight;
 
     pipeline.Push();

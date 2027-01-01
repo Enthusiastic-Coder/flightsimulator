@@ -1,5 +1,6 @@
 #pragma once
 #include "../SuspensionClock.h"
+#include "../PresentationPose.h"
 #include "../ImpactExperiment.h"
 #include "../PhysicsMath.h"
 

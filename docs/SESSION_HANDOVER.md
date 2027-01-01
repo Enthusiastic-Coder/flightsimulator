@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-K2 • timing review • 2027-01-01
+
+Keep production on the K1 startup profile K2 (double M2, R0, T0), with historical safeguards and suspension. Stage numbers and startup profiles are independent. No automatic promotion. The RelWithDebInfo candidate `c5ad32904b17ab2d9149c918a2d474ede994395481302d4c95dd1603d090b0bc` passed 52/52 permanent CTests. Use [timing](physics/SUSPENSION_TIMING.md) for experimental options. Exit and relaunch without arguments to restore the default.
+
+Read EngineeringReport.md, Parking.csv, ScheduleSummary.csv and RegressionComparison.csv in `D:\FlightSimulator\calibration-results\FixedTimestepSuspensionStage4FK2_20270101_204827_317`. Recheck managed storage before new physics work. Reconcile the existing SDK checkout difference with its owner before trying to reproduce a clean clone. This run used 7899ec2e, while the recorded gitlink remains 5ba6beab. Do not reset it. Preserve all previous work. Review K2 before [K3](next-stage/STAGE_4F_K3_BRIEF.md). The [camera](next-stage/GLOBAL_CAMERA_BRIEF.md), [lighting](next-stage/VEHICLE_LIGHTING_BRIEF.md) and [GLM-M1](next-stage/GLM_M1_BRIEF.md) programmes are future work only.
+
 ## 4F-K1 • Comprehensive • 2027-01-01
 
 The revised default is K2 (M2/R0/T0). This supersedes earlier default statements below. Check [maths](physics/PHYSICS_MATHEMATICS.md) and [decisions](ENGINEERING_DECISIONS.md). Restart with `FlightSimulator.exe --physics=K0` for historical arithmetic including the bad small inverse. Restart without options to restore K2. Never change integration in flight. K3–K5 remain research profiles. Same calibration, clipping, contact, controls and recording layouts. 49/49 permanent tests on RelWithDebInfo `ff2e83a9f78f43d626cf7b4dce70dbfa0c93ffcfbc484f928b97dcd558b3cf51`.

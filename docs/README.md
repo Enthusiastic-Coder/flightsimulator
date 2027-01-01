@@ -1,5 +1,9 @@
 # FlightSimulator documentation
 
+## Timing review and proposed programmes
+
+[4F-K2 evidence and operating modes](physics/SUSPENSION_TIMING.md) · [4F-K3](next-stage/STAGE_4F_K3_BRIEF.md) · [SDK-M1](next-stage/SDK_M1_BRIEF.md) · [GLM-M1](next-stage/GLM_M1_BRIEF.md) · [Global cameras](next-stage/GLOBAL_CAMERA_BRIEF.md) · [Vehicle lighting](next-stage/VEHICLE_LIGHTING_BRIEF.md)
+
 ## Stage 4F-K1 entry points
 
 See the [current maths policy](physics/PHYSICS_MATHEMATICS.md), [K1 decision](ENGINEERING_DECISIONS.md), [K2 timing brief](next-stage/STAGE_4F_K2_BRIEF.md) and [K3 compliance brief](next-stage/STAGE_4F_K3_BRIEF.md). Read earlier stage defaults as historical.

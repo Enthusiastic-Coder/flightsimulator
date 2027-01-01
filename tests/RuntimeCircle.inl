@@ -14,6 +14,13 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     started=true;
     timer.stop();
     sim.setRunning(false);
+    if(recordings.contains("--daylight")){
+        EnvironmentalClock noon;noon.selectUtc(QDate(2026,6,21),QTime(12,0));
+        auto state=sim._environment.save();
+        const auto stamp=noon.save();
+        for(auto it=stamp.begin();it!=stamp.end();++it)state.insert(it.key(),it.value());
+        sim._environment.restore(state);
+    }
     if (sim._airport!=Airport::EGLL && !sim.switchAirport(Airport::EGLL)) { sim.close();return; }
     JSONRigidBody* body=nullptr;
     for(auto* p:world.replayVehicles()) {
@@ -139,6 +146,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     int variant=0;
     double grade=0,crossGrade=0;
     const bool schedule=recordings.contains("--suspension-clock");
+    QFile ticks(output.filePath("Ticks.csv"));
+    if(schedule && !ticks.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+    QTextStream tickOut(&ticks);
+    if(schedule)tickOut<<"mode,hz,fps,interp,frame,call,leaves,hash\n";
     bool failed=false;
     QFile frames(output.filePath("Schedule.csv"));
     if(schedule && !frames.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
@@ -516,24 +527,25 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         motion.flush();wheel.flush();event.flush();cost.flush();
     };
     if(schedule){
-        scheduleOut<<"case,mode,hz,fps,interp,frame,units,rate,h,substeps,leaves,calls,time,alpha,queries,springs,dampers,tyres,outerAge,x,y,z,speed,pitch,sampled,peak,impulse,wheelSeconds,stroke,stop,nonWheelPeak,view,ns\n";
+        scheduleOut<<"case,mode,hz,fps,interp,frame,elapsedNs,rate,h,substeps,leaves,calls,time,alpha,queries,springs,dampers,tyres,outerAge,x,y,z,speed,pitch,sampled,peak,impulse,wheelSeconds,stroke,stop,nonWheelPeak,view,debt,hash,ns\n";
         QFile specs(output.filePath("Springs.csv"));
         if(!specs.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
         QTextStream spec(&specs);spec.setRealNumberPrecision(15);
         spec<<"vehicle,mass,channel,springMass,k,c,length,stroke\n";
         for(auto* w:wheels){const auto& s=w->spring();spec<<vehicle<<','<<body->getMass()<<','<<s.channelMass()<<','<<s.springMass()<<','<<s.aircraftSpringStiffness()<<','<<s.aircraftDamping()<<','<<s.unloadedLength()<<','<<s.aircraftStroke()<<'\n';}
         const bool reverse=recordings.contains("--reverse-study");
-        std::vector<int> rates{120,150,180,240,480,960},patterns{15,30,45,60,90,120,144,240,0,-1,-2,-3,-4};
+        std::vector<int> rates{120,150,180,240,480,960},patterns{10,15,20,24,30,45,50,60,75,90,120,144,165,240,0,-1,-2,-3,-4,-5};
         if(reverse){std::reverse(rates.begin(),rates.end());std::reverse(patterns.begin(),patterns.end());}
         for(int m:{0,1,2})for(int r:rates)for(int pattern:patterns){
             if(m==0 && r!=150)continue;
-            if(!car && (pattern!=60 || (r!=150 && r!=240)))continue;
+            if(m==2 && r!=180)continue;
+            if(!car && pattern!=60 && pattern!=-1 && pattern!=30)continue;
             if(m && r!=180 && pattern!=60 && pattern!=-1)continue;
             mode=m;fps=pattern;interpolate=0;
             run("touch",r,6,1,5,2);
-            if(m==1 && r==180 && pattern==-1){interpolate=1;run("touch",r,6,1,5,2);}
+            if(m==1 && r==180){interpolate=1;run("touch",r,6,1,5,2);}
         }
-        scheduleOut.flush();spec.flush();ok=!failed;sim.close();return;
+        tickOut.flush();scheduleOut.flush();spec.flush();ok=!failed;sim.close();return;
     }
     if(d2){
         QFile plan(argument("--brake-plan",""));
@@ -588,6 +600,33 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     if(hold){
         const bool quick=recordings.contains("--static-quick");
         const double base=body->getMass();
+        if(recordings.contains("--tick-park")){
+            SuspensionStudy::Probe fixed;
+            fixed.mode=1;
+            SuspensionStudy::Scope scope(fixed);
+            if(vehicle=="SR22"){
+                for(double kg:{1250.,1400.,1600.,3600*.45359237})
+                for(int slope:{0,5,10,12,13,14,15,-10,99})for(QString option:{"OffFit","Fit"}){
+                    ImpactExperiment::SlopeScope engine(option.contains("Off"),false);
+                    massTest=kg;grade=slope==99?0:slope;crossGrade=slope==99?5:0;
+                    for(int hz:{180,240}){
+                        if(hz==240 && slope!=13)continue;
+                        run("planeSlope"+option+"_"+QString::number(kg,'f',1)+"_"+QString::number(slope),
+                            hz,6,1,0,slope==13 && kg==1600?300:slope==13?120:60);
+                    }
+                }
+            }else{
+                massTest=vehicle=="A320"?62500.:vehicle=="A380"?500000.:vehicle=="Harrier"?8000.:base;
+                for(int slope:{0,5,-5,15,20,99}){
+                    grade=slope==99?0:slope;crossGrade=slope==99?5:0;
+                    auto suffix=QString::number(slope);
+                    run("planeSlopeHold_"+suffix,180,6,1,0,slope==99?300:60);
+                    run("planeSlopeCycle_"+suffix,180,6,1,0,12);
+                }
+            }
+            supportLab.observe={};
+            trace.flush();ok=true;sim.close();return;
+        }
         if(vehicle=="Harrier" && recordings.contains("--strike-support")){
             massTest=8000;
             for(bool wheel:{false,true}){
@@ -749,7 +788,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         ok=true;sim.close();return;
     }
     if(recordings.contains("--bench")){
-        for(int repeat=0;repeat<3;++repeat) {
+        if(!recordings.contains("--tick-cost"))for(int repeat=0;repeat<3;++repeat) {
             run("planeFlat",60,6,1,0,20);
             run("planeUp",60,6,1,0,20);
             run("park",60,6,1,0,20);
@@ -901,6 +940,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     if(recordings.contains("--bench")) {
         // Explicit moving run. The original benchmark remains paused.
         const bool moving=recordings.contains("--moving-cost");
+        if(recordings.contains("--tick-film"))body->startRecording();
         if(moving)sim.setRunning(true);
         // Warm up at each setting before collecting 60 distinct frames.
         auto* box=panel.findChild<QCheckBox*>("circleView");
@@ -913,7 +953,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         if(recordings.contains("--closed-cost"))panel.hide();
         auto* frames=new QFile(output.filePath("Frames.csv"),&sim);
         if(!frames->open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
-        frames->write(moving?"repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height,speed\n":
+        frames->write(moving?"repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height,speed,ticks,leaves,debt,alpha,wallNs,steps,tickMs,blend\n":
                              "repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height\n");
         auto* sampler=new QTimer(&sim);
         QObject::connect(sampler,&QTimer::timeout,&sim,[&,frames,sampler,box,body,moving,last=quint64(0),count=0]()mutable{
@@ -924,11 +964,25 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 QTextStream row(frames);
                 row<<count/140<<','<<int(box->isChecked())<<','<<s.id<<','<<s.intervalMs<<','<<s.frameCpuMs<<','
                    <<s.cpu[FramePerformance::Pavement].value_or(-1)<<','<<s.physicsCpuMs<<','<<s.framebuffer.width()<<','<<s.framebuffer.height();
-                if(moving)row<<','<<body->velocity().Magnitude();
+                if(moving){
+                    const auto& l=SimulationTiming::live;
+                    row<<','<<body->velocity().Magnitude()<<','<<l.ticks<<','<<l.leaves<<','<<l.debt<<','<<l.alpha
+                       <<','<<l.wall<<','<<l.work<<','<<l.physicsMs<<','<<SimulationTiming::presentation.vehicle.valid;
+                }
+                if(recordings.contains("--tick-film") && count<70)
+                    sim.grabFramebuffer().save(output.filePath(QString("View%1.jpg").arg(count,3,10,QChar('0'))));
                 row<<'\n';
             }
-            if(++count==420) {
-                frames->close();sampler->stop();ok=true;sim.close();return;
+            if(++count==(recordings.contains("--tick-cost")?140:420)) {
+                frames->close();sampler->stop();ok=true;
+                if(recordings.contains("--tick-film")){
+                    sim.setRunning(false);
+                    body->setState(JSONRigidBody::STATE::NORMAL);
+                    QString error;
+                    ok=ReplayLibrary::save(*body,output.filePath("Moving.bin"),"EGLL",{},&error);
+                    if(!ok)qWarning()<<error;
+                }
+                sim.close();return;
             }
             if(count%70==0 && !recordings.contains("--closed-cost"))box->toggle();
             sim.update();

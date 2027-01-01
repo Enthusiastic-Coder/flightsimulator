@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "SimulationTiming.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "StuntRoad.h"
 #include "RotationPanel.h"
@@ -2930,9 +2931,19 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
     connect(refreshPhysics,&QTimer::timeout,livePhysics,[this,livePhysics]{
         if(!livePhysics->isVisible())return;
         auto* body=_focusedBody?_focusedBody():nullptr;
-        const auto label=QString("Process %1  M%2 / R%3  double  T0 | isolated comparison below")
+        auto label=QString("Process %1  M%2 / R%3  double  T%4 %5 Hz %6 | ticks %7 leaves %8 debt %9 alpha %10")
             .arg(PhysicsMath::selected<0?"study":QString("K%1").arg(PhysicsMath::selected))
-            .arg(int(PhysicsMath::backend)).arg(RotationStudy::method);
+            .arg(int(PhysicsMath::backend)).arg(RotationStudy::method)
+            .arg(SimulationTiming::config.mode).arg(SimulationTiming::config.hz)
+            .arg(SimulationTiming::config.interpolate?"blend":"raw")
+            .arg(SimulationTiming::live.ticks).arg(SimulationTiming::live.leaves)
+            .arg(SimulationTiming::live.debt).arg(SimulationTiming::live.alpha,0,'f',2);
+        if(SimulationTiming::config.mode){
+            const auto& t=SimulationTiming::live;
+            label+=QString("\nFrame %1 ms | %2 ticks in %3 ms | elapsed %4 s | mean %5 Hz | all bodies")
+                .arg(t.frameMs,0,'f',2).arg(t.work).arg(t.physicsMs,0,'f',2)
+                .arg(t.wall*1e-9,0,'f',2).arg(t.wall?t.ticks*1e9/t.wall:0.,0,'f',2);
+        }
         if(!body || body->getState()==JSONRigidBody::STATE::PLAYBACK){
             livePhysics->setText(label+" | live measurements unavailable");
             return;

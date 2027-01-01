@@ -1,5 +1,9 @@
 # Baseline selection
 
+## 4F-K2 control
+
+Keep K1 K2/M2/R0/T0. Use revised RelWithDebInfo `c5ad32904b17ab2d9149c918a2d474ede994395481302d4c95dd1603d090b0bc` for this study only. Matched Audi fixed clock runs reproduced 90/90 schedule signatures in each repeat and reverse pass. No production timing or contact promotion.
+
 ## 4F-K1 production reference
 
 Profile K2 M2/R0/T0 with transactional inertia, explicit SDK boundary and one reference-frame normalisation. K0 supplies rollback. Compare History and Small separately, PodA2 36.160294 g with 227 torque events and 6Sequence38 end up 0.999919. These are reproducibility controls and include physical errors.
