@@ -848,6 +848,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         play->click();play->click();
         for(int i=0;i<12;++i)step->click();
+        // Allow the 250 ms read-only live telemetry refresh before capture.
+        QEventLoop refresh;
+        QTimer::singleShot(300,&refresh,&QEventLoop::quit);
+        refresh.exec(QEventLoop::ExcludeUserInputEvents);
         panel.grab().save(output.filePath("Rotation.png"));
         if(auto* math=panel.findChild<QComboBox*>("rotationMath")){
             shape->setCurrentIndex(10);
@@ -895,7 +899,9 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         }
     }
     if(recordings.contains("--bench")) {
-        // Sample paused rendering separately from synchronous integration.
+        // Explicit moving run. The original benchmark remains paused.
+        const bool moving=recordings.contains("--moving-cost");
+        if(moving)sim.setRunning(true);
         // Warm up at each setting before collecting 60 distinct frames.
         auto* box=panel.findChild<QCheckBox*>("circleView");
         if(!box){sim.close();return;}
@@ -907,16 +913,19 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         if(recordings.contains("--closed-cost"))panel.hide();
         auto* frames=new QFile(output.filePath("Frames.csv"),&sim);
         if(!frames->open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
-        frames->write("repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height\n");
+        frames->write(moving?"repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height,speed\n":
+                             "repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height\n");
         auto* sampler=new QTimer(&sim);
-        QObject::connect(sampler,&QTimer::timeout,&sim,[&,frames,sampler,box,last=quint64(0),count=0]()mutable{
+        QObject::connect(sampler,&QTimer::timeout,&sim,[&,frames,sampler,box,body,moving,last=quint64(0),count=0]()mutable{
             const auto& s=sim.performanceSample();
             if (s.id==last) {sim.update();return;}
             last=s.id;
             if (count%70>=10) {
                 QTextStream row(frames);
                 row<<count/140<<','<<int(box->isChecked())<<','<<s.id<<','<<s.intervalMs<<','<<s.frameCpuMs<<','
-                   <<s.cpu[FramePerformance::Pavement].value_or(-1)<<','<<s.physicsCpuMs<<','<<s.framebuffer.width()<<','<<s.framebuffer.height()<<'\n';
+                   <<s.cpu[FramePerformance::Pavement].value_or(-1)<<','<<s.physicsCpuMs<<','<<s.framebuffer.width()<<','<<s.framebuffer.height();
+                if(moving)row<<','<<body->velocity().Magnitude();
+                row<<'\n';
             }
             if(++count==420) {
                 frames->close();sampler->stop();ok=true;sim.close();return;
@@ -976,6 +985,16 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         if(error.isEmpty()) {
             sim.seekPlayback(*body,4.);
             sim.seekPlayback(*body,.5);
+            if(recordings.contains("--reject-inertia")){
+                auto tensor=body->inertiaMatrix();
+                const double m=body->getMass();
+                const auto cg=body->cg();
+                if(body->setMassProperties(m+1,{},tensor*0.) || body->getMass()!=m ||
+                   (body->cg()-cg).Magnitude()!=0 || !body->setMassProperties(m,cg,tensor)){
+                    qWarning("Replay inertia transaction failed");sim.close();return;
+                }
+                std::fprintf(stderr,"Replay mass transaction rejected and restored\n");
+            }
             for(int k=0;k<2;++k) {
                 ReplayVideoOptions opt;
                 opt.camera=k?WorldSystem::CameraMode::Cockpit:WorldSystem::CameraMode::Chase;

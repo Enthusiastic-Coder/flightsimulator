@@ -23,6 +23,7 @@
 #include "tests/RotationFixture.inl"
 #include "RotationPanel.h"
 #include "tests/MathPolicy.inl"
+#include "tests/ProductionPhysics.inl"
 #include "PhysicsKernel.h"
 #include "tests/IntegratedContactTest.inl"
 #include "tests/ContactPlatformTest.inl"
@@ -37,13 +38,26 @@ int main(int argc, char *argv[])
         for(int i=1;i<argc;++i)argv[i]=argv[i+1];
         --argc;
     }
+    int profile=PhysicsMath::production;
+    const bool explicitProfile=argc>1 && !std::strncmp(argv[1],"--physics=",10);
+    if(explicitProfile){
+        if(std::strlen(argv[1])!=12 || argv[1][10]!='K' || argv[1][11]<'0' || argv[1][11]>'5')return 2;
+        profile=argv[1][11]-'0';
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+        if(argc>1 && (!std::strncmp(argv[1],"--physics=",10) || !std::strncmp(argv[1],"--math=",7) ))return 2;
+    }
+    PhysicsMath::select(profile);
     if(argc>=3 && !std::strncmp(argv[1],"--math=M",8)){
         int id=argv[1][8]-'0';
         if(id<0 || id>2 || argv[1][9] || std::strncmp(argv[2],"--",2))return 2;
+        PhysicsMath::selected=-1;
         PhysicsMath::backend=PhysicsMath::Backend(id);
         for(int i=1;i<argc;++i)argv[i]=argv[i+1];
         --argc;
     }
+    if(argc==2 && !std::strcmp(argv[1],"--production-test"))return ProductionPhysics::check();
+    if(argc==2 && !std::strcmp(argv[1],"--production-cost"))return ProductionPhysics::cost();
     if(argc==2 && !std::strcmp(argv[1],"--math-test"))return PhysicsMath::audit(false);
     if(argc==2 && !std::strcmp(argv[1],"--matrix-probe"))return PhysicsMath::audit(true);
     if(argc==2 && !std::strcmp(argv[1],"--rotation-math"))return RotationStudy::Comparison::audit();
@@ -86,7 +100,8 @@ int main(int argc, char *argv[])
     }
     if(argc>=3 && !std::strncmp(argv[1],"--study-spin=",13)){
         const int id=argv[1][13]-'0';
-        if(id<0 || id>7 || argv[1][14] || std::strncmp(argv[2],"--",2))return 2;
+        if(id<0 || id>7 || argv[1][14] || std::strncmp(argv[2],"--",2) ||
+           (explicitProfile && id!=RotationStudy::method))return 2;
         RotationStudy::method=id;
         RotationStudy::singleImpact=!std::strncmp(argv[2],"--stop-",7);
         for(int i=1;i<argc;++i)argv[i]=argv[i+1];
@@ -458,6 +473,7 @@ int main(int argc, char *argv[])
         QCoreApplication app(argc,argv);
         return FlightCalibration::runAtmosphereValidation(argc==3 ? app.arguments().at(2):QString(),argc==2);
     }
+    std::fprintf(stderr,"Startup K%d M%d R%d double T0\n",PhysicsMath::selected,int(PhysicsMath::backend),RotationStudy::method);
     QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
     QApplication app(argc, argv);
     QtSimulatorWindow win;

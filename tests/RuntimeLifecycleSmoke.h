@@ -157,6 +157,18 @@ inline int runRuntimeApproachSmoke(QtSimulatorWindow& simulator, const QString& 
             if (!simulator._approachResets.empty())
                 return;
             waiting = false;
+            if (qEnvironmentVariableIsSet("FLIGHT_TEST_REJECT_INERTIA")){
+                const auto inertia=body->inertiaMatrix(), cache=body->inverseInertia();
+                const auto cg=body->cg();
+                const double mass=body->getMass();
+                const Vector3D probe(1,2,3);
+                if(body->setMassProperties(mass+1,{},inertia*0.) || (body->cg()-cg).Magnitude()!=0 ||
+                   mass!=body->getMass() || (cache*probe-body->inverseInertia()*probe).Magnitude()!=0 ||
+                   !body->setMassProperties(mass,cg,inertia)){
+                    ++failed;simulator.close();return;
+                }
+                std::fprintf(stderr,"Approach inertia guard passed %s\n",body->getID().c_str());
+            }
             const auto position = body->getGPSLocation();
             const auto velocity = body->velocity();
             const double error = expected ? position.offSetTo(expected->position).Magnitude() : -1.;

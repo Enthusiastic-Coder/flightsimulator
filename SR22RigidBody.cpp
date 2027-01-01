@@ -358,8 +358,7 @@ void SR22RigidBody::Propeller::advance(GSRigidBody& body, double dt)
 
 void SR22RigidBody::initialiseGeometry()
 {
-    setCG(Vector3D(0, 1.0, -1.45));
-    setInertiaMatrix(physicalInertia().toDouble());
+    setMassProperties(getMass(),Vector3D(0, 1.0, -1.45),physicalInertia().toDouble());
 }
 
 Matrix3x3F SR22RigidBody::physicalInertia() const

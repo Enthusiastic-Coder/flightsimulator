@@ -16,8 +16,7 @@ ObjMeshRigidBody::ObjMeshRigidBody(std::string name, QString objFile, LegacyGeom
 void ObjMeshRigidBody::initialiseGeometry()
 {
     // The original mass properties apply independently of the visual asset.
-    setCG(_geometry.centreOfGravity.toDouble());
-    setInertiaMatrix(physicalInertia().toDouble());
+    setMassProperties(getMass(),_geometry.centreOfGravity.toDouble(),physicalInertia().toDouble());
     loadVisualMesh();
 }
 

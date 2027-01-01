@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## 4F-K1 • Comprehensive • 2027-01-01
+
+The revised default is K2 (M2/R0/T0). This supersedes earlier default statements below. Check [maths](physics/PHYSICS_MATHEMATICS.md) and [decisions](ENGINEERING_DECISIONS.md). Restart with `FlightSimulator.exe --physics=K0` for historical arithmetic including the bad small inverse. Restart without options to restore K2. Never change integration in flight. K3–K5 remain research profiles. Same calibration, clipping, contact, controls and recording layouts. 49/49 permanent tests on RelWithDebInfo `ff2e83a9f78f43d626cf7b4dce70dbfa0c93ffcfbc484f928b97dcd558b3cf51`.
+
+Managed evidence `D:\FlightSimulator\calibration-results\ProductionPhysicsStage4FK1_20270101_191215_436`. Managed storage verified 7,019 files, 236/236 offline references and zero pending bytes. Read EngineeringReport, Status, Exceptions, CommonImpact, RoadSummary, Performance and Affinity before interpreting a difference. Keep the R0 asymmetric drift, clipped A380 impact and severe Audi landing visible. Review before [K2 timing](next-stage/STAGE_4F_K2_BRIEF.md), then [K3 compliance](next-stage/STAGE_4F_K3_BRIEF.md) and SDK-M1. The stage numbers K2 and K3 are independent of the startup profile names.
+
 ## Stage 4F-J2 • 2027-01-01 • Standard
 
 Production stays M0/R0/T0. The historical 1.528 m A380 nose row is normal overlap. L3 stores elastic energy beyond the 0.410 m stroke even though the patch stops. B1 separates the mechanical impulse. B2 couples it with the active contacts and avoids a pod strike in the principal run, but exhausts iterations and leaves the A320 at 30.34 g versus production 21.17 g. No limiter removal or promotion. Keep the nose-first arrival separate from impact response.

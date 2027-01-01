@@ -74,8 +74,7 @@ void JSONRigidBody::setMeshModel(MeshModel * model)
 		for (size_t i = 0; i < _mesh_pivot_vector.size(); ++i)
 			_mesh_pivot_vector[i] = _pivots[meshModel[i]->getName()];
 
-		setInertiaMatrix(_massChannel.MOI().toDouble());
-		setCG(_massChannel.CG().toDouble());
+		setMassProperties(getMass(),_massChannel.CG().toDouble(),_massChannel.MOI().toDouble());
 	}
 	else
 		setInertiaMatrix(Matrix3x3D(getMass(), 0, 0,
@@ -322,7 +321,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     if (auto* lab=StaticSupport::active; lab && lab->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=PhysicsMath::inverse(inertiaMatrix());
+        const auto inv=inverseInertia();
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for(int i=0;i<lab->count;++i) {
@@ -350,7 +349,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     if (auto* lab=WheelDynamics::active; lab && lab->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=PhysicsMath::inverse(inertiaMatrix());
+        const auto inv=inverseInertia();
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for(int i=0;i<lab->count;++i) {
@@ -392,7 +391,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                     force-=p.previous;moment-=p.r^p.previous;
                 }
                 const auto w=angularVelocity();
-                const auto inv=PhysicsMath::inverse(inertiaMatrix());
+                const auto inv=inverseInertia();
                 const auto dw=inv*(moment-(w^(inertiaMatrix()*w)))*dt;
                 for(int i=0;i<free.count;++i)
                     free.rows[i].v+=force*(dt/getMass())+(dw^free.rows[i].r);
@@ -403,7 +402,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         if(batch->road || batch->strike || (method>0 && nearTravel)){
             setBodyFrame();
             const double mass=getMass();
-            const auto inv=PhysicsMath::inverse(inertiaMatrix());
+            const auto inv=inverseInertia();
             const auto w=angularVelocity();
             // Remove trial aircraft wheel forces before predicting the
             // shared free state. A non-strike leaf retains the old tyre law.
@@ -504,7 +503,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     }else if (impacts && impacts->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=PhysicsMath::inverse(inertiaMatrix());
+        const auto inv=inverseInertia();
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for (int i=0;i<impacts->count;++i) {
@@ -642,6 +641,7 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
 
 void JSONRigidBody::onUpdate(double dt)
 {
+    if(!hasInertia() && PhysicsMath::active()!=PhysicsMath::Backend::Legacy)return;
 	// Iterate all force constraints to see which are touching the ground
 
 	// Calculate full Torque magnitude require to bring rotation to halt.

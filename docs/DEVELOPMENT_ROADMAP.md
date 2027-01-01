@@ -19,8 +19,10 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-I | [Suspension and fixed-step investigation completed](physics/SUSPENSION_TIMING.md). Experimental only. |
 | 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) • investigated, promotion blocked |
 | 4F-J2 | [Mechanical travel and structural load transfer](physics/MECHANICAL_TRAVEL.md) investigated. Dynamic integration blocked. |
-| 4F-K | [Conditional Comprehensive production physics integration](next-stage/STAGE_4F_K_BRIEF.md) after 4F-J2 review |
-| SDK-M1 | [Matrix inversion correction and dependency audit](next-stage/SDK_M1_BRIEF.md) immediately after 4F-K and before 4G. LIGHT by default. |
+| 4F-K1 | [Production mathematics and rotation](next-stage/STAGE_4F_K_BRIEF.md) • K2 profile, M2/R0/T0, smooth R3 deferred |
+| 4F-K2 | [Fixed timestep, interpolation, spring integration and parking](next-stage/STAGE_4F_K2_BRIEF.md) |
+| 4F-K3 | [Mechanical-stop convergence, tyre and structural compliance, collision load transfer and MAX_FORCE removal](next-stage/STAGE_4F_K3_BRIEF.md) |
+| SDK-M1 | [Matrix inversion correction and dependency audit](next-stage/SDK_M1_BRIEF.md) immediately after 4F-K3 and before 4G. LIGHT by default. |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4G-C | [Aircraft longitudinal geometry, equilibrium and touchdown C1–C4](next-stage/STAGE_4G_C_BRIEF.md) for A320, A380 and SR22. Required before ILS. |
@@ -132,4 +134,4 @@ Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft 
 
 ## 4F-H2 handoff and clipping removal
 
-Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then conditional 4F-K production integration, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.
+Retain M0/R0 for explicit rollback from [K1 mathematics](physics/PHYSICS_MATHEMATICS.md). The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then SDK-M1, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.

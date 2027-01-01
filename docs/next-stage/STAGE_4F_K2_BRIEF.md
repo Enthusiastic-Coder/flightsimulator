@@ -1,0 +1,8 @@
+# 4F-K2 • Fixed timestep, interpolation, springs and parking
+
+Review the [handover](../SESSION_HANDOVER.md) first. The K2 stage name denotes timing research. Profile K2 is the K1 default and supplies the control. Capture the startup identity, K0 rollback, actual internal leaf counts, outer inputs, controller clocks and limiter activity. Preserve calibrated aircraft and road parameters and historical evidence.
+
+1. Reproduce T0 scheduling and 4F-I fixed-step comparators, including identical internal schedules under different outer rates. Separate convergence from duplicated rates. Exercise irregular frames, pause, replay, seek, reset, switching, long frames and bounded catch-up. Measure input latency, discarded time and determinism at equal simulated instants.
+2. Compare fixed physics with presentation interpolation on copies only. Check quaternion shortest arc, origin changes, camera and instrument lag. Never feed interpolated state to forces, controls, replay capture or safety checks. Compare actual moving frames and cost.
+3. Compare spring integration and dissipative work during support changes, drops and release. Separate normal and tangential convergence from apparent lack of motion. Include fresh and settled 60 and 300 second holds, slopes, finite brakes, low-speed capture, release, support motion, tipping and structural contamination. Preserve nonconvergence on 10,980 parking leaves at 180 Hz.
+4. Require existing analytical, flight-control, ground and recording gates. Include K1 Sequence38, clipped pod and common-state ledgers, all five vehicles and matched failures. No hidden position correction, force clipping changes or automatic integrator switching. Keep timing opt-in until review. Hand residuals to [K3](STAGE_4F_K3_BRIEF.md).

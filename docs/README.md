@@ -1,5 +1,9 @@
 # FlightSimulator documentation
 
+## Stage 4F-K1 entry points
+
+See the [current maths policy](physics/PHYSICS_MATHEMATICS.md), [K1 decision](ENGINEERING_DECISIONS.md), [K2 timing brief](next-stage/STAGE_4F_K2_BRIEF.md) and [K3 compliance brief](next-stage/STAGE_4F_K3_BRIEF.md). Read earlier stage defaults as historical.
+
 Start with [4F-J2 travel](physics/MECHANICAL_TRAVEL.md), [4F-K prerequisites](next-stage/STAGE_4F_K_BRIEF.md) and [SDK-M1](next-stage/SDK_M1_BRIEF.md) before 4G.
 
 See [4F-J](physics/STRUCTURAL_CONTACT.md), [4F-K gate](next-stage/STAGE_4F_K_BRIEF.md), [4G-C geometry calibration](next-stage/STAGE_4G_C_BRIEF.md) and [commercial release audit](next-stage/COMMERCIAL_RELEASE_AUDIT.md).

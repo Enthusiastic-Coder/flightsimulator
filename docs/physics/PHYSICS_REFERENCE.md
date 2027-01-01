@@ -19,4 +19,4 @@ Use the [contact architecture](CONTACT_ARCHITECTURE.md) for normal compliance, e
 
 ## 4F-H2 experimental arithmetic
 
-See [physics mathematics](PHYSICS_MATHEMATICS.md) for GLM integration, unit conventions and failure behaviour. Production remains M0/R0.
+See [physics mathematics](PHYSICS_MATHEMATICS.md) for GLM integration, unit conventions and failure behaviour. Since 4F-K1 the production profile is K2 (M2/R0/T0). Restart with `--physics=K0` for historical M0/R0/T0.

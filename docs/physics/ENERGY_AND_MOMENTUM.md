@@ -1,5 +1,9 @@
 # ENERGY AND MOMENTUM
 
+## 4F-K1 drift remains in production
+
+The 150 Hz asymmetric 10 s control retains +0.0605912 J on 5.0225 J and 0.5564% peak relative angular momentum drift. R3 reduces those to about 2.1e-12 J and 3.26e-11 relative but changes impacts. Do not combine limiter deficit, contact work and free-body integration error.
+
 [4F-J2](MECHANICAL_TRAVEL.md) reproduced L3 step 7610. Kinetic gain 318.831 kJ coincided with 1038.720 kJ bump release, beyond the entire physically available storage. The remaining frozen loss was 341.868 kJ.
 
 Engineering evidence from VehicleWheelPhysicsStage4FC_20261231_151009_094. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).

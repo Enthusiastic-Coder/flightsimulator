@@ -1,5 +1,9 @@
 # Decision register
 
+## Stage 4F-K1 • promote checked GLM independently
+
+Choose outcome B, M2/R0/T0. Double GLM with explicit adapters and checked inversion corrected the small-tensor trajectory from 155.334° error to 2.678° at 150 Hz. M1 also repairs the inverse. M0 remains rollback. One normalisation and Hamilton frame transforms preserve sensitive impact arithmetic better than the H2 GLM path. Keep R3 opt-in despite its smooth accuracy. The A380 peak changes from 36.16 to 24.99 g and Audi Sequence38 ends with up component 0.210 instead of 1.000. R4/R5 do not restore that landing. No hybrid, retune or limiter removal. See [K3](next-stage/STAGE_4F_K3_BRIEF.md).
+
 ## 4F-J2 decision
 
 Accept bounded potential and isolated stop mechanics for research. Reject B1 and withhold B2 integration. Preserve all limiter and production paths. See [measured limits](physics/MECHANICAL_TRAVEL.md).

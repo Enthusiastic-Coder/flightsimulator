@@ -46,9 +46,7 @@ AudiA8RigidBody::AudiA8RigidBody()
         {centreOfGravity.toFloat(), Matrix3x3D(bodyInertia).toFloat(),
          {{-1.10f, -0.40f, -2.50f}, {1.10f, 1.43f, 2.50f}}})
 {
-    setMass(1833.5);
-    setInertiaMatrix(bodyInertia);
-    setCG(centreOfGravity);
+    setMassProperties(1833.5,centreOfGravity,bodyInertia);
 
     setUpForceGenerators();
     setUpVisualPivots();

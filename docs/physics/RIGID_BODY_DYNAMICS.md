@@ -1,5 +1,9 @@
 # Integration from parent interval to leaf
 
+## 4F-K1 production integration
+
+Profile K2 uses M2 with body derivative f = inverse(I) (T − omega cross I omega). R0 advances rate explicitly then orientation by normalising q + h q (0,omegaNew)/2. R3 uses four coupled rate and quaternion stages with a frozen body moment. Only the smooth held-input equations demonstrate fourth order. Gravity, aerodynamic, suspension, control and impact evaluation do not resample every stage. Frame transport and instantaneous kick timing matter. See [policy](PHYSICS_MATHEMATICS.md).
+
 JSONRigidBody::onUpdate starts measurement and force accumulation. onUpdateHelper traverses an ordered map of generator frequencies. At each level `n=max(1,ceilf(rate*dt))`. Divide the incoming interval by n, push accumulated force and torque, evaluate that group's generators, recurse, then pop the saved wrench. Coarser forces therefore persist across children. Position, velocities and orientation advance in each child and are not rolled back. For one 150 Hz level, incoming 30, 60, 120 and 240 Hz give 5, 3, 2 and 1 subdivisions. Inspect nesting and float boundaries for actual counts.
 
 onUpdateFinal applies end-list generators, captures the final requested aerodynamic branch and submits the world wrench, orientation, gravity, mass and duration to the interval observer. RigidBody::applyForce accumulates r×F with applied force. Include intrinsic torques separately. Body and world state toggling rotates both force and torque. Per leaf of duration h in RigidBody.cpp,

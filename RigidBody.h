@@ -41,7 +41,14 @@ class RigidBody : public Particle, public virtual ReferenceFrame
 public:
 
 /// Initial Conditions
-	void setInertiaMatrix(const Matrix3x3D& inertia);
+	// A rejected edit leaves the entire last valid mass-property set intact.
+    bool setInertiaMatrix(const Matrix3x3D& inertia);
+    bool setMassProperties(double mass, const Vector3D& centre, const Matrix3x3D& inertia);
+    bool hasInertia() const { return _hasInertia; }
+    const char* inertiaStatus() const { return _inertiaStatus; }
+    double inertiaCondition() const { return _inertiaCondition; }
+    const Matrix3x3D& inverseInertia() const { return _inverse_inertia; }
+    unsigned long long angularClips() const { return _angularClips; }
     const Matrix3x3D& inertiaMatrix() const { return _inertia; }
     void setAngularVelocity( const Vector3D& v);
 	void setAngularVelocity( double x, double y, double z);
@@ -94,7 +101,11 @@ public:
 	virtual void onToggleFrame(const QuarternionD& q);
 
 private:
-	Matrix3x3D _inertia;
+	bool _hasInertia=false;
+    const char* _inertiaStatus="Unset";
+    double _inertiaCondition=0;
+    unsigned long long _angularClips=0;
+    Matrix3x3D _inertia;
 	Matrix3x3D _inverse_inertia;
     Vector3D _cg;
 

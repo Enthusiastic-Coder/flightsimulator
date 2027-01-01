@@ -1,5 +1,9 @@
 # Calibration history
 
+## 4F-K1 • ProductionPhysicsStage4FK1_20270101_191215_436
+
+Comprehensive Windows RelWithDebInfo verification, 49 tests. Checked M2/R0/T0 startup and K0 restart. All 2,829 analytical comparisons repeat and reverse exactly. Of 1,834 archive rows, 1,809 exact, 18 timing, one geometry permutation, six quantified changes in fitted SR22 and Harrier support. No outcome changes across 1,985 paired results including guard, limited and skipped rows. Retain the 26 Airbus control terminations and two Harrier clearance guards. Pinned isolated leaf cost rose from about 201 to 312 ns. Matched vehicle medians varied less than 5% on that processor, with noisy unrestricted runs and long tails. See [handover](../SESSION_HANDOVER.md) and the indexed EngineeringReport. No promotion of R3 or experimental contact.
+
 ## 4F-J2 • MechanicalSuspensionStage4FJ2_20270101_182945_774
 
 [Bottoming study](../physics/MECHANICAL_TRAVEL.md) reproduced J controls and tested sequential and coupled stops. Preserve negative results including A320 amplification and the severe 500 t case.

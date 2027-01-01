@@ -13,7 +13,8 @@ struct Step {
     bool failed=false, torqueLimit=false, rateLimit=false;
     double rawNorm=1;
 };
-inline thread_local int method=0;
+inline int startupMethod=0;
+inline thread_local int method=startupMethod;
 inline thread_local Step* sample=nullptr;
 inline thread_local bool singleImpact=false;
 struct Scope {

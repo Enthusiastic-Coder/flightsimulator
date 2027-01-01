@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "RotationStudy.h"
+#include "PhysicsKernel.h"
 #include "ImpactExperiment.h"
 #include "SuspensionClock.h"
 #include "FlightCalibration.h"
@@ -1150,6 +1151,12 @@ bool FlightCalibration::apply(const Result& r, JSONRigidBody& body, WorldSystem&
     const auto setup = [&](auto& aircraft) {
         if (!FlightCalibrationAccess::ready(aircraft))
             return false;
+        // Validate the authored replacement before touching replay or trim state.
+        if(PhysicsMath::active()!=PhysicsMath::Backend::Legacy &&
+           !PhysicsMath::invert(PhysicsMath::toGL(static_cast<JSONRigidBody&>(aircraft).physicalInertia().toDouble())).ok()){
+            qWarning("Apply Trim rejected invalid authored inertia");
+            return false;
+        }
         const auto priorCg=aircraft.cg();
         const auto priorInertia=aircraft.inertiaMatrix();
         // The solver uses the authored CG and tensor. Replay can leave a

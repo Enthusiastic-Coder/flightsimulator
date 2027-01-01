@@ -7,7 +7,23 @@
 namespace PhysicsMath {
 // Process choice is immutable during a run. F11 overrides on its own thread
 // only for the duration of a lab call, never across event dispatch.
+inline constexpr int production=2;
+inline int selected=production;
 inline thread_local int local=-1;
+inline bool productionKernel(){return selected>=2 && local<0;}
+// Startup only. Explicit archived --math commands retain H2 arithmetic.
+inline void select(int id){
+    selected=id;
+    backend=Backend(std::min(id,2));
+    RotationStudy::startupMethod=id>=3?id:0;
+    RotationStudy::method=RotationStudy::startupMethod;
+}
+// Hamilton sandwich preserves the norm factor and summation order of
+// the existing reference-frame transform even for rounded input poses.
+inline V rotateFrame(Q q,V v){
+    const Q p=(q*Q(0.,v))*glm::conjugate(q);
+    return {p.x,p.y,p.z};
+}
 inline Backend active(){return local<0?backend:Backend(local);}
 struct Override{
     int old=local;

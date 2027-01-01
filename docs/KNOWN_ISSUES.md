@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## 4F-K1 retained risks
+
+R0 gains rotational energy. Switching to R3 alters clipped impacts and jump landing. K0 still has the SDK inverse defect. Checked inertia protects the pair, not arbitrary file loading. Crosswind Harrier contact divergence after landing changes peak attitude error by 0.026° without changing pass flags. Preserve legacy guards, failed flight cases and [K3 constraints](next-stage/STAGE_4F_K3_BRIEF.md).
+
 ## 4F-J2
 
 High load after bottoming, 128-iteration exhaustion, surface replacement work and angular drift remain open. The 500 t B2 bounce reaches 52.61 g. Keep [finite travel](physics/MECHANICAL_TRAVEL.md) disabled in production.

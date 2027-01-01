@@ -1,5 +1,9 @@
 # Baseline selection
 
+## 4F-K1 production reference
+
+Profile K2 M2/R0/T0 with transactional inertia, explicit SDK boundary and one reference-frame normalisation. K0 supplies rollback. Compare History and Small separately, PodA2 36.160294 g with 227 torque events and 6Sequence38 end up 0.999919. These are reproducibility controls and include physical errors.
+
 [4F-J2](../physics/MECHANICAL_TRAVEL.md) adds research references only. Preserve 21.1686 g A320 and 36.1603 g A380 production controls. Use Frozen.csv to separate common-state impulse from later trajectory divergence.
 
 Resolve a stage in [history](CALIBRATION_HISTORY.md), locate the exact Full, Review or named variant in [inventory](ARCHIVE_INDEX.csv), then confirm executable and fixture identity. Use final or revised evidence identified by the local report. Draft, pre-followup, initial, smoke, sensitivity and failed attempts have diagnostic value only.

@@ -191,8 +191,7 @@ void HarrierJSONRigidBody::initialiseMassGeometry()
 {
     // The 8,000 kg body properties match both the original text mesh and its
     // deployed binary cache, including the legacy 3x inertia factor.
-    setCG(Vector3F(-0.0216314923f, 1.9121238f, 0.0547661632f).toDouble());
-    setInertiaMatrix(physicalInertia().toDouble());
+    setMassProperties(getMass(),Vector3F(-0.0216314923f, 1.9121238f, 0.0547661632f).toDouble(),physicalInertia().toDouble());
 }
 
 void HarrierJSONRigidBody::initialiseGeometry()

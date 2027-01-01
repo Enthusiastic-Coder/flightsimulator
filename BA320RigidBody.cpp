@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "PhysicsKernel.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -676,6 +677,11 @@ bool BAAirbus320JSONRigidBody::initialiseTrimState(const A320TrimCondition& c, c
     if (!world || !world->getHeightFromPosition(position, clearance) || !(clearance.Height() > 30))
         return false;
 
+    if(PhysicsMath::active()!=PhysicsMath::Backend::Legacy &&
+       !PhysicsMath::invert(PhysicsMath::toGL(static_cast<JSONRigidBody&>(*this).physicalInertia().toDouble())).ok()){
+        qWarning("Trim reset rejected invalid authored inertia");
+        return false;
+    }
     reset();
     // BIN replay can leave its recorded CG in the live body. Apply the
     // same authored CG and inertia as the isolated calibration aircraft.

@@ -1,5 +1,9 @@
 # Test inventory
 
+## 4F-K1 tests
+
+49 permanent tests including six startup profiles and the default. See tests/ProductionPhysics.inl. NativeRecordingRoundTrip exercises v5–v8. Separate managed plans exercise 2,829 analytical profile cases, reversal, 12,207 matrix probes, common-state impact, full vehicle and live UI paths.
+
 FlightSimulator.MechanicalTravel adds isolated spring, bottoming, coupled, normal-change, guard and release assertions. 42 CTests at [4F-J2](../physics/MECHANICAL_TRAVEL.md).
 
 At the documentation snapshot with the Stage 4F-A addition, generated Ninja CTest definitions yielded these commands. Run via CTest to inherit configured environment and working directories. Runtime PATH values and absolute tool prefixes are deliberately omitted. Confirm registration in CMakeLists.txt. Re-enumerate after configuration changes.

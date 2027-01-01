@@ -1,5 +1,9 @@
 # First message for a fresh conversation
 
+## Resume after 4F-K1
+
+Run storage preflight, read the [handover](SESSION_HANDOVER.md) and [K1 policy](physics/PHYSICS_MATHEMATICS.md). Preserve default K2 M2/R0/T0 and verify K0 rollback. Retrieve managed K1 evidence before timing experiments. Wait for review before [4F-K2](next-stage/STAGE_4F_K2_BRIEF.md), then [4F-K3](next-stage/STAGE_4F_K3_BRIEF.md), lightweight SDK-M1 and 4G. Older notes are history.
+
 ## Resume after 4F-J2
 
 Run storage preflight. Read [handover](SESSION_HANDOVER.md) and [travel evidence](physics/MECHANICAL_TRAVEL.md). Wait for owner review before [4F-K](next-stage/STAGE_4F_K_BRIEF.md). [SDK-M1](next-stage/SDK_M1_BRIEF.md) follows immediately before 4G. Earlier resume notes are historical.

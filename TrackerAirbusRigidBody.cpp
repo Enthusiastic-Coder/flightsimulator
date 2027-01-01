@@ -171,8 +171,7 @@ void TrackerAirbusRigidBody::resetSpoilers()
 
 void TrackerAirbusRigidBody::initialiseGeometry()
 {
-    setCG(massProperties(_type).cg.toDouble());
-    setInertiaMatrix(physicalInertia().toDouble());
+    setMassProperties(getMass(),massProperties(_type).cg.toDouble(),physicalInertia().toDouble());
 }
 
 Matrix3x3F TrackerAirbusRigidBody::physicalInertia() const

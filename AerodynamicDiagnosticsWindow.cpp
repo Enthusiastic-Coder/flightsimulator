@@ -2922,7 +2922,28 @@ bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
 
 void AerodynamicDiagnosticsWindow::buildGroundPhysics()
 {
-    RotationStudy::panel(page(_tabs,tr("Rigid Body / Rotation")));
+    auto* rotationPage=page(_tabs,tr("Rigid Body / Rotation"));
+    auto* livePhysics=new QLabel;
+    livePhysics->setWordWrap(true);
+    rotationPage->addWidget(livePhysics);
+    auto* refreshPhysics=new QTimer(livePhysics);
+    connect(refreshPhysics,&QTimer::timeout,livePhysics,[this,livePhysics]{
+        if(!livePhysics->isVisible())return;
+        auto* body=_focusedBody?_focusedBody():nullptr;
+        const auto label=QString("Process %1  M%2 / R%3  double  T0 | isolated comparison below")
+            .arg(PhysicsMath::selected<0?"study":QString("K%1").arg(PhysicsMath::selected))
+            .arg(int(PhysicsMath::backend)).arg(RotationStudy::method);
+        if(!body || body->getState()==JSONRigidBody::STATE::PLAYBACK){
+            livePhysics->setText(label+" | live measurements unavailable");
+            return;
+        }
+        livePhysics->setText(label+QString("\nInertia %1  cond %2  |q|-1 %3  |H| %4 N m s  torque clips %5")
+            .arg(body->inertiaStatus()).arg(body->inertiaCondition(),0,'g',5)
+            .arg(body->getOrientation().Magnitude()-1,0,'g',3)
+            .arg(RotationStudy::momentum(*body).Magnitude(),0,'g',6).arg(body->angularClips()));
+    });
+    refreshPhysics->start(250);
+    RotationStudy::panel(rotationPage);
     auto* root=page(_tabs,tr("Ground Physics"));
 #include "BrakePanel.inl"
     auto* compare=new QPushButton(tr("Suspension timing · isolated spring comparison"));

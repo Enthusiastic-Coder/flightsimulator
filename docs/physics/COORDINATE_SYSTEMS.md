@@ -1,5 +1,9 @@
 # Coordinates and transforms
 
+## 4F-K1 adapter check
+
+Map SDK scalar n and vector to dquat(w,x,y,z) and e21 to GLM column zero row one. Use q (0,v) conjugate(q) for active body-to-world, right multiply body increments. Rotate the CG-relative arm and force consistently. Inertial angular momentum is R Ibody omegaBody. No memory reinterpretation across SDK, graphics or BIN.
+
 - Body B is right handed. +X starboard, +Y up, −Z forward. Use CG-relative levers in dynamics. A model-space attachment is authored relative to the asset origin. Subtract CG exactly once. Check mesh scale, pivot and animation before transforming a vertex. A contact proxy need not touch the displayed surface.
 - World W uses double precision Earth-centred positions. GPSLocation provides geographic conversion. Weather.cpp uses radial up, Y polar axis and east proportional to (z,0,−x). At equator and zero longitude the radial reference is +Z. Latitude north, longitude east, MSL height from radius minus model Earth radius. Convert degrees explicitly before trigonometry. A spherical model is an approximation. AGL is a terrain query.
 - Local level axes are east, up, south. TRUE heading or track measured clockwise from north is wrap360(atan2(east,−south) in degrees), applied to projected forward axis or ground velocity respectively. Reject near-zero track. Positive right-handed body rotation about +X pitches up, +Y turns left, +Z raises the right wing. Positive right bank is about forward −Z. Do not equate Euler derivatives with body rates during combined rotation.

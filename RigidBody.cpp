@@ -100,11 +100,37 @@ bool Particle::isParticle()
 //////////////////////////////////////////////////////////////////////////////
 
 
-void RigidBody::setInertiaMatrix(const Matrix3x3D& inertia)
+bool RigidBody::setInertiaMatrix(const Matrix3x3D& inertia)
 {
-	const auto checked=PhysicsMath::inverse(inertia);
-    _inertia = inertia;
-    _inverse_inertia = checked;
+    using namespace PhysicsMath;
+    const auto result=invert(toGL(inertia));
+    const bool legacy=active()==Backend::Legacy;
+    if(!legacy && !result.ok()){
+        _inertiaStatus=label(result.status);
+        std::fprintf(stderr,"Rejected inertia %s condition %.17g (%s)\n",
+                     _inertiaStatus,result.condition,_hasInertia?"prior retained":"body inactive");
+        return false;
+    }
+    const auto checked=legacy?inertia.Inverse():sdk(result.inverse);
+    _inertia=inertia;
+    _inverse_inertia=checked;
+    _inertiaCondition=result.condition;
+    _inertiaStatus=legacy?"Legacy":label(result.status);
+    _hasInertia=true;
+    return true;
+}
+
+bool RigidBody::setMassProperties(double mass,const Vector3D& centre,const Matrix3x3D& inertia)
+{
+    if(!std::isfinite(mass) || mass<=0 || !PhysicsMath::finite(PhysicsMath::toGL(centre))){
+        _inertiaStatus="Invalid mass/CG";
+        std::fprintf(stderr,"Rejected invalid mass or centre of gravity\n");
+        return false;
+    }
+    if(!setInertiaMatrix(inertia))return false;
+    setMass(mass);
+    setCG(centre);
+    return true;
 }
 
 void RigidBody::setAngularVelocity(const Vector3D &v)
@@ -125,6 +151,7 @@ void RigidBody::setTorque( const Vector3D &rhs )
 void RigidBody::reset()
 {
 	Particle::reset();
+    _angularClips=0;
 	_torque.Reset();
 	_angular_vel.Reset();
 }
@@ -152,6 +179,12 @@ void RigidBody::onToggleFrame(const QuarternionD& q)
 {
     if(PhysicsMath::active()==PhysicsMath::Backend::GLM){
         using namespace PhysicsMath;
+        if(productionKernel()){
+            const Q rotation=toGL(q);
+            _force=sdk(rotateFrame(rotation,toGL(_force)));
+            _torque=sdk(rotateFrame(rotation,toGL(_torque)));
+            return;
+        }
         _force=sdk(toGL(q)*toGL(_force));
         _torque=sdk(toGL(q)*toGL(_torque));
         return;
@@ -167,6 +200,7 @@ const Vector3D& RigidBody::getTorque() const
 
 void RigidBody::update(double dt)
 {
+    if(!_hasInertia && PhysicsMath::active()!=PhysicsMath::Backend::Legacy)return;
 
 	setWorldFrame();
 	Particle::update(dt);
@@ -190,6 +224,7 @@ void RigidBody::update(double dt)
         if(!(dt>=0 && std::isfinite(dt) && std::isfinite(_torque.Magnitude())))throw std::domain_error("invalid continuous load");
     }else if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
     {
+        ++_angularClips;
         if(RotationStudy::sample)RotationStudy::sample->torqueLimit=true;
         if(PhysicsMath::monitor){
             ++PhysicsMath::counts.torqueHits;
@@ -234,7 +269,9 @@ void RigidBody::update(double dt)
         if(!unitQuaternion(out.q,checked))
             throw std::domain_error("Invalid rotation");
         _angular_vel=sdk(out.w);
-        setOrientation(sdk(checked));
+        // ReferenceFrame already normalises on assignment. Avoid an extra
+        // round-trip through the unit sphere on the ordinary path.
+        setOrientation(sdk(productionKernel()?out.q:checked));
         return;
     }
     if(RotationStudy::method){

@@ -1,5 +1,9 @@
 # Project context
 
+## Production update • 4F-K1
+
+Use [K2 profile](physics/PHYSICS_MATHEMATICS.md) M2/R0/T0 by default. SDK types still own stored state. K0 is historical compatibility. The K2 timing stage is future work. No change to physical coefficients, contact, recording or control laws.
+
 FlightSimulator is a Windows desktop simulator in `C:\Project\GIT\FlightSimulator`. Its core asset is the shared physical response to commands, weather and contact. A believable instrument or a completed trajectory cannot establish physical correctness. Decisions rely on repeatable comparisons of commanded, available and delivered response. The project combines real-time manual flying, diagnostic automation, driving, replay, engineering experiments and video output. It has no certified flight, training or operational envelope.
 
 The Airbus pair share control and avionics code across very different masses and tail effectiveness. The SR22 adds a piston propeller path. The Harrier adds powered lift and reaction control. The Audi provides a road vehicle comparator on the same terrain and solver. Heathrow and Gibraltar are established fixtures. The experimental circular runway exposes bank, seam and speed effects that level ground hides. Scenery coverage and navigation data remain local.
