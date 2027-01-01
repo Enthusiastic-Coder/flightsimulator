@@ -93,6 +93,13 @@ public:
     TyreContact takeTyreContact();
     void configureAircraftWheel(const AircraftWheel::Parameters& parameters);
     bool usesAircraftWheelContact() const { return _aircraftWheel.inertia > 0; }
+    void jointReadback(double spin,double load,double fx,double fy,double brake) {
+        _wheel_linear_velocity=-spin*_wheel_radius;
+        _aircraftContact.omega=spin;_aircraftContact.normal=load;
+        _aircraftContact.longitudinal=fx;_aircraftContact.lateral=fy;
+        _aircraftContact.brakeTorque=brake;
+        _normalMass=load/9.80665;
+    }
     const AircraftWheel::Contact& aircraftContact() const { return _aircraftContact; }
     const AircraftWheel::Parameters& aircraftWheelParameters() const { return _aircraftWheel; }
     bool aircraftAntiSkidEnabled() const { return _antiSkidEnabled; }

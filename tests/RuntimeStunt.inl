@@ -15,6 +15,8 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         out.setRealNumberPrecision(13);road.setRealNumberPrecision(12);
         out<<"id,hz,t,leaf,x,y,z,vx,vy,vz,speed,up,pitch,roll,wx,wy,wz,part,angle,curvature,N,loaded,peakG,branchG,vertical,air,structureNs,bottom,landingNs,impact,tyreJ,dampingJ,driveJ,brakeJ,KE,rotJ,spinJ,springJ,gravityJ,limit,angularNs,entry,maxAir,saturated,stopJ";
         for(int j=0;j<4;++j)for(auto k:{"load","length","slip","rim","face","nx","ny","nz","px","py","pz"})out<<','<<k<<j;
+        const bool extra=recordings.contains("--joint-ledger");
+        if(extra)out<<",iterations,error,exhausted,relativeWork";
         out<<"\n";timing<<"id,stepNs,queries,queryNs\n";
         road<<"preset,ramp,i,part,x,y,z,X,Y,Z,nx,ny,nz,width,angle,k\n";
         int last=-1;
@@ -44,6 +46,11 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             spinSet.method=WheelDynamics::Method::Hold;
             BrakeStudy::Policy policy;
             policy.mode=a.value(14,"6").toInt();policy.front=.65;
+            lab.filtered=policy.mode>=8;
+            lab.swept=policy.mode>=10;
+            const bool joint=(policy.mode==9 || policy.mode==11) && inertia>0;
+            JointLab::Batch batch;batch.road=true;batch.roadInertia=inertia;
+            JointLab::Scope joined(joint?&batch:nullptr);
             spinSet.observe=[](const WheelDynamics::Patch& p,double){
                 lab.tyre+=p.work;lab.brake-=p.heat;lab.drive+=p.input;
                 lab.saturated+=p.peak>=.999999;
@@ -67,7 +74,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 GroundExperiment::driver=&in;
                 world.atmosphere().advance(dt);
                 QElapsedTimer clock;clock.start();
-                WheelDynamics::Scope spinScope(inertia>0?&spinSet:nullptr);
+                WheelDynamics::Scope spinScope(inertia>0 && !joint?&spinSet:nullptr);
                 BrakeStudy::Scope brakeScope(inertia>0?&policy:nullptr);
                 spinSet.demand=in.progressive?1:0;
                 car->onForceGeneratorCheckActive();car->onBeforeUpdate(dt);car->onUpdate(dt);car->onAfterUpdate(dt);
@@ -98,6 +105,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 for(auto& wheel:l.wheel)
                     out<<','<<wheel.load<<','<<wheel.travel<<','<<wheel.slip<<','<<wheel.rim<<','<<wheel.face
                        <<','<<wheel.n.x<<','<<wheel.n.y<<','<<wheel.n.z<<','<<wheel.road.x<<','<<wheel.road.y<<','<<wheel.road.z;
+                if(extra)out<<','<<l.iterations<<','<<l.residual<<','<<l.exhausted<<','<<l.work;
                 out<<'\n';
 
                 if(!std::isfinite(p.y)||p.y< -14||v.Magnitude()>160||l.penetration>.4)break;

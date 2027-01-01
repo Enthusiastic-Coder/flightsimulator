@@ -1,5 +1,13 @@
 # FlightSimulator • current engineering handover
 
+## Integrated contact • 2027-01-01
+
+Base 47540a9c8f74a01dcf52994412789a399c64e6a6. Final RelWithDebInfo SHA-256 672162bd7560906078d2fd32973727c7ca8988fde04307fab732f4c98bb6322e. The initial matrix binary 98b402ec66ae69aaca65aff60f72fbea644a680ca4143761652c3b6b90e709c5 preceded a calibration replay fix. 32 CTests passed on both. AUTO selected D:\FlightSimulator\calibration-results\IntegratedContactStage4FF_20270101_122359_407. See EngineeringReport.md there and the sibling Full and _Review ZIPs. Run the existing storage preflight. Leave scheduled synchronisation disabled.
+
+Storage receipt VERIFIED for 4690 files, including the 4986661540-byte Full archive and 35161038-byte Review archive. See [archive identities](calibration/ARCHIVE_INDEX.csv). The offline cache now verifies 115/115 references. Use ReleaseSHA.txt and CTestRelease.log for the final capture build. The A320 fixture carried an incorrect scene label. The new test path keeps the scene consistent. Labelled +36 m clips use derived display coordinates only. Ground clearance and flight guards remain in the numerical evidence.
+
+**Experimental only.** Joint hard J and compliant S restored the angular impulse path on the sampled A380 strike but failed convergence. At 350 t 60 Hz the legacy, J and S peaks were 36.16, 35.21 and 18.53 g. S increased biased overlap and strike count. Audi proving mode 11 completes the original loop but the coarse ribbon still fails energy closure and 48 m/s still ends in a guard. Preserve these failures. [4F-G](next-stage/STAGE_4F_G_BRIEF.md) can investigate brakes independently. Keep [4G](next-stage/STAGE_4G_BRIEF.md) gated on physical contact, validated sensor timing and ground stability. No production selection changed.
+
 ## Storage policy • 2027-01-01
 
 Run tools/Storage.cmd preflight before each new engineering request. For read-only work use preflight --dry-run. Follow the [workflow](calibration/CODEX_STORAGE_WORKFLOW.md). The Windows task is disabled in place. There is no recurring worker. Managed completion queues local jobs for the next connected preflight. Preserve local originals and manual controls.

@@ -779,3 +779,7 @@ The infrastructure-only demo HybridStorageDemo_20270101_105839_547 matches 780 a
 ## 2027-01-01 • 4F-D2
 
 VehicleBrakeDynamicsStage4FD2_20270101_111817_021 on the verified external volume. [Summary and executable](../SESSION_HANDOVER.md). 632 primary road cases plus 106 supplemental cases, loop brackets, regressions, media and failure evidence. Historical 58% rear lock on the plane was reproduced. Continuous inversion survived the inertia reduction at higher speed. No production promotion.
+
+## 4F-F • IntegratedContactStage4FF
+
+IntegratedContactStage4FF_20270101_122359_407 compares A/C/H/D legacy controls, J/S joint strike paths, the 22-case fixed-basis rig and Audi proving modes 6/8/9/10/11. Build and evidence identities in [handover](../SESSION_HANDOVER.md). Heavy stress and pilot comparisons do not replace production acceptance.

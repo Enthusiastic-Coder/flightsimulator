@@ -35,3 +35,9 @@ For new engineering releases append [index](ARCHIVE_INDEX.csv) rows only after v
 ## 4F-D2 repeat procedure
 
 Use the managed job process after preflight. Preserve Focus and Bias at 60 Hz, vary internal intervals independently, compare Reverse by case and OrderFocus by tolerance. Use [plan generator](../../tests/BrakePlans.py) and [analysis](../../tests/BrakeReport.py) with archived Plans and TestManifest.csv. Exclude timing only after comparing numerical fields. Keep early exits, censored stops and original contact IDs.
+
+## 4F-F archive and offline checks
+
+The managed 4F-F Review ZIP adds 13 pinned controls to the pre-stage 102. Verify with tools/Storage.cmd --offline baselines. Resolve by archive name, revision and member. Start with Intervals.csv, FirstContact.csv and FinalAir.csv for the pod, RigSummary.csv and FreeRotation.csv for conservation, and RoadSummary.csv, FullTrajectory.csv, Thresholds.csv and BrakeAudit.csv for the car. Compare like-for-like conditions. Do not treat Performance.csv or recorded wall times as deterministic. RegressionComparison.csv records the actual comparisons. The three changed atmosphere performance files differ only in quantiles of elapsed time.
+
+For full extraction use a fresh workspace with sufficient space and the sibling verification receipt. Read back the ZIP, validate Manifest.csv and compare sizes and hashes. Preserve failed captures. Use ReleaseSHA.txt and CTestRelease.log for the final executable. FinalSHA.txt predates the diagnostic replay fix. Replaying the numerical study requires the full source, original assets and supported Qt configuration. Do not rewrite old recordings. The labelled +36 m replay videos are for visual context only.

@@ -121,7 +121,7 @@ struct Track {
             blocks.push_back(box);
         }
     }
-    bool query(V p,V axis,Hit& hit,double low,double high,bool point=false)const{
+    bool query(V p,V axis,Hit& hit,double low,double high,bool point=false,double radius=0,double shortest=-1e9,int previous=-1,double expected=-1,V sweep={})const{
         hit={};double best=1e10;
         const double reach=std::max(std::abs(low),std::abs(high))+.001;
         for(auto& box:blocks){
@@ -133,12 +133,22 @@ struct Track {
                 const double incidence=-(ray*c.n);
                 if(incidence<.32)continue;
                 double d=((p-c.a)*c.n)/incidence;
-                if(d<low || d>high || std::abs(d)>=best)continue;
+                if(d<low || d>high)continue;
+                // Reject a new face whose offset plane was already behind
+                // the tyre on the previous leaf. Adjacency never creates a hit.
+                const double length=d-radius/incidence;
+                if(radius>0 && length<shortest && (previous<0 || std::abs(j-previous)>1))continue;
+                const bool neighbour=previous>=0 && std::abs(j-previous)<=1;
+                // Signed distance of a newly encountered hull plane at
+                // the preceding point. Ignore a back-face entry from below.
+                if(point && expected>=0 && !neighbour && d-sweep*c.n<-.002)continue;
+                const double score=expected>=0 && !point?std::abs(length-expected):std::abs(d);
+                if(score>=best)continue;
                 auto q=p+ray*d;
                 V v=c.b-c.a;v.x=0;
                 double u=((q-c.a)*v)/(v*v);
                 if(u< -1e-8||u>1+1e-8||std::abs(q.x-c.a.x-u*(c.b.x-c.a.x))>c.width*.5)continue;
-                best=std::abs(d);hit={q,c.n,d,j};
+                best=score;hit={q,c.n,d,j};
             }
         }
         return hit.index>=0;
@@ -159,7 +169,12 @@ struct State {
     int loaded=0,part=-1,saturated=0;
     long long queryNs=0,queries=0;
     double stopJ=0,lastStopJ=0;
-    bool profile=false;
+    bool profile=false,filtered=false,swept=false;
+    std::array<const void*,32> hullId{};
+    std::array<int,32> hullFace{};
+    int hullCount=0;
+    double residual=0,work=0;
+    int iterations=0,exhausted=0;
     std::vector<V> path;
     void clear(){
         auto saved=std::move(track);int i=preset,j=launch,k=camera;

@@ -33,3 +33,7 @@ Retain the 4F-E production baseline for ordinary driving. Accept the ideal equat
 ## 4F-D2 comparison controls
 
 Retain the original 4F-L presets and historical G. Compare 4F-D2 Review CaseResults.csv, AdditionalCases.csv, LoopComparison.csv, ThresholdCheck.csv and Ordering.csv under the same schedules and inputs. The finite spin and disk checks are isolated references only. See [measured outcomes](../next-stage/STAGE_4F_D2_BRIEF.md).
+
+## Integrated contact comparison controls
+
+Retain 891579.13 N s net interval magnitude and 19448406.61 versus 1207164.57 N m s angular impulse magnitudes for the historical 350 t 60 Hz pod fixture. Preserve disabled ground, B7 and proving controls. Accept isolated impulse arithmetic only. See [4F-F](../physics/CONTACT_ARCHITECTURE.md).

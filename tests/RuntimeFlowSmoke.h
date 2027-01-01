@@ -14,6 +14,7 @@
 #include "WheelDynamicsLedger.h"
 #include "../StaticSupport.h"
 #include "../BrakeStudy.h"
+#include "../IntegratedContact.h"
 #include "StepImpulseAudit.h"
 #include <QCheckBox>
 #include "TrackerAirbusRigidBody.h"

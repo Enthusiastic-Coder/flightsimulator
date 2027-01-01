@@ -292,3 +292,7 @@ StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns
 ## 4F-D2 opt-in research
 
 [BrakeStudy.h](../BrakeStudy.h) supplies spin and allocation for JSONRigidBody and StuntContact. [BrakePanel.inl](../BrakePanel.inl) hosts isolated F11 studies. [RuntimeCircle](../tests/RuntimeCircle.inl) consumes plans and [RuntimeStunt](../tests/RuntimeStunt.inl) accepts extended proving rows. [BrakeReport](../tests/BrakeReport.py) analyses logs.
+
+## Joint laboratory
+
+IntegratedContact.h owns frozen constraints and scoped activation. JSONRigidBody.cpp collects eligible strike batches. SpringForceGenerator.cpp and WheelSpringForceGenerator.cpp supply rows. StuntContact.inl and StuntRoad.h handle optional proving modes. BrakePanel.inl displays them. tests/IntegratedContactTest.inl, tests/RuntimeStunt.inl and tests/RuntimeCircle.inl cover the rig, road and capture. See [architecture](physics/CONTACT_ARCHITECTURE.md).

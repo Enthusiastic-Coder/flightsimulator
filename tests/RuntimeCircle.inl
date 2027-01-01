@@ -28,6 +28,62 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     if(world.focusedRigidBody()!=body){sim.close();return;}
     body->setUsingMouse(false);
     world.selectCamera(WorldSystem::CameraMode::Chase);
+    if(recordings.contains("--joint-film")){
+        auto entry=ReplayLibrary::inspect(argument("--joint-film",""));
+        // These synthetic Airbus fixtures use testOrigin (EGLL at sea level).
+        // Ground calibration writes LXGB metadata. Never replace the scene under
+        // the selected body or edit the original file to correct its label.
+        const bool plane=vehicle.startsWith("A3") && !recordings.contains("--raw-height");
+        if(plane)entry.airport="EGLL";
+        if(!entry.airport.isEmpty() && entry.airport!="EGLL"){sim.close();return;}
+        const auto message=sim.loadReplayEntry(entry);
+        if(!message.isEmpty()){qWarning()<<message;sim.close();return;}
+        const double first=argument("--from","0.2").toDouble();
+        const int count=argument("--frames","48").toInt();
+        if(world.focusedRigidBody()!=body){sim.close();return;}
+        sim.seekPlayback(*body,first+2.);
+        double lift=0;
+        if(plane){
+            HeightData surface;
+            const auto point=body->getGPSLocation();
+            world.getHeightFromPosition(point,surface);
+            lift=point._height-surface.Height();
+            qInfo()<<"Flat fixture display offset (m)"<<lift;
+        }
+        sim.seekPlayback(*body,first);
+        QJsonObject state;
+        world.persistWriteState(state);
+        auto view=state.value("ActiveCamera").toObject();
+        view.insert("ChaseAngle",argument("--angle","90").toDouble());
+        view.insert("ChaseDistance",argument("--distance","65").toDouble());
+        view.insert("ChaseHeight",argument("--height","6").toDouble());
+        world.persistReadState(QJsonObject{{"ActiveCamera",view}});
+        sim.refreshActiveCamera(true);
+        ReplayVideoOptions opt;
+        opt.cockpit=recordings.contains("--inside");
+        opt.camera=opt.cockpit?WorldSystem::CameraMode::Cockpit:WorldSystem::CameraMode::Chase;
+        opt.size={960,540};opt.fps=12;opt.start=first;
+        opt.end=std::min(first+count/12.,body->getFlightRecorder().totalTime()-.01);
+        QString error=sim.beginVideoCapture(opt);
+        if(!error.isEmpty()){qWarning()<<error;sim.close();return;}
+        sim._videoCapture->fixtureDisplayLift=lift;
+        QElapsedTimer wall;wall.start();
+        QFile perf(output.filePath("Capture.csv"));perf.open(QIODevice::WriteOnly);
+        QTextStream samples(&perf);samples<<"frame,t,ns\n";
+        int i=0;
+        while(i<count && first+i/12.<opt.end && wall.elapsed()<90000){
+            auto start=wall.nsecsElapsed();
+            auto image=sim.captureVideoFrame(first+i/12.,opt.camera,error);
+            if(image.isNull() && error.isEmpty()){
+                QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents,10);
+                continue;
+            }
+            samples<<i<<','<<first+i/12.<<','<<wall.nsecsElapsed()-start<<'\n';
+            if(!error.isEmpty()||!image.save(output.filePath(QString("Shot_%1.jpg").arg(i,4,10,QChar('0'))),"JPG",94))break;
+            ++i;
+        }
+        sim.endVideoCapture();ok=i>0 && error.isEmpty();sim.close();return;
+    }
     std::vector<WheelSpringForceGenerator*> wheels;
     for(const auto& [name,g]:body->forceGeneratorMap())
         if(auto* w=dynamic_cast<WheelSpringForceGenerator*>(g)) wheels.push_back(w);
@@ -450,7 +506,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             if(vehicle=="SR22" || car){
                 for(double slope:{-20.,-15.,5.,10.,12.5,13.,14.,15.,16.,17.5,20.}){
                     grade=slope;crossGrade=0;
-                    run("planeSlopePitch_"+tag+"_"+QString::number(slope),60,6,1,0,8);
+                    run("planeSlopePitch_"+tag+"_"+QString::number(slope),60,6,1,0,8,recordings.contains("--slope-film") && mass==1400 && slope==15);
                 }
             }
             if(vehicle=="A320" && mass==62500 && !quick)
@@ -642,6 +698,16 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             panel.resize(960,760);
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             panel.grab().save(output.filePath("BrakePanel.png"));
+            auto* mode=panel.findChild<QComboBox*>("contactMode");
+            auto* course=panel.findChild<QComboBox*>("contactCourse");
+            auto* reset=panel.findChild<QPushButton*>("contactReset");
+            if(mode && course && reset){
+                course->setCurrentIndex(3);mode->setCurrentIndex(11);
+                QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                panel.grab().save(output.filePath("JointPanel.png"));
+                reset->click();
+                if(mode->currentIndex()!=0 || course->currentIndex()!=0){sim.close();return;}
+            }
             expand->click();
         }
     }

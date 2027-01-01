@@ -410,6 +410,8 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         } restoreSet;
         if (StructuralContact::study>=StructuralContact::Study::Combined)
             ImpactLab::active=&constraints.emplace();
+        std::optional<JointLab::Batch> joint;
+        JointLab::Scope scope4FF(StructuralContact::study>=StructuralContact::Study::Joint?&joint.emplace():nullptr);
         priorVelocity=v0;
         if (contacts.isOpen()) audit.observe=[&](const auto& b,Vector3D omega,QuarternionD q) {
             if (lab) {

@@ -13,7 +13,8 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-E | [Static support investigation](next-stage/STAGE_4F_E_BRIEF.md) complete. Experimental only |
 | 4F-L | [Vehicle proving ground](gameplay/VEHICLE_PROVING_GROUND.md) • optional recovered loop and jump experiments |
 | 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) • research completed, production unchanged |
-| 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) |
+| 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) • experimental results, integration open |
+| 4F-G | [Brake distribution and ABS research](next-stage/STAGE_4F_G_BRIEF.md) before any brake promotion |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4H | Rendering performance and intermittent presentation stalls |
@@ -100,3 +101,7 @@ A future separate racing application may reuse the validated shared physics and 
 | R8 | Computer-controlled racing opponents |
 | R9 | Practice, qualifying, races and telemetry |
 | R10 | Multiplayer and commercial preparation |
+
+## Contact dependencies after 4F-F
+
+Retain carrier and Harrier vertical landing support, AW109 gear and elevated hospital helipad contact, tow truck, towbar and pushback reactions, Formula and proving-ground load transfer, inclined and elevated extreme-airport runways and aerobatic air racing. These need reliable contact identity, momentum exchange and replay, with moving support and clearance where applicable. Future work follows [4F-G](next-stage/STAGE_4F_G_BRIEF.md), gated [4G](next-stage/STAGE_4G_BRIEF.md), [4G-B](next-stage/STAGE_4G_B_BRIEF.md), [4H](next-stage/STAGE_4H_BRIEF.md) and [5](next-stage/STAGE_5_BRIEF.md).

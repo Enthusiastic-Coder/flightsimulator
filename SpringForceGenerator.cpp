@@ -6,6 +6,7 @@
 #include "WheelDynamics.h"
 #include "StaticSupport.h"
 #include "StuntRoad.h"
+#include "IntegratedContact.h"
 #include "StuntContact.inl"
 
 
@@ -56,7 +57,7 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 
 	const auto surface=pBody->toLocalGroundFrame(spring().getHeightData().Velocity());
     const bool matched=spring().hasWheels() && WheelStudy::mode!=WheelStudy::Reference && WheelStudy::mode!=WheelStudy::DiskOnly;
-    const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + ((matched || (StaticSupport::active && spring().hasWheels()))?-surface:surface);
+    const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + ((JointLab::active || matched || (StaticSupport::active && spring().hasWheels()))?-surface:surface);
     spring().setVelocityBody(velocity);
 	spring().setBodyOrientation(pBody->getGroundOrientation());
 	spring().setGravity(pBody->gravity());
@@ -92,6 +93,21 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
         // At a bottomed stop keep the compliant normal response. Replace
         // the hard stop and its friction once, after all wheel loads arrive.
         if (auto* set=ImpactLab::active; set && spring().isGroundContact() && s.load.bodyStop>0) {
+            if(auto* batch=JointLab::active){
+                batch->strike=true;
+                auto& p=batch->add();p.r=s.arm;p.n=s.normal;p.v=velocity;
+                p.force=&s.force;p.stop=&s.load.bodyStop;
+                p.mu=std::abs(spring().groundFrictionCoefficient());p.basis({0,0,-1});
+                p.depth=std::max(0.,spring().unloadedLength()-spring().aircraftStroke()-s.separator-s.gap);
+                if(study==Study::Compliant){
+                    p.k=4*spring().aircraftSpringStiffness();
+                    p.c=std::sqrt(p.k*pBody->getMass());
+                }
+                // Keep the authored compliant part. Only the excess stop is replaced.
+                s.force=s.normal*std::max(0.,s.force*s.normal-s.load.bodyStop);
+                pBody->setBodyFrame();applyForce(pBody,s.force);
+                return;
+            }
             auto& c=set->append();
             c.r=s.arm;
             c.n=s.normal;

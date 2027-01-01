@@ -179,3 +179,7 @@ Run python -B tests/test_calibration_storage.py twice (54 synthetic tests, dispo
 ## 4F-D2 laboratory
 
 31 total CTests including [brake study](../../tests/BrakeStudyTest.inl). Separate [carrier reference](../../tests/BrakeImpulseReference.py) and simulator experiments use managed storage. Raw video and benchmarks are separate runtime checks.
+
+## Joint contact fixtures
+
+Run the RelWithDebInfo CTests and archive --joint-matrix, --joint-reverse and --joint-cost independently. Run python -B tests/ContactReference.py with the full result directory for ballistic, contact, momentum and road checks. Generate Explorer.html once with tests/ContactExplorer.py against the same fresh layout. Both scripts need the full raw data.

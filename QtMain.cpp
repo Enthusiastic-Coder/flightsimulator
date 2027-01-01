@@ -17,10 +17,15 @@
 #include "tests/WheelDynamicsTest.inl"
 #include "tests/StaticSupportTest.inl"
 #include "tests/BrakeStudyTest.inl"
+#include "tests/IntegratedContactTest.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
+    if(argc==2 && !std::strcmp(argv[1],"--joint-test"))return JointFixture::check();
+    if(argc==2 && !std::strcmp(argv[1],"--joint-matrix"))return JointFixture::matrix(false,false);
+    if(argc==2 && !std::strcmp(argv[1],"--joint-reverse"))return JointFixture::matrix(true,false);
+    if(argc==2 && !std::strcmp(argv[1],"--joint-cost"))return JointFixture::matrix(false,true);
     if (argc==2 && !std::strcmp(argv[1],"--impact-test")) return testCoupledImpact(false);
     if (argc==2 && !std::strcmp(argv[1],"--impact-cost")) return testCoupledImpact(true);
     if(argc==2 && !std::strcmp(argv[1],"--brake-study-test"))return testBrakeStudy();
@@ -40,6 +45,8 @@ int main(int argc, char *argv[])
         if (!std::strcmp(argv[1],"--stop-R")) study=Study::Audit;
         if (!std::strcmp(argv[1],"--stop-K")) study=Study::Combined;
         if (!std::strcmp(argv[1],"--stop-D")) study=Study::Split;
+        if (!std::strcmp(argv[1],"--stop-J")) study=Study::Joint;
+        if (!std::strcmp(argv[1],"--stop-S")) study=Study::Compliant;
         if (!std::strcmp(argv[1],"--stop-P")) study=Study::Recovery;
         if (study!=Study::Off) { --argc; argv[1]=argv[2]; argv[2]=argv[3]; argv[3]=nullptr; }
     }

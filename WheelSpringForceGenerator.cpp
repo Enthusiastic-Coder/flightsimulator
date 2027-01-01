@@ -4,6 +4,7 @@
 #include "GSRigidBody.h"
 #include "WorldSystem.h"
 #include "StaticSupport.h"
+#include "IntegratedContact.h"
 
 
 WheelSpringForceGenerator::WheelSpringForceGenerator()
@@ -39,6 +40,7 @@ void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
         const auto patch = wheel.aircraftPatch(getContactPoint(), clearance, normal);
         const auto velocity = pBody->getTotalBodyVelocity(patch) -
                               pBody->toLocalGroundFrame(surface.Velocity());
+        const double oldRim=JointLab::active?-wheel.getWheelSpeed():0.;
         const auto force = wheel.updateAircraftContact(dt, clearance, normal, velocity);
         if(auto* lab=StaticSupport::active) {
             auto& p=lab->points[lab->count-1];
@@ -47,6 +49,19 @@ void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
         }
         pBody->setBodyFrame();
         pBody->applyForce(patch - pBody->cg(), force);
+        if(auto* batch=JointLab::active; batch && wheel.aircraftContact().normal>0){
+            auto& p=batch->add();
+            const auto& params=wheel.aircraftWheelParameters();
+            p.previous=force;p.force=&_appliedForce;
+            p.spring=&wheel;p.n=normal;p.v=velocity;p.r=patch-pBody->cg();
+            p.depth=-clearance;p.k=wheel.aircraftSpringStiffness();
+            p.c=wheel.aircraftDamping()*std::min(1.,p.depth/.012);
+            p.onset=.8*wheel.aircraftStroke();p.bump=3*p.k/wheel.aircraftStroke();
+            p.basis(QVRotate(MathSupport<double>::MakeQHeading(wheel.getSteeringAngle()),Vector3D(0,0,-1)));
+            p.inertia=params.inertia;p.radius=wheel.getWheelRadius();
+            p.spin=oldRim/p.radius;p.mu=wheel.aircraftContact().surfaceFriction;
+            p.brake=dt*wheel.aircraftContact().brakeRequest*params.brakeForcePerDesignLoad*9.80665*wheel.channelMass()*p.radius;
+        }
         _appliedForce = force;
         return;
     }

@@ -78,3 +78,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 ## Heathrow experiments
 
 [Vehicle proving ground and controls](gameplay/VEHICLE_PROVING_GROUND.md) covers the restored RingRoad and the new comparison tracks.
+
+## Integrated contact research and following briefs
+
+See [4F-F architecture](physics/CONTACT_ARCHITECTURE.md), [braking and ABS](next-stage/STAGE_4F_G_BRIEF.md), [Airbus measurement migration](next-stage/STAGE_4G_BRIEF.md), [sustained recovery](next-stage/STAGE_4G_B_BRIEF.md), [presentation profiling](next-stage/STAGE_4H_BRIEF.md) and [ILS guidance](next-stage/STAGE_5_BRIEF.md).

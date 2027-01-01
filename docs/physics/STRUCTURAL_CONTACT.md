@@ -58,3 +58,7 @@ The 350 t strike at 46.15 s uses assigned 138,400 kg versus isolated 105,092.69 
 The external outer left A380 pod is at (-26.4, 2.33, -1.83) m. At 350 t the CG-relative arm was (-26.393423, -4.049847, 1.138354) m. Velocity uses the anchor. Ground height uses the separator endpoint and includes a 0.15 m bias. A -0.154792 m reading represents about 4.79 mm of endpoint intrusion. Neither that reading nor separator travel measures penetration of the rendered nacelle.
 
 The lab collects only transmitted, bottomed positive body stops. Internal free-separator stops can occur above ground. The 138400 kg assigned channel stays fixed after loading. With a_i = r_i × n_i, K_ij = n_i·n_j/m + a_i·I⁻¹a_j. The trial iterates nonnegative normal impulses with projected tangent disks, at most 32 sites and 128 sweeps. Wheel forces and compliant sites remain prescribed. K passes the joint wrench through the combined limiter. D limits continuous torque and restores the full impact moment once. P additionally requests up to 0.25 m/s separation. None is a production selection. See the [handover](../SESSION_HANDOVER.md) for failed trajectories and archive paths.
+
+## Experimental strike batch
+
+The [4F-F laboratory](CONTACT_ARCHITECTURE.md) separates the angular strike impulse from the normal torque limiter. It retains the authored separator and does not resolve sustained hull contact. Keep all historical references.

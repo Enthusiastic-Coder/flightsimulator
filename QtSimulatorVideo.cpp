@@ -327,6 +327,14 @@ QImage QtSimulatorWindow::captureVideoFrame(double seconds, WorldSystem::CameraM
         error = tr("Could not sample the native replay at %1 s.").arg(seconds, 0, 'f', 3);
         return {};
     }
+    // A fresh seek above restores the recorded coordinates for every frame.
+    // A synthetic plane has no scenery altitude. Translate for display only.
+    if (capture.fixtureDisplayLift != 0.0)
+    {
+        auto point = capture.body->getGPSLocation();
+        point._height += static_cast<float>(capture.fixtureDisplayLift);
+        capture.body->setPosition(point);
+    }
     capture.seconds = seconds;
     capture.step = capture.previousSeconds ? seconds - *capture.previousSeconds : 0.0;
     const double offset = seconds - capture.options.start;

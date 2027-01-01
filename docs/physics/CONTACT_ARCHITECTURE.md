@@ -1,0 +1,17 @@
+# 4F-F • Experimental contact architecture
+
+The default chain remains JSONRigidBody, registered generators, RigidBody and its torque limiter. WheelSpringForceGenerator and SpringModel sample support, suspension and tyre forces. SpringForceGenerator and StructuralContact supply separate hull reactions. The [force audit](FORCE_MEASUREMENT.md) distinguishes a leaf force from the outer interval impulse.
+
+## Opt-in calculation
+
+Run --stop-J or --stop-S with --autothrust-contact and a fresh output path. The scoped batch owns no aircraft-persistent state. At positive structural strikes only, it replaces the hard stop and re-evaluates eligible loaded wheels from trial information. The initial velocity includes the existing external wrench. One set of contact impulses changes translation and rotation. Only the contact part bypasses the general torque limit. J uses a unilateral impact row, S a compliant row. Quiet flight and normal wheel leaves keep the legacy integration. Neither is a full persistent hull manifold.
+
+In a common frame let r be the CG to patch vector. The entering velocity is v + ω × r minus support translation and support rotation at the patch. With s = tangent × normal the absolute wheel angular momentum is −Iωw s. A longitudinal impulse x changes wheel momentum via I Δωw = drive − brake − R x. Add s I Δωw to the chassis angular update with r × J. Relative rolling speed is vpatch · t − R(ωw + ω · s). The brake bounds the relative spin impulse. No extra translational mass is introduced.
+
+A scalar direction has inverse mass 1/m + (r × n) · I⁻¹(r × n). Shared velocities couple rows. Project accumulated tangential response inside μJn. For end-depth d use elastic force k[d]+ + B[d−d0]+² and potential k[d]+²/2 + B[d−d0]+³/3. Damping uses relative end speed with unilateral release. No vehicle teleport or imposed trajectory. Verify kinetic change with impulses against mean pre/post velocities including spin and separately track deck work.
+
+## Bounds
+
+The proving road adds reach filtering (8), joint dynamics (9), continuity across strips (10) and combined continuity and joint dynamics (11). Compare against mode 6. These selectors belong to the laboratory. The 22-case rig is small-angle with fixed arms. Contact transport, changing normal bases, sustained partial support, active power sources and full deformation are incomplete. Never interpret frozen closure as whole-vehicle energy conservation.
+
+See [handover](../SESSION_HANDOVER.md) for the job and [next braking stage](../next-stage/STAGE_4F_G_BRIEF.md). Before production require measured material data, convergent impacts, body and wheel momentum transport, a justified separation law, correct support identity and guarded reset tests.

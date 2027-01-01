@@ -9,9 +9,11 @@
     connect(expand,&QPushButton::toggled,box,&QWidget::setVisible);
     auto* grid=new QGridLayout(box);
     auto* model=new QComboBox;
+    model->setObjectName("contactMode");
     model->addItems({"B0  Production","B1  G 58/42","B2  G 65/35","B3  Fixed split",
-                     "B4  Axle load","B5  Wheel load","B6  Revised I","B7  Coupled hold"});
+                     "B4  Axle load","B5  Wheel load","B6  Revised I","B7  Coupled hold","4F-F  Face filter","4F-F  Joint spring","4F-F  Swept faces","4F-F  Swept + joint"});
     auto* road=new QComboBox;
+    road->setObjectName("contactCourse");
     road->addItems({"Level","Banked CW","Banked CCW","15 m loop","30 m loop","Jump"});
     auto number=[](double low,double high,double value,QString suffix){
         auto* field=new QDoubleSpinBox;field->setRange(low,high);field->setValue(value);
@@ -26,6 +28,7 @@
     auto* start=new QPushButton(tr("Start + record CSV"));
     auto* stop=new QPushButton(tr("Stop"));
     auto* reset=new QPushButton(tr("Reset"));
+    reset->setObjectName("contactReset");
     grid->addWidget(start,2,0);grid->addWidget(stop,2,1);grid->addWidget(reset,2,2);
     auto* info=new QLabel;info->setWordWrap(true);grid->addWidget(info,3,0,1,3);
     auto* slider=new QSlider(Qt::Horizontal);grid->addWidget(slider,4,0,1,3);
@@ -41,14 +44,14 @@
         model->setEnabled(idle);road->setEnabled(idle);speed->setEnabled(idle);
         inertia->setEnabled(idle && mode>=3);front->setEnabled(idle && !stunt && (mode==3 || mode>=6));
         demand->setEnabled(idle && !stunt && mode>0);
-        start->setEnabled(idle);stop->setEnabled(!idle);reset->setEnabled(idle);
+        start->setEnabled(idle && (mode<8 || stunt));stop->setEnabled(!idle);reset->setEnabled(idle);
     };
     auto setup=[=]{
         const int mode=model->currentIndex();
         frames->clear();slider->setRange(0,0);view->clear();
         inertia->setValue(mode>=6?1.6:2);front->setValue(mode==1?58:65);
         demand->setValue(100);
-        info->setText(tr("Isolated 60 Hz run. B0 uses the original spin law. Loops and jumps coast freely. Choose a managed results folder."));
+        info->setText(tr("Isolated 60 Hz run. B0 uses the original spin law. 4F-F uses loop / jump coasts. Choose a managed results folder."));
         sync();
     };
     connect(model,&QComboBox::currentIndexChanged,setup);
@@ -71,7 +74,7 @@
         QTextStream out(&plan);
         QStringList args{"--runtime-flow-test",dir,"--heathrow"};
         if(surface>2){
-            args<<"--stunt"<<plan.fileName()<<"--study";
+            args<<"--stunt"<<plan.fileName()<<"--study"<<"--joint-ledger";
             out<<"Coast,"<<(surface==3?0:3)<<",15,"<<(surface==5?2:1)<<','<<speed->value()
                <<",60,12,0,none,0,0,0,2,"<<(mode?inertia->value():0)<<','<<mode;
         }else{
@@ -105,6 +108,15 @@
             t<<x[2].toDouble()<<" s   ";
             if(road->currentIndex()>2){
                 t<<x[10].toDouble()<<" m/s   arc "<<x[18]<<" deg   spin "<<x[36]<<" J   loaded "<<x[21];
+                t<<"   spring J "<<x[37]<<"   stop J "<<x[44]<<"   KE J "<<x[34]<<"   PE J "<<x[38]
+                 <<"   structure Ns "<<x[26]<<"   excess m "<<x[27];
+                for(int j=0;j<4;++j){
+                    int k=45+11*j;
+                    t<<"\n"<<QStringList{"FL","FR","RL","RR"}[j]<<" face "<<x[k+4]<<" N "<<x[k]
+                     <<" length "<<x[k+1]<<" slip "<<x[k+2]<<" n "<<x[k+5]<<','<<x[k+6]<<','<<x[k+7]
+                     <<" p "<<x[k+8]<<','<<x[k+9]<<','<<x[k+10];
+                }
+                if(x.size()>=93)t<<"\nIterations "<<x[89]<<" residual "<<x[90]<<" exhausted "<<x[91]<<" work J "<<x[92];
             }else{
                 if(i && x[2].toDouble()>2)path+=dt*(x[8].toDouble()+m[i-1][8].toDouble())*.5;
                 t<<x[8].toDouble()<<" m/s   yaw "<<x[11].toDouble()<<" rad/s   path "<<path<<" m";

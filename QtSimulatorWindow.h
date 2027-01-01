@@ -249,6 +249,7 @@ private:
     struct VideoCaptureState
     {
         ReplayVideoOptions options;
+        double fixtureDisplayLift = 0.0; // Only set by the flat-plane replay test.
         JSONRigidBody* body = nullptr;
         std::optional<WorldSystem::ReplayCameraState> worldCamera;
         Camera camera;

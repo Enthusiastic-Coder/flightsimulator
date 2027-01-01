@@ -3156,6 +3156,7 @@ int FlightCalibration::runA380CleanBatch(const QString& directory)
 #include "MassPropertiesCalibration.inl"
 #include "GroundPhysicsCalibration.inl"
 #include "CoupledImpact.h"
+#include "IntegratedContact.h"
 #include "StepImpulseAudit.h"
 #include "StructuralContact.h"
 #include "tests/ForceMeasurementTrace.inl"

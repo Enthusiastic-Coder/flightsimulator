@@ -3,6 +3,7 @@
 #include "JSONRigidBody.h"
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
+#include "IntegratedContact.h"
 #include "WheelDynamics.h"
 #include "BrakeStudy.h"
 #include "StaticSupport.h"
@@ -359,7 +360,64 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         lab->count=0;
     }
     auto* impacts=ImpactLab::active;
-    if (impacts && impacts->count) {
+    if(auto* batch=JointLab::active;batch && batch->count){
+        if(batch->road || batch->strike){
+            setBodyFrame();
+            const double mass=getMass();
+            const auto inv=inertiaMatrix().Inverse();
+            const auto w=angularVelocity();
+            // Remove trial aircraft wheel forces before predicting the
+            // shared free state. A non-strike leaf retains the old tyre law.
+            for(int i=0;i<batch->count;++i){
+                auto& p=batch->rows[i];
+                applyForce(p.r,-p.previous);
+            }
+            auto dv=getForce()*(dt/mass);
+            auto dw=inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w)))*dt;
+            for(int i=0;i<batch->count;++i){
+                auto& p=batch->rows[i];
+                p.v+=dv+(dw^p.r);
+            }
+            batch->solve(mass,inv,dt,w+dw);
+            auto& road=Proving::lab;
+            for(int i=0;i<batch->count;++i){
+                auto& p=batch->rows[i];
+                const auto f=p.impulse()/dt;
+                if(!(f.Magnitude()<=8e8))throw std::runtime_error("joint force guard");
+                applyForce(p.r,f);
+                setTorque(getTorque()+p.reaction()/dt);
+                if(p.force){
+                    if(p.stop)*p.force+=f;
+                    else *p.force=f;
+                }
+                if(p.stop)*p.stop=p.j/dt;
+                if(p.spring){
+                    if(batch->road){
+                        auto& tyre=road.wheel[p.corner];
+                        tyre.rim=p.spin*p.radius;tyre.load=p.j/dt;
+                        p.spring->setWheelSpeed(-tyre.rim);
+                    }else p.spring->jointReadback(p.spin,p.j/dt,p.x/dt,p.y/dt,std::abs(p.b)/dt);
+                }else if(batch->road)road.structure+=p.j;
+                if(auto* a=StepImpulseAudit::current){
+                    a->springWorld+=toNonLocalFrame(f-p.previous);
+                    a->torqueWorld[p.spring?2:3]+=toNonLocalFrame((p.r^(f-p.previous))+p.reaction()/dt);
+                }
+            }
+            if(batch->road){
+                road.tyre-=batch->sliding;road.damping-=batch->loss;
+                road.residual=std::max(road.residual,batch->error);
+                road.iterations=std::max(road.iterations,batch->iterations);
+                road.exhausted+=batch->iterations==128;road.work+=batch->work;
+            }else if(impacts){
+                // Publish to 4F-A audit and split limiter only. Never apply twice.
+                impacts->angular=batch->angular;impacts->count=batch->count;
+                impacts->iterations=batch->iterations;impacts->work=batch->work;impacts->residual=batch->error;
+            }
+        }
+        const bool road=batch->road;
+        const double inertia=batch->roadInertia;
+        *batch={};batch->road=road;batch->roadInertia=inertia;
+    }else if (impacts && impacts->count) {
         setBodyFrame();
         const auto w=angularVelocity();
         const auto inv=inertiaMatrix().Inverse();

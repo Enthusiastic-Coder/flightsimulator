@@ -17,8 +17,28 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
     const V top=attach-axis*(r+.20);
     using Clock=std::chrono::steady_clock;
     auto begin=l.profile && wheel?Clock::now():Clock::time_point{};
-    const bool found=wheel?l.track.query(top,axis,hit,r-.19,r+rest+.08)
-                          :l.track.query(attach,axis,hit,-.45,.08,true);
+    const int corner=(mount.z>0?2:0)+(mount.x>0);
+    const auto& prior=l.wheel[corner];
+    double shortest=rest-stroke;
+    if(wheel && l.filtered){
+        // First placement must fit within the strut. Subsequently bound
+        // newly encountered surface height by prior reach and swept travel.
+        const auto displacement=body.getTotalBodyVelocityCG(mount-body.cg()).Magnitude()*h;
+        shortest=(prior.face>=0?prior.travel:(l.time>0?rest:rest-stroke))-displacement-.002;
+    }
+    int hull=0;
+    V sweep{};
+    if(l.swept && !wheel){
+        for(;hull<l.hullCount && l.hullId[hull]!=&s;++hull){}
+        if(hull==l.hullCount){
+            if(hull>=32)throw std::runtime_error("hull history capacity");
+            l.hullId[hull]=&s;l.hullFace[hull]=-1;++l.hullCount;
+        }
+        sweep=QVRotate(q,body.getTotalBodyVelocityCG(mount-body.cg()))*h;
+    }
+    const bool found=wheel?l.track.query(top,axis,hit,r-.19,r+rest+.08,false,l.filtered?r:0,shortest,prior.face,l.swept?(prior.face>=0?prior.travel:.20):-1)
+                          :l.track.query(attach,axis,hit,-.45,.08,true,0,-1e9,l.swept?l.hullFace[hull]:-1,l.swept?0:-1,sweep);
+    if(l.swept && !wheel)l.hullFace[hull]=hit.index;
     if(l.profile && wheel){
         l.queryNs+=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-begin).count();
         ++l.queries;
@@ -48,6 +68,22 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
         const V v=body.getTotalBodyVelocityCG(arm);
         const double vn=n*v;
         if(x>0 && arm*n<0){
+            if(auto* joint=JointLab::active; joint && joint->road){
+                auto& row=joint->add();
+                row.n=n;row.v=v;row.r=arm;row.depth=x;
+                row.k=wheel?s.aircraftSpringStiffness():9e5;
+                row.c=s.aircraftDamping()+(bottom>0?14000.:0.);
+                row.onset=stroke;row.bump=wheel?1.4e6/.05:0;
+                row.basis(QVRotate(MathSupport<double>::MakeQHeading(s.getSteeringAngle()),V(0,0,-1)));
+                if(wheel){
+                    row.inertia=joint->roadInertia;row.spin=-s.getWheelSpeed()/r;
+                    row.radius=r;row.mu=s.groundFrictionCoefficient();
+                    row.spring=&s;row.corner=corner;
+                    slip=std::hypot(v*row.t-r*(row.spin+body.angularVelocity()*row.side),v*row.side);
+                    l.stopJ+=row.energy(x)-.5*row.k*std::min(stroke,x)*std::min(stroke,x);
+                }else l.stopJ+=row.energy(x);
+                l.penetration=std::max(l.penetration,bottom);
+            }else{
             const double k=wheel?s.aircraftSpringStiffness():0.;
             const double elastic=k*x+bottom*(wheel?1.4e6:9e5);
             const double damp=s.aircraftDamping()+(bottom>0?14000.:0.);
@@ -90,6 +126,7 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
             }
             body.setBodyFrame();
             body.applyForce(arm,f);
+            }
         }
         s.getHeightData().setData(float(.15+distance-travel),CircularSurface::contactFrame(QVRotate(body.getGroundOrientation()*~q,hit.normal)));
     }else s.getHeightData().setData(5);

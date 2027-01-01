@@ -54,3 +54,7 @@ Sufficiently restrained analytical wheels hold at 15° with μ = tan 15°. The e
 ## Heathrow proving ground • 4F-L
 
 [Operating guide](../gameplay/VEHICLE_PROVING_GROUND.md). The frame, mass, CG, drive input, inertia and authored contact locations are shared. The optional response uses oriented wheel rays, a bounded diagnostic tyre reaction and eight diagnostic body probes. Keep ordinary braking and tyre calibration independent. Never fit real-world limits from the loop threshold.
+
+## Joint contact tests
+
+Proving mode 11 supports the original loop. Preserve the 10 m overlap and 48 m/s guard. See [4F-F](../physics/CONTACT_ARCHITECTURE.md).

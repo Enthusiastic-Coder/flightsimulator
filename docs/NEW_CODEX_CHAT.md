@@ -13,3 +13,7 @@ Read the physics and coordinate references, accepted baselines, regression proce
 ```text
 Resume FlightSimulator from AGENTS.md and docs/SESSION_HANDOVER.md. Check the current tree, SDK, roadmap, issues and accepted evidence. Read the relevant specialist pages and brief. Summarise the current decision and next work, preserve unrelated changes and wait for my scope before editing.
 ```
+
+## After integrated contact
+
+Use the current [handover](SESSION_HANDOVER.md) and managed preflight. Reproduce the pinned interval, brake and road controls. J, S and proving modes 8–11 are research only. Keep 4F-G independent from structural and Airbus work. Check the user's current scope before starting another stage.

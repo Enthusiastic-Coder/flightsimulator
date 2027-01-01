@@ -26,3 +26,7 @@ Four spin groups including outriggers. Retain quarter-lump disc estimates and ex
 ## 4F-E parking evidence
 
 Retain Stage 9. Rear body and tail reactions affect integrated parking. A separate 8 t wheel-only support calculation with prescribed load transfer follows ±1.2 m/s² deck acceleration. This does not validate live deck velocity, heave or support geometry. See [handover](../SESSION_HANDOVER.md).
+
+## Integrated stage regression
+
+The 60 Hz Stage7 Land050 row in the Stage 9 rerun peaks at 31031 N. Keep the structural paths and outrigger loads separate. Prescribed deck tests do not validate complete moving-deck landings.

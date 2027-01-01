@@ -37,3 +37,7 @@ Run foreground [Codex preflight](calibration/CODEX_STORAGE_WORKFLOW.md) for each
 ## 4F-D2 experimental decision
 
 Keep legacy defaults. Adopt the finite spin balance for isolated research. Use 1.6 kg m² as a provisional Audi component estimate with 1.1–2.3 sensitivity. Reject half spring mass as measured spin inertia. Carry 65/35 as a forward plane comparator only. B7 improves distance convergence but misses the banked path and cost gates. See [results](next-stage/STAGE_4F_D2_BRIEF.md).
+
+## 4F-F • Separate contact reactions
+
+Accept the frozen impulse identities in [contact architecture](physics/CONTACT_ARCHITECTURE.md). Preserve the general torque limiter. Route only experimental contact angular impulse separately. Reject production activation while angular transport, penetration, simultaneous support and energy closure remain unresolved.

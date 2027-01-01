@@ -48,3 +48,7 @@ Reject scalar height selection for the inverted road. Reject the 10 m overlap an
 ## 4F-D2 rejected for adoption
 
 G 58% rear lock, excessive front bias front lock, B4/B5 bank departure, B6 reverse spin and timestep sensitivity, B7 radial failure and CPU overhead. Do not infer a successful integrated landing from first touchdown. Do not use spring mass to tune the inverted loop.
+
+## 4F-F • No contact promotion
+
+J fails repeatability across leaf rates. S exchanges 36.16 for 18.53 g at 350 t 60 Hz with biased overlap growing from 209 to 250 mm and 9 to 14 strike windows. Reject face filtering alone, the unresolved coarse-road loss and the high-speed post-landing guard as production solutions.

@@ -131,3 +131,7 @@ Only the placed Audi uses the proving ribbon. Transform the body suspension axis
 ## 4F-D2 wheel reference
 
 On the experimental path u = v_long − Rω. Forward spin positive. I Δω = drive impulse − signed brake impulse − R Jx. Brake impulse is bounded by demand times interval and arrests spin at zero with residual holding capacity. B4/B5 distribute by remaining longitudinal capacity with a 40 ms filter. B6 is a fixed nominal comparison, B7 couples a static disk and finite brake. The old loop used half spring mass, equivalent to 595 kg rotating. Do not add this to body mass. See [results](../next-stage/STAGE_4F_D2_BRIEF.md).
+
+## Experimental joint normal
+
+See [4F-F](CONTACT_ARCHITECTURE.md) for end-depth and finite spin response. The rig uses 160 mm stop onset and 28 MN/m² quadratic coefficient. These are fixture assumptions. Aircraft use separate authored channels.

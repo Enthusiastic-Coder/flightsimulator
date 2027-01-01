@@ -8,3 +8,7 @@ Use SI for forces (N), moment about CG (N m), time (s), position (m), mass (kg),
 4. [Force sampling](FORCE_MEASUREMENT.md) defines feedback. [Energy](ENERGY_AND_MOMENTUM.md) tests work and response. Record raw, applied and measured separately.
 
 Keep three questions separate. Does an equation close numerically? Does it describe the intended simulator mechanism? Is that mechanism validated by external measurements? Repeatability answers only part of the first. Compare the same CG, tensor, actuator history, atmosphere and leaf dt before diagnosing controller gain. See [next investigation](../next-stage/STAGE_4F_A_BRIEF.md).
+
+## 4F-F experimental model
+
+Use the [contact architecture](CONTACT_ARCHITECTURE.md) for normal compliance, effective mass, spin coupling, torque routing and current restrictions.

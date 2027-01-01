@@ -17,3 +17,7 @@ Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) with 4F-A geometry, 
 ## Inputs from brake and inversion research
 
 Start independently of ABS. Reproduce 4F-D2 Focus and Failure before altering constraints. Use 4F-D2 Review and the original stored loop controls. Close the angular reaction of carrier, spin and brakes without adding wheel mass twice. Couple normal reactions, droop, compliance, damping and stop storage with multiple tyre and structural impulses. Track linear momentum, angular momentum, signed moving-deck work and penetration correction across leaf boundaries. Require continuous feature identity through overlapping ribbons. Inspect F2_100 around 0.033 and 0.10 s. Keep wrong faces, post-ramp guards, rollover and missing crash support visible. Include carrier foundation fixtures, A380 pod, A320 engine, SR22 pitch and Harrier underside/tail contacts. Distinguish scripted wheel constraints from whole-vehicle evidence. Preserve legacy production, passive controls and new opt-in comparisons.
+
+## Investigation outcome
+
+Keep the [joint solver](../physics/CONTACT_ARCHITECTURE.md) optional. Follow up with persistent manifolds, impact-time isolation, convergent complementarity, consistent wheel transport and a powered whole-body work ledger. Keep [4F-G](STAGE_4F_G_BRIEF.md) separate.

@@ -40,3 +40,7 @@ Simulated interruptions and real automatic upload passed. Physical removal and r
 ## 4F-D2 open defects
 
 Bank lock and reverse yaw, B6 parking drift, B7 cost and residual path loss, unclosed carrier angular reaction, unknown assembly inertia and missing signed work remain open. F2_100 changes face and gains about 279 kJ even after the inertia change. A ramp landing can precede structural intervention or termination. Use [4F-F boundaries](next-stage/STAGE_4F_F_BRIEF.md).
+
+## 4F-F • Open contact defects
+
+Iterations can exhaust even in quiet redundant support. An abrupt support height step can insert elastic energy. A380 strike timing and severity vary by leaf schedule. The swept face filter reduces wrong-road energy but leaves a large residual. The 48 m/s sequence trips a guard. Keep SR22 nose unloading and Harrier underside interactions as failures. See [contact architecture](physics/CONTACT_ARCHITECTURE.md).

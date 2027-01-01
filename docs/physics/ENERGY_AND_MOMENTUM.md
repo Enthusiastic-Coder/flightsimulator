@@ -54,3 +54,7 @@ The 30 m coast at 38 m/s loses about 11.0 kJ by exit at 60 Hz. Measured change m
 ## 4F-D2 energy scope
 
 Check ΔE = J·u + JᵀKJ/2 including spin and multiple patches, with separate brake heat. The frozen contact tests close. The rigid carrier still requires explicit angular reaction for spin changes. Do not infer whole-car conservation from isolated patch passivity. Retain F2_100's roughly 430 kJ discrepancy and the positive production coast control.
+
+## 4F-F impulse ledger
+
+Separate the mean-velocity impulse work against moving support from wheel heat and sliding. The frozen quadratic check passes while geometric switching and split integration can still gain or lose energy. See [contact architecture](CONTACT_ARCHITECTURE.md).
