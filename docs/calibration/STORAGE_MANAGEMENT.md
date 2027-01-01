@@ -1,10 +1,12 @@
 # Storage and evidence management
 
+See the [mandatory Codex preflight, offline operation and scheduler restoration guide](CODEX_STORAGE_WORKFLOW.md).
+
 ## Storage architecture
 
-Keep the repository, builds, simulator, SDK and original assets on C:. Use tools/Storage.cmd status and the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts.
+Keep the repository, builds, simulator, SDK and original assets on C:. Follow the mandatory preflight policy and use the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts.
 
-Python 3.12+ on Windows. The simulator never calls these tools. Use tools/Storage.cmd from the repo, or python -B tools/storage.py. Options precede the command. --mode AUTO, LOCAL or EXTERNAL overrides FLIGHTSIM_STORAGE_MODE then settings.json. LOCAL selects local new jobs. EXTERNAL fails closed. --offline or FLIGHTSIM_OFFLINE=1 simulates absence even for sync in that process. An independent task can still run unless paused.
+Python 3.12+ on Windows. The simulator never calls these tools. Use tools/Storage.cmd from the repo, or python -B tools/storage.py. Options precede the command. --mode AUTO, LOCAL or EXTERNAL overrides FLIGHTSIM_STORAGE_MODE then settings.json. LOCAL selects local new jobs. EXTERNAL fails closed. --offline or FLIGHTSIM_OFFLINE=1 simulates absence even for sync in that process. The scheduler is disabled. Separate explicit commands still honour their own settings.
 
 Optional C:\Project\FlightSimulatorStorage\settings.json example
 
@@ -17,6 +19,8 @@ Maintain the reserves above. Increase budgets only after sizing the disk. Estima
 Identity requires volume GUID 3014198c-0000-0000-0000-100000000000, serial 314757703, NTFS, TOSHIBA EXT and the existing FlightSimulator/calibration-results folder on a local mount. Drive letter may change between jobs. No registration or unknown drive initialisation. Do not use junctions. The local queue, logs, manifests, configuration and baseline-cache stay on C:. Both roots support calibration-results, scratch, benchmarks and handover. Historical reads also use retained build/calibration-results. Keep storage-migration independent.
 
 ## Everyday operation
+
+Run tools/Storage.cmd preflight at each engineering task start. Use preflight --dry-run for read-only work. No simulator dependency.
 
 ```powershell
 .\tools\Storage.cmd status
@@ -42,9 +46,9 @@ Use baselines for exact catalog entries. Use baseline ARCHIVE MEMBER --out NEW_P
 .\tools\CalibrationAutoSync.ps1 Status
 ```
 
-The reversible task FlightSimulator Calibration Sync followed by the user SID runs at login and every five minutes while signed in, including on battery. Use Preview for the absolute command, Enable to install, Disable to unregister. It runs the registering user's Python with -E -s -B "C:\Project\GIT\FlightSimulator\tools\storage.py" auto in C:\Project\GIT\FlightSimulator with an interactive limited token. Use a trusted checkout. Disable before switching to untrusted code or relocating Python. No service. Session start also dispatches pending work independently in AUTO. Pause persists across sessions and acts between jobs. Resume rechecks the queue. Manual sync is explicit even while paused. Benchmarks reserve the sync lock during admission and block new transfers while RUNNING. Wait for an existing transfer before timing. Only one transfer worker can hold the OS lock.
+The per-user Windows task is disabled in place. Preflight uses the existing verified transfer path in the foreground. Pause persists and applies between jobs. Resume clears it without launching a worker. Manual sync is explicit even while paused. Active benchmarks exclude sync. One OS lock serialises transfers. See the [synchronisation guide](CODEX_STORAGE_WORKFLOW.md#manual-commands-and-recovery).
 
-Atomic pending-sync JSON is the job ledger. VERIFIED records remain for audit and leave pending totals. Logs for automatic attempts with work are under logs, receipts under manifests. Inspect Task Scheduler for launcher failures. Use sync --job ID or verify --job ID for one. Verification requires a completed receipt. Use status for unfinished runs. Direct external outputs are verified in place and have no automatic C: replica.
+Atomic pending-sync JSON is the job ledger. VERIFIED records remain for audit and leave pending totals. Legacy auto logs remain under logs. Preflight reports JSON in the foreground. Verification receipts remain under manifests. Use sync --job ID or verify --job ID for one. Verification requires a completed receipt. Use status for unfinished runs. Direct external outputs are verified in place and have no automatic C: replica.
 
 ## Recovery
 

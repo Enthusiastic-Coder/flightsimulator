@@ -35,7 +35,7 @@ The coarse 10 m crossing can engage a later layer and trigger the penetration gu
 
 ## Hybrid workspace
 
-Simulated interruptions and real automatic upload passed. Physical removal and restart during writes remain unverified. Uncached 4F-L media and complete releases still require Toshiba. A future 4F-D2 baseline must be pinned before dependent 4F-F comparisons. Check [recovery](calibration/STORAGE_MANAGEMENT.md) for interrupted jobs.
+Simulated interruptions and real automatic upload passed. Physical removal and restart during writes remain unverified. Uncached 4F-L media and complete releases still require Toshiba. Eleven compact 4F-D2 references are pinned. Recheck before dependent comparisons. Check [recovery](calibration/STORAGE_MANAGEMENT.md) for interrupted jobs.
 
 ## 4F-D2 open defects
 

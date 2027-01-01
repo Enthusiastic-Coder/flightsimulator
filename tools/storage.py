@@ -79,11 +79,12 @@ def total(job):
 
 
 class Queue:
-    def __init__(self, store):
+    def __init__(self, store, *, readonly=False):
         self.store = store
-        store.init()
+        if not readonly:
+            store.init()
         self.home = store.home
-        self.index = self.home / 'pending-sync'
+        self.index = safe(self.home / 'pending-sync')
         self.pause = safe(self.home / 'paused')
 
     def record(self, key):
@@ -249,7 +250,7 @@ class Queue:
 
     def sync(self, dry=False, verify=False, auto=False, key=None):
         result = dict(bytes=0, jobs={}, errors={})
-        with lock(self.home, 'sync'):
+        with lock(self.home, 'sync', readonly=dry):
             jobs = self.jobs()
             if any(j['category']=='benchmarks' and j['state']=='RUNNING' for j in jobs):
                 raise BlockingIOError('Benchmark active')
@@ -278,6 +279,64 @@ class Queue:
                     if not dry:
                         self.save(job, 'CONFLICT' if isinstance(exc, Conflict) else 'FAILED', repr(exc))
         return result
+
+    def preflight(self, dry=False):
+        """Foreground only. The normal sync lock arbitrates competing calls."""
+        s = self.store
+        warnings = []
+        code = 0
+        before = self.jobs()
+        ready = [j['id'] for j in before if j['location'] == 'LOCAL'
+                 and j['state'] in PENDING and j['state'] != 'CONFLICT']
+        result = dict(dryRun=dry, eligible=ready, jobs={}, bytes=0, errors={}, busy=False)
+        try:
+            root = s.choose(reservations=self.reservations(), preview=dry)
+        except OSError as exc:
+            warnings.append(str(exc))
+            root, code = None, 2
+        try:
+            if ready and root and root != self.home and not self.pause.exists():
+                result.update(self.sync(dry=dry, auto=True))
+                if result['errors']:
+                    code = 1
+                if not dry and not s.external():
+                    warnings.append('Drive disconnected. Inspect remaining work.')
+                    code = 1
+            else:
+                # Also report active transfers when the queue looked empty.
+                with lock(self.home, 'sync', readonly=True):
+                    pass
+        except BlockingIOError as exc:
+            result['busy'] = True
+            warnings.append(str(exc))
+            code = code or 1
+        if result['errors'] or code == 1:
+            try:
+                root = s.choose(reservations=self.reservations(), preview=dry)
+            except OSError as exc:
+                root = None
+                warnings.append(str(exc))
+                code = 2
+        info = self.status(cache_only=True)
+        if info['identity'] and root == self.home and s.mode == 'AUTO':
+            warnings.append('External capacity or write check failed. Using local workspace.')
+            if ready:
+                code = code or 1
+        if info['localFree'] < s.cfg['preferredGiB'] * 1024**3:
+            warnings.append('Below preferred local free space')
+        if info['available'] < info['required']:
+            warnings.append('Cache incomplete. Check required baselines before comparison.')
+        if info['paused'] and ready:
+            warnings.append('Automatic transfer paused')
+        if any(state == 'CONFLICT' for state, _ in info['attention'].values()):
+            warnings.append('Evidence conflict requires manual review')
+            code = code or 1
+        if not dry and s.mode != 'LOCAL' and root and root != self.home and info['pending'] and not info['paused']:
+            warnings.append('Pending work remains. Inspect job states before retry.')
+            code = code or 1
+        info.update(result, root=str(root) if root else None, warnings=warnings,
+                    baselineScope='cache', exitCode=code)
+        return info, code
 
     def cleanup(self, key, apply=False):
         # Only explicit disposable copies inside a run, also present in its local Full ZIP.
@@ -311,7 +370,7 @@ class Queue:
                     self.save(job, 'VERIFIED')
             return dict(verified=True, apply=apply, files=eligible, bytes=sum(eligible.values()))
 
-    def status(self):
+    def status(self, *, cache_only=False):
         s = self.store
         ext, jobs = s.external(), self.jobs()
         pending = [j for j in jobs if j['state'] in PENDING and j['location']=='LOCAL']
@@ -322,7 +381,7 @@ class Queue:
                     lastSync=max((j['verified'] for j in jobs if j.get('verified') and
                                   j['location']=='LOCAL'), default=None),
                     attention={j['id']:[j['state'],j['error']] for j in jobs if j['state']!='VERIFIED'},
-                    available=sum(r['status']=='OK' for r in references(s)), required=len(catalog()),
+                    available=sum(r['status']=='OK' for r in references(s, cache_only=cache_only)), required=len(catalog()),
                     recoverableUpperBound=sum(m['size'] for j in jobs if j['state']=='VERIFIED'
                         and j['location']=='LOCAL' for n,m in j['files'].items() if
                         n.startswith(j['id']+'/disposable/') and n.endswith('.tmp')
@@ -351,19 +410,12 @@ def run_child(q, job, command):
     return q.finish(job['id'])
 
 
-def trigger(q):
-    if (q.store.mode != 'LOCAL' and not q.store.offline and not q.pause.exists()
-            and any(j['state'] in ('READY','FAILED','SYNCING') for j in q.jobs())):
-        subprocess.Popen([sys.executable, '-E', '-s', '-B', str(Path(__file__).resolve()), 'auto'],
-                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-
-
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode', choices=['AUTO','LOCAL','EXTERNAL'])
     p.add_argument('--offline', action='store_true')
     sub = p.add_subparsers(dest='cmd', required=True)
+    sub.add_parser('preflight').add_argument('--dry-run', action='store_true')
     for name in ('status','auto','pause','resume','prepare','baselines'):
         sub.add_parser(name)
     for name in ('start','run'):
@@ -393,15 +445,15 @@ def main(argv):
     if bool(command) != (cmd=='run'):
         p.error('Use run STAGE [options] -- producer arguments')
     s = Store(args.mode, args.offline)
-    q = Queue(s)
+    q = Queue(s, readonly=cmd == 'status' or getattr(args, 'dry_run', False))
     status = 0
-    if cmd == 'status':
+    if cmd == 'preflight':
+        result, status = q.preflight(args.dry_run)
+    elif cmd == 'status':
         result = q.status()
     elif cmd in ('start','run'):
         estimates = {k.removesuffix('_mib'):v*MIB for k,v in vars(args).items() if k.endswith('_mib')}
         job = q.start(args.stage, args.category, estimates)
-        if args.category != 'benchmarks':
-            trigger(q)
         if cmd == 'run':
             print(json.dumps(job), flush=True)
             job = run_child(q, job, command)
@@ -418,7 +470,6 @@ def main(argv):
             atomic(q.pause, b'paused')
         else:
             q.pause.unlink(missing_ok=True)
-            trigger(q)
         result = dict(paused=q.pause.exists())
     elif cmd in ('sync','verify','auto'):
         auto = cmd == 'auto'

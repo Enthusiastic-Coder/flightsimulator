@@ -48,8 +48,12 @@ def atomic(path, data, *, replace=True):
 
 
 @contextmanager
-def lock(home, key):
-    with safe(home / (key + '.lock')).open('a+b') as f:
+def lock(home, key, *, readonly=False):
+    path = safe(home / (key + '.lock'))
+    if readonly and not path.exists():
+        yield
+        return
+    with path.open('rb' if readonly else 'a+b') as f:
         f.seek(0)
         try:
             if os.name == 'nt':
@@ -133,7 +137,7 @@ def catalog():
     return json.loads(CATALOG.read_text())
 
 
-def references(store, prepare=False, selected=None, history=LOCAL):
+def references(store, prepare=False, selected=None, history=LOCAL, *, cache_only=False):
     """Resolve exact pinned members. Explicit overrides fail closed on mismatch."""
     cache = store.home / 'baseline-cache'
     override = os.getenv('FLIGHTSIM_BASELINE') or store.cfg['baseline'] or os.getenv('FLIGHTSIM_CALIBRATION_ROOT')
@@ -146,9 +150,11 @@ def references(store, prepare=False, selected=None, history=LOCAL):
         path = None
         try:
             def locate():
-                if override:
+                if override and not cache_only:
                     yield 'explicit', Path(override)
                 yield 'cache', cache
+                if cache_only:
+                    return
                 yield 'local', history
                 if store.mode != 'LOCAL' and (ext := store.external()):
                     yield 'external', ext / 'calibration-results'

@@ -2,6 +2,14 @@
 
 This Windows C++17, Qt 6, CMake and OpenGL project simulates A320, A380, Cirrus SR22, Harrier and Audi A8 vehicles. Treat its measurements as desktop simulation evidence. Never claim operational certification.
 
+## Mandatory FlightSimulator Engineering Storage Preflight
+
+Before **each** new engineering task, in fresh and ongoing Codex conversations, run `.\tools\Storage.cmd preflight` from this repository on the Windows host. This includes implementation, compilation, calibration, benchmarking, tests, evidence generation and substantial investigation. For read-only, no-write or deliberately offline work use `.\tools\Storage.cmd preflight --dry-run` instead, adding `--offline` before preflight when deliberately disconnected. If a sandbox hides drives, check host visibility before concluding the Toshiba is absent. Never bypass an explicit restriction.
+
+Report the selected root, verified transfers, pending jobs and warnings concisely at the outset. Routine verified one-way synchronisation of eligible completed FlightSimulator jobs to the already authorised recognised Toshiba needs no additional user confirmation. Wait for the result. Preserve originals, conflicts and incomplete evidence. Never include unrelated files or delete after sync. Respect pause and explicit policy. On absence use local AUTO storage and continue within capacity and baseline limits. After errors report the affected jobs, preserve recovery information and continue independent safe work where possible.
+
+Finish managed jobs only after closing and verifying evidence. Report local pending count and bytes. The Windows task is deliberately disabled. Never enable or install it without explicit user instruction. No background polling. See [workflow](docs/calibration/CODEX_STORAGE_WORKFLOW.md).
+
 ## Start here
 
 1. Read [current handover](docs/SESSION_HANDOVER.md), [context](docs/PROJECT_CONTEXT.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), [issues](docs/KNOWN_ISSUES.md) and [decisions](docs/ENGINEERING_DECISIONS.md). Follow the user's actual scope. A roadmap entry does not authorise implementation.
@@ -13,7 +21,7 @@ This Windows C++17, Qt 6, CMake and OpenGL project simulates A320, A380, Cirrus 
 
 Read [storage guidance](docs/calibration/STORAGE_MANAGEMENT.md).
 
-Keep the repository, builds, simulator, SDK and original assets on C:. Use tools/Storage.cmd status and the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts.
+Keep the repository, builds, simulator, SDK and original assets on C:. Follow the mandatory preflight policy and use the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts.
 
 ## Preserve ownership
 

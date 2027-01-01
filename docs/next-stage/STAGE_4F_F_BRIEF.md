@@ -10,7 +10,9 @@ Repeat 300, 350, 400 and 500 t cases with the correct launch speeds, including 1
 
 ## Offline inputs
 
-Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) with 4F-A geometry, impulse, order and timestep controls, 4F-D wheel and braking failures, 4F-E tipping and Harrier evidence, ground, mass, airborne and native controls in the [catalog](../../tools/offline_baselines.json). Retain 4F-D2 results locally when available and pin them before 4F-F. Stage large sweeps sequentially. Flag absent releases individually.
+Run tools/Storage.cmd preflight before authorised engineering work. Follow the [offline guide](../calibration/CODEX_STORAGE_WORKFLOW.md) for previews and reporting.
+
+Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) with 4F-A geometry, impulse, order and timestep controls, 4F-D wheel and braking failures, 4F-E tipping and Harrier evidence, ground, mass, airborne and native controls in the [catalog](../../tools/offline_baselines.json). Recheck the eleven pinned 4F-D2 controls before 4F-F. Stage large sweeps sequentially. Flag absent releases individually.
 
 ## Inputs from brake and inversion research
 

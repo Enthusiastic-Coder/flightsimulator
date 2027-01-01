@@ -174,7 +174,7 @@ FlightSimulator.ProvingGround (--stunt-test) exercises default isolation, strip 
 
 ## Storage infrastructure
 
-Run python -B tests/test_calibration_storage.py twice (38 synthetic tests, disposable fixtures, Python 3.12). Separate live checks cover user task installation, scheduled probe, actual offline simulator, matching circular controls and verified Toshiba sync. See [operations](STORAGE_MANAGEMENT.md).
+Run python -B tests/test_calibration_storage.py twice (54 synthetic tests, disposable fixtures, Python 3.12). Run tests/CheckStorageScheduler.ps1 with -Simulator build/perf-relwithdebinfo/FlightSimulator.exe on the configured host to verify disabled state across commands and offline startup. Use a fresh synthetic job for physical transfer verification. See [operations](STORAGE_MANAGEMENT.md).
 
 ## 4F-D2 laboratory
 

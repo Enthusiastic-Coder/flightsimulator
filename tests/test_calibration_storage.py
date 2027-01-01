@@ -272,7 +272,8 @@ class Storage(unittest.TestCase):
             storage.main(['auto'])
             self.assertEqual(self.state(),'READY')
             storage.main(['resume'])
-            launch.assert_called_once()
+            launch.assert_not_called()
+            self.assertEqual(self.state(),'READY')
             storage.main(['auto'])
             self.assertEqual(self.state(),'VERIFIED')
 
@@ -316,6 +317,140 @@ class Storage(unittest.TestCase):
     def test_reservations(self):
         self.q.start('Big','handover',{'size':30*roots.GIB})
         self.assertRaises(OSError,self.q.start,'Next','handover',{'size':21*roots.GIB})
+
+
+    def flight(self, dry=False, code=0):
+        with patch.object(storage, 'catalog', return_value=[]), patch.object(storage, 'references', return_value=[]):
+            result, actual = self.q.preflight(dry)
+        self.assertEqual(actual, code, result)
+        return result
+
+    def test_preflight_absent(self):
+        self.ready()
+        self.connected = False
+        result = self.flight()
+        self.assertEqual(result['root'],str(self.local))
+        self.assertEqual(result['pending'],[self.key])
+
+    def test_preflight_unknown(self):
+        self.s.detect = lambda: self.drive(('other',0,'NTFS','TOSHIBA EXT'))
+        # discover is called more than once
+        unknown = self.s.detect()
+        self.s.detect = lambda: unknown
+        self.assertEqual(self.flight()['root'],str(self.local))
+
+    def test_preflight_remount(self):
+        self.ready()
+        moved = self.drive(roots.IDENTITY)
+        self.s.detect = lambda:moved
+        self.assertEqual(self.flight()['root'],str(moved))
+        self.assertTrue((moved/self.dst.relative_to(self.ext)).is_file())
+
+    def test_preflight_empty_history(self):
+        self.connected = True
+        with patch.object(storage,'measure',side_effect=AssertionError):
+            self.assertEqual(self.flight()['bytes'],0)
+
+    def test_preflight_multi(self):
+        ids = [self.ready('First'), self.ready('Other')]
+        self.assertEqual(set(self.flight()['jobs']),set(ids))
+        self.assertTrue(self.full.exists())
+        self.assertEqual(self.flight()['jobs'],{})
+
+    def test_preflight_unsealed(self):
+        self.start('Aborted')
+        self.q.finish(self.key,'failed')
+        self.start('Active')
+        self.connected = True
+        r = self.flight()
+        self.assertEqual({v[0] for v in r['attention'].values()},{'INCOMPLETE','RUNNING'})
+        self.assertFalse(r['jobs'])
+
+    def test_preflight_recover(self):
+        self.ready()
+        def disconnect(*args):
+            self.connected = False
+            raise OSError('test disconnect')
+        with patch.object(self.q,'copy',side_effect=disconnect):
+            self.assertEqual(self.flight(code=1)['root'],str(self.local))
+        self.assertEqual(self.state(),'FAILED')
+        self.connected = True
+        self.assertGreater(self.flight()['bytes'],0)
+        self.assertEqual(self.state(),'VERIFIED')
+        self.assertTrue(self.src.exists())
+
+    def test_preflight_preserve_conflict(self):
+        self.ready()
+        self.dst.parent.mkdir(parents=True)
+        self.dst.write_bytes(b'hold')
+        self.assertTrue(self.flight(code=1)['errors'])
+        self.assertEqual(self.flight(code=1)['eligible'],[])
+        self.assertEqual(self.dst.read_bytes(),b'hold')
+        self.assertEqual(self.src.read_bytes(),b'original')
+
+    def test_preflight_corrupt(self):
+        self.ready()
+        self.full.write_bytes(b'broken')
+        self.assertTrue(self.flight(code=1)['errors'])
+        self.assertTrue(self.full.exists())
+        self.assertFalse(self.dst.exists())
+
+    def test_preflight_forced(self):
+        self.ready()
+        self.s.mode='LOCAL'
+        self.assertEqual(self.flight()['root'],str(self.local))
+        self.s.mode='EXTERNAL'
+        self.connected=False
+        self.assertIsNone(self.flight(code=2)['root'])
+        self.connected=True
+        self.assertGreater(self.flight()['bytes'],0)
+
+    def test_preflight_capacity(self):
+        self.ready()
+        self.space[self.ext]=10*roots.GIB
+        self.assertEqual(self.flight(code=1)['root'],str(self.local))
+        self.assertEqual(self.state(),'READY')
+        self.space[self.local]=10*roots.GIB
+        self.assertIsNone(self.flight(code=2)['root'])
+
+    def test_preflight_concurrent(self):
+        self.ready()
+        with lock(self.local,'sync'):
+            self.assertTrue(self.flight(code=1)['busy'])
+            self.assertTrue(self.flight(True,1)['busy'])
+        self.assertEqual(self.state(),'READY')
+
+    def test_preflight_preview(self):
+        self.ready()
+        def inventory():
+            return {p:p.stat().st_mtime_ns for p in self.base.rglob('*')}
+        before=inventory()
+        with patch.object(self.s,'probe',side_effect=AssertionError):
+            self.assertGreater(self.flight(True)['bytes'],0)
+        self.assertEqual(before,inventory())
+        self.assertEqual(self.state(),'READY')
+
+    def test_preflight_exit(self):
+        with patch.object(storage,'Store',return_value=self.s),patch('builtins.print'):
+            self.assertEqual(storage.main(['preflight','--dry-run']),0)
+            self.s.mode='EXTERNAL'
+            self.assertEqual(storage.main(['preflight']),2)
+            self.s.mode='AUTO'
+            self.ready()
+            self.full.write_bytes(b'bad')
+            self.assertEqual(storage.main(['preflight']),1)
+
+    def test_preflight_cache_scope(self):
+        with patch.object(storage,'references',return_value=[]) as refs:
+            self.q.preflight(True)
+            refs.assert_called_once_with(self.s,cache_only=True)
+
+    def test_no_start_worker(self):
+        self.ready()
+        with patch.object(storage,'Store',return_value=self.s),patch.object(subprocess,'Popen') as launch,patch('builtins.print'):
+            storage.main(['start','Active','--telemetry-mib','1'])
+            launch.assert_not_called()
+        self.assertEqual(self.state(),'READY')
 
 
 if __name__=='__main__':

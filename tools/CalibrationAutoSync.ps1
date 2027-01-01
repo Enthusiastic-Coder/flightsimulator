@@ -19,12 +19,15 @@ if ($existing) {
     if ($spec.RegistrationInfo.Description -ne $description -or $spec.Actions.Count -ne 1 -or
         $spec.Actions.Item(1).Arguments -ne $arguments -or $spec.Actions.Item(1).Path -ne $python -or
         $spec.Actions.Item(1).WorkingDirectory -ne $work) { throw 'Unexpected task definition. Inspect in Task Scheduler.' }
-    if ($Action -eq 'Disable') {
-        $root.DeleteTask($name,0)
-        Write-Output 'Disabled'
-        return
+    if ($Action -in 'Enable','Disable') {
+        if ($Action -eq 'Disable' -and $existing.State -in 2,4) {
+            throw 'Transfer queued or running. Wait for completion before disabling.'
+        }
+        $existing.Enabled = ($Action -eq 'Enable')
+        $existing = $root.GetTask($name)
+        if ($existing.Enabled -ne ($Action -eq 'Enable')) { throw 'Unexpected scheduler state' }
     }
-    $existing | Select-Object Name,Enabled,NextRunTime,LastRunTime,LastTaskResult
+    $existing | Select-Object Name,Path,Enabled,State,NextRunTime,LastRunTime,LastTaskResult
     return
 }
 if ($Action -ne 'Enable') { Write-Output 'Not installed'; return }

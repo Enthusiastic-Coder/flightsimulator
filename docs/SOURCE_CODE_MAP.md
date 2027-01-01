@@ -287,7 +287,7 @@ StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns
 
 ## Engineering storage
 
-[Resolver](../tools/calibration_root.py) owns identity, categories and capacity. [Storage CLI](../tools/storage.py) owns job lifecycles and transfers. [Integrity helpers](../tools/storage_files.py) handle receipts, archives and reference selection. [User task](../tools/CalibrationAutoSync.ps1) invokes the CLI outside the simulator. [Fault tests](../tests/test_calibration_storage.py) isolate fake volumes. Pass fresh absolute job paths to existing fixture entry points, including tests/RuntimeStunt.inl.
+[Resolver](../tools/calibration_root.py) owns identity, categories and capacity. [Storage CLI](../tools/storage.py) owns job lifecycles and transfers. [Integrity helpers](../tools/storage_files.py) handle receipts, archives and reference selection. [Scheduler control](../tools/CalibrationAutoSync.ps1) retains the disabled registration. Foreground preflight in storage.py handles transfers. [Fault tests](../tests/test_calibration_storage.py) isolate fake volumes. Pass fresh absolute job paths to existing fixture entry points, including tests/RuntimeStunt.inl.
 
 ## 4F-D2 opt-in research
 

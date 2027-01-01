@@ -32,7 +32,7 @@ Preserve the authored RingRoad instead of fitting an ideal circle to its samples
 
 ## Offline calibration • 2027-01-01
 
-Adopt [one-way verified replication](calibration/STORAGE_MANAGEMENT.md) for completed managed local jobs. Keep independent originals and a bounded revision-keyed comparison cache. A persistent job ledger allows retries without junctions, application hooks or a full historical mirror. Direct external jobs still require separate backups.
+Run foreground [Codex preflight](calibration/CODEX_STORAGE_WORKFLOW.md) for each engineering task. Leave Windows scheduling disabled to avoid recurring polling. Adopt [one-way verified replication](calibration/STORAGE_MANAGEMENT.md) for completed managed local jobs. Keep independent originals and a bounded revision-keyed comparison cache. A persistent job ledger allows retries without junctions, application hooks or a full historical mirror. Direct external jobs still require separate backups.
 
 ## 4F-D2 experimental decision
 

@@ -64,6 +64,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 - [CALIBRATION HISTORY](calibration/CALIBRATION_HISTORY.md)
 - [REGRESSION PROCEDURES](calibration/REGRESSION_PROCEDURES.md)
 - [REJECTED CANDIDATES](calibration/REJECTED_CANDIDATES.md)
+- [Codex preflight and offline workflow](calibration/CODEX_STORAGE_WORKFLOW.md)
 - [Hybrid storage, offline baselines and recovery](calibration/STORAGE_MANAGEMENT.md) · [Windows commands](../tools/Storage.cmd)
 - [TEST INVENTORY](calibration/TEST_INVENTORY.md)
 

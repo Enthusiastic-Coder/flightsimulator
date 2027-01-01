@@ -1,5 +1,7 @@
 # Windows x64 build and reproduction
 
+For Codex build or test work first follow [storage preflight](calibration/CODEX_STORAGE_WORKFLOW.md).
+
 Use an x64 Visual Studio Developer PowerShell. Installed VS 18 Community has Common7\Tools\VsDevCmd.bat for a developer command prompt. The handover cache records MSVC 14.52.37025 x64, C++17, Qt 6.11.3 msvc2022_64, Ninja and RelWithDebInfo. Check local CMakeCache.txt rather than assuming another kit is compatible. Preserve the baseline executable and deployed assets before rebuilding. Run from the repository root.
 
 For an ordinary disconnected build, skip evidence setup and the log pipelines. Build on C: with `cmake --build build/perf-relwithdebinfo --parallel 4` in the configured developer shell. Start the executable with its deployment directory as the working directory. Only the following logged calibration workflow needs the evidence root.

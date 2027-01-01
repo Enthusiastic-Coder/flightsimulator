@@ -133,14 +133,16 @@ class Store:
             raise OSError('Toshiba reserve')
         return remaining < self.cfg['preferredGiB'] * GIB
 
-    def choose(self, peak=0, reservations=None):
-        self.init()
+    def choose(self, peak=0, reservations=None, *, preview=False):
+        if not preview:
+            self.init()
         reservations = reservations or {}
         if self.mode != 'LOCAL':
             try:
                 ext = self.require()
                 self.guard(ext, peak + reservations.get('EXTERNAL', 0))
-                self.probe(ext)
+                if not preview:
+                    self.probe(ext)
                 return ext
             except OSError:
                 if self.mode == 'EXTERNAL':
