@@ -28,3 +28,7 @@ Reproduce corrected single activation, both travel directions, perturbations, sp
 ## After the proving ground investigation
 
 4F-L precedes this work. Start with the facility disabled. Preserve all 4F-D2 historical targets. Keep 4F-L contact, initial wheel speeds and ramp fixtures out of the ordinary brake-distribution validation.
+
+## Offline inputs
+
+Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) and the [pinned catalog](../../tools/offline_baselines.json). Compare 4F-D BiasStudy, YawStability, BrakeTorque and saved Audi hashes, 4F-B geometry and braking, 4F-C energy and 4F-E bank margins. Use cached 4F-L loop controls, local Full releases through 4F-E for raw detail. Whole 4F-L and uncached footage require the Toshiba. Scope future runs to the available budget and report missing comparisons.

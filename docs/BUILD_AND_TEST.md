@@ -14,11 +14,10 @@ $env:Path = "C:\Qt\Tools\CMake_64\bin;C:\Qt\Tools\Ninja;$qt\bin;$env:Path"
 Get-Command cl,cmake,ninja,ctest
 $build = Join-Path $PWD 'build\perf-relwithdebinfo'
 $exe = Join-Path $build 'FlightSimulator.exe'
-# Verify the drive and reserves per docs/calibration/STORAGE_MANAGEMENT.md first.
-$evidence = python tools/calibration_root.py --output
-if ($LASTEXITCODE) { throw 'Defer calibration. Ordinary builds and startup do not need an evidence root.' }
-$fresh = Join-Path $evidence ('Scratch_' + (Get-Date -Format yyyyMMdd_HHmmss_fff))
-New-Item -ItemType Directory -Path $fresh -ErrorAction Stop
+# Example log budget. Size extra calibration cases separately.
+$job = .\tools\Storage.cmd start BuildCheck --telemetry-mib 64 --scratch-mib 64 | ConvertFrom-Json
+if ($LASTEXITCODE) { throw 'Inspect storage status' }
+$fresh = $job.output
 if (Test-Path $exe) { Get-FileHash $exe -Algorithm SHA256 }
 cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_PREFIX_PATH=$qt"
 if ($LASTEXITCODE) { throw 'Configure failed' }
@@ -28,6 +27,8 @@ Get-FileHash $exe -Algorithm SHA256
 ctest --test-dir $build -N
 ctest --test-dir $build --output-on-failure 2>&1 | Tee-Object "$fresh\CTest.log"
 if ($LASTEXITCODE) { throw 'Inspect CTest.log' }
+.\tools\Storage.cmd finish $job.id
+if ($LASTEXITCODE) { throw 'Inspect evidence' }
 Start-Process -FilePath $exe -WorkingDirectory $build -Wait
 ```
 
@@ -37,7 +38,7 @@ CMake requires SDK headers, checked-out OpenAL and Assimp x64 dependencies, GLM 
 
 ## Focused examples
 
-Use a fresh absolute destination per invocation. GUI fixtures require an interactive Windows desktop. Inspect the [inventory](calibration/TEST_INVENTORY.md). Use [4F-A](next-stage/STAGE_4F_A_BRIEF.md) for the structural control sequence.
+For the separate examples below start a new sized job and assign $fresh to its output. Never reuse the sealed build job. Check capacity between steps, use a dedicated benchmarks job for timing and finish after closing all outputs. Use fail on aborted jobs. See [storage](calibration/STORAGE_MANAGEMENT.md). Use a fresh absolute destination per invocation. GUI fixtures require an interactive Windows desktop. Inspect the [inventory](calibration/TEST_INVENTORY.md). Use [4F-A](next-stage/STAGE_4F_A_BRIEF.md) for the structural control sequence.
 
 ```powershell
 & $exe --structural-contact-test

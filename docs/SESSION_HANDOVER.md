@@ -1,10 +1,16 @@
 # FlightSimulator • current engineering handover
 
+## Hybrid storage • 2027-01-01
+
+Keep the repository, builds, simulator, SDK and original assets on C:. Use tools/Storage.cmd status and the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts. See [operations](calibration/STORAGE_MANAGEMENT.md).
+
+The logged-in user task is enabled on this laptop. Offline AUTO demo HybridStorageDemo_20270101_105839_547 reproduced 780 Original and Loop rows twice, 30 CTests and the EGLL/LXGB, F11, native replay and launch checks passed. 178 files verified on Toshiba, repeat zero bytes. Separate scheduled probe passed. 38 storage tests passed twice. The executable remains 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c. Absence was simulated. Report under C:\Project\FlightSimulatorStorage\handover\HybridStorage_20270101_110810_326. All 91 pinned references cached here. Entire 4F-L releases still need Toshiba. 4F-D2 awaits explicit scope. No physics change.
+
 ## Historical storage migration • 2027-01-01
 
 The owner stopped the long bulk transfer and accepted split storage before 4F-D2. All 279 historical ZIPs remain on C: and have verified D: replicas. The [archive index](calibration/ARCHIVE_INDEX.csv) points to the Toshiba copies. Of 142,185 source files, 3,342 have direct copies and 49,891 more have exact-path members in those ZIPs. Removed 35,758 duplicate CSV/BIN extracts (93,900,694,000 bytes) only after both copies passed verification. 88,952 original paths are local-only. Within that set, 10,317 files (23,629,355,790 bytes) lack any verified external content match. Do not remove them. The D: tree is incomplete. Restore via the kit or read retained C: originals. Do not restart bulk migration without a new request. All 30 CTests, isolated normal launch, unavailable-root launch and EGLL/LXGB smoke tests passed. Physical disconnection was not tested.
 
-Use [calibration storage](calibration/STORAGE_MANAGEMENT.md) and `python tools/calibration_root.py --output` for new calibration runs. The default external root is D:\FlightSimulator\calibration-results. Check TOSHIBA EXT, NTFS, serial 314757703, drive health, projected output and the 20 GiB D: / 3 GiB C: reserves. Without that drive, keep ordinary builds and simulation on C: and defer large output. Historical C: paths identify the original runs. Check the archive index and migration manifest before assuming an extracted path still exists. Keep independent copies on separate volumes. Migration evidence lives under D:\FlightSimulator\storage-migration\20270101_092440_059. Keep the local restore kit at build\storage-migration\20270101_092440_059. The SDK gitlink and simulator stay on C:. Stage 4F-D2 has not started.
+Keep the migration records under D:\FlightSimulator\storage-migration\20270101_092440_059. Check historical paths against the restore manifest.
 
 ## Stage 4F-L • 2027-01-01
 
@@ -12,9 +18,9 @@ Base 0b0ae4eae0743dfdebb54b224c91f44eb3e5a806, SDK 5ba6beab8067435905efbfacc5d00
 
 Evidence in D:\FlightSimulator\calibration-results\VehicleLoopStage4FL_20270101_084147_425 with sibling Full and Review ZIPs. Read EngineeringReport.md, KnownLimitations.md and ArchiveVerification.json. Preserve failed and guarded runs.
 
-### External storage
+### Storage
 
-Keep the repository, builds, ordinary simulator and original assets on C:. For large calibration work verify D: is the TOSHIBA EXT USB volume, NTFS, writable and has sufficient space. Maintain at least 20 GB free on D: and 3 GB on C: throughout. Use D:\FlightSimulator\calibration-results for new timestamped results, telemetry, videos and ZIPs, D:\FlightSimulator\scratch for temporary calculations, D:\FlightSimulator\benchmarks for performance data and D:\FlightSimulator\handover for handover archives. Run large batches sequentially and verify compressed output before removing any new temporary copies. If the volume is unavailable, defer large writes. Ordinary execution must work without D:. Preserve unrelated contents and historical evidence on both drives. See the migration note above before using historical extracted paths.
+Follow the current hybrid procedure above.
 
 ## Stage 4F-E static support • 2026-12-31
 

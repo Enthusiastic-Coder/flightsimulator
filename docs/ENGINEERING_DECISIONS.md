@@ -29,3 +29,7 @@ Keep the established tyre paths, structure, torque limiter and controls. In cali
 ## 4F-L • oriented road contact
 
 Preserve the authored RingRoad instead of fitting an ideal circle to its samples. Use identical planar strips for display and gated 3D contact. Query from each Audi suspension along its own axis. Allow detachment. The new jump, 30 m controls and unilateral penalty response remain diagnostic. Keep 4F-D and 4F-E opt-in and retain production ground, gravity and torque limiting. A clean loop does not validate impact handling.
+
+## Offline calibration • 2027-01-01
+
+Adopt [one-way verified replication](calibration/STORAGE_MANAGEMENT.md) for completed managed local jobs. Keep independent originals and a bounded revision-keyed comparison cache. A persistent job ledger allows retries without junctions, application hooks or a full historical mirror. Direct external jobs still require separate backups.

@@ -32,3 +32,7 @@ Terrain W0 is complete. W1 must investigate leading void interpolation at column
 ## 4F-L • laboratory boundaries
 
 The coarse 10 m crossing can engage a later layer and trigger the penetration guard. The 50 m nominal run leaves an edge. Even a completed loop can be followed by departure from the narrow exit. Body points and per-leaf tests can miss fast edge strikes. Impact load, work residual and marginal detachment depend on step size. Free-view exports and the fixed views can lose sight of the car. Use Loop side for inversion. No deformable chassis or guarantee of continuous collision detection. Keep experiments isolated.
+
+## Hybrid workspace
+
+Simulated interruptions and real automatic upload passed. Physical removal and restart during writes remain unverified. Uncached 4F-L media and complete releases still require Toshiba. A future 4F-D2 baseline must be pinned before dependent 4F-F comparisons. Check [recovery](calibration/STORAGE_MANAGEMENT.md) for interrupted jobs.

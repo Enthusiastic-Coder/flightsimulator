@@ -171,3 +171,7 @@ FlightSimulator.StaticSupport invokes --static-support-test before GUI creation.
 ## Proving ground CTest • 4F-L
 
 FlightSimulator.ProvingGround (--stunt-test) exercises default isolation, strip centres and seams, upward and downward overlapping layers, free reach, ideal speeds and unequal-height ballistics. Use the Methods scripts with the external evidence for full Audi launch sweeps, native video capture and deterministic comparisons.
+
+## Storage infrastructure
+
+Run python -B tests/test_calibration_storage.py twice (38 synthetic tests, disposable fixtures, Python 3.12). Separate live checks cover user task installation, scheduled probe, actual offline simulator, matching circular controls and verified Toshiba sync. See [operations](STORAGE_MANAGEMENT.md).

@@ -284,3 +284,7 @@ StaticSupport.h owns the opt-in per-leaf constrained impulses. SpringModel.cpp a
 ## 4F-L • proving ground paths
 
 StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns the render mesh, QtSimulatorWindow placement, camera choices, leaf observer and analytic CTest. SpringForceGenerator.cpp includes StuntContact.inl. AudiA8RigidBody.cpp tracks rim work. JSONRigidBody.cpp observes the selected Audi. AerodynamicDiagnosticsWindow.cpp includes ProvingPanel.inl. tests/RuntimeFlowSmoke.h dispatches tests/RuntimeStunt.inl. RingRoad.h retains the original generator.
+
+## Engineering storage
+
+[Resolver](../tools/calibration_root.py) owns identity, categories and capacity. [Storage CLI](../tools/storage.py) owns job lifecycles and transfers. [Integrity helpers](../tools/storage_files.py) handle receipts, archives and reference selection. [User task](../tools/CalibrationAutoSync.ps1) invokes the CLI outside the simulator. [Fault tests](../tests/test_calibration_storage.py) isolate fake volumes. Pass fresh absolute job paths to existing fixture entry points, including tests/RuntimeStunt.inl.
