@@ -19,3 +19,9 @@ Freeze criteria before running. Verify 400 t launch at 177 kt and require the gr
 ## Stage 4F-D wheel results
 
 Compare the first 10 seconds of radial error. Use the 16 second single-switch record for interpolation of speed down to 0.5 m/s from 2 s. Leave missing stops censored. Check dt and calls in Dynamics.csv. At 120 and 240 Hz the leaf interval is 1/240 s in both fixtures. Compare ordered work, peak utilisation, cumulative heat and actual spin balance. Hash per case before comparing reversed runs. Validate disk headroom before each batch.
+
+## Migration-aware comparisons
+
+Resolve the root with `python tools/calibration_root.py` from the repo. Use `python tools/calibration_root.py --verify VehicleStaticFrictionStage4FE_20261231_203237_075_Review.zip` to verify an archive by index path relative to the evidence root. Check exit status before reading. Prefer direct member reads. Resolve missing extracted telemetry via the [restore kit](STORAGE_MANAGEMENT.md) and verify before comparing. Reconstruct an entire run only in fresh space and only after sizing it. The D: archive can contain multiple historical names resolved to one verified payload. Compare actual hashes and case identifiers. Timing variability is not evidence of a numerical mismatch.
+
+Archived scripts keep their original contents. Check for hard-coded roots, assumptions about adjacent runs and output paths before using a scratch copy. Existing comparator results and failure evidence are immutable. Keep CMake, CTest, F11 and ordinary application startup independent of external evidence.

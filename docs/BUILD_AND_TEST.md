@@ -2,6 +2,8 @@
 
 Use an x64 Visual Studio Developer PowerShell. Installed VS 18 Community has Common7\Tools\VsDevCmd.bat for a developer command prompt. The handover cache records MSVC 14.52.37025 x64, C++17, Qt 6.11.3 msvc2022_64, Ninja and RelWithDebInfo. Check local CMakeCache.txt rather than assuming another kit is compatible. Preserve the baseline executable and deployed assets before rebuilding. Run from the repository root.
 
+For an ordinary disconnected build, skip evidence setup and the log pipelines. Build on C: with `cmake --build build/perf-relwithdebinfo --parallel 4` in the configured developer shell. Start the executable with its deployment directory as the working directory. Only the following logged calibration workflow needs the evidence root.
+
 ```powershell
 Set-Location C:\Project\GIT\FlightSimulator
 git status --short --branch
@@ -13,7 +15,9 @@ Get-Command cl,cmake,ninja,ctest
 $build = Join-Path $PWD 'build\perf-relwithdebinfo'
 $exe = Join-Path $build 'FlightSimulator.exe'
 # Verify the drive and reserves per docs/calibration/STORAGE_MANAGEMENT.md first.
-$fresh = Join-Path 'D:\FlightSimulator\calibration-results' ('Scratch_' + (Get-Date -Format yyyyMMdd_HHmmss_fff))
+$evidence = python tools/calibration_root.py --output
+if ($LASTEXITCODE) { throw 'Defer calibration. Ordinary builds and startup do not need an evidence root.' }
+$fresh = Join-Path $evidence ('Scratch_' + (Get-Date -Format yyyyMMdd_HHmmss_fff))
 New-Item -ItemType Directory -Path $fresh -ErrorAction Stop
 if (Test-Path $exe) { Get-FileHash $exe -Algorithm SHA256 }
 cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_PREFIX_PATH=$qt"

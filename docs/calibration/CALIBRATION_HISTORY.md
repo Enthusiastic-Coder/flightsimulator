@@ -765,3 +765,9 @@ Read EngineeringReport.md and ArchiveVerification.json under the named local res
 ## 4F-L • 2027-01-01
 
 D:\FlightSimulator\calibration-results\VehicleLoopStage4FL_20270101_084147_425 records the recovered loop, comparison geometry, ballistic controls and impacts. Final executable 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c, 30/30 CTests. Compare both runs and read the failures before using any threshold. Preserve the historical local inventories. See [handover](../SESSION_HANDOVER.md).
+
+## 2027-01-01 • Split historical storage
+
+The owner stopped the long bulk transfer and accepted split storage before 4F-D2. All 279 historical ZIPs remain on C: and have verified D: replicas. The [archive index](ARCHIVE_INDEX.csv) points to the Toshiba copies. Of 142,185 source files, 3,342 have direct copies and 49,891 more have exact-path members in those ZIPs. Removed 35,758 duplicate CSV/BIN extracts (93,900,694,000 bytes) only after both copies passed verification. 88,952 original paths are local-only. Within that set, 10,317 files (23,629,355,790 bytes) lack any verified external content match. Do not remove them. The D: tree is incomplete. Restore via the kit or read retained C: originals. Do not restart bulk migration without a new request. All 30 CTests, isolated normal launch, unavailable-root launch and EGLL/LXGB smoke tests passed. Physical disconnection was not tested.
+
+Base 09bae2d8d4a07cbd1af946f21d0d66449b88ee69. Reports in D:\FlightSimulator\storage-migration\20270101_092440_059. Use [restoration instructions](STORAGE_MANAGEMENT.md). Historical comparators and calibration outputs remain unchanged.
