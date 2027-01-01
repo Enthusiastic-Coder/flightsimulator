@@ -1,5 +1,9 @@
 # Test inventory
 
+## Stage 4F-K3 review
+
+54 CTests. FlightSimulator.Compliance tests 24 oscillator cases against unilateral release time and energy. FlightSimulator.LoadPath checks 84 three-row combinations of travel, static and moving support, ordering, momentum and potential derivatives.
+
 ## 4F-K2 additions
 
 52 permanent CTests. FlightSimulator.FixedSchedule covers credit, causality, catch-up and parsing. FlightSimulator.Presentation covers sign, cuts and scope lifetime. FlightSimulator.SpringClosure checks 24 midpoint damping and rate combinations. The managed schedule and parking matrices are separate experiments.
@@ -214,3 +218,7 @@ FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse sig
 ## Stage 4F-J review
 
 41 permanent targets including FlightSimulator.PlatformImpulse (--platform-test). Nine dynamic pairs and 42 prescribed deck samples cover signs, angular momentum about a common origin, contact ordering, separation, work and grip. See --platform-cost for isolated timings.
+
+### K3 Audi presentation addendum
+
+TimingFixture.inl exercises positive and negative radian wrap and paired midpoint travel and steering. 54/54 on final K3.

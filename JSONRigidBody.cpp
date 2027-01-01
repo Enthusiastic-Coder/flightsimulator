@@ -426,7 +426,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                 TravelLab::compare(*batch,mass,inv,dt,w+dw,2);
                 ImpactExperiment::firstHull=true;
             }
-            if(method>0)TravelLab::prepare(*batch,method);
+            if(method>0)TravelLab::prepare(*batch,method,dt);
             if(method<0 && ImpactExperiment::coupled() && batch->strike){
                 // Clone the complete free manifold before committing any impulses.
                 for(int variant=0;variant<4;++variant){

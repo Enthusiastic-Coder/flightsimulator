@@ -1,5 +1,9 @@
 # ENERGY AND MOMENTUM
 
+## Stage 4F-K3 review
+
+Beyond normal travel L, additional potential is F(L) z + K z²/2 for z=max(0,d−L). The strut stays at U(L). Backward Euler loses energy even without damping. Do not classify that loss as heat. The 40 mm support jump inserts 286.649 J at its switch, versus +284.757 J net. R5 reduces peak world angular error to 2.71e−8 N m s for B3 350 t at 180 Hz. Neither validates whole-trajectory energy.
+
 ## 4F-K2 frozen and trajectory balances
 
 At 180 Hz the paired contact update retained −448.017 J normal and −3342.713 J severe trajectory residuals. The support step introduced +286.649 J on its worst transition. The isolated discrete-gradient reference accounts for a change in geometry separately from physical support work. Keep that distinction in [K3](../next-stage/STAGE_4F_K3_BRIEF.md).

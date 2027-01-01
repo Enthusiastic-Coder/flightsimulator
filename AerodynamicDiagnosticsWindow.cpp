@@ -28,6 +28,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include "IntegratedContact.h"
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDoubleSpinBox>
@@ -2957,6 +2958,25 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
     RotationStudy::panel(rotationPage);
     auto* root=page(_tabs,tr("Ground Physics"));
 #include "BrakePanel.inl"
+    auto* compliance=new QComboBox;
+    compliance->addItems({tr("K3 isolated impact · select model (live physics unchanged)"),
+        tr("B2 rigid stop"),tr("B3 compliant 4x"),tr("B4 compliant 16x")});
+    root->addWidget(compliance);
+    auto* response=note(QString(),root);
+    connect(compliance,&QComboBox::currentIndexChanged,response,[response](int index){
+        if(!index){response->clear();return;}
+        JointLab::Batch batch;
+        auto& p=batch.add();
+        p.n={0,1,0};p.v={0,-3,0};p.depth=p.stroke=.1;p.k=40000;p.c=2000;
+        p.finiteTravel(index+1);
+        p.backing=index==1?0.:index==2?4*p.k:16*p.k;
+        const double h=1./180;
+        batch.solve(400,Matrix3x3D(.01,0,0,0,.01,0,0,0,.01),h,{});
+        const double end=p.depth-h*(p.v+batch.dv).y;
+        response->setText(tr("400 kg · 3 m/s · 180 Hz · 100 mm stroke | J %1 N s · extra %2 mm · stored %3 J | %4 passes · residual %5 m/s")
+            .arg(p.j,0,'f',2).arg(1000*p.extension(end),0,'f',2).arg(p.stored(end),0,'f',2)
+            .arg(batch.iterations).arg(batch.error,0,'g',3));
+    });
     auto* compare=new QPushButton(tr("Suspension timing · isolated spring comparison"));
     compare->setObjectName("springComparison");
     root->addWidget(compare);

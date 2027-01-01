@@ -1,5 +1,9 @@
 # Stage 4F-I • Suspension and time
 
+## Stage 4F-K3 review
+
+K3 retained T0. Leaf-only B3 sweeps with 60 Hz parents are distinct from live T1. The 480 to 960 Hz impulse spreads fail the 2% gate. Neither 180 nor 240 Hz is approved for impact loads.
+
 ## 4F-K2 • current operating instructions
 
 Launch without switches for production K2/M2/R0/T0. Use `FlightSimulator.exe --timing=T1-180-interp` for a separate experimental process. Remove `-interp` for raw display. T1 accepts 120, 150, 180, 240, 480 or 960. T2-180 splits just the last force group twice. Use a single timing option before any explicit physics profile. Restart without arguments to restore production. Historical arithmetic uses `--physics=K0`. The timing option governs the live loop. Direct calibration drivers own their own integration calls. F11 Rigid Body / Rotation displays mode and credit diagnostics.
@@ -25,3 +29,7 @@ Carry T1 180 Hz and T2 180/360 Hz into [4F-J](../next-stage/STAGE_4F_J_BRIEF.md)
 ## Stage 4F-J review
 
 The 4F-J observer predicts the requested fixed branch count for --impact-rate. The original split-rate observation failed before this correction. The matched 4F-I rig still produces drop, severe drop and step residuals near −448, −3343 and +285 J. SR22 initial pitch and height fit is diagnostic only.
+
+### K3 Audi presentation addendum
+
+AudiPresentation.h unwraps the legacy 360 radian wheel reset in display space and samples travel, steer and phase at the chassis alpha in live drawing. The old 106.48 degree jump repeated about every 128 m. Across 6680 scripted swaps the blended chassis and camera stayed paired. At 180 Hz discrete travel error SD was 119 mm versus about 0.5 mm blended. No evidence of a 193 mm mixed-state chassis step. See FrameAudit/AudiStutter.md in the combined Review for capture stalls, display assumptions and limitations.

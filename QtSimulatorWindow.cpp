@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "QtSimulatorWindow.h"
 #include "PresentationPose.h"
+#include "AudiPresentation.h"
+#include "WheelSpringForceGenerator.h"
 #include "SuspensionClock.h"
 #include "AirbusAvionics.h"
 #include <QInputDialog>
@@ -450,6 +452,7 @@ void QtSimulatorWindow::handleSimulatorAction(EnvironmentControls::Action action
     switch (action)
     {
     case Action::ResetPosition:
+        AudiPresentation::wheels={};
         _resetTiming=true;
         SimulationTiming::presentation.clear();
     {
@@ -2045,6 +2048,22 @@ void QtSimulatorWindow::onUpdate()
     auto* body=_WorldSystem.focusedRigidBody();
     const bool fixed=timing.mode && _flowMode!=AeroFlow::Mode::Tunnel &&
         body && body->getState()!=JSONRigidBody::STATE::PLAYBACK;
+    auto& wheels=AudiPresentation::wheels;
+    auto* audi=dynamic_cast<AudiA8RigidBody*>(body);
+    if(audi && audi->getState()==JSONRigidBody::STATE::PLAYBACK)audi=nullptr;
+    if(wheels.owner!=audi || _tickAirport!=_airport && timing.mode)wheels={};
+    wheels.owner=audi;
+    auto captureWheels=[&](bool before){
+        if(!audi || audi!=_WorldSystem.focusedRigidBody())return;
+        int i=0;
+        for(const auto& entry:audi->forceGeneratorMap()){
+            if(auto* wheel=dynamic_cast<WheelSpringForceGenerator*>(entry.second)){
+                auto& s=wheel->spring();
+                wheels.pairs[i++].capture(&s,AudiPresentation::pose(s),before);
+                if(i==4)break;
+            }
+        }
+    };
     if(timing.mode && (timedInput!=fixed || body!=_tickBody || _tickAirport!=_airport || _resetTiming)){
         // Explicit timeline discontinuity. Preserve a receipt for retired credit.
         live.retired+=_simulationClock.credit;
@@ -2059,7 +2078,9 @@ void QtSimulatorWindow::onUpdate()
     }
     if(!fixed || !isRunning()){
         if(timing.mode)presentation.clear();
+        captureWheels(true);
         updateInterval(dt);
+        captureWheels(false);
         return;
     }
     auto pose=[&](){return Pose{PhysicsMath::toGL(body->position()),PhysicsMath::toGL(body->getOrientation())};};
@@ -2080,7 +2101,9 @@ void QtSimulatorWindow::onUpdate()
         SuspensionStudy::Scope observe(probe);
         RecordingScope samples;
         const auto a=pose(),c=camera();
+        captureWheels(true);
         updateInterval(h);
+        captureWheels(false);
         live.leaves+=probe.leaves;
         if(timing.interpolate && body==_WorldSystem.focusedRigidBody()){
             presentation.body=body;
@@ -2828,6 +2851,8 @@ bool QtSimulatorWindow::renderSceneFrame(int cx, int cy, int panelHeight, const 
         isRunning() && views.body==cameraBody && views.camera.valid && views.vehicle.valid &&
         !_WorldSystem.isHandheldCamera();
     SimulationTiming::DrawScope renderOnly(blend?cameraBody:nullptr);
+    AudiPresentation::Scope wheelDraw(replay || _videoCapture ? nullptr : cameraBody,
+                                      blend ? SimulationTiming::live.alpha : 1.);
     if(blend){
         const auto p=views.camera.sample(SimulationTiming::live.alpha);
         const GPSLocation gps=PhysicsMath::sdk(p.x);

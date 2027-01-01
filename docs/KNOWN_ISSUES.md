@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## Stage 4F-K3 review
+
+K3 B3 350 t extra normal demand reaches 554 mm at 960 Hz. Neither material deformation nor damage capacity is known. The 180 Hz B3 path misses the later pod hit and reversing rows changes state. SR22 still exhausts 48 passes. Harrier tail support remains. See [follow-up](next-stage/STAGE_4F_K3A_BRIEF.md).
+
 ## 4F-K2 open risks
 
 Fixed-rate tick identity applies to identical prescribed inputs. Device polling, immediate commands, pause boundaries, real-time weather, camera smoothing, omitted articulated pose channels and replay cadence need further tests. A 32-tick budget can build debt. F11 leaves aggregate multiple bodies. Never infer force convergence from identical tick count. Physical contact remains rate sensitive. SR22 fitted starts still exhaust the static solver. Harrier tail and rear-body support contaminates wheel-only interpretations. Keep K1 torque and force safeguards through [K3 review](next-stage/STAGE_4F_K3_BRIEF.md).
@@ -77,3 +81,7 @@ The 4F-I rig still caps once on each 180 Hz drop with paired constraints. Audi s
 ## Stage 4F-J review
 
 A380 300 t remains guarded. 350 t L3 has two capped solves, up to 1.528 m computed wheel depth versus 0.41 m authored stroke and strong schedule sensitivity. A320 62.5 t bounce increases from 21.17 to 55.75 g. SR22 placement affects tipping. Harrier hull support persists. The revised 48 m/s Audi landing still overturns. Do not remove production clipping.
+
+### K3 Audi presentation addendum
+
+Audi whole-car judder unresolved. K3 corrected a repeatable wheel phase defect. Historical recording playback retains the old phase. Both special recording-only probes timed out on close. Stock capture succeeded with transient debt. No device attribution.

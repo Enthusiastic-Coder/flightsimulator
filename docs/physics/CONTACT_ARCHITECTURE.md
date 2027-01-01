@@ -1,5 +1,11 @@
 # 4F-F • Experimental contact architecture
 
+## Stage 4F-K3 review
+
+Start normally for K2 M2/R0/T0. For an isolated A320 replay use a new output folder with `--monitor-limits --leaf-hz=180 --impact-mass=62500 --study-spin=0 --stop-B3 --autothrust-contact OUTPUT`. Omit the mass option for 350 t. B2 is the rigid control. B3 and B4 add 4x and 16x incremental backing stiffness beyond stroke with continuous preload. B3R reverses sweeps. B0K freezes the first predicted bottom and hull batches under B0 and compares B0 through B4. They are different incoming states from the production pod strike. Ground Physics has an isolated single-patch probe only.
+
+Structural rows retain the existing strut force and replace the excess stop with unilateral elasticity after swept clearance. Wheel trial forces are removed before the coupled solve. Linear impulses enter through the leaf wrench. RigidBody splits the angular kick under the unrestricted experiment with numerical guards. No independent tyre compliance or calibrated damage law. Read [energy](ENERGY_AND_MOMENTUM.md) before comparing force and impulse.
+
 ## 4F-K2 schedule boundary
 
 See [timing](SUSPENSION_TIMING.md). The live opt-in fixed scheduler sets the existing subdivision probe for each world tick. It never enables TravelLab, StaticSupport, JointLab or unrestricted impact mode. Contact and display state remain separate. Count all updated bodies when interpreting live leaf totals.

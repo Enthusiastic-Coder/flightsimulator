@@ -1,5 +1,9 @@
 # Decision register
 
+## Stage 4F-K3 review
+
+Keep clipped production controls reproducible. Independent angular clipping removes 97.057% at the sampled pod peak. B3/B4 use the experimental split route only. Do not remove force, torque or angular-speed safeguards until invalid states fail safely and full energy, deformation, solver and flight screens pass. R5 remains a conservation reference.
+
 ## 4F-K2 • retain variable T0 in production
 
 Independent integer credit and short-arc pose interpolation are useful opt-in experiments. The old 720000-unit laboratory base cannot exactly divide 165 FPS. Use cumulative nanosecond boundaries for schedule tests. The fixed 180 Hz reference matches the common 60 Hz parent subdivision count. It changes parent work cadence. The paired rolling and brake update cleared all 10980 limit hits on the 61 s joint parking rig but left normal and severe energy errors near −448 and −3343 J. Keep the existing rotational integrator, safeguards, contact and placement. See [timing](physics/SUSPENSION_TIMING.md).
@@ -74,3 +78,7 @@ Carry T1 180 Hz forward as a matched reference. Retain T2 180/360 Hz and constra
 ## Stage 4F-J review
 
 Validate impulse delivery separately from free rotation and geometric support. Accept isolated inertial kick tests. Keep L2, L3 and hard road stops experimental. Preserve M0/R0/T0 and all historical safeguards. A single frozen uncapped wrench over-rebounds, and reduction of pod penetration hides substantial gear compression. No promotion by peak g.
+
+### K3 Audi presentation addendum
+
+Correct Audi spin wrap and wheel pose alignment at draw time only. Preserve raw simulation and native data. Do not promote timing policy from a short arc.

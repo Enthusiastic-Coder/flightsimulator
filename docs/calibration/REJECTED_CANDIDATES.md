@@ -1,5 +1,9 @@
 # REJECTED CANDIDATES
 
+## Stage 4F-K3 review
+
+Withhold B3/B4, unrestricted operation and combined timing/rotation changes. Lower leaf peaks coexist with large post-travel demand, incomplete convergence, changed bounce histories and residual energy losses.
+
 ## 4F-K2 withheld changes
 
 Do not infer a resolved impact from higher Hz, a solved constraint from low drift or universal controller equivalence from an identical mechanical state hash. Reject uncapped work per presentation frame and silent time loss. Defer T1, T2, fitted spawn and revised contact adoption to independent review.

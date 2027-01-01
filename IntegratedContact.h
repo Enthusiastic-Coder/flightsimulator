@@ -11,6 +11,30 @@ struct Row {
     // J2. Projection maps axial travel into the frozen normal coordinate.
     double projection=1,stroke=0,stopJ=0;
     int mechanical=0;
+    // K3 only. Incremental compliance beyond the strut, in normal metres.
+    double backing=0;
+    double extension(double d) const {return backing>0?std::max(0.,d-limit()):0.;}
+    double stored(double d) const {return energy(d)+.5*backing*extension(d)*extension(d)
+        +elastic(limit())*extension(d);}
+    double reactionN(double d) const {return elastic(d)+backing*extension(d);}
+    double compliantImpulse(double freeSpeed,double inverseMass,double h) const {
+        // Solve d = depth - h*(u+KJ). Elastic law is continuous at full stroke.
+        // The same path dashpot sees total closure speed, including post-travel.
+        const double d0=depth-h*freeSpeed;
+        if(d0<=0)return 0;
+        double den=1+h*inverseMass*(c+h*k);
+        double d=(d0+h*inverseMass*c*depth)/den;
+        if(d>onset && bump>0){
+            const double u=d-onset;
+            d=onset+2*u/(1+std::sqrt(1+4*h*h*inverseMass*bump*u/den));
+        }
+        if(backing>0 && d>limit()){
+            const double f=elastic(limit())+backing*(d0-limit())-c*freeSpeed;
+            return std::max(0.,h*f/(1+h*inverseMass*(c+h*backing)));
+        }
+        return d>0?std::max(0.,(d0-d)/(h*inverseMass)):0.;
+    }
+    bool compliantHull=false;
     double limit() const {return projection*stroke;}
     double demand() const {return std::max(0.,depth)/projection;}
     double travel() const {return std::min(stroke,demand());}
@@ -87,7 +111,10 @@ struct Batch {
                 double kn=1/m+a*(inv*a);
                 double u=(p.v+delta(p))*p.n-kn*p.j;
                 double j=std::max(0.,(p.target-u)/kn);
-                if(p.k>0){
+                if(p.backing>0 || p.compliantHull){
+                    j=p.compliantImpulse(u,kn,h);
+                    p.stopJ=std::min(j,h*p.backing*p.extension(p.depth-h*(u+kn*j)));
+                }else if(p.k>0){
                     // Backward Euler: j=h max(0,k d+B(d)-c v), d=d0-h v.
                     // Monotone scalar root. Above onset solve the quadratic
                     // in compression using the cancellation-safe positive root.
@@ -187,7 +214,12 @@ struct Batch {
             work+=p.j*(p.n*mid)+friction+relative*(p.drive-p.b);
             support+=p.impulse()*p.deck;
             double finalSpeed=p.n*(p.v+delta(p));
-            if(p.k>0){
+            if(p.backing>0 || p.compliantHull){
+                const double d=p.depth-h*finalSpeed;
+                double expected=d>0?h*std::max(0.,p.reactionN(d)-p.c*finalSpeed):0.;
+                error=std::max(error,std::abs(p.j-expected)/m);
+                loss+=(p.j-h*p.reactionN(d))*(-finalSpeed);
+            }else if(p.k>0){
                 double d=(p.mechanical?std::min(p.depth,p.limit()):p.depth)-h*finalSpeed;
                 loss+=(p.j-p.stopJ-h*p.elastic(d))*(-finalSpeed);
                 if(d>0)error=std::max(error,std::abs(p.j-p.stopJ-h*std::max(0.,p.elastic(d)-p.c*finalSpeed))/m);

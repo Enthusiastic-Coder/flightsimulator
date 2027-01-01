@@ -1,5 +1,16 @@
 # FlightSimulator • current engineering handover
 
+### K3 Audi presentation addendum
+
+Latest K3 display follow-up. Final RelWithDebInfo b46ffaae3b3a2d8bb405ef921e1a52e6aa6802055995048ede36e946b825ab22 passed 54/54. See [frame investigation](physics/SUSPENSION_TIMING.md). Use the consolidated FrameAudit Review and original mechanics Full plus FrameAudit Full. D:\FlightSimulator\calibration-results\MechanicalContactIntegrationStage4FK3_FrameAudit_20270101_222549_717 contains AudiStutter.md. The earlier hash below identifies the mechanics matrix.
+
+
+## Stage 4F-K3 review
+
+Decision C, 1 January 2027. Keep K2 profile M2/R0/T0 and production contact and guards. No production promotion. [K3 results](physics/CONTACT_ARCHITECTURE.md) and [focused follow-up](next-stage/STAGE_4F_K3A_BRIEF.md). RelWithDebInfo `0ae25d672adc0fcdf3e22b4f40733706147888ff6030bf8c3eb262ce97ac3680` passed 54/54 CTests. Evidence in `D:\FlightSimulator\calibration-results\MechanicalContactIntegrationStage4FK3_20270101_215341_000` with sibling Full, Review and _Verification.json. Use the storage resolver before reading. Compare Impact, Episodes, ContactLedger, Momentum and ComparisonAudit. SDK checkout 7899ec2e5344efb8aedc403d81d57963daa1da17 intentionally differs from gitlink 5ba6beab8067435905efbfacc5d00b39ad6fe8cd. Do not reset either.
+
+B3 reduced the 62.5 t 960 Hz leaf peak to 9.59 g but increased 100 ms load to 7.08 g and required 276 mm of unverified extra deformation. R5 improved angular balance. Failed convergence, unresolved work and order sensitivity prohibit production rollout. Continue non-impact baselines only. Review before SDK-M1 and gate contact-dependent calibration separately.
+
 ## Stage 4F-K2 • timing review • 2027-01-01
 
 Keep production on the K1 startup profile K2 (double M2, R0, T0), with historical safeguards and suspension. Stage numbers and startup profiles are independent. No automatic promotion. The RelWithDebInfo candidate `c5ad32904b17ab2d9149c918a2d474ede994395481302d4c95dd1603d090b0bc` passed 52/52 permanent CTests. Use [timing](physics/SUSPENSION_TIMING.md) for experimental options. Exit and relaunch without arguments to restore the default.

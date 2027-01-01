@@ -1,7 +1,16 @@
 #include "PresentationPose.h"
+#include "AudiPresentation.h"
 static int timingFixture(int part){
     using namespace SimulationTiming;
     if(part==1){
+        for(double sign:{-1.,1.}){
+            AudiPresentation::Pair w;
+            w.capture(&w,{sign*359.99*180./glm::pi<double>(),1.,5.},true);
+            w.capture(&w,{sign*.01*180./glm::pi<double>(),3.,-5.},false);
+            auto p=w.sample(.5);
+            if(std::abs(p.spin-w.start.spin-sign*.01*180./glm::pi<double>())>1e-8 ||
+               p.travel!=2. || p.steer!=0.)return 80;
+        }
         for(int hz:{120,150,180,240,480,960})
         for(int fps:{10,15,20,24,30,45,50,60,75,90,120,144,165,240}){
             Clock c(hz);

@@ -1,5 +1,9 @@
 # Development order
 
+## Stage 4F-K3 review
+
+[K3](physics/CONTACT_ARCHITECTURE.md) completed as an experiment. Before contact promotion require [K3A](next-stage/STAGE_4F_K3A_BRIEF.md), a targeted deformation and convergence correction. Keep SDK-M1 separate before 4G. Preserve the remaining camera, lighting, GLM-M1, 4G-B, 4G-C and gameplay programmes.
+
 ## 4F-K2 review and future ownership
 
 Retain K1 M2/R0/T0 pending review of the [clock experiments](physics/SUSPENSION_TIMING.md). Next review [4F-K3](next-stage/STAGE_4F_K3_BRIEF.md), then [SDK-M1](next-stage/SDK_M1_BRIEF.md) immediately after the K integration series, before 4G. Preserve 4G corrected Airbus physical feedback, 4G-B sustained recovery and 4G-C pitch attitude and nose-first arrival before 4H presentation performance, 5 ILS, 5B thrust reversers and 6 automatic landing. Retain the later validation, calibration, distribution and gameplay programmes below.
@@ -145,3 +149,7 @@ Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft 
 ## 4F-H2 handoff and clipping removal
 
 Retain M0/R0 for explicit rollback from [K1 mathematics](physics/PHYSICS_MATHEMATICS.md). The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then SDK-M1, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.
+
+### K3 Audi presentation addendum
+
+Stage 4H should follow the Audi K3 frame audit with repeated complete ring laps, camera-relative screen positions, shadow atlas movement, Qt dispatch, streaming, capture and compositor timing.

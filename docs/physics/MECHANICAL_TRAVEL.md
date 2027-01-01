@@ -1,5 +1,9 @@
 # Mechanical travel • Stage 4F-J2
 
+## Stage 4F-K3 review
+
+See [K3](CONTACT_ARCHITECTURE.md). B3/B4 explicitly separate post-travel elastic demand from bounded strut storage. Sensitivity ratios are uncalibrated. Reject excess as evidence of safe deformation.
+
 Use the [4F-K gate](../next-stage/STAGE_4F_K_BRIEF.md) after owner review. Research only. See [suspension timing](SUSPENSION_TIMING.md) and [structural contact](STRUCTURAL_CONTACT.md).
 
 ## Distinguish demand from stored deformation

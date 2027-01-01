@@ -1,5 +1,9 @@
 # Baseline selection
 
+## Stage 4F-K3 review
+
+Keep K2 defaults and K2 numerical controls. Use the K3 Review tables as reproducible research references only. The 301.448 g historical leaf and 6.102 g window are distinct. Do not adopt B3 as a replacement baseline.
+
 ## 4F-K2 control
 
 Keep K1 K2/M2/R0/T0. Use revised RelWithDebInfo `c5ad32904b17ab2d9149c918a2d474ede994395481302d4c95dd1603d090b0bc` for this study only. Matched Audi fixed clock runs reproduced 90/90 schedule signatures in each repeat and reverse pass. No production timing or contact promotion.

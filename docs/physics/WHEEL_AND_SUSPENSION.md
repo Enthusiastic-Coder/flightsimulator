@@ -1,5 +1,9 @@
 # WHEEL AND SUSPENSION
 
+## Stage 4F-K3 review
+
+The 40 SR22 fitted 180 Hz controls at 0, 12, 13, 14 and 15 degrees retained positive nose loads but reached the 48-pass ceiling. The four-wheel paired rig passes parking and still exhausts on drops. Do not transfer its result to the SR22.
+
 ## 4F-K2 parking qualification
 
 The dedicated fitted SR22 test passed the 40 upright comparisons at 180 Hz with minimum sampled nose force 355.89 N. Each case still exhausted the 48-pass static constraint limit between 1481 and 2828 times. No ongoing positional correction is used. Withhold spawn adoption. The 128-pass joint rig and the prescribed-load static solver are different systems. See [timing](SUSPENSION_TIMING.md).

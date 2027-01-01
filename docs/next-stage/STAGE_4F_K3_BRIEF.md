@@ -1,5 +1,9 @@
 # 4F-K3 • Mechanical stops, compliance, load transfer and limiter retirement
 
+## Stage 4F-K3 review
+
+Investigation complete, production withheld. See [K3A](STAGE_4F_K3A_BRIEF.md) and [architecture](../physics/CONTACT_ARCHITECTURE.md). The following text preserves the incoming brief.
+
 ## 4F-K2 prerequisites
 
 Retain matched T0 and T1 controls, input histories and fixed parent versus fixed leaf comparisons. Resolve mechanical compliance, impact duration, load transfer at bottoming and structural impulse coupling with conserved angular momentum. Check warm starts, redundant patches, moving supports, reverse order and full residuals. Repeat the 10980-step parking comparison and the 48-pass static SR22 failures. Close drop and support-step energy ledgers. Separate Harrier tail support and wrong-face intersections. Reassess revised rotation only with matched incoming states. Require equivalent or better validity guards and measured momentum and energy before conditional MAX_FORCE replacement. Keep a separate production review. Nose-first approach attitude remains 4G-C.

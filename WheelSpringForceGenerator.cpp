@@ -7,6 +7,7 @@
 #include "StaticSupport.h"
 #include "IntegratedContact.h"
 #include "ImpactExperiment.h"
+#include "AudiPresentation.h"
 
 
 WheelSpringForceGenerator::WheelSpringForceGenerator()
@@ -95,7 +96,8 @@ void WheelSpringForceGenerator::WheelSpringPivotObject::applyTransform(unsigned 
 	{
 		Matrix4x4D& mv = OpenGLPipeline::Get(camID).GetModel().Top();
 		mv.Translate(getT());
-		mv.Translate(0, _spring.getWheelRadius() - _spring.displacementDistance(), 0);
+        const auto shown=AudiPresentation::display(_spring);
+        mv.Translate(0, _spring.getWheelRadius() - shown.travel, 0);
 
 		bool hasR = !(getR() == Vector3F::Null());
 
@@ -105,7 +107,7 @@ void WheelSpringForceGenerator::WheelSpringPivotObject::applyTransform(unsigned 
 			mv.Translate(getR());
 		}
 
-		mv.RotateModel(0, _spring.getSteeringAngle(), 0);
+        mv.RotateModel(0, shown.steer, 0);
 
 		if (hasR)
 		{
@@ -114,7 +116,7 @@ void WheelSpringForceGenerator::WheelSpringPivotObject::applyTransform(unsigned 
 		}
 
 		if (!_bNoRotation)
-			mv.RotateModel(-_spring.wheelAnglePosition(), 0, 0);
+            mv.RotateModel(-shown.spin, 0, 0);
 
 		mv.Translate(0, -_spring.getWheelRadius(), 0);
 		mv.Translate(-getT());

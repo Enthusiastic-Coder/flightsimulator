@@ -6,6 +6,7 @@ inline thread_local int mode=0, mass=0, rate=0;
 inline thread_local int bottom=-1, leafRate=0;
 inline thread_local double parentTime=0;
 inline thread_local bool firstBottom=false, firstHull=false;
+inline thread_local bool compareCompliance=false;
 inline thread_local bool reverse=false, noEngine=false, wheelsOnly=false;
 inline bool unrestricted(){return mode==3;}
 inline bool coupled(){return mode>=2;}

@@ -1,5 +1,9 @@
 # Searchable source map
 
+## Stage 4F-K3 review
+
+IntegratedContact.h owns the B3/B4 implicit normal response. MechanicalTravel.h maps the frozen strut and swept hull rows. JSONRigidBody.cpp passes leaf duration. ImpactExperiment.h and QtMain.cpp restrict selection to calibration. tests/ComplianceFixture.inl checks duration and coupled loads. AerodynamicDiagnosticsWindow.cpp contains the isolated F11 comparison.
+
 ## Stage 4F-K2
 
 SimulationTiming.h owns credit arithmetic, CLI parsing and recording scope. PresentationPose.h owns render-only snapshots. QtMain.cpp, QtGameLoop, QtSimulatorWindow, JSONRigidBody, DataRecorder and AerodynamicDiagnosticsWindow connect them. See [timing](physics/SUSPENSION_TIMING.md), tests/TimingFixture.inl, tests/RuntimeCircle.inl and tests/SuspensionRuntime.inl.
@@ -327,3 +331,7 @@ SuspensionClock.h defines tick accounting and scoped counters. tests/SuspensionR
 ## Stage 4F-J review
 
 [ImpactExperiment.h](../ImpactExperiment.h) and QtMain.cpp select calibration-only branches. SpringForceGenerator predicts stop crossings. JSONRigidBody captures the free manifold and IntegratedContact solves joint rows. RigidBody separates the L3 kick. [ContactPlatform.h](../ContactPlatform.h) and [tests](../tests/ContactPlatformTest.inl) isolate moving supports and dynamic pairs. [Reduction](../tests/StructuralReport.py) reads closed evidence. RuntimeCircle and RuntimeStunt own the fitted placement and hard-road diagnostics.
+
+### K3 Audi presentation addendum
+
+AudiPresentation.h, QtSimulatorWindow.cpp and WheelSpringForceGenerator.cpp own the focused live wheel pose pair and presentation scope. SpringModel, export and replay retain original angle values.

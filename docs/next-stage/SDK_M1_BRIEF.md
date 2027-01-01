@@ -1,5 +1,9 @@
 # SDK-M1 — Matrix inversion correction and dependency audit
 
+## Stage 4F-K3 review
+
+Independent consumer inspection can be prepared following review. Keep shared edits separate from [contact work](STAGE_4F_K3A_BRIEF.md) and preserve the intentional checkout mismatch.
+
 ## Scheduling following 4F-K2
 
 Keep this lightweight shared Matrix3x3 inversion task immediately after K-series integration and before 4G. Confirm actual consumer usage in FlightSimulator, ADS-B Flight Tracker and London TfL Tracker. Limit regressions to affected paths. Preserve the independence of [GLM-M1](GLM_M1_BRIEF.md). Reconcile the existing SDK checkout and parent gitlink with the owner before a shared release.

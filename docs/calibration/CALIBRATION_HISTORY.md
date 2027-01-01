@@ -1,5 +1,9 @@
 # Calibration history
 
+## Stage 4F-K3 review
+
+K3 job `D:\FlightSimulator\calibration-results\MechanicalContactIntegrationStage4FK3_20270101_215341_000`, SHA-256 `0ae25d672adc0fcdf3e22b4f40733706147888ff6030bf8c3eb262ce97ac3680` for the simulator. See ComparisonAudit.csv for exact and nonmatching files, TestManifest.csv for guards and ContactLedger.csv for unmet gates.
+
 ## Stage 4F-K2 • Comprehensive • 2027-01-01
 
 [Timing study](../physics/SUSPENSION_TIMING.md) at `D:\FlightSimulator\calibration-results\FixedTimestepSuspensionStage4FK2_20270101_204827_317`. 49 baseline and 52 revised CTests passed. Six rates, multirate comparison, matched repeats, inclined holds and unmodified historical suites. See EngineeringReport.md and receipt beside the results. Production unchanged.
@@ -816,3 +820,7 @@ Standard job `SuspensionFixedTimestepStage4FI_20270101_171710_904` reproduced th
 ## Stage 4F-J review
 
 Standard. Managed external job `StructuralContactStage4FJ_20270101_174904_435`, adjacent Full and Review ZIPs and verification receipt. 41/41 CTests. Matched 320 Stage I files with five timing differences. Preserve the 300 t and coarse-road failures. See [contact](../physics/STRUCTURAL_CONTACT.md).
+
+### K3 Audi presentation addendum
+
+K3 FrameAudit supplement includes 18 live probe traces, Film and final targeted A320 B3 and Audi comparisons. FinalReplay.csv shows 13 exact plus Schedule differing only in ns. Earlier K3 mechanics archives remain intact.

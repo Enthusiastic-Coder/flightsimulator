@@ -1,5 +1,9 @@
 # STRUCTURAL CONTACT
 
+## Stage 4F-K3 review
+
+The historical 350 t pod strike remains a clipping reference. Do not score absence of that strike on a different flight path as a fix. See [K3](CONTACT_ARCHITECTURE.md).
+
 See [4F-J2 travel and wrench transfer](MECHANICAL_TRAVEL.md). A reduced pod depth alone does not validate the support mechanism.
 
 Engineering evidence from AirbusStage4FStructuralContact_20261231_130331_050. Historical file names in these notes are relative to that evidence set. See the [archive inventory](../calibration/ARCHIVE_INDEX.csv).

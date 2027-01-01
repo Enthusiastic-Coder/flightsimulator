@@ -27,6 +27,7 @@
 #include "PhysicsKernel.h"
 #include "SimulationTiming.h"
 #include "tests/IntegratedContactTest.inl"
+#include "tests/ComplianceFixture.inl"
 #include "tests/ContactPlatformTest.inl"
 #include "tests/MechanicalTravelTest.inl"
 #include "tests/TimingFixture.inl"
@@ -118,6 +119,8 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--abs-test"))return ABSFixture::test(false);
     if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
     if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();
+    if(argc==2 && !std::strcmp(argv[1],"--check-Compliance"))return ComplianceFixture::check();
+    if(argc==2 && !std::strcmp(argv[1],"--check-LoadPath"))return ComplianceFixture::path();
     if(argc==2 && !std::strcmp(argv[1],"--check-FixedSchedule"))return timingFixture(1);
     if(argc==2 && !std::strcmp(argv[1],"--check-Presentation"))return timingFixture(2);
     if(argc==2 && !std::strcmp(argv[1],"--check-SpringClosure"))return timingFixture(3);
@@ -152,10 +155,13 @@ int main(int argc, char *argv[])
             study=Study::Audit;ImpactExperiment::mass=-1;
         }
         if (!std::strcmp(argv[1],"--stop-B0") || !std::strcmp(argv[1],"--stop-B1") ||
-            !std::strcmp(argv[1],"--stop-B2") || !std::strcmp(argv[1],"--stop-B2R")){
+            !std::strcmp(argv[1],"--stop-B2") || !std::strcmp(argv[1],"--stop-B2R") ||
+            !std::strcmp(argv[1],"--stop-B0K") || !std::strcmp(argv[1],"--stop-B3") ||
+            !std::strcmp(argv[1],"--stop-B3R") || !std::strcmp(argv[1],"--stop-B4")){
             if(PhysicsMath::active()!=PhysicsMath::Backend::GLM || !RotationStudy::singleImpact)return 2;
             study=Study::Joint;ImpactExperiment::mode=3;
             ImpactExperiment::bottom=argv[1][8]-'0';
+            ImpactExperiment::compareCompliance=argv[1][9]=='K';
             ImpactExperiment::reverse=argv[1][9]=='R';
         }
         if (!std::strcmp(argv[1],"--stop-L2")){study=Study::Joint;ImpactExperiment::mode=2;}
