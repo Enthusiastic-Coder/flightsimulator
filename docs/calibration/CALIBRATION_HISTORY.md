@@ -757,3 +757,7 @@ From documentation commit 1364d1b, reproduced 18 archived structural controls on
 ## Stage 4F-D wheel results
 
 The 4F-A image reproduced the 4F-C passive defect and single-switch inputs before wheel changes. Final 4F-D ran 81 finite cases twice with reversed policy order, 243 matching numerical groups and 40 wheel-order comparisons. In G the 60 Hz full brake reached 0.5 m/s after 108.47 m on the ring and 87.22 m on the flat. Two laps each way at 54 m/s yielded 0.227 m RMS. No promotion. Results are under build/calibration-results/VehicleWheelDynamicsStage4FD_20261231_191200_835. See [handover](../SESSION_HANDOVER.md).
+
+## VehicleStaticFrictionStage4FE_20261231_203237_075
+
+Read EngineeringReport.md and ArchiveVerification.json under the named local results directory. Preserved 4F-D baseline, independent 2D reference, inclined planes, prescribed equilibrium, 13 circular bands, moving supports, contact permutations, 29 CTests and real desktop controls. Four aircraft historical creep values reproduced. Two ordered full vehicle passes matched all 20 numerical files. See [handover](../SESSION_HANDOVER.md) for executable identities and limitations.

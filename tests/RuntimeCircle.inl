@@ -57,6 +57,15 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     double demand=1;
     WheelLedger ledger(output);
     if(study && !ledger.open()){sim.close();return;}
+    const bool hold=recordings.contains("--static-study");
+    if(hold && (study || manual)){sim.close();return;}
+    StaticSupport::Set supportLab;
+    QFile supportFile(output.filePath("Support.csv"));
+    if(hold && !supportFile.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+    QTextStream trace(&supportFile);
+    trace.setRealNumberPrecision(14);
+    if(hold)trace<<"case,hz,t,dt,index,kg,armX,armY,armZ,N,mu,brakeMax,brakeNm,omega,ux,uy,Fx,Fy,requestN,workJ,brakeMidJ,iterations,residual,separator_m,dx,dy,dz,speed,wx,wy,wz,cgX,cgY,cgZ,leaves,netImpulseWorkJ,maxGainJ,maxResidual,limitHits,transitions,normalNs,brakeMidTotalJ,patchMidTotalJ,patchSlipTravel,peakGrip\n";
+    double massTest=0;
     int variant=0;
     double grade=0,crossGrade=0;
     auto run=[&](QString name,int hz,int lane,int direction,double speed,int seconds,bool film=false){
@@ -86,6 +95,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         sim.configureAtmosphere(settings);
         body->setState(JSONRigidBody::STATE::NORMAL);
         body->reset();
+        if(hold && massTest>0)body->setMass(massTest);
         body->setPower(0);
         if(!car)body->airFlapIncr(-4);
         if(name=="flaps")body->airFlapIncr(2);
@@ -135,6 +145,49 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
         }
         const double dt=1./hz;
+        StaticSupport::Scope staticScope(hold?&supportLab:nullptr);
+        const auto initialPosition=body->position();
+        supportLab.count=0;
+        supportLab.order=recordings.contains("--reverse-static")?1:0;
+        supportLab.limit=recordings.contains("--single-static")?1:48;
+        supportLab.bias=name.contains("65bias")?.65:.58;
+        double elapsed=0,netWork=0,maxGain=0,maxResidual=0,peakGrip=0;
+        double normalNs[8]{},brakeTotal[8]{},patchTotal[8]{},travel[8]{};
+        int leaves=0,hits=0,transitions[8]{},state[8]{};
+        for(auto& mode:state)mode=-1;
+        int nextSample=0;
+        if(hold)supportLab.observe=[&](const StaticSupport::Set& lab,double h){
+            ++leaves;
+            hits+=lab.iterations==lab.limit;
+            maxResidual=std::max(maxResidual,lab.residual);
+            double delta=0;
+            for(int k=0;k<lab.count;++k){
+                const auto& a=lab.points[k];
+                int mode=a.normal<=0?0:a.slip()>.001?1:2;
+                transitions[k]+=state[k]!=-1 && mode!=state[k];
+                state[k]=mode;
+                normalNs[k]+=a.normal*h;
+                if(a.normal>0)travel[k]+=a.slip()*h;
+                if(a.normal*a.mu>0)peakGrip=std::max(peakGrip,a.impulse().Magnitude()/(a.normal*a.mu*h));
+                brakeTotal[k]+=a.heat;patchTotal[k]+=a.work;
+                delta+=a.work-a.heat;
+            }
+            netWork+=delta;maxGain=std::max(maxGain,delta);
+            elapsed+=h;
+            if(elapsed+1.e-8<nextSample*.1)return;
+            ++nextSample;
+            auto d=QVRotate(~q,body->position()-initialPosition);
+            const auto w=body->angularVelocity();
+            for(int k=0;k<lab.count;++k){
+                const auto& a=lab.points[k];
+                trace<<name<<','<<hz<<','<<elapsed<<','<<h<<','<<k<<','<<body->getMass()<<','<<a.arm.x<<','<<a.arm.y<<','<<a.arm.z
+                     <<','<<a.normal<<','<<a.mu<<','<<a.brake<<','<<a.b/h<<','<<a.spin<<','<<a.ux<<','<<a.uy<<','<<a.x/h<<','<<a.y/h
+                     <<','<<a.request/h<<','<<a.work<<','<<a.heat<<','<<lab.iterations<<','<<lab.residual<<','<<a.spring->separatorDistance()
+                     <<','<<d.x<<','<<d.y<<','<<d.z<<','<<body->velocity().Magnitude()<<','<<w.x<<','<<w.y<<','<<w.z
+                     <<','<<body->cg().x<<','<<body->cg().y<<','<<body->cg().z<<','<<leaves<<','<<netWork<<','<<maxGain<<','<<maxResidual<<','<<hits<<','<<transitions[k]
+                     <<','<<normalNs[k]<<','<<brakeTotal[k]<<','<<patchTotal[k]<<','<<travel[k]<<','<<peakGrip<<'\n';
+            }
+        };
         WheelDynamics::Scope scope(finite?&set:nullptr);
         if(finite){
             set.acceleration=set.demand=0;
@@ -192,6 +245,12 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                        (id.find("front")!=std::string::npos || id.find("nose")!=std::string::npos))
                         s.setSteeringAngle(direction*.5);
                 }
+            }
+            if(hold){
+                supportLab.demand=name.contains("Free")?0.:name.contains("Half")?.5:
+                    name.contains("Cycle") && ((t>=2 && t<5)||(t>=8 && t<10))?0.:
+                    speed>0 && t<2?0.:1.;
+                if(name.contains("Steer"))input.steer=std::sin(t)*2.;
             }
             const bool sample=i%(hz/10)==0 || i+1==hz*seconds;
             if(!car && sample)body->requestFlowFrame();
@@ -273,6 +332,42 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         }
         motion.flush();wheel.flush();event.flush();cost.flush();
     };
+    if(hold){
+        const bool quick=recordings.contains("--static-quick");
+        const double base=body->getMass();
+        for(int hz:{30,60,120,240}){
+            if(quick && hz!=60)continue;
+            run("park",hz,6,1,0,22);
+            grade=0;crossGrade=5;run("planeSlopeBank",hz,6,1,0,12);
+        }
+        for(int lane=0;lane<13;++lane)for(int dir:{1,-1})
+            run(QString("band_%1_%2").arg(lane).arg(dir),60,lane,dir,0,10);
+        for(auto n:{"Free","Half","Cycle","Steer","Stop","65bias","Seam"})
+            run(n,60,6,1,QString(n)=="Stop"?3:QString(n)=="Seam"?2:0,12);
+        for(auto n:{"planeFlat","planeUp","planeDown","planeCrossUp","planeUpCycle","planeDownFree","planeUpHalf","wind","touch"})
+            run(n,60,6,1,QString(n)=="touch"?5:0,12);
+        std::vector<double> masses{base};
+        if(vehicle=="A320")masses={42800,62500};
+        if(vehicle=="A380")masses={300000,350000,400000,500000};
+        if(vehicle=="SR22")masses={1250,1400,1600,3600*.45359237};
+        if(vehicle=="Harrier")masses={8000,8800};
+        for(double mass:masses){
+            massTest=mass;
+            const auto tag=QString::number(mass,'f',1);
+            grade=0;crossGrade=5;
+            run("planeSlopeLong_"+tag,60,6,1,0,quick?12:vehicle=="A320" && mass==62500?320:75);
+            if(vehicle=="SR22" || car){
+                for(double slope:{-20.,-15.,5.,10.,12.5,13.,14.,15.,16.,17.5,20.}){
+                    grade=slope;crossGrade=0;
+                    run("planeSlopePitch_"+tag+"_"+QString::number(slope),60,6,1,0,8);
+                }
+            }
+            if(vehicle=="A320" && mass==62500 && !quick)
+                run("ringLong_"+tag,60,6,1,0,320);
+        }
+        supportLab.observe={};
+        trace.flush();ok=true;sim.close();return;
+    }
     if(manual){
         run("manual",60,std::clamp(argument("--lane","6").toInt(),1,11),recordings.contains("--reverse")?-1:1,
             std::clamp(argument("--speed","0").toDouble(),0.,80.),0);
@@ -456,6 +551,11 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         auto* box=panel.findChild<QCheckBox*>("circleView");
         if(!box){sim.close();return;}
         box->setChecked(false);
+        if(recordings.contains("--cockpit-cost")){
+            world.selectCamera(WorldSystem::CameraMode::Cockpit);
+            sim.refreshActiveCamera(true);
+        }
+        if(recordings.contains("--closed-cost"))panel.hide();
         auto* frames=new QFile(output.filePath("Frames.csv"),&sim);
         if(!frames->open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
         frames->write("repeat,overlay,frame,intervalMs,cpuMs,pavementMs,physicsMs,width,height\n");
@@ -472,7 +572,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             if(++count==420) {
                 frames->close();sampler->stop();ok=true;sim.close();return;
             }
-            if(count%70==0)box->toggle();
+            if(count%70==0 && !recordings.contains("--closed-cost"))box->toggle();
             sim.update();
         });
         sampler->start(10);
@@ -481,6 +581,13 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     QTimer::singleShot(1800,&sim,[&,body,car]{
         sim.grabFramebuffer().save(output.filePath("Chase.png"));
         sim.aerodynamicWindow().grab().save(output.filePath("F11.png"));
+        if(recordings.contains("--layout-check")){
+            auto& window=sim.aerodynamicWindow();
+            const auto previous=window.size();
+            window.resize(960,700);
+            window.grab().save(output.filePath("F11Compact.png"));
+            window.resize(previous);
+        }
         if(car) {
             QJsonObject previous;
             world.persistWriteState(previous);

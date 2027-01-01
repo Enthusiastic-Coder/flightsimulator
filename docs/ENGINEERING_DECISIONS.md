@@ -21,3 +21,7 @@ Read [history](calibration/CALIBRATION_HISTORY.md) for dated supporting reports 
 ## Stage 4F-D wheel results
 
 Keep the original wheels and 4F-A structural settings in ordinary operation. The opt-in Audi C/D proposals exceed the disk, E can still generate local work, and F/G lose the prescribed braking line. Accept the finite axle and local work checks as laboratory evidence. Keep 4F-E independent of any assumption that G is a validated road tyre. Reconcile suspension, wheel and body wrench in [4F-F](next-stage/STAGE_4F_F_BRIEF.md).
+
+## 4F-E decision • bounded static support
+
+Keep the established tyre paths, structure, torque limiter and controls. In calibration solve the accumulated longitudinal/lateral impulse in the actual tangent mass metric with a bounded brake coordinate, prescribed suspension normals and no chassis lock. A zero patch velocity does not imply zero wheel speed. Use the same coefficient on both sides of breakaway. The isolated equilibrium results are encouraging. Order, solver tolerance, transient work and nose unloading remain unresolved. Inspect [4F-D2](next-stage/STAGE_4F_D2_BRIEF.md) before 4F-F.

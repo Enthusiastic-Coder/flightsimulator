@@ -3,6 +3,7 @@
 #include "SpringModel.h"
 #include "GSRigidBody.h"
 #include "WorldSystem.h"
+#include "StaticSupport.h"
 
 
 WheelSpringForceGenerator::WheelSpringForceGenerator()
@@ -39,6 +40,11 @@ void WheelSpringForceGenerator::onApplyForce(Particle *p, double dt)
         const auto velocity = pBody->getTotalBodyVelocity(patch) -
                               pBody->toLocalGroundFrame(surface.Velocity());
         const auto force = wheel.updateAircraftContact(dt, clearance, normal, velocity);
+        if(auto* lab=StaticSupport::active) {
+            auto& p=lab->points[lab->count-1];
+            p.arm=patch-pBody->cg();
+            p.surface=pBody->toLocalGroundFrame(surface.Velocity());
+        }
         pBody->setBodyFrame();
         pBody->applyForce(patch - pBody->cg(), force);
         _appliedForce = force;

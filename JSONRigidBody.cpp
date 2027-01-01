@@ -4,6 +4,7 @@
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
+#include "StaticSupport.h"
 #include "AerodynamicDiagnostics.h"
 #include "AirProperties.h"
 #include "GravityForceGenerator.h"
@@ -302,6 +303,34 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
 	for(auto& it : _endList )
         applyObservedForce(*it, dt, capture);
 
+    if (auto* lab=StaticSupport::active; lab && lab->count) {
+        setBodyFrame();
+        const auto w=angularVelocity();
+        const auto inv=inertiaMatrix().Inverse();
+        const auto dv=getForce()*(dt/getMass());
+        const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
+        for(int i=0;i<lab->count;++i) {
+            auto& p=lab->points[i];
+            p.free+=dv+(dw^p.arm);
+        }
+        lab->solve(getMass(),inv,dt);
+        for(int i=0;i<lab->count;++i) {
+            auto& p=lab->points[i];
+            const auto f=p.impulse()/dt;
+            applyForce(p.arm,f);
+            p.spring->setWheelSpeed(-p.radius*p.spin);
+            if(auto* c=p.contact){
+                c->omega=p.spin;c->longitudinal=p.x/dt;c->lateral=p.y/dt;
+                c->brakeTorque=std::abs(p.b)/dt;
+                c->slip=-p.ux/std::max(2.,std::abs(c->speed));
+            }
+            if(auto* a=StepImpulseAudit::current) {
+                a->springWorld+=toNonLocalFrame(f);
+                a->torqueWorld[2]+=toNonLocalFrame(p.arm^f);
+            }
+        }
+        lab->count=0;
+    }
     if (auto* lab=WheelDynamics::active; lab && lab->count) {
         setBodyFrame();
         const auto w=angularVelocity();

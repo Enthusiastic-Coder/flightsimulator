@@ -22,3 +22,9 @@ See `build/calibration-results/A380FlareResponseRefinement_20261228_210713_242/E
 ## Stage 4F-D wheel results
 
 The production Audi still gains 0.684 J/kg on the 60 Hz neutral coast. Experimental G removes that gain but at full circular braking records 7.515 m ten-second RMS and 4.66% stopping-distance spread. Other work remains unclosed. The provisional 2 kg m² inertia and 58/42 brake distribution lack vehicle-specific measurements. Existing aircraft creep, SR22 nose unloading, Harrier underside support and severe A380 dynamic strikes remain open. Do not merge this experiment with the split structural solver.
+
+## 4F-E limits and W1 follow-up
+
+The 48-pass experimental static solver often reaches its limit. Endpoint patch closure does not establish a static chassis. A380 settling, SR22 pitch guards, Harrier underside support and Audi longitudinal release below 15° need separate analysis. The carrier reports an angular term but its shown provider does not supply full translation. Structural and wheel consumers differ in their velocity signs. Midpoint brake work is a signed diagnostic, with one small negative Audi cycle integral. No production promotion.
+
+Terrain W0 is complete. W1 must investigate leading void interpolation at column −1 and 1199 versus 1200 HGT intervals separately from the mathematical test slopes.

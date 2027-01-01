@@ -22,3 +22,7 @@ A smooth handover does not demonstrate full forward-to-hover or hover-to-forward
 ## Stage 4F-D wheel results
 
 Four spin groups including outriggers. Retain quarter-lump disc estimates and existing brake allocation. Isolated checks at 8000 and 8800 kg. Exclude underside reaction from tyre work. See [carrier planning](../gameplay/CARRIER_OPERATIONS.md). The isolated fixtures prescribe load and speed and exercise the existing tyre resolver. They are not complete flight trials. See [handover](../SESSION_HANDOVER.md).
+
+## 4F-E parking evidence
+
+Retain Stage 9. Rear body and tail reactions affect integrated parking. A separate 8 t wheel-only support calculation with prescribed load transfer follows ±1.2 m/s² deck acceleration. This does not validate live deck velocity, heave or support geometry. See [handover](../SESSION_HANDOVER.md).

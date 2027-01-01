@@ -163,3 +163,7 @@ Run FlightSimulator.exe --impact-test for isolated checks and --impact-cost sepa
 ## Stage 4F-D wheel results
 
 FlightSimulator.exe --wheel-dynamics-test runs the permanent analytical fixture. Use --runtime-flow-test DEST --circle Audi --heathrow --circle-run --tyre-study --finite-wheel for C through G. Append --reverse-order for reversed policy order, or --finite-quick --reverse-wheels for contact permutations. DEST must be fresh. For historical controls remove --finite-wheel and test --level-coast separately. See the [build guide](../BUILD_AND_TEST.md).
+
+## StaticSupport test and 4F-E runtime
+
+FlightSimulator.StaticSupport invokes --static-support-test before GUI creation. It covers both signs, 30–480 Hz, braked and free spin, capture, lateral and combined support, deck translation, unloading, a simple tipping check and order permutations. The 29-test configuration retains the previous 28. The heavier GUI cases use --runtime-flow-test with --circle VEHICLE --heathrow --circle-run --static-study and a fresh output path. See OperatingGuide.md in the [4F-E handover](../SESSION_HANDOVER.md).

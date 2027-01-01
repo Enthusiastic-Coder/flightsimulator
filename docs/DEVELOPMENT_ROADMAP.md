@@ -2,21 +2,28 @@
 
 Completed investigations include aerodynamic and ground calibration, Airbus FBW and automation through Stage 4, experimental 4B–D, measurement audit 4E, structural audit 4F, circular surface corrections 4F-B and tyre investigation 4F-C. Harrier reached Stage 9 and SR22 Stage 2. See [history](calibration/CALIBRATION_HISTORY.md) and [open defects](KNOWN_ISSUES.md).
 
-[4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Resolve brake dynamics before static support. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
+[4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Static support was investigated independently. Revisit service braking in 4F-D2 before joint contact. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
 
 ### Phase 1 — Remaining core physics
 
 | Stage | Development |
 |---|---|
 | 4F-A | Investigation completed. Structural integration remains unresolved. |
-| 4F-D | Finite brake torque, wheel inertia and passive tyre solver |
-| 4F-E | Static friction, parking stability and inclined ground |
+| 4F-D | Experimental investigation complete. Finite brake torque, wheel inertia and passive tyre solver |
+| 4F-E | [Static support investigation](next-stage/STAGE_4F_E_BRIEF.md) complete. Experimental only |
+| 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) |
 | 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4H | Rendering performance and intermittent presentation stalls |
 
 The stage numbering reflects the historical investigation order. Preserve these identifiers even though Stage 4F-A is scheduled after Stage 4F-C.
+
+### Worldwide terrain track
+
+**W0 complete.** The [local inventory](ASSET_LOCATIONS.md) covers 36.02 GB, including 14,049 archived HGT addresses, coarse DEMs, imagery, vegetation and land classification. Rights, voids, precision and polar coverage remain separate concerns. Preserve the audit in build/terrain-audit/20261231_201839_569.
+
+**W1 proposed.** Verify possible column −1 access for leading voids in HeightTerrainData::interpolateZ and possible 1199 versus 1200 interval mismatch in ScaledHeightTerrainData::Load. Test edges, signed coordinates, datums, normals and clearance on independent controls before importing any worldwide terrain. Keep 4F-E analytical fixtures independent of the loader.
 
 ### Phase 2 — Airbus automation
 

@@ -4,6 +4,7 @@
 #include "WorldSystem.h"
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
+#include "StaticSupport.h"
 
 
 SpringModel& SpringForceGenerator::spring()
@@ -52,7 +53,7 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 
 	const auto surface=pBody->toLocalGroundFrame(spring().getHeightData().Velocity());
     const bool matched=spring().hasWheels() && WheelStudy::mode!=WheelStudy::Reference && WheelStudy::mode!=WheelStudy::DiskOnly;
-    const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + (matched?-surface:surface);
+    const auto velocity=pBody->getTotalBodyVelocity(getContactPoint()) + ((matched || (StaticSupport::active && spring().hasWheels()))?-surface:surface);
     spring().setVelocityBody(velocity);
 	spring().setBodyOrientation(pBody->getGroundOrientation());
 	spring().setGravity(pBody->gravity());
@@ -107,6 +108,24 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 
 	pBody->setBodyFrame();
 	applyForce(pBody, spring().getBodyForce());
+    if (auto* lab=StaticSupport::active; lab && spring().hasWheels()) {
+        auto& w=lab->append();
+        auto& s=spring();
+        w.spring=&s;
+        const auto normal=QVRotate(~pBody->getGroundOrientation(),
+            QVRotate(s.getHeightData().qNormal().toDouble(),Vector3D(0,1,0)));
+        WheelStudy::Basis basis(normal,QVRotate(MathSupport<double>::MakeQHeading(s.getSteeringAngle()),Vector3D(0,0,-1)));
+        const auto patch=s.separatorPosition(getContactPoint());
+        w.arm=patch-pBody->cg();w.surface=surface;
+        w.free=pBody->getTotalBodyVelocity(patch)-surface;
+        w.t=basis.t;w.s=basis.s;
+        w.normal=basis.valid?std::max(0.,s.getBodyForce()*basis.n):0.;
+        w.mu=std::abs(s.groundFrictionCoefficient());
+        w.radius=s.getWheelRadius();w.inertia=2;
+        w.omega=-s.getWheelSpeed()/w.radius;
+        const double share=.5*(getContactPoint().z<0?lab->bias:1-lab->bias);
+        w.brake=lab->demand*share*pBody->getMass()*9.80665*.25*w.radius;
+    }
     if (auto* lab=WheelDynamics::active; lab && spring().hasWheels()) {
         auto& w=lab->append();
         w.spring=&spring();

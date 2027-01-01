@@ -21,3 +21,7 @@ Preserve assigned stops, legacy Airbus feedback, existing tyre model and limits.
 ## Stage 4F-D wheel results
 
 Retain A, the historical single activation at 2 s and the original aircraft resolvers. The 4F-D image cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28 CTests. New fixture results establish finite axle and single impulse accounting controls only. The pre-change comparison image 78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c remains preserved locally as Accepted.exe in the 4F-D evidence directory.
+
+## 4F-E references
+
+Retain 4F-D production behaviour and all older calibration evidence. Accept only the isolated mathematical controls as additional references. With sufficient brakes the 15° Audi ideal holds and 16° slides. The settled 62,500 kg A320 5° cross-slope is an experimental comparison, not a replacement default. Use [handover](../SESSION_HANDOVER.md) for the verified image.

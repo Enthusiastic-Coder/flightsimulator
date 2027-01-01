@@ -46,3 +46,7 @@ Four primary SR22 grades hit the existing screen at positive 15 and 20 degrees l
 ## Stage 4F-D wheel results
 
 Production remains unchanged. Diagnostic G completes the unpowered 60 Hz coast at 14.998774 m/s, with no positive patch updates. The 54 m/s lap passes 0.30 m RMS. Full circular braking loses the line and fails convergence. Report signed torque and cumulative heat using Dynamics.csv. Treat its inertia and brake bias as provisional. The 58/42 split lost directional stability even on the flat. The isolated 65/35 image restored a straight flat stop but failed on the bank. The open-loop reverse drive can exceed 1000 rad/s and has no validated motor-speed limit. See [model description](../physics/WHEEL_AND_SUSPENSION.md).
+
+## 4F-E parking evidence
+
+Sufficiently restrained analytical wheels hold at 15° with μ = tan 15°. The experimental full vehicle with the finite 58/42 split moves at 14° under a combination of front grip saturation and rear torque saturation. Retain the existing calibration pending [4F-D2](../next-stage/STAGE_4F_D2_BRIEF.md).

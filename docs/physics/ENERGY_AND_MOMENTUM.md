@@ -40,3 +40,9 @@ At 46.15 s the original world angular increment differed from the raw integral b
 ## Stage 4F-D wheel results
 
 For signed axle impulse b subtracted from wheel momentum, heat = b(ωbefore + ωafter)/2. The hold reaction at rest removes no energy. For a patch impulse J use J·u + ½ JᵀKJ including spin and cross terms. Remove the held part from the spin quadratic. F/G update relative velocity after each contact. At 60 Hz G gave −0.02393 J of coast exchange and −0.00935 J/kg total. The system residual was −17.13 J on that coast and +352 J on the 16 s ring stop. These include work from other subsystems. Do not classify the residual as tyre heat or claim complete closure. See EnergyAccounting.md in the new evidence.
+
+## 4F-E impulse accounting
+
+For simultaneous patch and brake impulses, use relative rigid velocity before and after the entire tangential solve. Midpoint work per channel is J·(v*+v⁺)/2 − (RJx+b)(ω*+ω⁺)/2. Summing gives the complete change in free rigid and spin kinetic energy minus support work ΣJ·v_surface, including cross-wheel terms. The brake part alone can have ambiguous sign at capture. At the implicit endpoint bω⁺ ≥ 0 and traction opposes slip in the converged model. Do not report signed midpoint allocation as calorimetry.
+
+At static hold the physical slip work vanishes. Splitting external acceleration from constraint application creates equal and opposite finite-step kinetic excursions. These are visible in the impulse ledger. Avoid interpreting a negative free-step correction as heat. Whole-vehicle closure still requires spring, separator, normal damping, structural stops, propulsion and torque clipping to be reconciled at common times.

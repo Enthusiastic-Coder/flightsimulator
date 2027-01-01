@@ -3009,8 +3009,8 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
         auto* selected=new QComboBox;
         selected->setObjectName("gripWheel");
         selected->setToolTip(tr("Delivered force in the projected wheel frame"));
-        controls->addWidget(new QLabel(tr("Grip circle")),4,0);
-        controls->addWidget(selected,4,1,1,2);
+        controls->addWidget(new QLabel(tr("Grip circle")),5,0);
+        controls->addWidget(selected,5,1,1,3);
         auto* text=new QLabel;
         text->setObjectName("circleText");text->setWordWrap(true);
         auto* diagram=new QLabel;
@@ -3177,9 +3177,27 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                         pen.drawPoint(centre+QPointF(x.lateral,-x.longitudinal)*(45./x.capacity));
                     }
                     QStringList flags;
-                    if(x.load<=0)flags<<tr("unloaded");
-                    if(x.grip>=.999)flags<<tr("saturated");
-                    if(std::abs(x.vz)>1 && std::abs(x.spin)<.05)flags<<tr("locked");
+                    const double slipSpeed=std::hypot(x.vz-x.spin,x.vx);
+                    const auto up=QVRotate(~body->getGroundOrientation(),Vector3D(0,1,0));
+                    const double cosine=std::max(1.e-9,up*x.n);
+                    const double requiredForward=x.load*(up*x.forward)/cosine;
+                    const double requiredSide=x.load*(up*x.side)/cosine;
+                    const double required=std::hypot(requiredForward,requiredSide);
+                    if(x.capacity>0){
+                        pen.setPen(QPen(Qt::yellow,2));
+                        pen.drawEllipse(centre+QPointF(requiredSide,-requiredForward)*(45./x.capacity),4.,4.);
+                    }
+                    rows<<tr("Slope demand estimate (yellow) %1 N · static margin %2 N · delivered %3 N")
+                        .arg(required,0,'f',1).arg(x.capacity-required,0,'f',1).arg(std::hypot(x.longitudinal,x.lateral),0,'f',1);
+                    if(x.load<=0)flags<<tr("AIRBORNE / UNLOADED");
+                    else if(slipSpeed>.001) flags<<tr("SLIDING");
+                    else flags<<(std::abs(x.spin)>.001?tr("ROLLING"):tr("STICKING"));
+                    rows<<tr("Estimated state · patch slip %1 m/s · grip margin %2 N · bank %3° · grade %4%")
+                        .arg(slipSpeed,0,'f',5).arg(x.capacity-std::hypot(x.longitudinal,x.lateral),0,'f',1)
+                        .arg(RadiansToDegrees(std::atan2(up*x.side,cosine)),0,'f',2)
+                        .arg(100*(up*x.forward)/cosine,0,'f',2);
+                    if(x.grip>=.999)flags<<tr("GRIP LIMITED");
+                    if(x.load>0 && std::abs(x.vz)>.001 && std::abs(x.spin)<.001)flags<<tr("LOCKED");
                     if(std::abs(x.spin)>std::abs(x.vz)+1)flags<<tr("spin");
                     const double power=x.longitudinal*(x.vz-x.spin)+x.lateral*x.vx;
                     if(power>1)flags<<tr("positive proxy");
@@ -3199,6 +3217,11 @@ void AerodynamicDiagnosticsWindow::refreshGroundPhysics()
                         .arg(-radius*x.longitudinal).arg(x.load>0?tr("loaded"):tr("free"));
                     if(spring.usesAircraftWheelContact()){
                         const auto& c=spring.aircraftContact();
+                        const double budget=c.brakeRequest*c.brakePressure*spring.aircraftWheelParameters().brakeForcePerDesignLoad*
+                            spring.channelMass()*9.80665*radius;
+                        rows<<tr("Brake capacity %1 Nm · reaction demand %2 Nm %3")
+                            .arg(budget,0,'f',1).arg(std::abs(requiredForward)*radius,0,'f',1)
+                            .arg(budget>0 && c.brakeTorque>=.999*budget?tr("BRAKE LIMITED"):QString());
                         rows<<tr("Brake request %1% · delivered %2 Nm · heat proxy %3 W · rolling %4 Nm")
                             .arg(100*c.brakeRequest).arg(c.brakeTorque).arg(c.brakeTorque*std::abs(c.omega))
                             .arg(spring.aircraftWheelParameters().rollingResistance*c.normal*radius);

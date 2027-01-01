@@ -1,5 +1,13 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-E static support • 2026-12-31
+
+Starting revision 4d56bb2bbb332ed87a5a5ffc59d6ae0277d08a4b includes 4F-A, 4F-D, gameplay and the W0 terrain reference. SDK unchanged at 5ba6beab8067435905efbfacc5d00b39ad6fe8cd. The prior cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28 tests. Final RelWithDebInfo aebe226a8c8d5d1bd61b225e25a5e31d587db94ff1a0865cd5dd25287759c65e passed 29 including StaticSupport. Evidence at build/calibration-results/VehicleStaticFrictionStage4FE_20261231_203237_075 with verified sibling archives. Read EngineeringReport.md and KnownLimitations.md before reuse.
+
+Keep production defaults. The opt-in leaf solver combines a 2D traction disk and bounded brake torque under prescribed normals. With idle engines the 62.5 t A320 moved about 0.11 mm horizontally from 20 to 320 s on a 5° cross-slope. Initial settling, A380 mass sensitivity, iteration limits and contact-order dependence preclude general acceptance. The SR22 can lose nose load before its initial static polygon limit. Harrier structural reactions remain. A wheel-only accelerating platform is a reduced diagnostic. It does not verify live deck contact.
+
+Next investigate [4F-D2](next-stage/STAGE_4F_D2_BRIEF.md) after authorisation, then [4F-F](next-stage/STAGE_4F_F_BRIEF.md). The Audi's ideal 15° hold differs from the finite 58/42 vehicle, which moved at 14°. Do not tune coefficients, disable guards or replace terrain during these studies.
+
 ## Stage 4F-D wheel investigation • 2026-12-31
 
 Base commit 1364d1ba170ebe31039fe2a8a66192979925caf2 plus preserved local Stage 4F-A changes. Original image 78f662f8d8b595302a3230d7511b53499e450cc7352911c637a1fb776926488c passed 27 CTests. The new RelWithDebInfo image cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28, including WheelDynamics. No production tyre, brake, feedback or structural selection changed. Use build/calibration-results/VehicleWheelDynamicsStage4FD_20261231_191200_835 for measurements and the two sibling ZIPs. Use a fresh destination for further runs.

@@ -8,6 +8,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 - [Scoring and debrief](gameplay/CHALLENGE_SCORING.md)
 - [Air racing, valley navigation and bush flying](gameplay/AIR_RACING.md)
 - [Carrier operations HC1–HC10](gameplay/CARRIER_OPERATIONS.md)
+- [Brake distribution brief 4F-D2](next-stage/STAGE_4F_D2_BRIEF.md)
 - [Integrated contact brief 4F-F](next-stage/STAGE_4F_F_BRIEF.md)
 
 ## Project

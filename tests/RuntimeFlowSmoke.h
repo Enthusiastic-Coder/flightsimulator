@@ -11,6 +11,7 @@
 #include "GroundExperiment.h"
 #include "WheelLedger.h"
 #include "WheelDynamicsLedger.h"
+#include "../StaticSupport.h"
 #include "StepImpulseAudit.h"
 #include <QCheckBox>
 #include "TrackerAirbusRigidBody.h"

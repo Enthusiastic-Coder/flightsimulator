@@ -1,6 +1,6 @@
 # 4F-F • Integrated compliant suspension and structural contact
 
-Proposed follow-up to [4F-A](STAGE_4F_A_BRIEF.md), [4F-D](STAGE_4F_D_BRIEF.md) and [4F-E](STAGE_4F_E_BRIEF.md). No implementation is authorised by this brief.
+Scheduled after [4F-D2](STAGE_4F_D2_BRIEF.md). Proposed follow-up to [4F-A](STAGE_4F_A_BRIEF.md), [4F-D](STAGE_4F_D_BRIEF.md) and [4F-E](STAGE_4F_E_BRIEF.md). No implementation is authorised by this brief.
 
 At 350 t the split stop closed individual contacts but varied by 29.87% in integrated normal impulse and 24.42% in biased depression. At 300 t D reached 110.47 g at 120 Hz and P reached 120.40 g at 240 Hz. Wheel reactions were prescribed during the structural solve. A resolved point velocity did not establish a converged trajectory.
 

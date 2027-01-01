@@ -3,6 +3,7 @@
 #include "GroundExperiment.h"
 #include "WheelStudy.h"
 #include "WheelDynamics.h"
+#include "StaticSupport.h"
 #include <algorithm>
 
 SpringModel::SpringModel()
@@ -261,7 +262,7 @@ void SpringModel::update(double dt, double calibrationStopMass)
 	// Ground X-Z Friction + use of Normal Y force
 	if (isGroundContact()) {
         const double before=-_wheel_linear_velocity;
-        if (_bHasWheels && WheelDynamics::active) {
+        if (_bHasWheels && (WheelDynamics::active || StaticSupport::active)) {
             // The leaf solver owns both tangent components and spin.
             const auto n=QVRotate(~_qBodyOrient,QVRotate(_heightData.qNormal().toDouble(),Vector3D(0,1,0))).Unit();
             _forceBody=QVRotate(_qGround,n*std::max(0.,_springForce));
@@ -604,6 +605,20 @@ Vector3D SpringModel::updateAircraftContact(double dt, double clearance, const V
     contact.omega = -_wheel_linear_velocity / _wheel_radius;
     contact.brakeRequest = _aircraftBrake >= 0 ? _aircraftBrake : (_DrivingState == DrivingState::BRAKE);
     const double preSpin=-_wheel_linear_velocity;
+    if (auto* lab=StaticSupport::active) {
+        auto& p=lab->append();
+        p.spring=this;p.contact=&contact;
+        p.t=forward;p.s=right;p.free=velocity;
+        p.normal=contact.normal;p.mu=contact.surfaceFriction;
+        p.radius=_wheel_radius;p.inertia=_aircraftWheel.inertia;p.omega=contact.omega;
+        contact.brakeRequest=lab->demand;
+        p.brake=lab->demand*_aircraftWheel.brakeForcePerDesignLoad*designLoad*p.radius;
+        contact.brakeTorque=contact.longitudinal=contact.lateral=0;
+        _velocityBody=velocity;
+        _forceBody=normal*contact.normal;
+        onUpdateWheelRotation(dt);
+        return _forceBody;
+    }
     AircraftWheel::resolveTyre(contact, _aircraftWheel, dt, _wheel_radius, designLoad, _antiSkidEnabled);
     _wheel_linear_velocity = -contact.omega * _wheel_radius;
     onUpdateWheelRotation(dt);
