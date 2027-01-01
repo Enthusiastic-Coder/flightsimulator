@@ -20,6 +20,7 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
+| 4G-C | Airbus cruise and approach pitch-attitude calibration before Stage 5 ILS. Investigate nose-down approaches and nose-first touchdowns using virtual wind-tunnel analysis of wing incidence, zero-lift angle, high-lift aerodynamics and thrust equilibrium. Separate aerodynamic trim from control commands and contact response. |
 | 4H | Rendering performance and intermittent presentation stalls |
 
 The stage numbering reflects the historical investigation order. Preserve these identifiers even though Stage 4F-A is scheduled after Stage 4F-C.
@@ -107,16 +108,20 @@ A future separate racing application may reuse the validated shared physics and 
 
 ## Contact dependencies after 4F-F
 
-Retain carrier and Harrier vertical landing support, AW109 gear and elevated hospital helipad contact, tow truck, towbar and pushback reactions, Formula and proving-ground load transfer, inclined and elevated extreme-airport runways and aerobatic air racing. These need reliable contact identity, momentum exchange and replay, with moving support and clearance where applicable. Future work follows [4F-G](next-stage/STAGE_4F_G_BRIEF.md), gated [4G](next-stage/STAGE_4G_BRIEF.md), [4G-B](next-stage/STAGE_4G_B_BRIEF.md), [4H](next-stage/STAGE_4H_BRIEF.md) and [5](next-stage/STAGE_5_BRIEF.md).
+Retain carrier and Harrier vertical landing support, AW109 gear and elevated hospital helipad contact, tow truck, towbar and pushback reactions, Formula and proving-ground load transfer, inclined and elevated extreme-airport runways and aerobatic air racing. These need reliable contact identity, momentum exchange and replay, with moving support and clearance where applicable. Future work follows [4F-G](next-stage/STAGE_4F_G_BRIEF.md), gated [4G](next-stage/STAGE_4G_BRIEF.md), [4G-B](next-stage/STAGE_4G_B_BRIEF.md), pitch calibration 4G-C, [4H](next-stage/STAGE_4H_BRIEF.md) and [5](next-stage/STAGE_5_BRIEF.md).
 
 ## Braking dependencies after 4F-G
 
-Keep [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md) distinct from Airbus feedback 4G, sustained recovery 4G-B, performance 4H, ILS 5, reversers 5B, autoland 6, integrated validation and final handling. Preserve all gameplay programmes.
+Keep [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md) distinct from Airbus feedback 4G, sustained recovery 4G-B, pitch calibration 4G-C, performance 4H, ILS 5, reversers 5B, autoland 6, integrated validation and final handling. Preserve all gameplay programmes.
 
 Future Audi yaw stability research is justified by split-grip departure. First establish measured combined slip, speed observer validity, separate yaw target and actuator bounds. No hidden yaw control in ABS. Aircraft anti-skid needs per-gear speed sensing, touchdown inhibition, spin-up and brake thermal limits. Autobrake and rejected takeoff require deceleration feedback, armed/disarm logic, pilot override, wheel availability, spoilers, reverse thrust and landing validation. Preserve SR22 differential input and Harrier outrigger and moving support limits. No aircraft use of Audi thresholds.
 
 ## 4F-H results and subsequent dependencies
 
-4F-H research completed with production migration deferred. Keep R0 as the common reference in [4F-I](next-stage/STAGE_4F_I_BRIEF.md) suspension energetics, then [4F-J](next-stage/STAGE_4F_J_BRIEF.md) structural impacts. Preserve 4G physical feedback, 4G-B recovery, 4H performance, 5 ILS, 5B thrust reversers and 6 automatic landing in that order.
+4F-H research completed with production migration deferred. Keep R0 as the common reference in [4F-I](next-stage/STAGE_4F_I_BRIEF.md) suspension energetics, then [4F-J](next-stage/STAGE_4F_J_BRIEF.md) structural impacts. Preserve 4G physical feedback, 4G-B recovery, 4G-C attitude calibration, 4H performance, 5 ILS, 5B thrust reversers and 6 automatic landing in that order.
 
 Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft anti-skid and autobrake. Propeller and rotor angular momentum must be accounted for separately before modelling SR22 gyroscopic response, slipstream and P-factor or helicopter dynamics. Recheck moving supports for carriers and high-rate convergence for Formula and aerobatic racing. These are dependencies only.
+
+## 4F-H2 handoff and clipping removal
+
+Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. Next is [4F-I](next-stage/STAGE_4F_I_BRIEF.md) including the fixed-step study. Then [4F-J](next-stage/STAGE_4F_J_BRIEF.md) must account for coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.

@@ -1,5 +1,6 @@
 #pragma once
 #include "ForceMeasurement.h"
+#include "PhysicsKernel.h"
 
 // Single frictionless contact against a prescribed support. All vectors
 // refer to one common basis, inertia is about the current centre of mass.
@@ -17,7 +18,14 @@ inline Response evaluate(double m,Matrix3x3D I,Vector3D r,Vector3D n,Vector3D re
         || std::abs(I.e12-I.e21)+std::abs(I.e13-I.e31)+std::abs(I.e23-I.e32)>1e-6)
         return {};
     const auto arm=r^n;
-    const double rotational=arm*(I.Inverse()*arm);
+    double rotational;
+    if(PhysicsMath::active()==PhysicsMath::Backend::Legacy)rotational=arm*(I.Inverse()*arm);
+    else{
+        PhysicsMath::V response;
+        const auto axis=PhysicsMath::toGL(arm);
+        if(!PhysicsMath::invert(PhysicsMath::toGL(I),true,&response,axis).ok())return {};
+        rotational=glm::dot(axis,response);
+    }
     const double mass=1./(1./m+rotational);
     const double vn=relative*n;
     const double impulse=mass*(1+e)*std::max(0.,-vn);

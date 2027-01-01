@@ -49,3 +49,7 @@ Keep the original wheel path and null controller. Select the finite actuator ind
 ## 4F-H numerical decision
 
 Retain R0. Compare R3 for smooth phase, R4 for free invariants and R5 for delivered world impulses. A single sampled moment cannot represent four force evaluations. R3 has no corresponding fourth-order guarantee across switching loads. Reject R7 as a cure for Euler energy growth. Retain custom types, test a scale-aware inverse separately before considering any GLM migration.
+
+## 4F-H2 backend selection
+
+Use M0/R0 for production compatibility. M1 and M2 share the scale-aware inversion policy. Reject unconditional GLM rollout while changes to pre-impact state alter A380 clip counts. No guard removal or rotation algorithm promotion. See [maths policy](physics/PHYSICS_MATHEMATICS.md).

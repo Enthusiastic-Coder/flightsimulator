@@ -90,3 +90,7 @@ See [4F-F architecture](physics/CONTACT_ARCHITECTURE.md), [braking and ABS](next
 ## Rotation investigation
 
 See [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [rotational equations](physics/RIGID_BODY_DYNAMICS.md), [next suspension study](next-stage/STAGE_4F_I_BRIEF.md) and [structural validation](next-stage/STAGE_4F_J_BRIEF.md).
+
+## 4F-H2 mathematics
+
+Read [backend choice and numerical policy](physics/PHYSICS_MATHEMATICS.md) before working on inertia or limiters.

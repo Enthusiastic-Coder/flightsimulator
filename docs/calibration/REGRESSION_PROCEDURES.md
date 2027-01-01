@@ -49,3 +49,7 @@ Run the normal managed preflight. Use the Full archive Plans/Matrix.csv with a n
 ## 4F-H deterministic reproduction
 
 Plans/Columns.txt describes the Audi brake study only. For rotation, each whitespace-separated line in Plans/Rotation.txt uses case, torque law, method, Hz, steps, output stride, jitter, float rounding, mass, CG xyz, inertia xx yy zz xy xz yz, body rate xyz, quaternion wxyz, moment xyz, force xyz, arm xyz and velocity xyz. Use the saved Rotation and Reversed plans with --rotation-plan in fresh processes. Compare by case, method and Hz including every retained trace byte. Compare --rotation-glm with R0 and R4. Recompute the independent reference before changing tensor, torque history or sampling. Keep impulse windows, raw versus applied wrench and convergence diagnostics separate.
+
+## H2 matched comparisons
+
+Use --monitor-limits before --math=M0, M1 or M2 (include the --math= prefix each time) for instrumented vehicle batches. Use separate output files for each process. Compare integration keys by case, method and Hz in Forward and Reverse. Do not conflate the production archive hash check, migrated trajectory differences and frozen single-leaf agreement.

@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "ForceGenerator.h"
+#include "PhysicsKernel.h"
 
 ForceGenerator::ForceGenerator() 
 : _bIsActive(true) 
@@ -21,8 +22,18 @@ void ForceGenerator::applyForce(Particle* particle, const Vector3D& force )
 	
 	Vector3D & f = (*const_cast<Vector3D*>(&force));
 			
+    if(PhysicsMath::monitor){
+        auto& c=PhysicsMath::counts;
+        ++c.forces;c.forceMax=std::max(c.forceMax,f.Magnitude());
+    }
 	if( fabs(f.x) > MAX_FORCE || fabs(f.y) > MAX_FORCE || fabs(f.z) > MAX_FORCE)
-		f = f.Unit() * MAX_FORCE;
+    {
+        if(PhysicsMath::monitor){
+            ++PhysicsMath::counts.forceHits;
+            PhysicsMath::counts.event('F',f,f.Unit()*MAX_FORCE,0,particle->getMass());
+        }
+        f = f.Unit() * MAX_FORCE;
+    }
 
 	if( particle->isParticle() )
 		particle->applyForce( getContactPoint(), f );

@@ -791,3 +791,7 @@ Managed AUTO external. 33/33 CTests. Two 601-case executions and 106 reversed ca
 ## Stage 4F-H • rotation
 
 RigidBodyRotationStage4FH_20270101_151339_457 compared R0–R7, two maths libraries and direct C++ vehicle calibrations. See the handover and ARCHIVE_INDEX.csv. The historical Python drift was reproduced directly.
+
+## 4F-H2 mathematics migration
+
+PhysicsGLMMigrationStage4FH2_20270101_162022_040 measured actual body updates with M0/M1/M2. 12,207 policy probes and 2,829 matched configurations. See [handover](../SESSION_HANDOVER.md) for identity. Retain all structural divergence evidence.

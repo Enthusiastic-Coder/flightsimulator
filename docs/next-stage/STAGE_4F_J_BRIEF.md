@@ -7,3 +7,7 @@ Validate relative velocities on translating, rotating, pitching and heaving deck
 ## 4F-H dependency for impacts
 
 Capture identical pre-leaf state, including inertia, rates, contact manifold and limits. Compare R0/R5 on identical delivered impulses before changing contact. Keep independent tests for A380 engine pods and nose-first touchdown, SR22 slope pitching, Harrier interference, moving decks, inverted-road response, severe landing and rollover. Preserve limiter and unmodified baseline.
+
+## Required H2 follow-up • eliminate unjustified clipping
+
+Reproduce H2 AngularImpulseDeficit and CommonImpact. Match pre-contact state including orientation, gear compression, CG, inertia, active contacts, actuator state and requested wrenches. Compare the same captured manifold across all stop laws. Separate per-generator force, continuous torque, impulsive contact and angular speed. Preserve valid finite-state guards. Remove unjustified clipping only when stable suspension, integration, multi-contact angular impulse and whole-vehicle energy closure are demonstrated across dt and direction. Include both A380 bounce masses, moving supports, overlapping road, severe landing and rollover.

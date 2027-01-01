@@ -752,6 +752,16 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         play->click();play->click();
         for(int i=0;i<12;++i)step->click();
         panel.grab().save(output.filePath("Rotation.png"));
+        if(auto* math=panel.findChild<QComboBox*>("rotationMath")){
+            shape->setCurrentIndex(10);
+            for(int id:{0,1,2}){
+                math->setCurrentIndex(id);step->click();
+                panel.grab().save(output.filePath(QString("Math%1.png").arg(id)));
+            }
+            shape->setCurrentIndex(12);
+            panel.grab().save(output.filePath("Rejected.png"));
+            shape->setCurrentIndex(2);math->setCurrentIndex(0);
+        }
         method->setCurrentIndex(0);
     }
     for(auto* tabs:panel.findChildren<QTabWidget*>())

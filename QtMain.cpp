@@ -20,11 +20,28 @@
 #include "tests/ABSFixture.inl"
 #include "tests/RotationFixture.inl"
 #include "RotationPanel.h"
+#include "tests/MathPolicy.inl"
+#include "PhysicsKernel.h"
 #include "tests/IntegratedContactTest.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
+    if(argc>=3 && !std::strcmp(argv[1],"--monitor-limits")){
+        PhysicsMath::monitor=true;
+        std::atexit(PhysicsMath::summary);
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
+    if(argc>=3 && !std::strncmp(argv[1],"--math=M",8)){
+        int id=argv[1][8]-'0';
+        if(id<0 || id>2 || argv[1][9] || std::strncmp(argv[2],"--",2))return 2;
+        PhysicsMath::backend=PhysicsMath::Backend(id);
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
+    if(argc==2 && !std::strcmp(argv[1],"--math-test"))return PhysicsMath::audit(false);
+    if(argc==2 && !std::strcmp(argv[1],"--matrix-probe"))return PhysicsMath::audit(true);
     if(argc==2 && !std::strcmp(argv[1],"--rotation-math"))return RotationStudy::Comparison::audit();
     if(argc==2 && !std::strcmp(argv[1],"--rotation-bench"))return RotationStudy::Comparison::bench();
     if(argc==3 && !std::strcmp(argv[1],"--rotation-glm"))return RotationStudy::batch(argv[2],false,true);

@@ -16,3 +16,7 @@ Use the [contact architecture](CONTACT_ARCHITECTURE.md) for normal compliance, e
 ## 4F-H research boundary
 
 [Rotational dynamics](RIGID_BODY_DYNAMICS.md) records the accepted equations and experimental solvers. No aircraft control tuning, structural relaxation, recording change or SDK change accompanies this investigation.
+
+## 4F-H2 experimental arithmetic
+
+See [physics mathematics](PHYSICS_MATHEMATICS.md) for GLM integration, unit conventions and failure behaviour. Production remains M0/R0.

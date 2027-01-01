@@ -26,3 +26,7 @@ The previous geographic altitude construction mixed ellipsoidal height and tange
 ## 4F-H quaternion checks
 
 Hamilton q maps body to world. Scalar n precedes vector v in the custom constructor. Pass w,x,y,z explicitly to the GLM constructor and use GLM matrix columns (e11,e21,e31) etc. Body rate multiplies on the right. Compute world inertia R I Rᵀ and compare orientations by the smaller angle between rotations, independent of quaternion sign.
+
+## H2 explicit conversions
+
+PhysicsMath.h maps SDK rows to GLM columns and constructs dquat from scalar n followed by named vector components. No raw layout casts. Preserve SDK storage at camera, asset and replay boundaries.

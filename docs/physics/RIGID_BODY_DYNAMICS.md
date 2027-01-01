@@ -29,3 +29,7 @@ With body inertia I and rate w, f = inverse(I) (T − w × Iw). R0 uses w1 = w +
 Of 354 custom versus GLM pairs, only the four Small trials exceeded 8.62e−14 rad final library separation. In five repeated kernel runs the median per-step times were about 34 ns for both R0 kernels and 114 vs 115 ns for the custom and GLM R4 kernels. A migration would not correct production energy drift. Keep the SDK unchanged pending independent review of scaled inversion.
 
 Use F11 rotation laboratory independently of the vehicle. For reproducible offline runs see tests/RotationPlans.py and QtMain.cpp flags --rotation-plan, --rotation-glm, --rotation-cost and --rotation-bench. Only use --study-spin=N for isolated test processes. Do not replay these as historical BIN channels.
+
+## H2 backend separation
+
+See [physics mathematics](PHYSICS_MATHEMATICS.md). Select M independently of R. M2 preserves R0 derivative order. Use delivered wrench for integration error and requested minus delivered for clipping loss.

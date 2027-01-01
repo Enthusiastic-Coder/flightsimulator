@@ -4,6 +4,7 @@
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
 #include "IntegratedContact.h"
+#include "PhysicsKernel.h"
 #include "WheelDynamics.h"
 #include "BrakeStudy.h"
 #include "StaticSupport.h"
@@ -309,7 +310,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     if (auto* lab=StaticSupport::active; lab && lab->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=inertiaMatrix().Inverse();
+        const auto inv=PhysicsMath::inverse(inertiaMatrix());
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for(int i=0;i<lab->count;++i) {
@@ -337,7 +338,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     if (auto* lab=WheelDynamics::active; lab && lab->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=inertiaMatrix().Inverse();
+        const auto inv=PhysicsMath::inverse(inertiaMatrix());
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for(int i=0;i<lab->count;++i) {
@@ -364,7 +365,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         if(batch->road || batch->strike){
             setBodyFrame();
             const double mass=getMass();
-            const auto inv=inertiaMatrix().Inverse();
+            const auto inv=PhysicsMath::inverse(inertiaMatrix());
             const auto w=angularVelocity();
             // Remove trial aircraft wheel forces before predicting the
             // shared free state. A non-strike leaf retains the old tyre law.
@@ -420,7 +421,7 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
     }else if (impacts && impacts->count) {
         setBodyFrame();
         const auto w=angularVelocity();
-        const auto inv=inertiaMatrix().Inverse();
+        const auto inv=PhysicsMath::inverse(inertiaMatrix());
         const auto dv=getForce()*(dt/getMass());
         const auto dw=(inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w))))*dt;
         for (int i=0;i<impacts->count;++i) {

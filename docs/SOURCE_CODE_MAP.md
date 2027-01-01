@@ -304,3 +304,7 @@ AntiLock.h owns acquisition, estimator, filtered load allocation, pressure and c
 ## 4F-H source map
 
 RigidBody.cpp retains R0 and dispatches opt-in RotationStudy.h. RotationLab.h drives real body updates, RotationPanel.h supplies the isolated F11 display. QtMain.cpp owns CLI selection. tests/RotationFixture.inl and tests/RotationMath.inl exercise C++ and GLM. tests/RotationPlans.py, RotationReference.py and RotationReport.py generate inputs, independent solutions and comparisons. AirbusTrimPhaseCalibration.inl observes captured leaf impulses. tests/RuntimeCircle.inl exercises the panel.
+
+## H2 backend entry points
+
+PhysicsMath.h contains the GLM adapters, validation and solves. PhysicsKernel.h contains R0–R7 double kernels, process/backend selection and instrumentation. RigidBody.cpp, JSONRigidBody.cpp and StructuralContact.h dispatch the physical calculations. ForceGenerator.cpp observes clipping. RotationPanel.h uses thread-scoped selection. QtMain.cpp exposes the diagnostic switches. tests/MathPolicy.inl and tests/MathPlans.py cover numerical probes and schedules.

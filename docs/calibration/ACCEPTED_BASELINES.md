@@ -45,3 +45,7 @@ Use [handover](../SESSION_HANDOVER.md) for the executable and archive. B7 histor
 ## 4F-H reference fixtures
 
 History I = diag(3,4,6), w = (0.7,1.3,−0.55) rad/s for 1500 leaves at 150 Hz. R0 adds 0.06059123337 J. R3 final attitude error about 6.81e−9 degrees. R4 free energy change about 5.86e−14 J. Regression anchors only. No production promotion.
+
+## H2 repeatability anchors
+
+R4, 150 Hz, 10 s, diag(.003,.004,.006). Legacy orientation error 155.334 degrees. M1/M2 about 0.009521 degrees. History R0 still gains 0.06059123 J. At 180 Hz a clipped 1e8 N m moment contributes 555555.56 kg m²/s before split restoration. Regression anchors only.

@@ -191,3 +191,7 @@ FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse sig
 ## 4F-H automated coverage
 
 35 CTest targets passed including direct rotational dynamics and library comparisons. Additional archived checks cover 1,867 plan keys, reversed ordering, time reversal and independent orientation references.
+
+## H2 matrix and backend tests
+
+38 CTests passed. MatrixPolicy adds seeded, singularity, scale, physical validation and limiter thresholds. RotationM1 and RotationM2 exercise the existing rotation suite through the corrected backends.

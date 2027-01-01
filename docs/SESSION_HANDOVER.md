@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-H2 • physics mathematics and legacy limits • 2027-01-01
+
+Production remains M0 + R0. M1 fixes the scale defect in simulator-owned inertia operations. M2 uses that policy with GLM double state arithmetic at the rigid-body boundary. F11 offers a separate lab. The full A380 bounce is sensitive to small initial attitude changes despite agreement on 316 matched single steps. The 100 MN m limiter still clips the requested structural wrench. Do not promote a backend, alter the SDK or remove either guard on this evidence.
+
+Build SHA-256 `793e4de736a61326c413bb75cd9bacfc419dc7b88d39b931566fc41d088b8638`. 38/38 CTests passed. All 2,829 backend/case traces matched on repeat and reversed order. See [mathematics policy](physics/PHYSICS_MATHEMATICS.md), `D:\FlightSimulator\calibration-results\PhysicsGLMMigrationStage4FH2_20270101_162022_040\EngineeringReport.md` and its adjacent archives. Use managed preflight. [4F-I](next-stage/STAGE_4F_I_BRIEF.md) retains the fixed-step study and must precede [4F-J](next-stage/STAGE_4F_J_BRIEF.md) impact decisions. Wait for authorisation. Use Standard testing for 4F-I including the fixed-step comparison. Stage 4G-C pitch-attitude calibration precedes Stage 5 ILS.
+
 ## Stage 4F-H • rotational integration • 2027-01-01
 
 Production R0 stays selected. The C++ asymmetric top (10 s, 150 Hz) reproduced 0.55643% inertial momentum vector error and +1.2064% rotational energy. R3 coupled RK4 gives the best smooth attitude accuracy in the historical fixture. R4 implicit midpoint with a Cayley update preserves both free invariants but accumulates phase error. R5 transports applied world momentum well, including at the A380 peak, without repairing the limiter deficit. Do not promote these trials or retune aircraft. The custom inverse fails on small well-conditioned tensors. No SDK or GLM migration.

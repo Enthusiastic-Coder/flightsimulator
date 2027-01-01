@@ -66,3 +66,7 @@ With signed removed angular impulse b, IΔω = Tdrive h − b − R Jx. Brake he
 ## 4F-H rotational residual
 
 Use R1 I w1 − R0 I w0 minus received world angular impulse with R here denoting body-to-world rotation at each endpoint. Separate raw minus received impulse. I Δw alone is a body-coordinate change. Compare Δ(½ w·Iw) with torque work in the same basis. Do not count changes under external torque as free drift.
+
+## H2 limiter accounting
+
+For fixed state compare raw and delivered J. A principal-axis impulse changes energy by w·J + J·inverse(I)J/2. Clipping a decelerating impulse can leave more energy than the requested result. Compare raw and applied reactions before diagnosing an integrator defect.

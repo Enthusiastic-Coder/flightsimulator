@@ -1,5 +1,6 @@
 #pragma once
 #include "RotationLab.h"
+#include "PhysicsKernel.h"
 #include <QPainter>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -19,6 +20,10 @@ namespace RotationStudy {
 inline void preset(int index,Setup& s){
     s=Setup{};
     switch(index){
+    case 10:s.I=M(.003,0,0,0,.004,0,0,0,.006);break;
+    case 11:s.I=M(3e6,0,0,0,4e6,0,0,0,6e6);break;
+    case 12:s.I=M(1e-14,0,0,0,1,0,0,0,1);break;
+    case 13:s.torque={.2,-.4,.15};s.law="kick";break;
     case 0:s.I=M(5,0,0,0,5,0,0,0,5);break;
     case 1:s.I=M(4,0,0,0,4,0,0,0,6);s.w={.7,.2,2};break;
     case 3:s.w={.01,3,-.005};break;
@@ -105,7 +110,7 @@ inline void panel(QVBoxLayout* root){
     auto combo=[&](int col,QStringList choices){
         auto* box=new QComboBox;box->addItems(choices);controls->addWidget(box,0,col);return box;
     };
-    auto* shape=combo(0,{"Sphere","Symmetric","Asymmetric","Intermediate axis","Gyroscope","A320","A380","SR22","Harrier","Audi"});
+    auto* shape=combo(0,{"Sphere","Symmetric","Asymmetric","Intermediate axis","Gyroscope","A320","A380","SR22","Harrier","Audi","Small inertia","Scaled top","Near singular","Impulse"});
     shape->setObjectName("rotationShape");
     auto* methodBox=combo(1,{"R0 Production","R1 Euler","R2 Midpoint","R3 RK4","R4 Implicit","R5 World H","R6 Exponential","R7 End rate"});
     methodBox->setObjectName("rotationMethod");
@@ -122,6 +127,10 @@ inline void panel(QVBoxLayout* root){
     }
     auto* hz=field(5,0,30,3840,150);hz->setSuffix(" Hz");hz->setDecimals(0);
     auto* duration=field(5,1,1,1200,20);duration->setSuffix(" s");duration->setDecimals(0);
+    auto* maths=combo(4,{"M0 Legacy","M1 Corrected","M2 GLM double"});
+    maths->setObjectName("rotationMath");
+    controls->removeWidget(maths);controls->addWidget(maths,5,2,1,2);
+    auto* status=new QLabel;status->setWordWrap(true);root->addWidget(status);
     auto* play=new QPushButton("Run / pause");play->setObjectName("rotationPlay");
     auto* step=new QPushButton("Single step");step->setObjectName("rotationStep");
     auto* reset=new QPushButton("Apply / reset");
@@ -149,6 +158,21 @@ inline void panel(QVBoxLayout* root){
         for(auto* btn:{play,step,save})btn->setEnabled(good);
         if(!good){view->setText("Inertia triangle inequality failed");return;}
         if(shape->currentIndex()<5)s.I=M(d.x,0,0,0,d.y,0,0,0,d.z);
+        if(shape->currentIndex()==13)s.law="kick";
+        const auto tensor=PhysicsMath::toGL(s.I);
+        const auto report=PhysicsMath::invert(tensor);
+        const int id=maths->currentIndex();
+        if(!report.ok()){
+            for(auto* btn:{play,step,save})btn->setEnabled(false);
+            view->clear();
+            status->setText(QString("Rejected %1 | condition %2").arg(PhysicsMath::label(report.status)).arg(report.condition));
+            return;
+        }
+        auto inv=id?report.inverse:PhysicsMath::toGL(s.I.Inverse());
+        status->setText(QString("M%1 | checked %2 | det %3 | cond %4 | inverse diagonal %5, %6, %7 | actual residual %8")
+            .arg(id).arg(PhysicsMath::label(report.status)).arg(glm::determinant(tensor)).arg(report.condition)
+            .arg(inv[0][0]).arg(inv[1][1]).arg(inv[2][2]).arg(PhysicsMath::norm(tensor*inv-PhysicsMath::M(1.))));
+        PhysicsMath::Override scoped(id);
         lab->reset(s);show(0);
     };
     auto select=[=]{
@@ -160,8 +184,10 @@ inline void panel(QVBoxLayout* root){
     };
     QObject::connect(shape,&QComboBox::currentIndexChanged,view,select);
     QObject::connect(methodBox,&QComboBox::currentIndexChanged,view,setup);
+    QObject::connect(maths,&QComboBox::currentIndexChanged,view,setup);
     QObject::connect(reset,&QPushButton::clicked,view,setup);
     auto advance=[=](int count){
+        PhysicsMath::Override scoped(maths->currentIndex());
         QElapsedTimer wall;wall.start();
         int n=0;
         while(n<count && lab->index<lab->cfg.steps){
@@ -183,12 +209,13 @@ inline void panel(QVBoxLayout* root){
         QFile file(QFileDialog::getSaveFileName(view,"New rotation CSV",{},"CSV (*.csv)"));
         if(!file.open(QIODevice::NewOnly|QIODevice::WriteOnly))return;
         QTextStream out(&file);out.setRealNumberPrecision(16);
-        out<<"t,method,wx,wy,wz,qw,qx,qy,qz,Hx,Hy,Hz,K,work,limits,failed\n";
+        out<<"t,method,wx,wy,wz,qw,qx,qy,qz,Hx,Hy,Hz,K,work,limits,failed,backend\n";
+        PhysicsMath::Override scoped(maths->currentIndex());
         Laboratory copy;copy.reset(lab->cfg);
         for(int i=0;i<=lab->index;++i){
             auto q=copy.b.getOrientation();auto w=copy.b.angularVelocity();auto H=momentum(copy.b);
             out<<copy.t<<','<<copy.cfg.mode<<','<<w.x<<','<<w.y<<','<<w.z<<','<<q.n<<','<<q.v.x<<','<<q.v.y
-               <<','<<q.v.z<<','<<H.x<<','<<H.y<<','<<H.z<<','<<energy(copy.b)<<','<<copy.work<<','<<copy.limits<<','<<copy.failures<<'\n';
+               <<','<<q.v.z<<','<<H.x<<','<<H.y<<','<<H.z<<','<<energy(copy.b)<<','<<copy.work<<','<<copy.limits<<','<<copy.failures<<','<<maths->currentIndex()<<'\n';
             if(i<lab->index)copy.tick();
         }
     });

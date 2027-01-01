@@ -1,5 +1,15 @@
 # FlightSimulator engineering entry point
 
+## Testing efficiency
+
+Choose by scope and risk. These durations guide planning and are never hard timeouts.
+
+- **Light testing** targets 5–15 minutes for isolated fixes and small investigations.
+- **Standard testing** targets 15–30 minutes for focused physics development and calibration. Default to Standard for Stage 4F-I including the fixed-timestep suspension comparison.
+- **Comprehensive testing** targets 45–90 minutes or longer when justified for major architectural changes, integration milestones and release validation.
+
+At every level compile affected targets, run all permanent CTests and relevant analytical physics checks and numerical regressions. Compare deterministic results where applicable. Preserve important failures, the repository and SDK state. Reuse verified evidence with matching executable, implementation, inputs and schedules. Avoid redundant telemetry, video and unrelated benchmark repeats. Record coverage and exclusions. Never relax physics gates to meet a time target.
+
 This Windows C++17, Qt 6, CMake and OpenGL project simulates A320, A380, Cirrus SR22, Harrier and Audi A8 vehicles. Treat its measurements as desktop simulation evidence. Never claim operational certification.
 
 ## Mandatory FlightSimulator Engineering Storage Preflight

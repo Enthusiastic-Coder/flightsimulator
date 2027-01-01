@@ -2,6 +2,7 @@
 #include "RigidBody.h"
 #include "CoupledImpact.h"
 #include "RotationStudy.h"
+#include "PhysicsKernel.h"
 
 
 Particle::Particle() 
@@ -65,11 +66,21 @@ void Particle::applyForce( const Vector3D &r, const Vector3D &f )
 
 void Particle::applyForce(const Vector3D& f)
 {
-	_force += f;
+    if(PhysicsMath::active()==PhysicsMath::Backend::GLM)
+        _force=PhysicsMath::sdk(PhysicsMath::toGL(_force)+PhysicsMath::toGL(f));
+    else _force += f;
 }
 
 void Particle::update(double dt)
 {
+    if(PhysicsMath::active()==PhysicsMath::Backend::GLM){
+        using namespace PhysicsMath;
+        V v=toGL(_velocity)+toGL(_force)/_mass*dt;
+        V x=toGL(_position)+v*dt;
+        if(!finite(v)||!finite(x))throw std::domain_error("Invalid particle state");
+        _velocity=sdk(v);_position=sdk(x);
+        return;
+    }
 	_velocity += _force / _mass * dt;
 	_position += _velocity * dt;
 }
@@ -90,8 +101,9 @@ bool Particle::isParticle()
 
 void RigidBody::setInertiaMatrix(const Matrix3x3D& inertia)
 {
-	_inertia = inertia;
-    _inverse_inertia = _inertia.Inverse();
+	const auto checked=PhysicsMath::inverse(inertia);
+    _inertia = inertia;
+    _inverse_inertia = checked;
 }
 
 void RigidBody::setAngularVelocity(const Vector3D &v)
@@ -124,7 +136,10 @@ const Vector3D& RigidBody::angularVelocity() const
 void RigidBody::applyForce( const Vector3D &r, const Vector3D &f )
 {
 	Particle::applyForce(f);
-	_torque += r ^ f;
+    if(PhysicsMath::active()==PhysicsMath::Backend::GLM){
+        using namespace PhysicsMath;
+        _torque=sdk(toGL(_torque)+glm::cross(toGL(r),toGL(f)));
+    }else _torque += r ^ f;
 }
 
 bool RigidBody::isParticle() 
@@ -134,6 +149,12 @@ bool RigidBody::isParticle()
 
 void RigidBody::onToggleFrame(const QuarternionD& q)
 {
+    if(PhysicsMath::active()==PhysicsMath::Backend::GLM){
+        using namespace PhysicsMath;
+        _force=sdk(toGL(q)*toGL(_force));
+        _torque=sdk(toGL(q)*toGL(_torque));
+        return;
+    }
 	_force = QVRotate( q, _force );
 	_torque = QVRotate( q, _torque );
 }
@@ -159,20 +180,58 @@ void RigidBody::update(double dt)
     const bool split=impact && impact->count && StructuralContact::study>=StructuralContact::Study::Split;
     if (split) _torque -= impact->angular/dt;
 
+    if(PhysicsMath::monitor){
+        auto& c=PhysicsMath::counts;
+        ++c.steps;c.torqueMax=std::max(c.torqueMax,_torque.Magnitude());
+    }
 	if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
     {
         if(RotationStudy::sample)RotationStudy::sample->torqueLimit=true;
+        if(PhysicsMath::monitor){
+            ++PhysicsMath::counts.torqueHits;
+            PhysicsMath::counts.event('T',_torque,_torque.Unit()*MAX_FORCE,dt,getMass());
+        }
         _torque = _torque.Unit() * MAX_FORCE;
     }
 
 	if (split) _torque += impact->angular/dt;
+    if(PhysicsMath::active()==PhysicsMath::Backend::GLM){
+        using namespace PhysicsMath;
+        RotationStudy::Step localStep;
+        auto& info=RotationStudy::sample?*RotationStudy::sample:localStep;
+        const Q q=toGL(getOrientation());
+        auto out=advance(RotationStudy::method,toGL(_angular_vel),q,toGL(_inertia),
+                         toGL(_inverse_inertia),toGL(_torque),dt,info);
+        if(!finite(out.w))throw std::domain_error("Invalid angular rate");
+        if(monitor)counts.rateMax=std::max(counts.rateMax,glm::length(out.w));
+        if(norm(out.w)>MAX_FORCE){
+            if(monitor){
+                ++counts.rateHits;counts.event('W',sdk(out.w),sdk(glm::normalize(out.w)*MAX_FORCE),dt,getMass());
+            }
+            info.rateLimit=true;
+            out.w=glm::normalize(out.w)*MAX_FORCE;
+            out.q=q+(q*Q(0.,out.w))*(dt*.5);
+        }
+        info.rawNorm=glm::length(out.q);
+        Q checked;
+        if(!unitQuaternion(out.q,checked))
+            throw std::domain_error("Invalid rotation");
+        _angular_vel=sdk(out.w);
+        setOrientation(sdk(checked));
+        return;
+    }
     if(RotationStudy::method){
         RotationStudy::Step local;
         auto& info=RotationStudy::sample?*RotationStudy::sample:local;
         auto result=RotationStudy::advance(RotationStudy::method,{_angular_vel,getOrientation()},
             _inertia,_inverse_inertia,_torque,dt,info);
         _angular_vel=result.w;
+        if(PhysicsMath::monitor)PhysicsMath::counts.rateMax=std::max(PhysicsMath::counts.rateMax,_angular_vel.Magnitude());
         if(fabs(_angular_vel.x)>MAX_FORCE || fabs(_angular_vel.y)>MAX_FORCE || fabs(_angular_vel.z)>MAX_FORCE){
+            if(PhysicsMath::monitor){
+                ++PhysicsMath::counts.rateHits;
+                PhysicsMath::counts.event('W',_angular_vel,_angular_vel.Unit()*MAX_FORCE,dt,getMass());
+            }
             info.rateLimit=true;
             _angular_vel=_angular_vel.Unit()*MAX_FORCE;
             result.q=getOrientation()+getOrientation()*_angular_vel*dt/2.;
@@ -183,8 +242,13 @@ void RigidBody::update(double dt)
     }
     _angular_vel += (_inverse_inertia * ( _torque - (_angular_vel  ^ (_inertia * _angular_vel ) ) ) ) * dt;
 
+    if(PhysicsMath::monitor)PhysicsMath::counts.rateMax=std::max(PhysicsMath::counts.rateMax,_angular_vel.Magnitude());
 	if( fabs(_angular_vel.x) > MAX_FORCE || fabs(_angular_vel.y) > MAX_FORCE || fabs(_angular_vel.z) > MAX_FORCE)
     {
+        if(PhysicsMath::monitor){
+            ++PhysicsMath::counts.rateHits;
+            PhysicsMath::counts.event('W',_angular_vel,_angular_vel.Unit()*MAX_FORCE,dt,getMass());
+        }
         if(RotationStudy::sample)RotationStudy::sample->rateLimit=true;
         _angular_vel = _angular_vel.Unit() * MAX_FORCE;
     }

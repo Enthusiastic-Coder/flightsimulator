@@ -60,3 +60,7 @@ Reject full-demand lane tracking with E2, universal 65/35 reverse bias, axle pai
 ## 4F-H negative results
 
 R1 and R7 inherit explicit-rate energy growth. R4 retains high-rate phase error. R5 free energy is not exact. No method repairs discarded impact torque. Reject a wholesale maths swap as a drift remedy.
+
+## H2 promotion gates
+
+The small determinant fallback is unsuitable for scaled systems. Do not promote M2 on ordinary smooth agreement alone. Do not remove safeguards or use L1 as a production model. The L2 norm threshold changes the envelope and L3 requires an independently justified impulse source.

@@ -25,3 +25,7 @@ Read [current results](SESSION_HANDOVER.md), the [braking boundary](next-stage/S
 ## After Stage 4F-H
 
 Read the latest handover, storage preflight and RotationStudy.h. Resolve the 4F-H Cases, Impact and MathComparison references from managed storage. Keep the SDK untouched. Use production R0 for historical comparisons. Do not infer live vehicle method from a lab selection or an old recording. Await explicit authorisation for 4F-I.
+
+## After the H2 review
+
+Run the mandatory storage preflight. Read [maths policy](physics/PHYSICS_MATHEMATICS.md) and both [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md). Recover H2 RotationSummary, CommonImpact and LimiterActivation before changing timestep schedules. Retain M0/R0, guard counts and authored parameters. Wait for the owner's next stage prompt.

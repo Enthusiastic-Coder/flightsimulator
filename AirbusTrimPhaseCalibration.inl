@@ -443,9 +443,9 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                     RotationStudy::State state{omega,q};
                     RotationStudy::Step sample;
                     if(mode==0){
-                        state.w+=RotationStudy::rate(I,I.Inverse(),omega,b.applied)*b.dt;
+                        state.w+=RotationStudy::rate(I,PhysicsMath::inverse(I),omega,b.applied)*b.dt;
                         state.q=RotationStudy::unit(q+q*state.w*b.dt/2.);
-                    }else state=RotationStudy::advance(mode,state,I,I.Inverse(),b.applied,b.dt,sample);
+                    }else state=RotationStudy::advance(mode,state,I,PhysicsMath::inverse(I),b.applied,b.dt,sample);
                     spin<<','<<(QVRotate(RotationStudy::unit(state.q),I*state.w)-h0-impulse).Magnitude();
                 }
                 spin<<'\n';
