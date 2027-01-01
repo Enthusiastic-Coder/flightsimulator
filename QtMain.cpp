@@ -17,11 +17,15 @@
 #include "tests/WheelDynamicsTest.inl"
 #include "tests/StaticSupportTest.inl"
 #include "tests/BrakeStudyTest.inl"
+#include "tests/ABSFixture.inl"
 #include "tests/IntegratedContactTest.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
+    if(argc==2 && !std::strcmp(argv[1],"--abs-test"))return ABSFixture::test(false);
+    if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
+    if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();
     if(argc==2 && !std::strcmp(argv[1],"--joint-test"))return JointFixture::check();
     if(argc==2 && !std::strcmp(argv[1],"--joint-matrix"))return JointFixture::matrix(false,false);
     if(argc==2 && !std::strcmp(argv[1],"--joint-reverse"))return JointFixture::matrix(true,false);

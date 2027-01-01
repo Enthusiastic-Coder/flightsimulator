@@ -37,3 +37,7 @@ Retain the original 4F-L presets and historical G. Compare 4F-D2 Review CaseResu
 ## Integrated contact comparison controls
 
 Retain 891579.13 N s net interval magnitude and 19448406.61 versus 1207164.57 N m s angular impulse magnitudes for the historical 350 t 60 Hz pod fixture. Preserve disabled ground, B7 and proving controls. Accept isolated impulse arithmetic only. See [4F-F](../physics/CONTACT_ARCHITECTURE.md).
+
+## 4F-G • comparison references only
+
+Use [handover](../SESSION_HANDOVER.md) for the executable and archive. B7 historical ring 95.974 m sampled path and −23.877 m at stop. B7 E2 with pressure dynamics and C0/C1 measured 96.747/103.702 m path and 15.483/0 locked wheel-seconds. E5 C1 measured 111.181 m path and −0.318 m at stop. Keep B0 and the 17-field reference. No tyre, controller or production change accepted.

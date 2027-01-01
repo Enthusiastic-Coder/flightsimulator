@@ -296,3 +296,7 @@ StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns
 ## Joint laboratory
 
 IntegratedContact.h owns frozen constraints and scoped activation. JSONRigidBody.cpp collects eligible strike batches. SpringForceGenerator.cpp and WheelSpringForceGenerator.cpp supply rows. StuntContact.inl and StuntRoad.h handle optional proving modes. BrakePanel.inl displays them. tests/IntegratedContactTest.inl, tests/RuntimeStunt.inl and tests/RuntimeCircle.inl cover the rig, road and capture. See [architecture](physics/CONTACT_ARCHITECTURE.md).
+
+## 4F-G • opt-in brake study
+
+AntiLock.h owns acquisition, estimator, filtered load allocation, pressure and counters. BrakeStudy.h dispatches, BrakePanel.inl hosts F11, tests/RuntimeCircle.inl owns configuration and pressure CSV, tests/ABSFixture.inl provides CLI fixtures registered through QtMain.cpp and CMake. tests/ABSReport.py and tests/ABSExplorer.py process existing observations offline.

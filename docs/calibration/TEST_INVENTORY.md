@@ -183,3 +183,7 @@ Run python -B tests/test_calibration_storage.py twice (54 synthetic tests, dispo
 ## Joint contact fixtures
 
 Run the RelWithDebInfo CTests and archive --joint-matrix, --joint-reverse and --joint-cost independently. Run python -B tests/ContactReference.py with the full result directory for ballistic, contact, momentum and road checks. Generate Explorer.html once with tests/ContactExplorer.py against the same fresh layout. Both scripts need the full raw data.
+
+## 4F-G • test 33
+
+FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse signs, zero, state transitions, sample counts, reset and finite reaction, heat and grip across B6/B7 prescribed contacts with mirrored low grip and unloading. --abs-cost includes timing. --abs-dyno sweeps initial slip, load, angle, rate and command. Whole-vehicle and ordering comparisons require the managed plans separately.

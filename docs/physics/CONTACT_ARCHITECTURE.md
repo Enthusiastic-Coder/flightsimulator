@@ -15,3 +15,7 @@ A scalar direction has inverse mass 1/m + (r × n) · I⁻¹(r × n). Shared vel
 The proving road adds reach filtering (8), joint dynamics (9), continuity across strips (10) and combined continuity and joint dynamics (11). Compare against mode 6. These selectors belong to the laboratory. The 22-case rig is small-angle with fixed arms. Contact transport, changing normal bases, sustained partial support, active power sources and full deformation are incomplete. Never interpret frozen closure as whole-vehicle energy conservation.
 
 See [handover](../SESSION_HANDOVER.md) for the job and [next braking stage](../next-stage/STAGE_4F_G_BRIEF.md). Before production require measured material data, convergent impacts, body and wheel momentum transport, a justified separation law, correct support identity and guarded reset tests.
+
+## 4F-G • controller boundary
+
+BrakeStudy::Policy::control points into the synchronous study only. No structural branch is required. Sample once before the axle or coupled solve. Never advance pressure per solver iteration. Do not infer convergence from short parking drift. Preserve the 4F-F 128-iteration and B7 48-iteration observations separately.

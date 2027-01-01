@@ -109,6 +109,12 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     const bool d2=car && study && recordings.contains("--brake-plan");
     bool finite=d2 || (car && study && recordings.contains("--finite-wheel"));
     BrakeStudy::Policy policy;
+    AntiLock::Controller controller;
+    QFile pressureFile(output.filePath("Pressure.csv"));
+    QTextStream pressure(&pressureFile);
+    const bool detailed=recordings.contains("--abs-detail");
+    const bool captureBrake=recordings.contains("--capture-brake");
+    const bool rawTiming=recordings.contains("--abs-timing");
     double steerPulse=0,yawSeed=0,sideSeed=0,offset=0;
     QFile more(output.filePath("Chassis.csv"));
     if(d2 && !more.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
@@ -178,6 +184,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         auto forward=along.Unit()*double(direction);
         const auto orientation=MathSupport<double>::MakeQHeading(RadiansToDegrees(std::atan2(forward.x,-forward.z)))*
             MathSupport<double>::MakeQPitch(-RadiansToDegrees(std::asin(forward.y)));
+        if(policy.control){
+            controller.curve=input.plane?0.:1./target;
+            controller.bank=input.plane?DegreesToRadians(crossGrade):std::acos(std::clamp(n.y,-1.,1.));
+        }
         auto normalBody=QVRotate(~orientation,n);
         auto attitude=orientation*MathSupport<double>::MakeQBank(RadiansToDegrees(std::atan2(normalBody.x,normalBody.y)));
         double lift=0;
@@ -190,9 +200,11 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             if(car)s.setContactFrictionCoefficient(wet?RadiansToDegrees(std::atan(.5*std::tan(DegreesToRadians(15.)))):15.);
             if (!car) s.setAircraftSurfaceGrip(wet?.5:1.);
             if(!car) s.setDrivingState(speed==0 && name!="launch" && !manual ? SpringModel::DrivingState::BRAKE : SpringModel::DrivingState::NEUTRAL);
-            s.setWheelSpeed(-speed);
+            const bool slow=policy.control && name.contains("Asym") && w->getContactPoint().x<0;
+            s.setWheelSpeed(-speed*(slow?.65:1.));
             ++j;
         }
+        if(policy.control && name.contains("Rebound"))lift+=.2*j;
         lift=lift/j+(car?.15:0)+(name=="touch"?1.:0.);
         body->setWorldFrame();
         body->setPosition(GPSLocation(o.position()+QVRotate(q,p+n*lift-Vector3D(0,input.plane?o._height:0,0))));
@@ -313,6 +325,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 if(name.contains("Park"))set.demand=t<4 || t>=7?demand:0;
                 if(name.contains("Hold"))set.demand=demand;
                 if(name.contains("Open"))input.steer=0;
+                if(policy.control && name.contains("Rebound"))set.demand=demand;
             }
             if(!car) {
                 // Pilot channels at the spring request interface. Preserve caster,
@@ -363,6 +376,23 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             StepImpulseAudit::current=nullptr;
             Reading b(*body);
             const bool stop=!a.valid || !std::isfinite(b.r) || (!input.plane && std::abs(b.r-target)>85) || std::abs(body->getEuler().z)>65;
+            if(rawTiming && !sample && !stop)cost<<name<<','<<hz<<','<<(i+1)*dt<<','<<ns<<'\n';
+            if(policy.control && (sample || stop || detailed)){
+                for(int k=0;k<4;++k){
+                    const auto& p=set.points[k];
+                    if(!p.spring)continue;
+                    const int index=AntiLock::Controller::slot(p);
+                    const auto& c=controller.wheel[index];
+                    pressure<<name<<','<<(i+1)*dt<<','<<index<<','<<set.demand<<','<<c.measured<<','<<c.reference
+                        <<','<<c.ratio<<','<<c.accel<<','<<int(c.state)<<','<<c.target<<','<<c.pressure<<','<<p.brake
+                        <<','<<c.locked<<','<<c.severe<<','<<c.eligible<<','<<c.excess<<','<<c.estimateError
+                        <<','<<c.releases<<','<<c.active<<','<<c.first<<','<<c.worstRecovery<<','<<c.missed
+                        <<','<<controller.ticks<<','<<controller.last<<','<<controller.period<<','<<controller.minInterval
+                        <<','<<controller.maxInterval<<','<<controller.bank<<','<<p.spring->getSteeringAngle()
+                        <<','<<c.angle<<','<<p.freeSpeed<<','<<p.omega*p.radius<<','<<p.normal<<','<<p.mu<<','<<p.side
+                        <<','<<p.brakeImpulse*audit.branches/dt<<','<<c.valid<<','<<c.share<<'\n';
+                }
+            }
             if(sample || stop) {
                 if(d2){
                     const auto fwd=QVRotate(~q*body->getOrientation(),Vector3D(0,0,-1));
@@ -454,9 +484,26 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         if(!plan.open(QIODevice::ReadOnly)){sim.close();return;}
         while(!plan.atEnd()){
             const auto a=QString::fromUtf8(plan.readLine()).trimmed().split(',');
-            if(a.size()!=17){sim.close();return;}
+            if(a.size()!=17 && a.size()!=26){sim.close();return;}
             policy=BrakeStudy::Policy{};
             policy.mode=a[1].toInt();policy.front=a[2].toDouble();
+            if(a.size()==26){
+                controller={};
+                auto& c=controller.cfg;
+                c={a[17].toInt(),a[18].toInt(),a[19].toInt(),a[20].toInt(),a[21].toInt(),
+                   a[22].toDouble(),a[23].toDouble(),a[24].toInt(),a[25].toDouble()};
+                if((policy.mode!=6 && policy.mode!=7) || c.distribution<1 || c.distribution>5 ||
+                   c.logic<0 || c.logic>2 || c.hz<10 || c.hz>500 || c.reference<0 || c.reference>2 ||
+                   c.sensor<0 || c.sensor>2 || !(c.build>0 && c.dump>0 && c.threshold>0 && c.threshold<=1)){
+                    sim.close();return;
+                }
+                policy.control=&controller;
+                if(!pressureFile.isOpen()){
+                    if(!pressureFile.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+                    pressure.setRealNumberPrecision(12);
+                    pressure<<"case,t,corner,pedal,sensed,reference,ratio,accel,state,target,pressure,allowance,locked,severe,eligible,excess,estError,cycles,active,first,recovery,missed,ticks,last,period,minDt,maxDt,bank,steering,angle,road,rim,N,mu,side,torque,valid,share\n";
+                }
+            }
             const auto inertia=a[3].toDouble();
             demand=a[4].toDouble();
             const int hz=a[5].toInt(),dir=a[6].toInt(),seconds=a[8].toInt();
@@ -473,7 +520,10 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             set.scale=inertia*.5;
             set.method=WheelDynamics::Method::Hold;
             variant=6;finite=policy.mode!=0;
-            run(a[0],hz,6,dir,v,seconds,recordings.contains("--capture-brake"));
+            run(a[0],hz,6,dir,v,seconds,captureBrake);
+        }
+        if(pressureFile.isOpen()){
+            pressure.flush();if(pressure.status()!=QTextStream::Ok){sim.close();return;}
         }
         extra.flush();dynamics.stream.flush();
         ok=extra.status()==QTextStream::Ok && dynamics.stream.status()==QTextStream::Ok;
@@ -702,6 +752,17 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             auto* course=panel.findChild<QComboBox*>("contactCourse");
             auto* reset=panel.findChild<QPushButton*>("contactReset");
             if(mode && course && reset){
+                mode->setCurrentIndex(7);
+                panel.findChild<QComboBox*>("absSplit")->setCurrentIndex(2);
+                panel.findChild<QComboBox*>("absMode")->setCurrentIndex(1);
+                if(recordings.contains("--abs-preview")){
+                    auto* job=panel.findChild<QProcess*>("absStudyJob");
+                    job->setProperty("folder",recordings.value(recordings.indexOf("--abs-preview")+1));
+                    job->finished(0,QProcess::NormalExit);
+                }
+                QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                panel.grab().save(output.filePath("ABSPanel.png"));
+                reset->click();
                 course->setCurrentIndex(3);mode->setCurrentIndex(11);
                 QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
                 panel.grab().save(output.filePath("JointPanel.png"));

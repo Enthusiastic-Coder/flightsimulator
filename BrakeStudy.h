@@ -1,5 +1,6 @@
 #pragma once
 #include "WheelDynamics.h"
+#include "AntiLock.h"
 #include "StaticSupport.h"
 
 // One configuration per isolated run. Assumes the four equal-radius Audi
@@ -12,6 +13,7 @@ struct Policy {
     bool primed=false;
     double netGain=0,spinReaction=0;
     int calls=0;
+    AntiLock::Controller* control=nullptr;
 
     void distribute(WheelDynamics::Set& set,double mass,double dt) {
         const double alpha=-std::expm1(-dt/.04);
@@ -42,7 +44,13 @@ struct Policy {
         }
     }
     void solve(WheelDynamics::Set& set,double m,const Matrix3x3D& inv,double dt) {
-        distribute(set,m,dt);
+        if(control){
+            for(int i=0;i<set.count;++i){
+                auto& p=set.points[i];
+                p.mu*=p.arm.x<0?leftGrip:rightGrip;
+            }
+            control->update(set,m,dt,front);
+        }else distribute(set,m,dt);
         if(mode!=7){
             set.solve(m,inv,dt);
             iterations=set.slices();

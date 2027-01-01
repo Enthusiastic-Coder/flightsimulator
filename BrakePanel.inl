@@ -21,26 +21,48 @@
     };
     auto* inertia=number(.1,30,2," kg m²");
     auto* front=number(0,100,58,"% front");
-    auto* speed=number(0,80,20," m/s");
+    auto* speed=number(-60,80,20," m/s");
     auto* demand=number(0,100,100,"% brake");
     grid->addWidget(model,0,0);grid->addWidget(road,0,1);grid->addWidget(speed,0,2);
     grid->addWidget(inertia,1,0);grid->addWidget(front,1,1);grid->addWidget(demand,1,2);
+    auto* controls=new QWidget;
+    auto* extra=new QGridLayout(controls);
+    auto* split=new QComboBox;split->setObjectName("absSplit");
+    split->addItems({"Historical • bypass","58/42","Fixed front %","Axle loads","Wheel loads","Bank reserve"});
+    auto* absMode=new QComboBox;absMode->setObjectName("absMode");
+    absMode->addItems({"ABS off","ABS four channels","ABS axle pairs"});
+    auto* profile=new QComboBox;profile->addItems({"Emergency","Progressive","Release cycles","Steer pulse"});
+    auto* rate=number(10,200,100," Hz");
+    auto* buildRate=number(.1,50,6," build/s");
+    auto* dumpRate=number(.1,100,20," release/s");
+    auto* friction=number(.05,1,.267949," grip");
+    friction->setDecimals(6);friction->setValue(.267949);friction->setSingleStep(.05);
+    auto* reference=new QComboBox;reference->addItems({"Local truth","Fastest","Bounded"});
+    auto* sensor=new QComboBox;sensor->addItems({"Direct","Delayed","FL dropout"});
+    extra->addWidget(split,0,0);extra->addWidget(absMode,0,1);extra->addWidget(profile,0,2);
+    extra->addWidget(rate,1,0);extra->addWidget(buildRate,1,1);extra->addWidget(dumpRate,1,2);
+    extra->addWidget(friction,2,0);extra->addWidget(reference,2,1);extra->addWidget(sensor,2,2);
+    grid->addWidget(controls,2,0,1,3);
     auto* start=new QPushButton(tr("Start + record CSV"));
     auto* stop=new QPushButton(tr("Stop"));
     auto* reset=new QPushButton(tr("Reset"));
     reset->setObjectName("contactReset");
-    grid->addWidget(start,2,0);grid->addWidget(stop,2,1);grid->addWidget(reset,2,2);
-    auto* info=new QLabel;info->setWordWrap(true);grid->addWidget(info,3,0,1,3);
-    auto* slider=new QSlider(Qt::Horizontal);grid->addWidget(slider,4,0,1,3);
+    grid->addWidget(start,3,0);grid->addWidget(stop,3,1);grid->addWidget(reset,3,2);
+    auto* info=new QLabel;info->setWordWrap(true);grid->addWidget(info,4,0,1,3);
+    auto* slider=new QSlider(Qt::Horizontal);grid->addWidget(slider,5,0,1,3);
     auto* view=new QPlainTextEdit;view->setReadOnly(true);view->setMinimumHeight(184);
     view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    view->setLineWrapMode(QPlainTextEdit::NoWrap);grid->addWidget(view,5,0,1,3);
-    auto* job=new QProcess(box);
+    view->setLineWrapMode(QPlainTextEdit::NoWrap);grid->addWidget(view,6,0,1,3);
+    auto* job=new QProcess(box);job->setObjectName("absStudyJob");
     auto frames=std::make_shared<QStringList>();
     auto sync=[=]{
         const int mode=model->currentIndex();
         const bool stunt=road->currentIndex()>2;
         const bool idle=job->state()==QProcess::NotRunning;
+        controls->setVisible(!stunt && (mode==6 || mode==7));
+        controls->setEnabled(idle);
+        for(QWidget* w:controls->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))
+            if(w!=split)w->setEnabled(split->currentIndex()>0);
         model->setEnabled(idle);road->setEnabled(idle);speed->setEnabled(idle);
         inertia->setEnabled(idle && mode>=3);front->setEnabled(idle && !stunt && (mode==3 || mode>=6));
         demand->setEnabled(idle && !stunt && mode>0);
@@ -54,11 +76,15 @@
         info->setText(tr("Isolated 60 Hz run. B0 uses the original spin law. 4F-F uses loop / jump coasts. Choose a managed results folder."));
         sync();
     };
+    connect(split,&QComboBox::currentIndexChanged,box,sync);
     connect(model,&QComboBox::currentIndexChanged,setup);
     connect(road,&QComboBox::currentIndexChanged,setup);
     connect(job,&QProcess::stateChanged,box,sync);
     connect(stop,&QPushButton::clicked,job,&QProcess::terminate);
     connect(reset,&QPushButton::clicked,box,[=]{
+        split->setCurrentIndex(0);absMode->setCurrentIndex(0);profile->setCurrentIndex(0);
+        sensor->setCurrentIndex(0);reference->setCurrentIndex(0);
+        rate->setValue(100);buildRate->setValue(6);dumpRate->setValue(20);friction->setValue(.267949);
         model->setCurrentIndex(0);road->setCurrentIndex(0);speed->setValue(20);
         frames->clear();view->clear();slider->setRange(0,0);setup();
     });
@@ -79,9 +105,16 @@
                <<",60,12,0,none,0,0,0,2,"<<(mode?inertia->value():0)<<','<<mode;
         }else{
             args<<"--circle"<<"Audi"<<"--circle-run"<<"--tyre-study"<<"--brake-plan"<<plan.fileName();
-            out<<(surface?"ringBrake":"planeSlopeBrake")<<','<<mode<<','<<front->value()/100
+            const bool enabled=(mode==6 || mode==7) && split->currentIndex();
+            const double scale=enabled?friction->value()/.267949192431:1.;
+            out.setRealNumberPrecision(12);
+            out<<(surface?"ringBrake":"planeSlopeBrake")
+               <<(enabled?QStringList{"","Ramp","Cycle","Pulse"}[profile->currentIndex()]:QString())<<','<<mode<<','<<front->value()/100
                <<','<<inertia->value()<<','<<demand->value()/100<<",60,"<<(surface==2?-1:1)
-               <<','<<speed->value()<<",40,0,0,1,1,0,0,0,0";
+               <<','<<speed->value()<<",40,0,0,"<<scale<<','<<scale<<','<<(enabled && profile->currentIndex()==3?1:0)<<",0,0,0";
+            if(enabled)out<<','<<split->currentIndex()<<','<<absMode->currentIndex()<<','<<int(rate->value())
+                <<','<<reference->currentIndex()<<','<<sensor->currentIndex()<<','<<buildRate->value()
+                <<','<<dumpRate->value()<<",0,0.04";
         }
         out.flush();plan.close();
         job->setProperty("folder",dir);info->setText(dir);
@@ -98,7 +131,7 @@
             }
             return rows;
         };
-        auto m=read("Motion"),d=read("Dynamics"),ch=read("Chassis");
+        auto m=read("Motion"),d=read("Dynamics"),ch=read("Chassis"),pressure=read("Pressure");
         frames->clear();double path=0;
         for(int i=0;i<m.size();++i){
             const auto& x=m[i];
@@ -123,6 +156,18 @@
                 if(dt>0)t<<"   decel "<<(m[i-1][8].toDouble()-x[8].toDouble())/dt;
                 if(i<ch.size())t<<"\nHeading change "<<std::remainder(ch[i][2].toDouble()-ch[0][2].toDouble(),360.)
                     <<" deg   "<<(road->currentIndex()?"radial ":"lateral ")<<(road->currentIndex()?x[6].toDouble()-x[7].toDouble():x[3].toDouble()-m[0][3].toDouble())<<" m";
+                if(4*i+3<pressure.size()){
+                    t<<"  "<<3.6*x[8].toDouble()<<" km/h";
+                    t<<"\nPressure   state    pedal / target / actual    road / ref / slip / side   Nm";
+                    for(int j=0;j<4;++j){
+                        const auto& a=pressure[4*i+j];
+                        t<<"\n"<<QStringList{"FL","FR","RL","RR"}.value(a.value(2).toInt())
+                         <<" "<<QString(qRound(10*a.value(10).toDouble()),'|').leftJustified(10,'.')
+                         <<" "<<QStringList{"Off","Build","Hold","Release","Recover"}.value(a.value(8).toInt());
+                        for(int k:{3,9,10,30,5,6,34,35})t<<" "<<a.value(k).toDouble();
+                        if(a.value(12).toDouble()>0)t<<" lock s "<<a.value(12).toDouble();
+                    }
+                }
                 if(4*i+3<d.size()){
                     double frontN=0,rearN=0,spin=0,bf=0,bt=0;
                     t<<"\nWheel   rad/s  rim  R  I  N  brake/max  reaction  slip  angle  grip  heat J\n";

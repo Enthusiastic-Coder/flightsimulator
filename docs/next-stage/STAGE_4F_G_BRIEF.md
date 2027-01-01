@@ -8,3 +8,7 @@ Research gate only. Start from [4F-D2](STAGE_4F_D2_BRIEF.md) and [integrated con
 4. Run flat, bank, grade, reverse, crosswind and touchdown holdouts with distinct leaf schedules. Compare integrated body yaw, inertial heading, lateral departure, radial RMS to stop and at ten seconds, stopping path, steer response and energy. The banked B7 reference at 60 Hz departs by 23.88 m despite limited rotation. Preserve the historical 0.20 m objective, grip ≤1.001 and distance spread below 2%. Independently integrate the remaining friction after lateral support.
 
 Keep contact failures visible and separate from control limitations. Require disabled-path regression, two deterministic sweeps, visual checks and verified archives. No promotion or Airbus feedback change without separate review.
+
+## Result • 2027-01-01
+
+The [current handover](../SESSION_HANDOVER.md) identifies the completed study. No production approval. Fixed 65/35 is a useful flat comparator, E4 helps reverse, E5 improves central banking, C1 reduces lock but misses several directional and sampling targets. Require measured tyre data, validated reference speed, a properly closed energy balance and independent yaw stability research before generalisation. Proceed separately to [4F-H](STAGE_4F_H_BRIEF.md).

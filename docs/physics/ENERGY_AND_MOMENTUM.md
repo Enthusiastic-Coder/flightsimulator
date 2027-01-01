@@ -58,3 +58,7 @@ Check ΔE = J·u + JᵀKJ/2 including spin and multiple patches, with separate b
 ## 4F-F impulse ledger
 
 Separate the mean-velocity impulse work against moving support from wheel heat and sliding. The frozen quadratic check passes while geometric switching and split integration can still gain or lose energy. See [contact architecture](CONTACT_ARCHITECTURE.md).
+
+## 4F-G • brake work
+
+With signed removed angular impulse b, IΔω = Tdrive h − b − R Jx. Brake heat uses endpoint-average spin under the corresponding operation. Do not multiply nominal command by vehicle speed. Compare tyre work, heat and gravity separately. No positive frozen net gain observed. Partial trajectory residual and the missing body spin reaction still preclude whole-system closure.

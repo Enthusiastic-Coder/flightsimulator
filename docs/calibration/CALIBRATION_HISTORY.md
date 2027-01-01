@@ -783,3 +783,7 @@ VehicleBrakeDynamicsStage4FD2_20270101_111817_021 on the verified external volum
 ## 4F-F • IntegratedContactStage4FF
 
 IntegratedContactStage4FF_20270101_122359_407 compares A/C/H/D legacy controls, J/S joint strike paths, the 22-case fixed-basis rig and Audi proving modes 6/8/9/10/11. Build and evidence identities in [handover](../SESSION_HANDOVER.md). Heavy stress and pilot comparisons do not replace production acceptance.
+
+## 4F-G • VehicleABSStage4FG_20270101_140629_880
+
+Managed AUTO external. 33/33 CTests. Two 601-case executions and 106 reversed cases with 522 exact comparisons and 107 timing differences. Physical contact order was separately reversed. Review MatrixSummary.csv, DifferentialSummary.csv, ContactOrder.csv and the failure videos. RelWithDebInfo 17ff89470a2fc2d5b14e661573c0bce6f0a1743ea9522f3caf0b3523a6743163. The [archive index](ARCHIVE_INDEX.csv) records the Full and Review hashes. Offline cache verified 128/128 after adding 13 Review members. Preserve the earlier scratch startup failures and the preliminary timing overlap. See [handover](../SESSION_HANDOVER.md).

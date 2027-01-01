@@ -44,3 +44,7 @@ Bank lock and reverse yaw, B6 parking drift, B7 cost and residual path loss, unc
 ## 4F-F • Open contact defects
 
 Iterations can exhaust even in quiet redundant support. An abrupt support height step can insert elastic energy. A380 strike timing and severity vary by leaf schedule. The swept face filter reduces wrong-road energy but leaves a large residual. The 48 m/s sequence trips a guard. Keep SR22 nose unloading and Harrier underside interactions as failures. See [contact architecture](physics/CONTACT_ARCHITECTURE.md).
+
+## 4F-G • unresolved braking risks
+
+B7 four-channel control can remove lock while still losing the lane. Its fixed-split emergency bank stop spans 103.15–105.47 m in controlled leaf tests. E5 misses the full 0.20 m RMS target at 20 m/s and departs badly at 60 m/s. Some low-speed slope locks persist. Fastest-wheel estimation is unreliable under common slip, the deceleration bound can retain a stale sign, and the E5 prior is not general surface estimation. The flat numerical fixture may display the elevated ring overhead. The F11 study uses its own child, not real-time pedal control. No ABS fields in historical BIN. Retain partial energy and contact-order limits.

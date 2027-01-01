@@ -17,3 +17,7 @@ Resume FlightSimulator from AGENTS.md and docs/SESSION_HANDOVER.md. Check the cu
 ## After integrated contact
 
 Use the current [handover](SESSION_HANDOVER.md) and managed preflight. Reproduce the pinned interval, brake and road controls. J, S and proving modes 8–11 are research only. Keep 4F-G independent from structural and Airbus work. Check the user's current scope before starting another stage.
+
+## After 4F-G
+
+Read [current results](SESSION_HANDOVER.md), the [braking boundary](next-stage/STAGE_4F_G_BRIEF.md) and the [next proposed audit](next-stage/STAGE_4F_H_BRIEF.md). Verify AUTO and the pinned review before experiments. Keep the 17-field bypass and the isolated 26-field comparison. No yaw correction, measured tyre peak or aircraft ABS promotion is implied. Wait for explicit scope.

@@ -135,3 +135,7 @@ On the experimental path u = v_long − Rω. Forward spin positive. I Δω = dri
 ## Experimental joint normal
 
 See [4F-F](CONTACT_ARCHITECTURE.md) for end-depth and finite spin response. The rig uses 160 mm stop onset and 28 MN/m² quadratic coefficient. These are fixture assumptions. Aircraft use separate authored channels.
+
+## 4F-G • wheel sensing and pressure
+
+AntiLock.h reads signed omega and local tangents on the existing finite-torque study. The pre-solve measured signal and solved wheel rim are separate. E1–E5 select allocation, C0–C2 select modulation. The 100 Hz nominal controller samples at the first eligible simulation leaf. Rise 6/s and release 20/s are provisional normalized rates. The 4% release threshold is a lock warning on a saturated constraint model, not measured rubber performance. See [study](../next-stage/STAGE_4F_G_BRIEF.md).

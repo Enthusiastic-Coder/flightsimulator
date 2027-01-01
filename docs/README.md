@@ -82,3 +82,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 ## Integrated contact research and following briefs
 
 See [4F-F architecture](physics/CONTACT_ARCHITECTURE.md), [braking and ABS](next-stage/STAGE_4F_G_BRIEF.md), [Airbus measurement migration](next-stage/STAGE_4G_BRIEF.md), [sustained recovery](next-stage/STAGE_4G_B_BRIEF.md), [presentation profiling](next-stage/STAGE_4H_BRIEF.md) and [ILS guidance](next-stage/STAGE_5_BRIEF.md).
+
+## 4F-G braking laboratory and follow-up
+
+[ABS study](next-stage/STAGE_4F_G_BRIEF.md) · [Rigid rotation](next-stage/STAGE_4F_H_BRIEF.md) · [Spring energy and transitions](next-stage/STAGE_4F_I_BRIEF.md) · [Moving and structural support](next-stage/STAGE_4F_J_BRIEF.md). See [current build and job](SESSION_HANDOVER.md).

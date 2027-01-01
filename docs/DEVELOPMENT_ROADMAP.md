@@ -14,7 +14,10 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-L | [Vehicle proving ground](gameplay/VEHICLE_PROVING_GROUND.md) • optional recovered loop and jump experiments |
 | 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) • research completed, production unchanged |
 | 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) • experimental results, integration open |
-| 4F-G | [Brake distribution and ABS research](next-stage/STAGE_4F_G_BRIEF.md) before any brake promotion |
+| 4F-G | [Brake distribution and ABS](next-stage/STAGE_4F_G_BRIEF.md) • experimental, promotion blocked |
+| 4F-H | [Direct rotational integration audit](next-stage/STAGE_4F_H_BRIEF.md) |
+| 4F-I | [Suspension energy and convergence](next-stage/STAGE_4F_I_BRIEF.md) |
+| 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
 | 4H | Rendering performance and intermittent presentation stalls |
@@ -105,3 +108,9 @@ A future separate racing application may reuse the validated shared physics and 
 ## Contact dependencies after 4F-F
 
 Retain carrier and Harrier vertical landing support, AW109 gear and elevated hospital helipad contact, tow truck, towbar and pushback reactions, Formula and proving-ground load transfer, inclined and elevated extreme-airport runways and aerobatic air racing. These need reliable contact identity, momentum exchange and replay, with moving support and clearance where applicable. Future work follows [4F-G](next-stage/STAGE_4F_G_BRIEF.md), gated [4G](next-stage/STAGE_4G_BRIEF.md), [4G-B](next-stage/STAGE_4G_B_BRIEF.md), [4H](next-stage/STAGE_4H_BRIEF.md) and [5](next-stage/STAGE_5_BRIEF.md).
+
+## Braking dependencies after 4F-G
+
+Keep [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md) distinct from Airbus feedback 4G, sustained recovery 4G-B, performance 4H, ILS 5, reversers 5B, autoland 6, integrated validation and final handling. Preserve all gameplay programmes.
+
+Future Audi yaw stability research is justified by split-grip departure. First establish measured combined slip, speed observer validity, separate yaw target and actuator bounds. No hidden yaw control in ABS. Aircraft anti-skid needs per-gear speed sensing, touchdown inhibition, spin-up and brake thermal limits. Autobrake and rejected takeoff require deceleration feedback, armed/disarm logic, pilot override, wheel availability, spoilers, reverse thrust and landing validation. Preserve SR22 differential input and Harrier outrigger and moving support limits. No aircraft use of Audi thresholds.

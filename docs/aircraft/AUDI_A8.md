@@ -58,3 +58,7 @@ Sufficiently restrained analytical wheels hold at 15° with μ = tan 15°. The e
 ## Joint contact tests
 
 Proving mode 11 supports the original loop. Preserve the 10 m overlap and 48 m/s guard. See [4F-F](../physics/CONTACT_ARCHITECTURE.md).
+
+## 4F-G • ABS study
+
+Open F11 Ground Physics → Audi brake study and select B6 or B7 plus a distribution. The historical bypass ignores experimental modulation. Use 65% front, 1.6 kg m² and 20 m/s on Level or Banked CW, then compare ABS off, four channels, axle pairs and Bank reserve. Use a fresh managed folder and scrub the finished CSV. Production I, M, B and Shift+B are unchanged. See [results](../SESSION_HANDOVER.md).

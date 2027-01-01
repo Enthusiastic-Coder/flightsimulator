@@ -1,5 +1,13 @@
 # FlightSimulator • current engineering handover
 
+## Experimental Audi ABS • 2027-01-01
+
+Base db0fe837fb616410156f57464495f5d31058d4f9. RelWithDebInfo SHA-256 17ff89470a2fc2d5b14e661573c0bce6f0a1743ea9522f3caf0b3523a6743163. All 33 CTests passed. The 999 regression comparisons yielded 978 exact, 20 timing and one SR22 row permutation. Both archives passed complete read-back. Offline verification found 128/128 cached references after adding 13 from this Review. AUTO chose D:\FlightSimulator\calibration-results\VehicleABSStage4FG_20270101_140629_880. See EngineeringReport.md, MatrixSummary.csv, Explorer.html and the sibling Full and Review archives. Start with Storage.cmd preflight, leave scheduled sync disabled and preserve historical evidence.
+
+[4F-G](next-stage/STAGE_4F_G_BRIEF.md) remains isolated. F11 → Ground Physics → Audi brake study → B6 or B7 → choose a distribution instead of historical bypass → ABS off, four channels or axle pairs → Start + record CSV. Reset restores B0. This launches an instrumented child and scrubs results after exit. Ordinary controls and BIN streams have no new ABS channels.
+
+B7 fixed 65/35 with a finite actuator at 20 m/s on the central bank improved from 15.483 to zero locked wheel-seconds and from 24.259 to 7.742 m inward with independent modulation. E5 reduced departure to 0.318 m by reserving lateral capacity without cycling. Historical RMS 0.19965 m hides a braking RMS of 0.248 m. Retain split-grip, high-speed and sampling failures. No production promotion. Next independent research is [4F-H](next-stage/STAGE_4F_H_BRIEF.md), then [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md). Historical handovers below describe their own next steps.
+
 ## Integrated contact • 2027-01-01
 
 Base 47540a9c8f74a01dcf52994412789a399c64e6a6. Final RelWithDebInfo SHA-256 672162bd7560906078d2fd32973727c7ca8988fde04307fab732f4c98bb6322e. The initial matrix binary 98b402ec66ae69aaca65aff60f72fbea644a680ca4143761652c3b6b90e709c5 preceded a calibration replay fix. 32 CTests passed on both. AUTO selected D:\FlightSimulator\calibration-results\IntegratedContactStage4FF_20270101_122359_407. See EngineeringReport.md there and the sibling Full and _Review ZIPs. Run the existing storage preflight. Leave scheduled synchronisation disabled.

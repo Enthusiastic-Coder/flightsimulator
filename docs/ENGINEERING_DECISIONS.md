@@ -41,3 +41,7 @@ Keep legacy defaults. Adopt the finite spin balance for isolated research. Use 1
 ## 4F-F • Separate contact reactions
 
 Accept the frozen impulse identities in [contact architecture](physics/CONTACT_ARCHITECTURE.md). Preserve the general torque limiter. Route only experimental contact angular impulse separately. Reject production activation while angular transport, penetration, simultaneous support and energy closure remain unresolved.
+
+## 4F-G • reserve steering capacity separately
+
+Keep the original wheel path and null controller. Select the finite actuator independently of modulation on B6/B7. Positive braking slip in either direction uses sign(V)(V−Rω)/max(1,|V|). Each wheel has finite torque and uses the original friction disk. No ideal peak can be inferred from the frozen impulse plateau. E5 manages the requested budget from geometry and a fixed prior. Its best observed central-lane result required no releases. Keep the 65/35 flat comparator, no global bias or production ABS selection. See [braking study](next-stage/STAGE_4F_G_BRIEF.md).
