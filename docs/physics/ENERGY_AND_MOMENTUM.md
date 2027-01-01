@@ -46,3 +46,7 @@ For signed axle impulse b subtracted from wheel momentum, heat = b(ωbefore + ω
 For simultaneous patch and brake impulses, use relative rigid velocity before and after the entire tangential solve. Midpoint work per channel is J·(v*+v⁺)/2 − (RJx+b)(ω*+ω⁺)/2. Summing gives the complete change in free rigid and spin kinetic energy minus support work ΣJ·v_surface, including cross-wheel terms. The brake part alone can have ambiguous sign at capture. At the implicit endpoint bω⁺ ≥ 0 and traction opposes slip in the converged model. Do not report signed midpoint allocation as calorimetry.
 
 At static hold the physical slip work vanishes. Splitting external acceleration from constraint application creates equal and opposite finite-step kinetic excursions. These are visible in the impulse ledger. Avoid interpreting a negative free-step correction as heat. Whole-vehicle closure still requires spring, separator, normal damping, structural stops, propulsion and torque clipping to be reconciled at common times.
+
+## Stage 4F-L • coast evidence
+
+The 30 m coast at 38 m/s loses about 11.0 kJ by exit at 60 Hz. Measured change minus approximate signed work leaves +5.8 kJ, falling to about +1.0 kJ at 480 Hz. Include wheel spin, spring and bottom-stop storage. Endpoint work and projected spring travel are approximate. Do not interpret dissipative net energy as proof of impact passivity.

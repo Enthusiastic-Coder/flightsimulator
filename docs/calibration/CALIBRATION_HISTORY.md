@@ -761,3 +761,7 @@ The 4F-A image reproduced the 4F-C passive defect and single-switch inputs befor
 ## VehicleStaticFrictionStage4FE_20261231_203237_075
 
 Read EngineeringReport.md and ArchiveVerification.json under the named local results directory. Preserved 4F-D baseline, independent 2D reference, inclined planes, prescribed equilibrium, 13 circular bands, moving supports, contact permutations, 29 CTests and real desktop controls. Four aircraft historical creep values reproduced. Two ordered full vehicle passes matched all 20 numerical files. See [handover](../SESSION_HANDOVER.md) for executable identities and limitations.
+
+## 4F-L • 2027-01-01
+
+D:\FlightSimulator\calibration-results\VehicleLoopStage4FL_20270101_084147_425 records the recovered loop, comparison geometry, ballistic controls and impacts. Final executable 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c, 30/30 CTests. Compare both runs and read the failures before using any threshold. Preserve the historical local inventories. See [handover](../SESSION_HANDOVER.md).

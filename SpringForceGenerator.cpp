@@ -5,6 +5,8 @@
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
 #include "StaticSupport.h"
+#include "StuntRoad.h"
+#include "StuntContact.inl"
 
 
 SpringModel& SpringForceGenerator::spring()
@@ -45,6 +47,7 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
 {
 	GSRigidBody* pBody = static_cast<GSRigidBody*>(p);
 	_last.valid=false;
+    if(Proving::lab.car==pBody && Proving::contact(*pBody,spring(),getContactPoint(),dt))return;
     if(getWorld())
 		getWorld()->getHeightFromPosition(pBody->toNonLocalTranslateFrame(spring().separatorPosition(getContactPoint())), spring().getHeightData());
 

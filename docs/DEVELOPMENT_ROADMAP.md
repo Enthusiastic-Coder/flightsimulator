@@ -11,6 +11,7 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-A | Investigation completed. Structural integration remains unresolved. |
 | 4F-D | Experimental investigation complete. Finite brake torque, wheel inertia and passive tyre solver |
 | 4F-E | [Static support investigation](next-stage/STAGE_4F_E_BRIEF.md) complete. Experimental only |
+| 4F-L | [Vehicle proving ground](gameplay/VEHICLE_PROVING_GROUND.md) • optional recovered loop and jump experiments |
 | 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) |
 | 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |

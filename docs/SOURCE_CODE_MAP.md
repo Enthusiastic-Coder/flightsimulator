@@ -280,3 +280,7 @@ QtMain or calibration driver → fixtures → numerical outputs. See test invent
 ## 4F-E additions
 
 StaticSupport.h owns the opt-in per-leaf constrained impulses. SpringModel.cpp and WheelSpringForceGenerator.cpp collect the aircraft patch. SpringForceGenerator.cpp collects the Audi patch. JSONRigidBody.cpp applies the common tangential response before integration. tests/StaticSupportTest.inl and QtMain.cpp register numerical checks. tests/RuntimeCircle.inl owns scripted placement, telemetry and isolated candidate selection. AerodynamicDiagnosticsWindow.cpp displays estimated states and gravity support demand for the live selected wheel.
+
+## 4F-L • proving ground paths
+
+StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns the render mesh, QtSimulatorWindow placement, camera choices, leaf observer and analytic CTest. SpringForceGenerator.cpp includes StuntContact.inl. AudiA8RigidBody.cpp tracks rim work. JSONRigidBody.cpp observes the selected Audi. AerodynamicDiagnosticsWindow.cpp includes ProvingPanel.inl. tests/RuntimeFlowSmoke.h dispatches tests/RuntimeStunt.inl. RingRoad.h retains the original generator.

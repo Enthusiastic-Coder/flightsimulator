@@ -25,3 +25,7 @@ Keep the original wheels and 4F-A structural settings in ordinary operation. The
 ## 4F-E decision • bounded static support
 
 Keep the established tyre paths, structure, torque limiter and controls. In calibration solve the accumulated longitudinal/lateral impulse in the actual tangent mass metric with a bounded brake coordinate, prescribed suspension normals and no chassis lock. A zero patch velocity does not imply zero wheel speed. Use the same coefficient on both sides of breakaway. The isolated equilibrium results are encouraging. Order, solver tolerance, transient work and nose unloading remain unresolved. Inspect [4F-D2](next-stage/STAGE_4F_D2_BRIEF.md) before 4F-F.
+
+## 4F-L • oriented road contact
+
+Preserve the authored RingRoad instead of fitting an ideal circle to its samples. Use identical planar strips for display and gated 3D contact. Query from each Audi suspension along its own axis. Allow detachment. The new jump, 30 m controls and unilateral penalty response remain diagnostic. Keep 4F-D and 4F-E opt-in and retain production ground, gravity and torque limiting. A clean loop does not validate impact handling.

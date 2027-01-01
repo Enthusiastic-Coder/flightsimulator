@@ -2,6 +2,7 @@
 
 #include "AerodynamicDiagnosticsWindow.h"
 #include "ReplayLibrary.h"
+#include "../StuntRoad.h"
 #include "HarrierRigidBody.h"
 #include "SR22RigidBody.h"
 #include "AudiA8RigidBody.h"
@@ -45,6 +46,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
 {
     const QDir output(directory);
     if (recordings.size()<4 || !QDir().mkpath(output.absolutePath())) return 2;
+    if(recordings.contains("--stunt")){
+#include "RuntimeStunt.inl"
+    }
     if (recordings.contains("--circle")) {
 #include "RuntimeCircle.inl"
     }

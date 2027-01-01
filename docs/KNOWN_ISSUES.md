@@ -28,3 +28,7 @@ The production Audi still gains 0.684 J/kg on the 60 Hz neutral coast. Experimen
 The 48-pass experimental static solver often reaches its limit. Endpoint patch closure does not establish a static chassis. A380 settling, SR22 pitch guards, Harrier underside support and Audi longitudinal release below 15° need separate analysis. The carrier reports an angular term but its shown provider does not supply full translation. Structural and wheel consumers differ in their velocity signs. Midpoint brake work is a signed diagnostic, with one small negative Audi cycle integral. No production promotion.
 
 Terrain W0 is complete. W1 must investigate leading void interpolation at column −1 and 1199 versus 1200 HGT intervals separately from the mathematical test slopes.
+
+## 4F-L • laboratory boundaries
+
+The coarse 10 m crossing can engage a later layer and trigger the penetration guard. The 50 m nominal run leaves an edge. Even a completed loop can be followed by departure from the narrow exit. Body points and per-leaf tests can miss fast edge strikes. Impact load, work residual and marginal detachment depend on step size. Free-view exports and the fixed views can lose sight of the car. Use Loop side for inversion. No deformable chassis or guarantee of continuous collision detection. Keep experiments isolated.

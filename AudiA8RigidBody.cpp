@@ -2,6 +2,7 @@
 #include "AudiA8RigidBody.h"
 #include "WheelDynamics.h"
 #include "GroundExperiment.h"
+#include "StuntRoad.h"
 #include "WorldSystem.h"
 
 #include <QCursor>
@@ -61,6 +62,7 @@ void AudiA8RigidBody::initialiseGeometry()
 
 void AudiA8RigidBody::reset()
 {
+    if(Proving::lab.car==this)Proving::lab.car=nullptr;
     JSONRigidBody::reset();
     applyBrakes(false);
 }
@@ -396,6 +398,7 @@ void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
             WheelDynamics::active->acceleration=acceleration;
             continue;
         }
+        const double before=wheel->getWheelSpeed();
         if (_body._brakeInput == BrakeInput::Progressive)
         {
             const double speed = wheel->getWheelSpeed();
@@ -404,5 +407,10 @@ void AudiA8RigidBody::DriveControls::onApplyForce(Particle*, double dt)
         }
         else if (acceleration != 0.0)
             wheel->incrWheelSpeed(-acceleration * dt);
+        if(Proving::lab.car==&_body){
+            const double after=wheel->getWheelSpeed();
+            const double work=.25*wheel->springMass()*(after*after-before*before);
+            (braking?Proving::lab.brake:Proving::lab.drive)+=work;
+        }
     }
 }

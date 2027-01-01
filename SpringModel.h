@@ -16,6 +16,13 @@ public:
 	SpringModel();
 
 	void reset();
+    void roadState(double extension, Vector3D force, double limit, double dt) {
+        _separator_distance=extension;
+        _qGround=QuarternionD::Q0();
+        _forceBody=force;
+        _dMaxFriction=limit;
+        onUpdateWheelRotation(dt);
+    }
 	void setChannelMass(double v);
 	void setSpringMass(double v);
 

@@ -5,6 +5,7 @@
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
 #include "StaticSupport.h"
+#include "StuntRoad.h"
 #include "AerodynamicDiagnostics.h"
 #include "AirProperties.h"
 #include "GravityForceGenerator.h"
@@ -413,6 +414,12 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
         if (audit->branches<8) audit->branchY[audit->branches]=toLocalFrame(world).y;
         ++audit->branches;
         audit->peak=std::max(audit->peak,world.Magnitude());
+    }
+    if(Proving::lab.car==this)
+    {
+        Proving::observe(*this,dt,wrench.force);
+        Proving::lab.lastStopJ=Proving::lab.stopJ;
+        Proving::lab.stopJ=0;
     }
     update(dt);
     // RigidBody::update left these components in the pre-rotation body basis.

@@ -53,6 +53,7 @@
 //#include "PerlinNoise.h"
 //#include "FlatLifterRigidBody.h"
 //#include "RingRoad.h"
+#include "StuntRoad.h"
 //#include "PiccadillyLineTrainARigidBody.h"
 #include "AudiA8RigidBody.h"
 //#include "TowTruckRigidBody.h"
@@ -1287,6 +1288,9 @@ void QtSimulatorWindow::ensureCameraAboveGround()
 
 bool QtSimulatorWindow::loadAirportScene(Airport airport)
 {
+    Proving::lab={};
+    stuntScene=nullptr;
+    savedStuntView.reset();
     if (airport == Airport::LXGB && !initialiseGibraltarGraphics())
         return false;
 

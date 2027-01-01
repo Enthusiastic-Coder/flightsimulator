@@ -22,3 +22,7 @@ The tracker licenses/license_RPP_ec135.txt names RipPipPip and CC-BY-4.0. Retain
 ## Challenge planning
 
 For [future challenges](gameplay/FLIGHT_CHALLENGES.md), review C:\Project\Models and C:\Project\GIT\qml-qtatcx for scenery, aircraft, AW109 and ADS-B navigation candidates. The identified Formula car asset is `C:\Project\Models\turbosquid\F1\prep\F1.3DS`. The Folkestone racing scenery remains unidentified. Verify licensing and commercial redistribution rights before any import or release.
+
+## Recovered RingRoad • Stage 4F-L
+
+RingRoad.h contains the inactive procedural generator. QtSimulatorWindow.cpp retains the commented presets. The new StuntRoad.h and StuntLab.cpp reuse images/Roads/road_doubleyellow_512.png from the normal installation. The proving ground is anchored at 51.440° N, 0.435° W, 65 m. C:\Project\Models\Custom\unitrunway.bdf is a runway candidate with no evidence of the recovered loop. No terrain import. [Controls](gameplay/VEHICLE_PROVING_GROUND.md).

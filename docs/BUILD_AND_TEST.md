@@ -12,7 +12,8 @@ $env:Path = "C:\Qt\Tools\CMake_64\bin;C:\Qt\Tools\Ninja;$qt\bin;$env:Path"
 Get-Command cl,cmake,ninja,ctest
 $build = Join-Path $PWD 'build\perf-relwithdebinfo'
 $exe = Join-Path $build 'FlightSimulator.exe'
-$fresh = Join-Path $PWD ('build\calibration-results\Scratch_' + (Get-Date -Format yyyyMMdd_HHmmss_fff))
+# Verify the drive and reserves per docs/calibration/STORAGE_MANAGEMENT.md first.
+$fresh = Join-Path 'D:\FlightSimulator\calibration-results' ('Scratch_' + (Get-Date -Format yyyyMMdd_HHmmss_fff))
 New-Item -ItemType Directory -Path $fresh -ErrorAction Stop
 if (Test-Path $exe) { Get-FileHash $exe -Algorithm SHA256 }
 cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_PREFIX_PATH=$qt"

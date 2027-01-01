@@ -16,11 +16,13 @@
 #include "tests/TyreTest.inl"
 #include "tests/WheelDynamicsTest.inl"
 #include "tests/StaticSupportTest.inl"
+int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
     if (argc==2 && !std::strcmp(argv[1],"--impact-test")) return testCoupledImpact(false);
     if (argc==2 && !std::strcmp(argv[1],"--impact-cost")) return testCoupledImpact(true);
+    if(argc==2 && !std::strcmp(argv[1],"--stunt-test"))return testStuntRoad();
     if(argc==2 && !std::strcmp(argv[1],"--static-support-test"))return testStaticSupport();
     if(argc==2 && !std::strcmp(argv[1],"--wheel-dynamics-test"))return testWheelDynamics();
     if(argc==2 && !std::strcmp(argv[1],"--tyre-test"))return testTyre();

@@ -9,6 +9,10 @@ This Windows C++17, Qt 6, CMake and OpenGL project simulates A320, A380, Cirrus 
 3. Before physics work read [physics](docs/physics/PHYSICS_REFERENCE.md), [frames](docs/physics/COORDINATE_SYSTEMS.md), [accepted references](docs/calibration/ACCEPTED_BASELINES.md), [regression process](docs/calibration/REGRESSION_PROCEDURES.md) and the relevant specialist pages and stage brief in the [index](docs/README.md). Check actual reports, raw failures and rejected candidates.
 4. Build using [build instructions](docs/BUILD_AND_TEST.md). Match validation to risk. Documentation needs path, consistency and whitespace checks. UI changes need live visual checks. Shared physics requires deterministic before/after and final binary regressions.
 
+## Calibration storage
+
+Keep the repository, builds, ordinary simulator and original assets on C:. For large calibration work verify D: is the TOSHIBA EXT USB volume, NTFS, writable and has sufficient space. Maintain at least 20 GB free on D: and 3 GB on C: throughout. Use D:\FlightSimulator\calibration-results for new timestamped results, telemetry, videos and ZIPs, D:\FlightSimulator\scratch for temporary calculations, D:\FlightSimulator\benchmarks for performance data and D:\FlightSimulator\handover for handover archives. Run large batches sequentially and verify compressed output before removing any new temporary copies. If the volume is unavailable, defer large writes. Ordinary execution must work without D:. Preserve unrelated contents and historical evidence on both drives. Historical ZIP migration is deferred and requires separate authorisation, per-file SHA-256 verification and an independent backup.
+
 ## Preserve ownership
 
 - Keep the SDK checkout and gitlink, other projects, original assets, user configuration and historical evidence intact. Avoid unrelated refactoring. Do not stage, commit or push without explicit instruction. Exclude generated evidence and binaries from source commits.

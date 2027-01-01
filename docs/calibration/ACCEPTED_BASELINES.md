@@ -25,3 +25,7 @@ Retain A, the historical single activation at 2 s and the original aircraft reso
 ## 4F-E references
 
 Retain 4F-D production behaviour and all older calibration evidence. Accept only the isolated mathematical controls as additional references. With sufficient brakes the 15° Audi ideal holds and 16° slides. The settled 62,500 kg A320 5° cross-slope is an experimental comparison, not a replacement default. Use [handover](../SESSION_HANDOVER.md) for the verified image.
+
+## 4F-L • reference scope
+
+Retain the 4F-E production baseline for ordinary driving. Accept the ideal equations and selected demonstrations as regression fixtures only. No promotion of the experimental spring, spin or collision mechanics.

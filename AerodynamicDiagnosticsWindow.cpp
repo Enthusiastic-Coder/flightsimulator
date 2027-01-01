@@ -1,5 +1,9 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
+#include "StuntRoad.h"
+#include "AudiA8RigidBody.h"
+#include <QSignalBlocker>
+#include <QTimer>
 #include "StructuralContact.h"
 #include "CircularTelemetry.h"
 #include "WheelStudy.h"
@@ -499,6 +503,7 @@ AerodynamicDiagnosticsWindow::AerodynamicDiagnosticsWindow(QtSimulatorWindow& si
     buildAtmosphere();
     _flowPage=new AeroFlowPanel(_simulator,_tabs);
     _tabs->addTab(_flowPage,tr("Wind Tunnel"));
+#include "ProvingPanel.inl"
     connect(_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         _simulator.setGpuPerformanceEnabled(isVisible() && index == Performance);
         refreshActiveTab();

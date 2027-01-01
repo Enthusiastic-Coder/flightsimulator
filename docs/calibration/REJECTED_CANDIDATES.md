@@ -40,3 +40,7 @@ Audi C/D reached √2 utilisation, E produced positive work in the independent s
 ## 4F-E dispositions
 
 Reject one sequential sweep as a general static equilibrium method. The accumulated solver remains diagnostic despite passing isolated reference checks. Reject treating all unbraked wheels as anchors, adopting a higher friction coefficient to force a hold, or classifying the 14° Audi and SR22 pitch failures from μ alone. Do not infer an acceptable carrier model from prescribed platform tests.
+
+## 4F-L • invalid loop controls
+
+Reject scalar height selection for the inverted road. Reject the 10 m overlap and nominal 50 m edge departures as validation references. Reject an inversion followed by a fall and recontact as a continuous loop. Preserve impact failures and avoid absolute speed claims from the diagnostic spin approximation.

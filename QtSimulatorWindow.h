@@ -66,6 +66,10 @@ class QtSimulatorWindow : public QtGameLoop
 {
 public:
     void toggleFlightRecording();
+    bool provingGround(int preset,int ramp,int reset,double speed,int camera,double offset=0,double yaw=0);
+    void provingCamera(int camera);
+    JSONRigidBody* stuntScene=nullptr;
+    std::optional<CameraView> savedStuntView;
     AeroFlow::Mode flowMode() const { return _flowMode; }
     void setFlowMode(AeroFlow::Mode mode);
     void setFlowOptions(const AeroFlow::Options& options);

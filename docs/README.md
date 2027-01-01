@@ -72,3 +72,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 - [STAGE 4F D BRIEF](next-stage/STAGE_4F_D_BRIEF.md)
 - [STAGE 4F E BRIEF](next-stage/STAGE_4F_E_BRIEF.md)
 - [STAGE 4G BRIEF](next-stage/STAGE_4G_BRIEF.md)
+
+## Heathrow experiments
+
+[Vehicle proving ground and controls](gameplay/VEHICLE_PROVING_GROUND.md) covers the restored RingRoad and the new comparison tracks.

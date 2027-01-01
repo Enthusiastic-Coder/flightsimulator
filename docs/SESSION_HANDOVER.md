@@ -1,5 +1,15 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-L • 2027-01-01
+
+Base 0b0ae4eae0743dfdebb54b224c91f44eb3e5a806, SDK 5ba6beab8067435905efbfacc5d00b39ad6fe8cd. The previous 4F-E executable hash matched. RelWithDebInfo 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c passed 30/30 CTests. [Vehicle proving ground](gameplay/VEHICLE_PROVING_GROUND.md) is opt-in at EGLL. The original 15 m loop and 30 m control support full inversion without adhesion. Use 100.8 km/h and 136.8 km/h respectively for repeatable launch conditions with neutral inputs. Contact and impact response remain experimental. Do not carry this solver into ordinary driving or aircraft. Proceed to [4F-D2](next-stage/STAGE_4F_D2_BRIEF.md), then 4F-F.
+
+Evidence in D:\FlightSimulator\calibration-results\VehicleLoopStage4FL_20270101_084147_425 with sibling Full and Review ZIPs. Read EngineeringReport.md, KnownLimitations.md and ArchiveVerification.json. Preserve failed and guarded runs.
+
+### External storage
+
+Keep the repository, builds, ordinary simulator and original assets on C:. For large calibration work verify D: is the TOSHIBA EXT USB volume, NTFS, writable and has sufficient space. Maintain at least 20 GB free on D: and 3 GB on C: throughout. Use D:\FlightSimulator\calibration-results for new timestamped results, telemetry, videos and ZIPs, D:\FlightSimulator\scratch for temporary calculations, D:\FlightSimulator\benchmarks for performance data and D:\FlightSimulator\handover for handover archives. Run large batches sequentially and verify compressed output before removing any new temporary copies. If the volume is unavailable, defer large writes. Ordinary execution must work without D:. Preserve unrelated contents and historical evidence on both drives. Historical ZIP migration is deferred and requires separate authorisation, per-file SHA-256 verification and an independent backup.
+
 ## Stage 4F-E static support • 2026-12-31
 
 Starting revision 4d56bb2bbb332ed87a5a5ffc59d6ae0277d08a4b includes 4F-A, 4F-D, gameplay and the W0 terrain reference. SDK unchanged at 5ba6beab8067435905efbfacc5d00b39ad6fe8cd. The prior cbac0efcb9b87dca87d443038c839149e35461887eb56bc87df383cab5f4403c passed 28 tests. Final RelWithDebInfo aebe226a8c8d5d1bd61b225e25a5e31d587db94ff1a0865cd5dd25287759c65e passed 29 including StaticSupport. Evidence at build/calibration-results/VehicleStaticFrictionStage4FE_20261231_203237_075 with verified sibling archives. Read EngineeringReport.md and KnownLimitations.md before reuse.
