@@ -300,3 +300,7 @@ IntegratedContact.h owns frozen constraints and scoped activation. JSONRigidBody
 ## 4F-G • opt-in brake study
 
 AntiLock.h owns acquisition, estimator, filtered load allocation, pressure and counters. BrakeStudy.h dispatches, BrakePanel.inl hosts F11, tests/RuntimeCircle.inl owns configuration and pressure CSV, tests/ABSFixture.inl provides CLI fixtures registered through QtMain.cpp and CMake. tests/ABSReport.py and tests/ABSExplorer.py process existing observations offline.
+
+## 4F-H source map
+
+RigidBody.cpp retains R0 and dispatches opt-in RotationStudy.h. RotationLab.h drives real body updates, RotationPanel.h supplies the isolated F11 display. QtMain.cpp owns CLI selection. tests/RotationFixture.inl and tests/RotationMath.inl exercise C++ and GLM. tests/RotationPlans.py, RotationReference.py and RotationReport.py generate inputs, independent solutions and comparisons. AirbusTrimPhaseCalibration.inl observes captured leaf impulses. tests/RuntimeCircle.inl exercises the panel.

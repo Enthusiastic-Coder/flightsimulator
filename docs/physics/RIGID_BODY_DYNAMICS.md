@@ -21,3 +21,11 @@ JSONRigidBody then records the audit residual and advances hydraulics for that l
 ## Stage 4F-A • 2026-12-31
 
 The opt-in contact experiment runs after the force generators on each integration leaf. D and P remove the impact torque from the continuous cap calculation, then add it once to the Euler update. Translation already contains the same impulse divided by leaf duration. Speed safeguards still apply. The default retains combined limiting. Compare the body Euler equation and the rotated inertial momentum change separately.
+
+## 4F-H rotation candidates
+
+With body inertia I and rate w, f = inverse(I) (T − w × Iw). R0 uses w1 = w + h f and advances q by normalising q + h q (0,w1)/2. R1 uses old w for q. R2 and R3 integrate the coupled derivatives using explicit midpoint and classical RK4 with one frozen body torque. R4 solves u = w + h f(u)/2, sets w1 = 2u − w and normalises q + h q (0,u)/2. R6 uses the same midpoint rate with an exponential. R7 combines the old rate algorithm with an exponential. R5 advances world H by delivered world angular impulse, estimates midpoint orientation iteratively, then recovers body w from final q and H. All except R0 are diagnostic.
+
+Of 354 custom versus GLM pairs, only the four Small trials exceeded 8.62e−14 rad final library separation. In five repeated kernel runs the median per-step times were about 34 ns for both R0 kernels and 114 vs 115 ns for the custom and GLM R4 kernels. A migration would not correct production energy drift. Keep the SDK unchanged pending independent review of scaled inversion.
+
+Use F11 rotation laboratory independently of the vehicle. For reproducible offline runs see tests/RotationPlans.py and QtMain.cpp flags --rotation-plan, --rotation-glm, --rotation-cost and --rotation-bench. Only use --study-spin=N for isolated test processes. Do not replay these as historical BIN channels.

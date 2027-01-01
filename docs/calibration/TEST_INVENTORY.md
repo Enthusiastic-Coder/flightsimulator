@@ -187,3 +187,7 @@ Run the RelWithDebInfo CTests and archive --joint-matrix, --joint-reverse and --
 ## 4F-G • test 33
 
 FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse signs, zero, state transitions, sample counts, reset and finite reaction, heat and grip across B6/B7 prescribed contacts with mirrored low grip and unloading. --abs-cost includes timing. --abs-dyno sweeps initial slip, load, angle, rate and command. Whole-vehicle and ordering comparisons require the managed plans separately.
+
+## 4F-H automated coverage
+
+35 CTest targets passed including direct rotational dynamics and library comparisons. Additional archived checks cover 1,867 plan keys, reversed ordering, time reversal and independent orientation references.

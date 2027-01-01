@@ -62,3 +62,7 @@ Separate the mean-velocity impulse work against moving support from wheel heat a
 ## 4F-G • brake work
 
 With signed removed angular impulse b, IΔω = Tdrive h − b − R Jx. Brake heat uses endpoint-average spin under the corresponding operation. Do not multiply nominal command by vehicle speed. Compare tyre work, heat and gravity separately. No positive frozen net gain observed. Partial trajectory residual and the missing body spin reaction still preclude whole-system closure.
+
+## 4F-H rotational residual
+
+Use R1 I w1 − R0 I w0 minus received world angular impulse with R here denoting body-to-world rotation at each endpoint. Separate raw minus received impulse. I Δw alone is a body-coordinate change. Compare Δ(½ w·Iw) with torque work in the same basis. Do not count changes under external torque as free drift.

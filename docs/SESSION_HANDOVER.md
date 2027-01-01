@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-H • rotational integration • 2027-01-01
+
+Production R0 stays selected. The C++ asymmetric top (10 s, 150 Hz) reproduced 0.55643% inertial momentum vector error and +1.2064% rotational energy. R3 coupled RK4 gives the best smooth attitude accuracy in the historical fixture. R4 implicit midpoint with a Cayley update preserves both free invariants but accumulates phase error. R5 transports applied world momentum well, including at the A380 peak, without repairing the limiter deficit. Do not promote these trials or retune aircraft. The custom inverse fails on small well-conditioned tensors. No SDK or GLM migration.
+
+RelWithDebInfo SHA-256 `2d660b439e3317dec06fa9b0828971e4136187edbfe4b1946a65ca7dd8c53355`. 35/35 CTests passed. The Review and Full ZIPs passed read-back (314 and 6,076 entries). All 145 offline pins verified, including 17 added for rotation. All 1,867 case traces matched on repeat and reverse ordering. Review the failures in `D:\FlightSimulator\calibration-results\RigidBodyRotationStage4FH_20270101_151339_457\EngineeringReport.md` and the adjacent Review and Full archives through managed storage. [Next investigation](next-stage/STAGE_4F_I_BRIEF.md) can proceed with R0 as the paired control. Keep [impacts](next-stage/STAGE_4F_J_BRIEF.md) separate. See [rigid dynamics](physics/RIGID_BODY_DYNAMICS.md) for method selection.
+
 ## Experimental Audi ABS • 2027-01-01
 
 Base db0fe837fb616410156f57464495f5d31058d4f9. RelWithDebInfo SHA-256 17ff89470a2fc2d5b14e661573c0bce6f0a1743ea9522f3caf0b3523a6743163. All 33 CTests passed. The 999 regression comparisons yielded 978 exact, 20 timing and one SR22 row permutation. Both archives passed complete read-back. Offline verification found 128/128 cached references after adding 13 from this Review. AUTO chose D:\FlightSimulator\calibration-results\VehicleABSStage4FG_20270101_140629_880. See EngineeringReport.md, MatrixSummary.csv, Explorer.html and the sibling Full and Review archives. Start with Storage.cmd preflight, leave scheduled sync disabled and preserve historical evidence.

@@ -18,11 +18,31 @@
 #include "tests/StaticSupportTest.inl"
 #include "tests/BrakeStudyTest.inl"
 #include "tests/ABSFixture.inl"
+#include "tests/RotationFixture.inl"
+#include "RotationPanel.h"
 #include "tests/IntegratedContactTest.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
+    if(argc==2 && !std::strcmp(argv[1],"--rotation-math"))return RotationStudy::Comparison::audit();
+    if(argc==2 && !std::strcmp(argv[1],"--rotation-bench"))return RotationStudy::Comparison::bench();
+    if(argc==3 && !std::strcmp(argv[1],"--rotation-glm"))return RotationStudy::batch(argv[2],false,true);
+    if(argc==3 && !std::strcmp(argv[1],"--rotation-film")){
+        QApplication app(argc,argv);
+        return RotationStudy::film(QDir(app.arguments().at(2)));
+    }
+    if(argc==2 && !std::strcmp(argv[1],"--rotation-test"))return RotationStudy::checks();
+    if(argc==3 && (!std::strcmp(argv[1],"--rotation-plan") || !std::strcmp(argv[1],"--rotation-cost")))
+        return RotationStudy::batch(argv[2],!std::strcmp(argv[1],"--rotation-cost"));
+    if(argc>=3 && !std::strncmp(argv[1],"--study-spin=",13)){
+        const int id=argv[1][13]-'0';
+        if(id<0 || id>7 || argv[1][14] || std::strncmp(argv[2],"--",2))return 2;
+        RotationStudy::method=id;
+        RotationStudy::singleImpact=!std::strncmp(argv[2],"--stop-",7);
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
     if(argc==2 && !std::strcmp(argv[1],"--abs-test"))return ABSFixture::test(false);
     if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
     if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();

@@ -45,3 +45,7 @@ For full extraction use a fresh workspace with sufficient space and the sibling 
 ## 4F-G matched runs
 
 Run the normal managed preflight. Use the Full archive Plans/Matrix.csv with a new child output and the matching assets. Invoke the final binary with `--runtime-flow-test OUTPUT --circle Audi --heathrow --circle-run --tyre-study --brake-plan PLAN`. Compare repeated numerical files excluding Cost.csv. Compare BackG by case, then separately use Subset with --reverse-wheels. Keep the original group when matching names. Put 26-column Columns.txt and the matching headerless plan in Plans beside the run directory. Run `python tests/ABSReport.py ROOT Matrix` and `python tests/ABSExplorer.py ROOT` with matching Differential evidence. Preserve the full 2–stop window and original first ten seconds. Never substitute the latter for braking RMS.
+
+## 4F-H deterministic reproduction
+
+Plans/Columns.txt describes the Audi brake study only. For rotation, each whitespace-separated line in Plans/Rotation.txt uses case, torque law, method, Hz, steps, output stride, jitter, float rounding, mass, CG xyz, inertia xx yy zz xy xz yz, body rate xyz, quaternion wxyz, moment xyz, force xyz, arm xyz and velocity xyz. Use the saved Rotation and Reversed plans with --rotation-plan in fresh processes. Compare by case, method and Hz including every retained trace byte. Compare --rotation-glm with R0 and R4. Recompute the independent reference before changing tensor, torque history or sampling. Keep impulse windows, raw versus applied wrench and convergence diagnostics separate.

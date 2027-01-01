@@ -787,3 +787,7 @@ IntegratedContactStage4FF_20270101_122359_407 compares A/C/H/D legacy controls, 
 ## 4F-G • VehicleABSStage4FG_20270101_140629_880
 
 Managed AUTO external. 33/33 CTests. Two 601-case executions and 106 reversed cases with 522 exact comparisons and 107 timing differences. Physical contact order was separately reversed. Review MatrixSummary.csv, DifferentialSummary.csv, ContactOrder.csv and the failure videos. RelWithDebInfo 17ff89470a2fc2d5b14e661573c0bce6f0a1743ea9522f3caf0b3523a6743163. The [archive index](ARCHIVE_INDEX.csv) records the Full and Review hashes. Offline cache verified 128/128 after adding 13 Review members. Preserve the earlier scratch startup failures and the preliminary timing overlap. See [handover](../SESSION_HANDOVER.md).
+
+## Stage 4F-H • rotation
+
+RigidBodyRotationStage4FH_20270101_151339_457 compared R0–R7, two maths libraries and direct C++ vehicle calibrations. See the handover and ARCHIVE_INDEX.csv. The historical Python drift was reproduced directly.

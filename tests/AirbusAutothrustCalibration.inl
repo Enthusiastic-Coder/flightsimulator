@@ -237,6 +237,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                                 (perturb || controller==0 || (controller==3 && hz!=60))) continue;
                             if (ForceMeasurement::trace && (perturb || (heavy && hz!=60))) continue;
                             if (suite=="impact" && (controller!=2 || heavy || hz!=60 || perturb)) continue;
+                            if (RotationStudy::singleImpact && (controller!=2 || heavy || hz!=60 || perturb)) continue;
                             phase.hz=hz;
                             phase.perturb=perturb;
                             phase.sustained=controller==2;
@@ -244,7 +245,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                             phase.keepFixture=hz==60 && !perturb;
                             phase.name=QString("Bounce%1Hz%2P%3").arg(controller).arg(hz).arg(perturb);
                             phaseRun(out,raw,phase,summary,idle);
-                            if (StructuralContact::laboratory() && !heavy && controller==2) {
+                            if (!RotationStudy::singleImpact && StructuralContact::laboratory() && !heavy && controller==2) {
                                 for (double kg:{300000.,400000.}) {
                                     auto extra=phase;
                                     extra.input.massKg=kg;

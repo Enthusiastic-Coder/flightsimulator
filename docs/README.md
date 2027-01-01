@@ -86,3 +86,7 @@ See [4F-F architecture](physics/CONTACT_ARCHITECTURE.md), [braking and ABS](next
 ## 4F-G braking laboratory and follow-up
 
 [ABS study](next-stage/STAGE_4F_G_BRIEF.md) · [Rigid rotation](next-stage/STAGE_4F_H_BRIEF.md) · [Spring energy and transitions](next-stage/STAGE_4F_I_BRIEF.md) · [Moving and structural support](next-stage/STAGE_4F_J_BRIEF.md). See [current build and job](SESSION_HANDOVER.md).
+
+## Rotation investigation
+
+See [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [rotational equations](physics/RIGID_BODY_DYNAMICS.md), [next suspension study](next-stage/STAGE_4F_I_BRIEF.md) and [structural validation](next-stage/STAGE_4F_J_BRIEF.md).

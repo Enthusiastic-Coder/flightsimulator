@@ -739,6 +739,21 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     auto& panel=sim.aerodynamicWindow();
     QKeyEvent key(QEvent::KeyPress,SimulatorShortcuts::diagnostics,Qt::NoModifier);
     QApplication::sendEvent(&sim,&key);
+    if(recordings.contains("--rotation-check")){
+        for(auto* tabs:panel.findChildren<QTabWidget*>())
+            for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)=="Rigid Body / Rotation")tabs->setCurrentIndex(i);
+        auto* shape=panel.findChild<QComboBox*>("rotationShape");
+        auto* method=panel.findChild<QComboBox*>("rotationMethod");
+        auto* play=panel.findChild<QPushButton*>("rotationPlay");
+        auto* step=panel.findChild<QPushButton*>("rotationStep");
+        if(!shape || !method || !play || !step){sim.close();return;}
+        panel.resize(1060,850);shape->setCurrentIndex(3);method->setCurrentIndex(4);
+        QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        play->click();play->click();
+        for(int i=0;i<12;++i)step->click();
+        panel.grab().save(output.filePath("Rotation.png"));
+        method->setCurrentIndex(0);
+    }
     for(auto* tabs:panel.findChildren<QTabWidget*>())
         for(int i=0;i<tabs->count();++i) if(tabs->tabText(i)=="Ground Physics")tabs->setCurrentIndex(i);
     if(auto* box=panel.findChild<QCheckBox*>("circleView"))box->setChecked(true);

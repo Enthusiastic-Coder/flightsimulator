@@ -41,3 +41,7 @@ Retain 891579.13 N s net interval magnitude and 19448406.61 versus 1207164.57 N 
 ## 4F-G • comparison references only
 
 Use [handover](../SESSION_HANDOVER.md) for the executable and archive. B7 historical ring 95.974 m sampled path and −23.877 m at stop. B7 E2 with pressure dynamics and C0/C1 measured 96.747/103.702 m path and 15.483/0 locked wheel-seconds. E5 C1 measured 111.181 m path and −0.318 m at stop. Keep B0 and the 17-field reference. No tyre, controller or production change accepted.
+
+## 4F-H reference fixtures
+
+History I = diag(3,4,6), w = (0.7,1.3,−0.55) rad/s for 1500 leaves at 150 Hz. R0 adds 0.06059123337 J. R3 final attitude error about 6.81e−9 degrees. R4 free energy change about 5.86e−14 J. Regression anchors only. No production promotion.

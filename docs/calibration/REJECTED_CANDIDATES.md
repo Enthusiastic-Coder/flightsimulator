@@ -56,3 +56,7 @@ J fails repeatability across leaf rates. S exchanges 36.16 for 18.53 g at 350 t 
 ## 4F-G • no universal controller
 
 Reject full-demand lane tracking with E2, universal 65/35 reverse bias, axle pairing as a universal split-grip fix, fastest-wheel truth and a presumed 10–20% optimum. At split .10/.20 B7 C2 needed 267.52 m versus C1 171.93 m. E5 improves banking by reducing delivered effort and fails at high speed. Preserve all as experiments. No ABS controller is approved for aircraft.
+
+## 4F-H negative results
+
+R1 and R7 inherit explicit-rate energy growth. R4 retains high-rate phase error. R5 free energy is not exact. No method repairs discarded impact torque. Reject a wholesale maths swap as a drift remedy.

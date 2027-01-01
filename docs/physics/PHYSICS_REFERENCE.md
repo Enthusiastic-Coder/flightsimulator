@@ -12,3 +12,7 @@ Keep three questions separate. Does an equation close numerically? Does it descr
 ## 4F-F experimental model
 
 Use the [contact architecture](CONTACT_ARCHITECTURE.md) for normal compliance, effective mass, spin coupling, torque routing and current restrictions.
+
+## 4F-H research boundary
+
+[Rotational dynamics](RIGID_BODY_DYNAMICS.md) records the accepted equations and experimental solvers. No aircraft control tuning, structural relaxation, recording change or SDK change accompanies this investigation.

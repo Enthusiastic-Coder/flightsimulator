@@ -21,3 +21,7 @@ Use the current [handover](SESSION_HANDOVER.md) and managed preflight. Reproduce
 ## After 4F-G
 
 Read [current results](SESSION_HANDOVER.md), the [braking boundary](next-stage/STAGE_4F_G_BRIEF.md) and the [next proposed audit](next-stage/STAGE_4F_H_BRIEF.md). Verify AUTO and the pinned review before experiments. Keep the 17-field bypass and the isolated 26-field comparison. No yaw correction, measured tyre peak or aircraft ABS promotion is implied. Wait for explicit scope.
+
+## After Stage 4F-H
+
+Read the latest handover, storage preflight and RotationStudy.h. Resolve the 4F-H Cases, Impact and MathComparison references from managed storage. Keep the SDK untouched. Use production R0 for historical comparisons. Do not infer live vehicle method from a lab selection or an old recording. Await explicit authorisation for 4F-I.

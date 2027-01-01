@@ -45,3 +45,7 @@ Accept the frozen impulse identities in [contact architecture](physics/CONTACT_A
 ## 4F-G • reserve steering capacity separately
 
 Keep the original wheel path and null controller. Select the finite actuator independently of modulation on B6/B7. Positive braking slip in either direction uses sign(V)(V−Rω)/max(1,|V|). Each wheel has finite torque and uses the original friction disk. No ideal peak can be inferred from the frozen impulse plateau. E5 manages the requested budget from geometry and a fixed prior. Its best observed central-lane result required no releases. Keep the 65/35 flat comparator, no global bias or production ABS selection. See [braking study](next-stage/STAGE_4F_G_BRIEF.md).
+
+## 4F-H numerical decision
+
+Retain R0. Compare R3 for smooth phase, R4 for free invariants and R5 for delivered world impulses. A single sampled moment cannot represent four force evaluations. R3 has no corresponding fourth-order guarantee across switching loads. Reject R7 as a cure for Euler energy growth. Retain custom types, test a scale-aware inverse separately before considering any GLM migration.

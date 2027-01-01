@@ -213,6 +213,16 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             for (auto field:{"spring","damper","stop","long_N","side_N","patch_x","patch_y","patch_z","gap"})
                 header+=QString(",%1_%2").arg(QString::fromStdString(name),field);
     }
+    QFile rotations(raw.filePath(id+"_Rotation.csv"));
+    QTextStream spin(&rotations);
+    if(test.audit && RotationStudy::singleImpact){
+        if(!rotations.open(QIODevice::NewOnly|QIODevice::WriteOnly))throw std::runtime_error("rotation capture");
+        spin.setRealNumberPrecision(17);
+        spin<<"t,leaf,h,mass,qw,qx,qy,qz,endW,endX,endY,endZ";
+        for(auto key:{"cg","v","v1","w","w1","J","raw","received","H0","H1","deficit"})
+            for(auto axis:{"x","y","z"})spin<<','<<key<<axis;
+        spin<<",E0,E1,Jerr,Herr,EulerSame,MidSame,FourthSame,WorldSame\n";
+    }
     QFile contacts(raw.filePath(id+"_Leaves.csv"));
     QTextStream stream(&contacts);
     if (test.audit && StructuralContact::study!=StructuralContact::Study::Off)
@@ -414,6 +424,33 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         JointLab::Scope scope4FF(StructuralContact::study>=StructuralContact::Study::Joint?&joint.emplace():nullptr);
         priorVelocity=v0;
         if (contacts.isOpen()) audit.observe=[&](const auto& b,Vector3D omega,QuarternionD q) {
+            if(rotations.isOpen()){
+                const auto& I=body.inertiaMatrix();
+                const auto end=body.getOrientation();
+                const auto w1=body.angularVelocity();
+                const auto h0=QVRotate(q,I*omega),h1=QVRotate(end,I*w1);
+                const auto impulse=QVRotate(q,b.applied)*b.dt;
+                spin<<t<<','<<audit.branches<<','<<b.dt<<','<<body.getMass()
+                    <<','<<q.n<<','<<q.v.x<<','<<q.v.y<<','<<q.v.z
+                    <<','<<end.n<<','<<end.v.x<<','<<end.v.y<<','<<end.v.z;
+                for(auto x:{body.cg(),priorVelocity,body.velocity(),omega,w1,b.force*b.dt,b.torque*b.dt,impulse,h0,h1,b.torque*b.dt-impulse})
+                    spin<<','<<x.x<<','<<x.y<<','<<x.z;
+                spin<<','<<.5*(omega*(I*omega))<<','<<.5*(w1*(I*w1))
+                    <<','<<((body.velocity()-priorVelocity)*body.getMass()-b.force*b.dt).Magnitude()
+                    <<','<<(h1-h0-impulse).Magnitude();
+                for(int mode:{0,4,3,5}){
+                    // Shadow the received moment without a second limiter or impact application.
+                    RotationStudy::State state{omega,q};
+                    RotationStudy::Step sample;
+                    if(mode==0){
+                        state.w+=RotationStudy::rate(I,I.Inverse(),omega,b.applied)*b.dt;
+                        state.q=RotationStudy::unit(q+q*state.w*b.dt/2.);
+                    }else state=RotationStudy::advance(mode,state,I,I.Inverse(),b.applied,b.dt,sample);
+                    spin<<','<<(QVRotate(RotationStudy::unit(state.q),I*state.w)-h0-impulse).Magnitude();
+                }
+                spin<<'\n';
+                if(!lab)priorVelocity=body.velocity();
+            }
             if (lab) {
                 const auto dp=(body.velocity()-priorVelocity)*body.getMass();
                 const double err=(dp-b.force*b.dt).Magnitude();
@@ -651,6 +688,10 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
         if (go>=0 && body.Height()<20) status="Go-around climb incomplete";
         if (test.exercise==PhaseExercise::EarlyGoAround && (go<0 || firstMain>=0))
             status="Pre-touchdown go-around contacted runway or was not reached";
+    }
+    if(rotations.isOpen()){
+        spin.flush();
+        if(spin.status()!=QTextStream::Ok)throw std::runtime_error("rotation trace write");
     }
     if (lab) {
         ledger.flush();

@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "RigidBody.h"
 #include "CoupledImpact.h"
+#include "RotationStudy.h"
 
 
 Particle::Particle() 
@@ -159,13 +160,36 @@ void RigidBody::update(double dt)
     if (split) _torque -= impact->angular/dt;
 
 	if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
-		_torque = _torque.Unit() * MAX_FORCE;
+    {
+        if(RotationStudy::sample)RotationStudy::sample->torqueLimit=true;
+        _torque = _torque.Unit() * MAX_FORCE;
+    }
 
 	if (split) _torque += impact->angular/dt;
+    if(RotationStudy::method){
+        RotationStudy::Step local;
+        auto& info=RotationStudy::sample?*RotationStudy::sample:local;
+        auto result=RotationStudy::advance(RotationStudy::method,{_angular_vel,getOrientation()},
+            _inertia,_inverse_inertia,_torque,dt,info);
+        _angular_vel=result.w;
+        if(fabs(_angular_vel.x)>MAX_FORCE || fabs(_angular_vel.y)>MAX_FORCE || fabs(_angular_vel.z)>MAX_FORCE){
+            info.rateLimit=true;
+            _angular_vel=_angular_vel.Unit()*MAX_FORCE;
+            result.q=getOrientation()+getOrientation()*_angular_vel*dt/2.;
+        }
+        if(RotationStudy::sample)info.rawNorm=result.q.Magnitude();
+        setOrientation(result.q);
+        return;
+    }
     _angular_vel += (_inverse_inertia * ( _torque - (_angular_vel  ^ (_inertia * _angular_vel ) ) ) ) * dt;
 
 	if( fabs(_angular_vel.x) > MAX_FORCE || fabs(_angular_vel.y) > MAX_FORCE || fabs(_angular_vel.z) > MAX_FORCE)
-		_angular_vel = _angular_vel.Unit() * MAX_FORCE;
+    {
+        if(RotationStudy::sample)RotationStudy::sample->rateLimit=true;
+        _angular_vel = _angular_vel.Unit() * MAX_FORCE;
+    }
+    if(RotationStudy::sample)
+        RotationStudy::sample->rawNorm=(getOrientation()+getOrientation()*_angular_vel*dt/2.).Magnitude();
 
 	setOrientation( getOrientation() + getOrientation() * _angular_vel * dt / 2.0);
 }

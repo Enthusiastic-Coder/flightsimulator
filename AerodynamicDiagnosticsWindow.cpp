@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "AerodynamicDiagnosticsWindow.h"
 #include "StuntRoad.h"
+#include "RotationPanel.h"
 #include "AudiA8RigidBody.h"
 #include <QSignalBlocker>
 #include <QTimer>
@@ -2920,6 +2921,7 @@ bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
 
 void AerodynamicDiagnosticsWindow::buildGroundPhysics()
 {
+    RotationStudy::panel(page(_tabs,tr("Rigid Body / Rotation")));
     auto* root=page(_tabs,tr("Ground Physics"));
 #include "BrakePanel.inl"
     {

@@ -114,3 +114,9 @@ Retain carrier and Harrier vertical landing support, AW109 gear and elevated hos
 Keep [4F-H](next-stage/STAGE_4F_H_BRIEF.md), [4F-I](next-stage/STAGE_4F_I_BRIEF.md) and [4F-J](next-stage/STAGE_4F_J_BRIEF.md) distinct from Airbus feedback 4G, sustained recovery 4G-B, performance 4H, ILS 5, reversers 5B, autoland 6, integrated validation and final handling. Preserve all gameplay programmes.
 
 Future Audi yaw stability research is justified by split-grip departure. First establish measured combined slip, speed observer validity, separate yaw target and actuator bounds. No hidden yaw control in ABS. Aircraft anti-skid needs per-gear speed sensing, touchdown inhibition, spin-up and brake thermal limits. Autobrake and rejected takeoff require deceleration feedback, armed/disarm logic, pilot override, wheel availability, spoilers, reverse thrust and landing validation. Preserve SR22 differential input and Harrier outrigger and moving support limits. No aircraft use of Audi thresholds.
+
+## 4F-H results and subsequent dependencies
+
+4F-H research completed with production migration deferred. Keep R0 as the common reference in [4F-I](next-stage/STAGE_4F_I_BRIEF.md) suspension energetics, then [4F-J](next-stage/STAGE_4F_J_BRIEF.md) structural impacts. Preserve 4G physical feedback, 4G-B recovery, 4H performance, 5 ILS, 5B thrust reversers and 6 automatic landing in that order.
+
+Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft anti-skid and autobrake. Propeller and rotor angular momentum must be accounted for separately before modelling SR22 gyroscopic response, slipstream and P-factor or helicopter dynamics. Recheck moving supports for carriers and high-rate convergence for Formula and aerobatic racing. These are dependencies only.

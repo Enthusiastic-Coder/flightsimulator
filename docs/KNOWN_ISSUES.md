@@ -48,3 +48,7 @@ Iterations can exhaust even in quiet redundant support. An abrupt support height
 ## 4F-G • unresolved braking risks
 
 B7 four-channel control can remove lock while still losing the lane. Its fixed-split emergency bank stop spans 103.15–105.47 m in controlled leaf tests. E5 misses the full 0.20 m RMS target at 20 m/s and departs badly at 60 m/s. Some low-speed slope locks persist. Fastest-wheel estimation is unreliable under common slip, the deceleration bound can retain a stale sign, and the E5 prior is not general surface estimation. The flat numerical fixture may display the elevated ring overhead. The F11 study uses its own child, not real-time pedal control. No ABS fields in historical BIN. Retain partial energy and contact-order limits.
+
+## 4F-H unresolved numerical effects
+
+Body Euler rate integration adds 0.060591 J to a 5.0225 J free top in 10 s at 150 Hz. Normalisation does not prevent phase drift. The SDK inverse uses an absolute float-epsilon determinant branch even for doubles (diag 0.003, 0.004, 0.006 fails). The A380 stop loses angular impulse to the limiter. The world-momentum trial tracks the delivered impulse but cannot resolve the stop or recover discarded torque.

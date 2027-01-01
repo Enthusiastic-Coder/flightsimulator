@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "RotationStudy.h"
 #include "FlightCalibration.h"
 #include "AirbusAvionics.h"
 #include "AircraftMassProperties.h"
