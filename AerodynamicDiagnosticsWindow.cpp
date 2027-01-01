@@ -2921,6 +2921,7 @@ bool AerodynamicDiagnosticsWindow::writeCsv(const AerodynamicSnapshot& s)
 void AerodynamicDiagnosticsWindow::buildGroundPhysics()
 {
     auto* root=page(_tabs,tr("Ground Physics"));
+#include "BrakePanel.inl"
     {
         auto* controls=new QGridLayout;
         root->addLayout(controls);
@@ -3010,6 +3011,9 @@ void AerodynamicDiagnosticsWindow::buildGroundPhysics()
         view->setObjectName("circleView");
         auto* scale=new QDoubleSpinBox;
         scale->setRange(.1,5);scale->setValue(1);scale->setSuffix(" ×");scale->setObjectName("circleScale");
+        controls->setVerticalSpacing(9);
+        controls->setHorizontalSpacing(10);
+        for(int i=0;i<6;++i)controls->setRowMinimumHeight(i,34);
         controls->addWidget(view,3,0,1,3);controls->addWidget(scale,3,3);
         auto* selected=new QComboBox;
         selected->setObjectName("gripWheel");

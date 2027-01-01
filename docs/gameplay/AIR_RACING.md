@@ -4,6 +4,8 @@ The [challenge programme](FLIGHT_CHALLENGES.md) shares deterministic timing, atm
 
 ## Aerobatic racing
 
+Follow the [Meridian Gate Championship AR1–AR10](AIR_RACING_CHAMPIONSHIP.md) for GC9 aircraft, courses, competition and broadcast design.
+
 Develop original river circuits with inflatable pylons, timed gates, slalom and knife-edge manoeuvres. Investigate a suitable original aerobatic aircraft. Interpolate gate crossings, verify attitude and G-load restrictions over time and publish time penalties with each violation. Replay ghost aircraft without physical interaction. Separate leaderboard classes by assistance, vehicle and course version.
 
 ## Valley navigation

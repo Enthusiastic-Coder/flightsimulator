@@ -1,6 +1,6 @@
 # 4F-D2 • Brake distribution, wheel locking and directional stability
 
-Scheduled after [4F-E](STAGE_4F_E_BRIEF.md) and before [4F-F](STAGE_4F_F_BRIEF.md). Planning only. Preserve service brakes, production tyres, steering, torque guards, suspension, circular geometry and the diagnostic [4F-D](STAGE_4F_D_BRIEF.md) controls.
+Scheduled after [4F-E](STAGE_4F_E_BRIEF.md) and before [4F-F](STAGE_4F_F_BRIEF.md). Original planning criteria retained below. Results follow at the end. Preserve service brakes, production tyres, steering, torque guards, suspension, circular geometry and the diagnostic [4F-D](STAGE_4F_D_BRIEF.md) controls.
 
 ## Evidence to reproduce
 
@@ -32,3 +32,16 @@ Reproduce corrected single activation, both travel directions, perturbations, sp
 ## Offline inputs
 
 Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) and the [pinned catalog](../../tools/offline_baselines.json). Compare 4F-D BiasStudy, YawStability, BrakeTorque and saved Audi hashes, 4F-B geometry and braking, 4F-C energy and 4F-E bank margins. Use cached 4F-L loop controls, local Full releases through 4F-E for raw detail. Whole 4F-L and uncached footage require the Toshiba. Scope future runs to the available budget and report missing comparisons.
+
+## Recorded outcome on 2027-01-01
+
+See [handover](../SESSION_HANDOVER.md) for executable and job. Full request at 20 m/s with μ=tan(15°) and one brake activation. Distance integrates speed from t=2 to 0.5 m/s. RMS uses the first 10 s. Rotation integrates body yaw to run end.
+
+| Experiment | Plane distance m / rotation ° | Bank distance m / RMS m / rotation ° |
+|---|---|---|
+| G 58% | 87.22 / 177.25 | 108.47 / 7.515 / 256.96 |
+| G 65% | 84.33 / −0.013 | 106.41 / 5.547 / 196.36 |
+| B6 fixed 65%, I=1.6 | 83.77 / −0.012 | 108.12 / 5.856 / 235.18 |
+| B7 block | 83.77 / −0.00025 | 96.35 / 8.087 / 19.45 |
+
+B7's shorter distance accompanies lane departure. B6 reverse and both full bank stops fail. Reserve dedicated work for transfer-sensitive proportioning, locked lateral response and then independent slip control. Proving 15 m, constant 30 m and variable 30 m recorded continuous entries at 95.886, 136.044 and 129.204 km/h with B6 at 60 Hz. Retain coarse overlap as a failure. See Review CaseResults.csv, AdditionalCases.csv, ThresholdCheck.csv, LoopComparison.csv and EnergyAccounting.md.

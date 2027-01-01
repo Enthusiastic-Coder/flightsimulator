@@ -44,3 +44,7 @@ Reject one sequential sweep as a general static equilibrium method. The accumula
 ## 4F-L • invalid loop controls
 
 Reject scalar height selection for the inverted road. Reject the 10 m overlap and nominal 50 m edge departures as validation references. Reject an inversion followed by a fall and recontact as a continuous loop. Preserve impact failures and avoid absolute speed claims from the diagnostic spin approximation.
+
+## 4F-D2 rejected for adoption
+
+G 58% rear lock, excessive front bias front lock, B4/B5 bank departure, B6 reverse spin and timestep sensitivity, B7 radial failure and CPU overhead. Do not infer a successful integrated landing from first touchdown. Do not use spring mass to tune the inverted loop.

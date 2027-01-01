@@ -29,3 +29,7 @@ Retain 4F-D production behaviour and all older calibration evidence. Accept only
 ## 4F-L • reference scope
 
 Retain the 4F-E production baseline for ordinary driving. Accept the ideal equations and selected demonstrations as regression fixtures only. No promotion of the experimental spring, spin or collision mechanics.
+
+## 4F-D2 comparison controls
+
+Retain the original 4F-L presets and historical G. Compare 4F-D2 Review CaseResults.csv, AdditionalCases.csv, LoopComparison.csv, ThresholdCheck.csv and Ordering.csv under the same schedules and inputs. The finite spin and disk checks are isolated references only. See [measured outcomes](../next-stage/STAGE_4F_D2_BRIEF.md).

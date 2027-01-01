@@ -4,6 +4,7 @@
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
 #include "WheelDynamics.h"
+#include "BrakeStudy.h"
 #include "StaticSupport.h"
 #include "StuntRoad.h"
 #include "AerodynamicDiagnostics.h"
@@ -342,7 +343,8 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
             auto& p=lab->points[i];
             p.velocity+=dv+(dw^p.arm);
         }
-        lab->solve(getMass(),inv,dt);
+        if(auto* policy=BrakeStudy::active)policy->solve(*lab,getMass(),inv,dt);
+        else lab->solve(getMass(),inv,dt);
         for(int i=0;i<lab->count;++i) {
             auto& p=lab->points[i];
             const auto f=(p.t*p.x+p.s*p.y)/dt;

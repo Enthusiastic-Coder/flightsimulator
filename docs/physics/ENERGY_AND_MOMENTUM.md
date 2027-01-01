@@ -50,3 +50,7 @@ At static hold the physical slip work vanishes. Splitting external acceleration 
 ## Stage 4F-L • coast evidence
 
 The 30 m coast at 38 m/s loses about 11.0 kJ by exit at 60 Hz. Measured change minus approximate signed work leaves +5.8 kJ, falling to about +1.0 kJ at 480 Hz. Include wheel spin, spring and bottom-stop storage. Endpoint work and projected spring travel are approximate. Do not interpret dissipative net energy as proof of impact passivity.
+
+## 4F-D2 energy scope
+
+Check ΔE = J·u + JᵀKJ/2 including spin and multiple patches, with separate brake heat. The frozen contact tests close. The rigid carrier still requires explicit angular reaction for spin changes. Do not infer whole-car conservation from isolated patch passivity. Retain F2_100's roughly 430 kJ discrepancy and the positive production coast control.

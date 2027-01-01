@@ -13,6 +13,7 @@
 #include "WheelLedger.h"
 #include "WheelDynamicsLedger.h"
 #include "../StaticSupport.h"
+#include "../BrakeStudy.h"
 #include "StepImpulseAudit.h"
 #include <QCheckBox>
 #include "TrackerAirbusRigidBody.h"
@@ -26,6 +27,7 @@
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QFile>
+#include <QRegularExpression>
 #include <QPushButton>
 #include <QLabel>
 #include <QKeyEvent>

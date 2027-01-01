@@ -11,3 +11,7 @@ Repeat 300, 350, 400 and 500 t cases with the correct launch speeds, including 1
 ## Offline inputs
 
 Use [managed storage](../calibration/STORAGE_MANAGEMENT.md) with 4F-A geometry, impulse, order and timestep controls, 4F-D wheel and braking failures, 4F-E tipping and Harrier evidence, ground, mass, airborne and native controls in the [catalog](../../tools/offline_baselines.json). Retain 4F-D2 results locally when available and pin them before 4F-F. Stage large sweeps sequentially. Flag absent releases individually.
+
+## Inputs from brake and inversion research
+
+Start independently of ABS. Reproduce 4F-D2 Focus and Failure before altering constraints. Use 4F-D2 Review and the original stored loop controls. Close the angular reaction of carrier, spin and brakes without adding wheel mass twice. Couple normal reactions, droop, compliance, damping and stop storage with multiple tyre and structural impulses. Track linear momentum, angular momentum, signed moving-deck work and penetration correction across leaf boundaries. Require continuous feature identity through overlapping ribbons. Inspect F2_100 around 0.033 and 0.10 s. Keep wrong faces, post-ramp guards, rollover and missing crash support visible. Include carrier foundation fixtures, A380 pod, A320 engine, SR22 pitch and Harrier underside/tail contacts. Distinguish scripted wheel constraints from whole-vehicle evidence. Preserve legacy production, passive controls and new opt-in comparisons.

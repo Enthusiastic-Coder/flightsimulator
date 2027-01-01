@@ -36,6 +36,20 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
             bool film=recordings.contains("--film");
             lab.profile=true;
+            // Optional columns 14-15 select constant inertia and D2 contact mode.
+            const double inertia=a.value(13).toDouble();
+            if(!std::isfinite(inertia) || inertia<0 || inertia>30)return false;
+            WheelDynamics::Set spinSet;
+            spinSet.scale=inertia*.5;
+            spinSet.method=WheelDynamics::Method::Hold;
+            BrakeStudy::Policy policy;
+            policy.mode=a.value(14,"6").toInt();policy.front=.65;
+            spinSet.observe=[](const WheelDynamics::Patch& p,double){
+                lab.tyre+=p.work;lab.brake-=p.heat;lab.drive+=p.input;
+                lab.saturated+=p.peak>=.999999;
+                int i=(p.arm.z>0?2:0)+(p.arm.x>0);
+                lab.wheel[i].rim=p.radius*p.omega;
+            };
             if(film)car->startRecording();
             GroundExperiment::Inputs in;
             const double dt=1./hz;double angular=0;int limited=0;
@@ -53,6 +67,9 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 GroundExperiment::driver=&in;
                 world.atmosphere().advance(dt);
                 QElapsedTimer clock;clock.start();
+                WheelDynamics::Scope spinScope(inertia>0?&spinSet:nullptr);
+                BrakeStudy::Scope brakeScope(inertia>0?&policy:nullptr);
+                spinSet.demand=in.progressive?1:0;
                 car->onForceGeneratorCheckActive();car->onBeforeUpdate(dt);car->onUpdate(dt);car->onAfterUpdate(dt);
                 const auto ns=clock.nsecsElapsed();
                 GroundExperiment::driver=nullptr;StepImpulseAudit::current=nullptr;
@@ -65,7 +82,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 double spin=0,spring=0;
                 for(auto& [id,f]:car->forceGeneratorMap())if(auto* wheel=dynamic_cast<WheelSpringForceGenerator*>(f)){
                     auto& s=wheel->spring();
-                    spin+=.25*s.springMass()*std::pow(s.getWheelSpeed(),2);
+                    spin+=inertia>0?.5*inertia*std::pow(s.getWheelSpeed()/s.getWheelRadius(),2):.25*s.springMass()*std::pow(s.getWheelSpeed(),2);
                     spring+=.5*s.aircraftSpringStiffness()*std::pow(s.unloadedLength()-s.separatorDistance(),2);
                 }
                 timing<<name<<','<<ns<<','<<l.queries<<','<<l.queryNs<<'\n';

@@ -288,3 +288,7 @@ StuntRoad.h owns strip geometry, block queries and live state. StuntLab.cpp owns
 ## Engineering storage
 
 [Resolver](../tools/calibration_root.py) owns identity, categories and capacity. [Storage CLI](../tools/storage.py) owns job lifecycles and transfers. [Integrity helpers](../tools/storage_files.py) handle receipts, archives and reference selection. [User task](../tools/CalibrationAutoSync.ps1) invokes the CLI outside the simulator. [Fault tests](../tests/test_calibration_storage.py) isolate fake volumes. Pass fresh absolute job paths to existing fixture entry points, including tests/RuntimeStunt.inl.
+
+## 4F-D2 opt-in research
+
+[BrakeStudy.h](../BrakeStudy.h) supplies spin and allocation for JSONRigidBody and StuntContact. [BrakePanel.inl](../BrakePanel.inl) hosts isolated F11 studies. [RuntimeCircle](../tests/RuntimeCircle.inl) consumes plans and [RuntimeStunt](../tests/RuntimeStunt.inl) accepts extended proving rows. [BrakeReport](../tests/BrakeReport.py) analyses logs.

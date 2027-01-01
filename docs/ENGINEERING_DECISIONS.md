@@ -33,3 +33,7 @@ Preserve the authored RingRoad instead of fitting an ideal circle to its samples
 ## Offline calibration • 2027-01-01
 
 Adopt [one-way verified replication](calibration/STORAGE_MANAGEMENT.md) for completed managed local jobs. Keep independent originals and a bounded revision-keyed comparison cache. A persistent job ledger allows retries without junctions, application hooks or a full historical mirror. Direct external jobs still require separate backups.
+
+## 4F-D2 experimental decision
+
+Keep legacy defaults. Adopt the finite spin balance for isolated research. Use 1.6 kg m² as a provisional Audi component estimate with 1.1–2.3 sensitivity. Reject half spring mass as measured spin inertia. Carry 65/35 as a forward plane comparator only. B7 improves distance convergence but misses the banked path and cost gates. See [results](next-stage/STAGE_4F_D2_BRIEF.md).

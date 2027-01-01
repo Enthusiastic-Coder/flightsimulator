@@ -50,8 +50,16 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     const auto q=o.makeQOrientation();
     const bool car=vehicle=="Audi";
     const bool study=recordings.contains("--tyre-study");
-    const bool finite=car && study && recordings.contains("--finite-wheel");
+    const bool d2=car && study && recordings.contains("--brake-plan");
+    bool finite=d2 || (car && study && recordings.contains("--finite-wheel"));
+    BrakeStudy::Policy policy;
+    double steerPulse=0,yawSeed=0,sideSeed=0,offset=0;
+    QFile more(output.filePath("Chassis.csv"));
+    if(d2 && !more.open(QIODevice::WriteOnly|QIODevice::NewOnly)){sim.close();return;}
+    QTextStream extra(&more);extra.setRealNumberPrecision(14);
+    if(d2)extra<<"case,t,heading,wx,wz,leaves,iterations,netGainJ,missingSpinNs,springFL,damperFL,stopFL,rateFL,springFR,damperFR,stopFR,rateFR,springRL,damperRL,stopRL,rateRL,springRR,damperRR,stopRR,rateRR\n";
     WheelDynamicsLedger dynamics(output);
+    dynamics.extended=d2;
     if(finite && !dynamics.open()){sim.close();return;}
     WheelDynamics::Set set;
     double demand=1;
@@ -104,8 +112,9 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         auto support=AircraftWheel::staticSupport(wheels,body->cg(),body->getMass()*9.80665,
             vehicle=="Harrier"?AircraftWheel::StaticSupportMode::UnilateralGeometry:
             vehicle=="A380"?AircraftWheel::StaticSupportMode::AuthoredGeometry:AircraftWheel::StaticSupportMode::NominalTravel);
-        const auto p=start(lane);
-        const auto target=radius(p);
+        auto p=start(lane);
+        if(d2 && offset!=0){auto radial=p-centre();radial.y=0;p+=radial.Unit()*offset;}
+        const auto target=radius(p)-offset;
         auto along=layout()[14+lane].toDouble()-layout()[lane].toDouble();
         auto across=layout()[lane+1].toDouble()-layout()[lane].toDouble();
         auto n=(across^along).Unit();
@@ -133,7 +142,8 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         body->setPosition(GPSLocation(o.position()+QVRotate(q,p+n*lift-Vector3D(0,input.plane?o._height:0,0))));
         body->setOrientation(q*attitude);
         body->setVelocity(QVRotate(q,forward*speed-n*(name=="touch"?1.:0.)));
-        body->setAngularVelocity(0,0,0);
+        body->setAngularVelocity(0,d2?yawSeed:0,0);
+        if(d2 && sideSeed!=0)body->setVelocity(QVRotate(q,forward*speed+(forward^n)*sideSeed));
         body->GSRigidBody::update(0.);
         if(manual){ GroundExperiment::driver=nullptr;return; }
         if(name=="ride"){
@@ -189,6 +199,13 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
         };
         WheelDynamics::Scope scope(finite?&set:nullptr);
+        BrakeStudy::Scope brakeScope(d2 && finite?&policy:nullptr);
+        SpringModel::LegacyLoadSample loads[4]{};
+        auto corner=[](auto* wheel){
+            const auto mount=wheel->getContactPoint();
+            return (mount.z>0?2:0)+(mount.x>0);
+        };
+        if(d2)for(auto* w:wheels)w->spring().setLegacyLoadSample(&loads[corner(w)]);
         if(finite){
             set.acceleration=set.demand=0;
             set.count=0;
@@ -232,6 +249,14 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
                 if(name.startsWith("planeDrive"))input.accelerator=t<3?3:-3;
                 if(name.startsWith("turnDrive"))input.accelerator=2;
                 if(name.startsWith("released"))input.steer=0;
+            }
+            if(d2){
+                if(t>=2.4 && t<2.8)input.steer+=steerPulse;
+                if(name.contains("Ramp"))set.demand*=std::clamp((t-2.)/2.,0.,1.);
+                if(name.contains("Cycle") && ((t>=4 && t<6)||(t>=8 && t<10)))set.demand=0;
+                if(name.contains("Park"))set.demand=t<4 || t>=7?demand:0;
+                if(name.contains("Hold"))set.demand=demand;
+                if(name.contains("Open"))input.steer=0;
             }
             if(!car) {
                 // Pilot channels at the spring request interface. Preserve caster,
@@ -283,6 +308,15 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             Reading b(*body);
             const bool stop=!a.valid || !std::isfinite(b.r) || (!input.plane && std::abs(b.r-target)>85) || std::abs(body->getEuler().z)>65;
             if(sample || stop) {
+                if(d2){
+                    const auto fwd=QVRotate(~q*body->getOrientation(),Vector3D(0,0,-1));
+                    const auto omega=body->angularVelocity();
+                    extra<<name<<','<<(i+1)*dt<<','<<RadiansToDegrees(std::atan2(fwd.x,-fwd.z))
+                         <<','<<omega.x<<','<<omega.z<<','<<audit.branches<<','<<policy.iterations
+                         <<','<<policy.netGain<<','<<policy.spinReaction;
+                    for(const auto& x:loads)extra<<','<<x.spring<<','<<x.damper<<','<<x.bodyStop+x.strutStop<<','<<x.rate;
+                    extra<<'\n';
+                }
                 if(finite)dynamics.publish((i+1)*dt,*body);
                 else if(study)ledger.publish((i+1)*dt,*body);
                 if(!sample && !car)body->clearFlowFrame();
@@ -323,15 +357,72 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             }
             if(stop){event<<name<<','<<hz<<','<<t<<",stop,screen,"<<b.r-target<<'\n';break;}
         }
+        if(d2)for(auto* w:wheels)w->spring().setLegacyLoadSample(nullptr);
         WheelLedger::end();
         GroundExperiment::driver=nullptr;
         if(film) {
             body->setState(JSONRigidBody::STATE::NORMAL);
             QString error;
             if(!ReplayLibrary::save(*body,output.filePath(name+".bin"),"EGLL",{},&error))qWarning()<<error;
+            else if(d2){
+                error=sim.loadReplayEntry(ReplayLibrary::inspect(output.filePath(name+".bin")));
+                if(!error.isEmpty()){qWarning()<<error;return;}
+                sim.seekPlayback(*body,3.);sim.seekPlayback(*body,.5);
+                for(int k=0;k<2;++k){
+                    ReplayVideoOptions opt;
+                    opt.camera=k?WorldSystem::CameraMode::Cockpit:WorldSystem::CameraMode::Chase;
+                    opt.cockpit=k;opt.size={960,540};opt.fps=12;opt.start=1.;opt.end=6.;
+                    error=sim.beginVideoCapture(opt);
+                    if(!error.isEmpty()){qWarning()<<error;return;}
+                    QElapsedTimer wait;wait.start();
+                    for(int frame=0;frame<60 && wait.elapsed()<90000;++frame){
+                        auto image=sim.captureVideoFrame(1.+frame/12.,opt.camera,error);
+                        if(image.isNull() && error.isEmpty()){
+                            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents,10);
+                            --frame;continue;
+                        }
+                        if(!error.isEmpty() || !image.save(output.filePath(
+                           QString("%1_%2_%3.jpg").arg(name).arg(k).arg(frame,4,10,QChar('0'))),"JPG",94)){
+                            qWarning()<<"capture failed"<<error;break;
+                        }
+                    }
+                    sim.endVideoCapture();
+                }
+                sim.toggleMemoryReplay();
+            }
         }
         motion.flush();wheel.flush();event.flush();cost.flush();
     };
+    if(d2){
+        QFile plan(argument("--brake-plan",""));
+        if(!plan.open(QIODevice::ReadOnly)){sim.close();return;}
+        while(!plan.atEnd()){
+            const auto a=QString::fromUtf8(plan.readLine()).trimmed().split(',');
+            if(a.size()!=17){sim.close();return;}
+            policy=BrakeStudy::Policy{};
+            policy.mode=a[1].toInt();policy.front=a[2].toDouble();
+            const auto inertia=a[3].toDouble();
+            demand=a[4].toDouble();
+            const int hz=a[5].toInt(),dir=a[6].toInt(),seconds=a[8].toInt();
+            const double v=a[7].toDouble();
+            grade=a[9].toDouble();crossGrade=a[10].toDouble();
+            policy.leftGrip=a[11].toDouble();policy.rightGrip=a[12].toDouble();
+            steerPulse=a[13].toDouble();yawSeed=a[14].toDouble();sideSeed=a[15].toDouble();
+            offset=a[16].toDouble();
+            if(!a[0].contains(QRegularExpression("^[A-Za-z0-9_-]+$")) ||
+               !(hz>=30 && hz<=960 && seconds>0 && seconds<=500 && std::abs(dir)==1 &&
+                 inertia>0 && inertia<=30 && policy.front>=0 && policy.front<=1 &&
+                 demand>=0 && demand<=1 && std::abs(v)<=80 && policy.mode>=0 && policy.mode<=7 &&
+                 policy.leftGrip>=0 && policy.rightGrip>=0)){sim.close();return;}
+            set.scale=inertia*.5;
+            set.method=WheelDynamics::Method::Hold;
+            variant=6;finite=policy.mode!=0;
+            run(a[0],hz,6,dir,v,seconds,recordings.contains("--capture-brake"));
+        }
+        extra.flush();dynamics.stream.flush();
+        ok=extra.status()==QTextStream::Ok && dynamics.stream.status()==QTextStream::Ok;
+        sim.close();return;
+    }
     if(hold){
         const bool quick=recordings.contains("--static-quick");
         const double base=body->getMass();
@@ -545,6 +636,15 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     for(auto* tabs:panel.findChildren<QTabWidget*>())
         for(int i=0;i<tabs->count();++i) if(tabs->tabText(i)=="Ground Physics")tabs->setCurrentIndex(i);
     if(auto* box=panel.findChild<QCheckBox*>("circleView"))box->setChecked(true);
+    if(recordings.contains("--layout-check")){
+        if(auto* expand=panel.findChild<QPushButton*>("brakeStudy")){
+            expand->click();
+            panel.resize(960,760);
+            QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+            panel.grab().save(output.filePath("BrakePanel.png"));
+            expand->click();
+        }
+    }
     if(recordings.contains("--bench")) {
         // Sample paused rendering separately from synchronous integration.
         // Warm up at each setting before collecting 60 distinct frames.

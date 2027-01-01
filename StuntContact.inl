@@ -25,6 +25,18 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
     }
     double normal=0,travel=rest,slip=0;
     V f{};
+    // The finite study also integrates free spin during flight.
+    WheelDynamics::Patch* patch=nullptr;
+    if(wheel && WheelDynamics::active){
+        auto& set=*WheelDynamics::active;
+        patch=&set.append();
+        patch->spring=&s;
+        patch->radius=r;patch->inertia=2*set.scale;
+        patch->omega=-s.getWheelSpeed()/r;
+        patch->mu=s.groundFrictionCoefficient();
+        patch->drive=.25*body.getMass()*set.acceleration*r;
+        patch->arm=mount-body.cg();patch->t={0,0,-1};patch->s={1,0,0};
+    }
     if(found){
         const V n=QVRotate(~q,hit.normal);
         const double projection=wheel?-(n*s.suspensionAxis()):1.;
@@ -46,6 +58,12 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
             l.penetration=std::max(l.penetration,bottom);
             f=n*normal;
             if(!wheel)l.structure+=normal*h;
+            else if(patch){
+                const auto dir=QVRotate(MathSupport<double>::MakeQHeading(s.getSteeringAngle()),V(0,0,-1));
+                patch->t=(dir-n*(dir*n)).Unit();patch->s=patch->t^n;
+                patch->arm=arm;patch->velocity=v;patch->normal=normal;
+                slip=std::hypot(v*patch->t-r*patch->omega,v*patch->s);
+            }
             else {
                 const auto heading=MathSupport<double>::MakeQHeading(s.getSteeringAngle());
                 auto dir=QVRotate(heading,V(0,0,-1));

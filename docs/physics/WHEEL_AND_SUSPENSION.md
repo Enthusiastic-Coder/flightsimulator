@@ -127,3 +127,7 @@ The runtime laboratory prescribes the brake demand and excludes rolling resistan
 ## Stage 4F-L • inverted road
 
 Only the placed Audi uses the proving ribbon. Transform the body suspension axis into the facility frame, reject back faces and unreachable gaps, and compute axis travel after radius correction. Apply compressive spring, extra stop and velocity response at the patch. Combined tangential reaction is capped by the existing coefficient times positive load. Eight authored body points use separate penalties. Neither the rim inertia proxy nor this normal response is an accepted replacement for the production tyre.
+
+## 4F-D2 wheel reference
+
+On the experimental path u = v_long − Rω. Forward spin positive. I Δω = drive impulse − signed brake impulse − R Jx. Brake impulse is bounded by demand times interval and arrests spin at zero with residual holding capacity. B4/B5 distribute by remaining longitudinal capacity with a 40 ms filter. B6 is a fixed nominal comparison, B7 couples a static disk and finite brake. The old loop used half spring mass, equivalent to 595 kg rotating. Do not add this to body mass. See [results](../next-stage/STAGE_4F_D2_BRIEF.md).

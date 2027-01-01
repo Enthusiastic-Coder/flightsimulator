@@ -1,10 +1,22 @@
 # FlightSimulator • current engineering handover
 
-## Hybrid storage • 2027-01-01
+## Stage 4F-D2 • 2027-01-01
+
+Experimental, production unchanged. Base ba8d168a8b6ecc0f0688c16c2fcde1614e19e410, SDK 5ba6beab8067435905efbfacc5d00b39ad6fe8cd. RelWithDebInfo SHA-256 d32d774e94742cbc84b0ef70be383118d6d28c63645deddc1848c1e0707cc6cd. All 31 CTests passed. Managed AUTO output D:\FlightSimulator\calibration-results\VehicleBrakeDynamicsStage4FD2_20270101_111817_021 with adjacent .zip, _Review.zip and _Verification.json. Check [storage](calibration/STORAGE_MANAGEMENT.md) if the volume letter changes. No historical data removed.
+
+Reproduced G at 58% and 65%. Plane rotation +177.248° to −0.0125°, ring +256.963° to +196.356°. Fixed bias alone fails banked path control. B6 (1.6 kg m², 65%) stops straight forward but rotates on reverse and banked maximum stops. B7 couples finite brake and static support, improves distance convergence but misses path and cost targets. Never promote these from a single stopping distance. [Results guide](next-stage/STAGE_4F_D2_BRIEF.md). The original inverted 15 m coast still works with revised inertia. Coarse 10 m overlapping surfaces still inject energy.
+
+The next independent investigation is [4F-F](next-stage/STAGE_4F_F_BRIEF.md), subject to user scope. Preserve the case failures, tested references and legacy defaults. The [Meridian Gate Championship AR1–AR10](gameplay/AIR_RACING_CHAMPIONSHIP.md) is design only under GC9. No ABS, air-race gameplay, feedback migration or ILS work started.
+
+Both releases passed complete CRC, size, entry and SHA-256 checks. Eleven compact 4F-D2 Review members were added to the managed cache. All 102 pins passed the offline check. See [archive inventory](calibration/ARCHIVE_INDEX.csv). Full telemetry requires Toshiba.
+
+Use the verified timing addendum D:\FlightSimulator\benchmarks\VehicleBrakeDynamicsStage4FD2Timing_20270101_120802_535 for CPU and frame timing. The owner reported possible overlapping ADS-B testing in the original runs. Two subsequent matched batches after archive verification gave 35/35 identical non-timing comparisons. Paused frame pacing remained near 60 FPS. Physics median of six medians in microseconds was 17.6 production, 19.6 B6 and 39.25 B7. Do not infer causation or moving FPS.
+
+## Earlier hybrid storage verification • 2027-01-01
 
 Keep the repository, builds, simulator, SDK and original assets on C:. Use tools/Storage.cmd status and the managed run or start/check/finish workflow for every new batch. AUTO prefers the identity-verified writable Toshiba, otherwise uses C:\Project\FlightSimulatorStorage. Continue offline when capacity and pinned references permit. Cache references with prepare, check --offline baselines, report missing comparisons individually. Budget scratch, raw, archives and temporary copies together. Keep 30 GiB preferred and 20 GiB hard free on C:, 50 GiB maximum workspace, 20 GiB free externally. Run large batches sequentially. Seal closed evidence, queue local jobs for verified one-way sync, keep originals. Preserve the split history, 279 local ZIP backups, unmatched originals and build/storage-migration/20270101_092440_059 restore kit. Never restart bulk migration or replay old cleanup scripts. See [operations](calibration/STORAGE_MANAGEMENT.md).
 
-The logged-in user task is enabled on this laptop. Offline AUTO demo HybridStorageDemo_20270101_105839_547 reproduced 780 Original and Loop rows twice, 30 CTests and the EGLL/LXGB, F11, native replay and launch checks passed. 178 files verified on Toshiba, repeat zero bytes. Separate scheduled probe passed. 38 storage tests passed twice. The executable remains 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c. Absence was simulated. Report under C:\Project\FlightSimulatorStorage\handover\HybridStorage_20270101_110810_326. All 91 pinned references cached here. Entire 4F-L releases still need Toshiba. 4F-D2 awaits explicit scope. No physics change.
+The logged-in user task is enabled on this laptop. Offline AUTO demo HybridStorageDemo_20270101_105839_547 reproduced 780 Original and Loop rows twice, 30 CTests and the EGLL/LXGB, F11, native replay and launch checks passed. 178 files verified on Toshiba, repeat zero bytes. Separate scheduled probe passed. 38 storage tests passed twice. The storage-stage executable was 7a016b88712354ea6f2c407158b2ae12d15cf6a588d313be4562f389c74fe47c. Absence was simulated. Report under C:\Project\FlightSimulatorStorage\handover\HybridStorage_20270101_110810_326. All 91 pinned references cached here. Entire 4F-L releases still need Toshiba. 4F-D2 was still pending at that checkpoint. No physics change in storage work.
 
 ## Historical storage migration • 2027-01-01
 

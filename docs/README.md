@@ -6,6 +6,7 @@ Begin with [AGENTS](../AGENTS.md), then [session handover](SESSION_HANDOVER.md),
 
 - [Flight challenges GC1–GC13](gameplay/FLIGHT_CHALLENGES.md)
 - [Scoring and debrief](gameplay/CHALLENGE_SCORING.md)
+- [Meridian Gate Championship AR1–AR10](gameplay/AIR_RACING_CHAMPIONSHIP.md)
 - [Air racing, valley navigation and bush flying](gameplay/AIR_RACING.md)
 - [Carrier operations HC1–HC10](gameplay/CARRIER_OPERATIONS.md)
 - [Brake distribution brief 4F-D2](next-stage/STAGE_4F_D2_BRIEF.md)

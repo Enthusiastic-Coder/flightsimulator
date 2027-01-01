@@ -2,7 +2,7 @@
 
 Completed investigations include aerodynamic and ground calibration, Airbus FBW and automation through Stage 4, experimental 4B–D, measurement audit 4E, structural audit 4F, circular surface corrections 4F-B and tyre investigation 4F-C. Harrier reached Stage 9 and SR22 Stage 2. See [history](calibration/CALIBRATION_HISTORY.md) and [open defects](KNOWN_ISSUES.md).
 
-[4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Static support was investigated independently. Revisit service braking in 4F-D2 before joint contact. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
+[4F-A](next-stage/STAGE_4F_A_BRIEF.md) completed an experimental comparison. The coupled stop correction is still open. [4F-D](next-stage/STAGE_4F_D_BRIEF.md) is an isolated wheel investigation with no production promotion. Require a joint structural and wheel regression before adopting any new tyre path. Static support was investigated independently. 4F-D2 found unresolved reverse and banked stability limits. Carry these into joint contact and reserve a separate brake proportioning and slip control investigation before production. Migrate verified feedback before recovery tuning. Defer ILS until core physics and recovery validation. The following programme is a planning record supplied by the owner.
 
 ### Phase 1 — Remaining core physics
 
@@ -12,7 +12,7 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-D | Experimental investigation complete. Finite brake torque, wheel inertia and passive tyre solver |
 | 4F-E | [Static support investigation](next-stage/STAGE_4F_E_BRIEF.md) complete. Experimental only |
 | 4F-L | [Vehicle proving ground](gameplay/VEHICLE_PROVING_GROUND.md) • optional recovered loop and jump experiments |
-| 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) |
+| 4F-D2 | [Brake distribution, wheel locking and directional stability](next-stage/STAGE_4F_D2_BRIEF.md) • research completed, production unchanged |
 | 4F-F | [Integrated compliant suspension and structural contact](next-stage/STAGE_4F_F_BRIEF.md) |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
@@ -63,6 +63,10 @@ The approved challenge programme runs from [GC1 to GC13](gameplay/FLIGHT_CHALLEN
 - Airbus ND range selection.
 - Nearby airport and navigation-symbol display.
 - Flight planning and waypoint navigation.
+
+### Meridian Gate • AR1–AR10
+
+[Original air racing championship](gameplay/AIR_RACING_CHAMPIONSHIP.md) develops GC9 through aircraft, gates, timing, smoke, ghosts, broadcast, seasons, asynchronous racing, venues and live multiplayer. Independent future scope alongside carrier, proving-ground and Formula plans.
 
 ### Phase 5 — Ground operations and visual realism
 

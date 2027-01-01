@@ -12,7 +12,7 @@ Approved planning scope. No challenges or scenery ship with Stage 4F-D. Follow t
 | GC6 | Paro Himalayan valley approach |
 | GC7 | Lukla and mountain airstrips |
 | GC8 | Low-level river and valley flying |
-| GC9 | Aerobatic air racing |
+| GC9 | [Aerobatic air racing AR1–AR10](AIR_RACING_CHAMPIONSHIP.md) |
 | GC10 | Harrier aircraft-carrier challenges |
 | GC11 | London air ambulance rescue missions |
 | GC12 | Personal records, achievements and ghost replay |

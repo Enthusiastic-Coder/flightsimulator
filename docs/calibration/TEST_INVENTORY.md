@@ -175,3 +175,7 @@ FlightSimulator.ProvingGround (--stunt-test) exercises default isolation, strip 
 ## Storage infrastructure
 
 Run python -B tests/test_calibration_storage.py twice (38 synthetic tests, disposable fixtures, Python 3.12). Separate live checks cover user task installation, scheduled probe, actual offline simulator, matching circular controls and verified Toshiba sync. See [operations](STORAGE_MANAGEMENT.md).
+
+## 4F-D2 laboratory
+
+31 total CTests including [brake study](../../tests/BrakeStudyTest.inl). Separate [carrier reference](../../tests/BrakeImpulseReference.py) and simulator experiments use managed storage. Raw video and benchmarks are separate runtime checks.

@@ -62,3 +62,7 @@ python tests/report_structural_contact.py $leaf.DirectoryName "$fresh\Structural
 ```
 
 Historical Methods scripts may hardcode source paths. Read before adapting to scratch. The original documentation pass did not rebuild. See SESSION_HANDOVER for the later 4F-A image. See [archive procedure](calibration/STORAGE_MANAGEMENT.md).
+
+## 4F-D2 verification
+
+The same RelWithDebInfo configuration now runs 31 CTests. Run ctest --test-dir build/perf-relwithdebinfo -C RelWithDebInfo --output-on-failure. Use [regression procedures](calibration/REGRESSION_PROCEDURES.md) separately for instrumented runs.

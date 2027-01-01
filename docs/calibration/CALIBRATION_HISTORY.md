@@ -775,3 +775,7 @@ Base 09bae2d8d4a07cbd1af946f21d0d66449b88ee69. Reports in D:\FlightSimulator\sto
 ## 2027-01-01 • Hybrid storage validation
 
 The infrastructure-only demo HybridStorageDemo_20270101_105839_547 matches 780 archived 4F-L motion rows on two passes. All 178 files verified after transfer. Four 4F-B reference files matched between offline and direct Toshiba jobs. See [current handover](../SESSION_HANDOVER.md). No vehicle baseline changed.
+
+## 2027-01-01 • 4F-D2
+
+VehicleBrakeDynamicsStage4FD2_20270101_111817_021 on the verified external volume. [Summary and executable](../SESSION_HANDOVER.md). 632 primary road cases plus 106 supplemental cases, loop brackets, regressions, media and failure evidence. Historical 58% rear lock on the plane was reproduced. Continuous inversion survived the inertia reduction at higher speed. No production promotion.

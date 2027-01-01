@@ -36,3 +36,7 @@ The coarse 10 m crossing can engage a later layer and trigger the penetration gu
 ## Hybrid workspace
 
 Simulated interruptions and real automatic upload passed. Physical removal and restart during writes remain unverified. Uncached 4F-L media and complete releases still require Toshiba. A future 4F-D2 baseline must be pinned before dependent 4F-F comparisons. Check [recovery](calibration/STORAGE_MANAGEMENT.md) for interrupted jobs.
+
+## 4F-D2 open defects
+
+Bank lock and reverse yaw, B6 parking drift, B7 cost and residual path loss, unclosed carrier angular reaction, unknown assembly inertia and missing signed work remain open. F2_100 changes face and gains about 279 kJ even after the inertia change. A ramp landing can precede structural intervention or termination. Use [4F-F boundaries](next-stage/STAGE_4F_F_BRIEF.md).

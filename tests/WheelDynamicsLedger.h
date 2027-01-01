@@ -11,6 +11,7 @@ struct WheelDynamicsLedger {
         WheelDynamics::Patch last;
         double heat=0,input=0,work=0,jx=0,jy=0,peak=0,gain=0,dt=0,lock=-1,impulseError=0;
         int calls=0,positive=0,transitions=0;
+        double lockedSeconds=0,recovered=-1,maxTorqueError=0;
     };
     std::map<SpringModel*,Row> rows;
     QFile file;
@@ -20,10 +21,13 @@ struct WheelDynamicsLedger {
     int hz=0;
     static inline thread_local WheelDynamicsLedger* current=nullptr;
     explicit WheelDynamicsLedger(const QDir& path):file(path.filePath("Dynamics.csv")),stream(&file){}
+    bool extended=false;
     bool open(){
         if(!file.open(QIODevice::WriteOnly|QIODevice::NewOnly))return false;
         stream.setRealNumberPrecision(14);
-        stream<<"case,hz,t,id,dt,calls,I,R,v,side,omega,rim,slip,angle,N,cap,fx,fy,requestX,requestY,brakeDemandNm,brakeNm,driveNm,reactionNm,alpha,heatJ,inputJ,workJ,maxGainJ,positive,peakGrip,Jx,Jy,lock,transitions,angularError,spinJ,springJ,translationJ,rotationJ,gravityJ,deltaJ,residualJ\n";
+        stream<<"case,hz,t,id,dt,calls,I,R,v,side,omega,rim,slip,angle,N,cap,fx,fy,requestX,requestY,brakeDemandNm,brakeNm,driveNm,reactionNm,alpha,heatJ,inputJ,workJ,maxGainJ,positive,peakGrip,Jx,Jy,lock,transitions,angularError,spinJ,springJ,translationJ,rotationJ,gravityJ,deltaJ,residualJ";
+        if(extended)stream<<",lockedSeconds,recovered,torqueExcess";
+        stream<<'\n';
         return true;
     }
     static double stored(SpringModel& s){
@@ -48,6 +52,13 @@ struct WheelDynamicsLedger {
             r.peak=std::max(r.peak,p.peak);
             r.gain=std::max(r.gain,p.maxGain);r.positive+=p.maxGain>1e-8;
             r.impulseError=std::max(r.impulseError,std::abs(p.inertia*(p.omega-p.initial)-p.drive*dt+p.brakeImpulse+p.radius*p.x));
+            if(current->extended){
+                r.maxTorqueError=std::max(r.maxTorqueError,std::abs(p.brakeImpulse/dt)-p.brake);
+                if(p.brake>0 && std::abs(p.freeSpeed)>1 && std::abs(p.omega*p.radius)<.05)
+                    r.lockedSeconds+=dt;
+                if(r.lock>=0 && r.recovered<0 && std::abs(p.omega*p.radius)>.25)
+                    r.recovered=r.calls*dt;
+            }
             if(r.lock<0 && p.brake>0 && std::abs(p.freeSpeed)>1 && std::abs(p.omega*p.radius)<.05)r.lock=r.calls*dt;
         };
     }
@@ -72,6 +83,7 @@ struct WheelDynamicsLedger {
                 p.brake,p.brakeImpulse/h,p.drive,-p.radius*p.x/h,(p.omega-p.initial)/h,r->heat,r->input,r->work,
                 r->gain,double(r->positive),r->peak,r->jx,r->jy,r->lock,double(r->transitions),r->impulseError,
                 p.energy(),stored(*p.spring),k,a,g,delta,delta-balance})stream<<','<<v;
+            if(extended)stream<<','<<r->lockedSeconds<<','<<r->recovered<<','<<r->maxTorqueError;
             stream<<'\n';
         }
     }
