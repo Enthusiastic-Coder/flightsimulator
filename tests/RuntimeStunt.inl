@@ -26,7 +26,7 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             const QString name=a[0];
             int preset=a[1].toInt(),ramp=a[2].toInt(),start=a[3].toInt(),hz=a[5].toInt(),camera=a[12].toInt();
             const double speed=a[4].toDouble(),duration=a[6].toDouble();
-            if(preset<0||preset>4||start<0||start>9||hz<10||hz>480||duration>90||speed<0||ramp<5||ramp>30)return false;
+            if(preset<0||preset>4||start<0||start>9||hz<10||hz>960||duration>90||speed<0||ramp<5||ramp>30)return false;
             if(!sim.provingGround(preset,ramp,start,speed,camera,a[10].toDouble(),a[11].toDouble()))return false;
             auto* car=dynamic_cast<AudiA8RigidBody*>(world.focusedRigidBody());
             if(!car)return false;
@@ -48,8 +48,8 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
             policy.mode=a.value(14,"6").toInt();policy.front=.65;
             lab.filtered=policy.mode>=8;
             lab.swept=policy.mode>=10;
-            const bool joint=(policy.mode==9 || policy.mode==11) && inertia>0;
-            JointLab::Batch batch;batch.road=true;batch.roadInertia=inertia;
+            const bool joint=(policy.mode==9 || policy.mode==11 || policy.mode==12) && inertia>0;
+            JointLab::Batch batch;batch.road=true;batch.hardRoad=policy.mode==12;batch.roadInertia=inertia;
             JointLab::Scope joined(joint?&batch:nullptr);
             spinSet.observe=[](const WheelDynamics::Patch& p,double){
                 lab.tyre+=p.work;lab.brake-=p.heat;lab.drive+=p.input;

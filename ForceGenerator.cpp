@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "ForceGenerator.h"
 #include "PhysicsKernel.h"
+#include "ImpactExperiment.h"
 
 ForceGenerator::ForceGenerator() 
 : _bIsActive(true) 
@@ -26,7 +27,9 @@ void ForceGenerator::applyForce(Particle* particle, const Vector3D& force )
         auto& c=PhysicsMath::counts;
         ++c.forces;c.forceMax=std::max(c.forceMax,f.Magnitude());
     }
-	if( fabs(f.x) > MAX_FORCE || fabs(f.y) > MAX_FORCE || fabs(f.z) > MAX_FORCE)
+	if(ImpactExperiment::unrestricted()){
+        if(!std::isfinite(f.Magnitude()))throw std::domain_error("nonfinite generator");
+    }else if( fabs(f.x) > MAX_FORCE || fabs(f.y) > MAX_FORCE || fabs(f.z) > MAX_FORCE)
     {
         if(PhysicsMath::monitor){
             ++PhysicsMath::counts.forceHits;

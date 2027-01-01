@@ -58,3 +58,7 @@ Use M0/R0 for production compatibility. M1 and M2 share the scale-aware inversio
 ## Stage 4F-I update
 
 Carry T1 180 Hz forward as a matched reference. Retain T2 180/360 Hz and constrained brake pairing as experimental. Preserve production nesting and clipping. Neither higher rates nor better parking convergence remove the geometry energy jump.
+
+## Stage 4F-J review
+
+Validate impulse delivery separately from free rotation and geometric support. Accept isolated inertial kick tests. Keep L2, L3 and hard road stops experimental. Preserve M0/R0/T0 and all historical safeguards. A single frozen uncapped wrench over-rebounds, and reduction of pod penetration hides substantial gear compression. No promotion by peak g.

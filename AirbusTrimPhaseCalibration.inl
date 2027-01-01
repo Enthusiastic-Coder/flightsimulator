@@ -272,6 +272,11 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
     for (int tick=0;tick<total*test.hz;++tick)
     {
         const double t=tick*dt;
+        if(ImpactExperiment::mass==-1 && tick==2768 && test.hz==60){
+            // Branch from the recorded parent at 46.1333 s without resetting any state.
+            StructuralContact::study=StructuralContact::Study::Joint;
+            ImpactExperiment::mode=2;
+        }
         double throttle=initialThrottle, pitch=0, brake=0;
         QString phase="Approach";
         const double agl=body.Height();
@@ -491,7 +496,12 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
             }
         };
         if (lab || ForceMeasurement::trace) measurement.before(airbus);
-        aircraft->step(dt);
+        if(ImpactExperiment::rate){
+            SuspensionStudy::Probe sample;
+            sample.mode=ImpactExperiment::rate==360?2:1;
+            SuspensionStudy::Scope timing(sample);
+            aircraft->step(dt);
+        }else aircraft->step(dt);
         if (lab) {
             expected+=audit.expected;
             observed+=audit.branches;

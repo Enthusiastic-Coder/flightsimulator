@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "RigidBody.h"
 #include "CoupledImpact.h"
+#include "ImpactExperiment.h"
 #include "RotationStudy.h"
 #include "PhysicsKernel.h"
 
@@ -184,7 +185,10 @@ void RigidBody::update(double dt)
         auto& c=PhysicsMath::counts;
         ++c.steps;c.torqueMax=std::max(c.torqueMax,_torque.Magnitude());
     }
-	if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
+	if(ImpactExperiment::unrestricted()){
+        // dt==0 is a placement refresh, never a contact solve.
+        if(!(dt>=0 && std::isfinite(dt) && std::isfinite(_torque.Magnitude())))throw std::domain_error("invalid continuous load");
+    }else if( fabs(_torque.x) > MAX_FORCE || fabs(_torque.y) > MAX_FORCE || fabs(_torque.z) > MAX_FORCE)
     {
         if(RotationStudy::sample)RotationStudy::sample->torqueLimit=true;
         if(PhysicsMath::monitor){
@@ -200,11 +204,24 @@ void RigidBody::update(double dt)
         RotationStudy::Step localStep;
         auto& info=RotationStudy::sample?*RotationStudy::sample:localStep;
         const Q q=toGL(getOrientation());
+        // L3 integrates continuous torque and inserts the impulse once.
+        const bool separate=split && ImpactExperiment::unrestricted();
+        const V J=separate?toGL(impact->angular):V(0.);
         auto out=advance(RotationStudy::method,toGL(_angular_vel),q,toGL(_inertia),
-                         toGL(_inverse_inertia),toGL(_torque),dt,info);
+                         toGL(_inverse_inertia),separate?toGL(_torque)-J/dt:toGL(_torque),dt,info);
+        if(separate){
+            if(RotationStudy::method==0){
+                out.w+=toGL(_inverse_inertia)*J;
+                out.q=q+(q*Q(0.,out.w))*(dt*.5);
+            }else{
+                // End kick transported from the leaf-start world frame.
+                out.w+=toGL(_inverse_inertia)*(glm::conjugate(glm::normalize(out.q))*(q*J));
+            }
+        }
+        if(ImpactExperiment::unrestricted() && info.failed)throw std::domain_error("rotation convergence");
         if(!finite(out.w))throw std::domain_error("Invalid angular rate");
         if(monitor)counts.rateMax=std::max(counts.rateMax,glm::length(out.w));
-        if(norm(out.w)>MAX_FORCE){
+        if(!ImpactExperiment::unrestricted() && norm(out.w)>MAX_FORCE){
             if(monitor){
                 ++counts.rateHits;counts.event('W',sdk(out.w),sdk(glm::normalize(out.w)*MAX_FORCE),dt,getMass());
             }

@@ -227,7 +227,8 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     phase.thrustInterlock=true;
                     if (contact)
                     {
-                        if (narrow || command!=PhaseExercise::Bounce) return;
+                        if (narrow!=(ImpactExperiment::mass==62500) || command!=PhaseExercise::Bounce) return;
+                        if(ImpactExperiment::mass==300000)phase.input.massKg=300000;
                         phase.audit=phase.fullRate=true;
                         for (int controller:{0,2,3})
                         for (int hz:{60,30,120,240})
@@ -237,8 +238,9 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                                 (perturb || controller==0 || (controller==3 && hz!=60))) continue;
                             if (ForceMeasurement::trace && (perturb || (heavy && hz!=60))) continue;
                             if (suite=="impact" && (controller!=2 || heavy || hz!=60 || perturb)) continue;
-                            if (RotationStudy::singleImpact && (controller!=2 || heavy || hz!=60 || perturb)) continue;
-                            phase.hz=hz;
+                            const bool large=ImpactExperiment::mass==500000 || ImpactExperiment::mass==62500;
+                            if (RotationStudy::singleImpact && (controller!=2 || heavy!=large || hz!=60 || perturb)) continue;
+                            phase.hz=ImpactExperiment::rate?(ImpactExperiment::rate==360?180:ImpactExperiment::rate):hz;
                             phase.perturb=perturb;
                             phase.sustained=controller==2;
                             phase.handover=controller==3;

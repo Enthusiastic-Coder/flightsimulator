@@ -1,5 +1,6 @@
 #pragma once
 #include "../SuspensionClock.h"
+#include "../ImpactExperiment.h"
 #include "../PhysicsMath.h"
 
 #include "AerodynamicDiagnosticsWindow.h"

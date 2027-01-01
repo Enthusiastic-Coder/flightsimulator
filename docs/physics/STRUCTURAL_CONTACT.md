@@ -62,3 +62,11 @@ The lab collects only transmitted, bottomed positive body stops. Internal free-s
 ## Experimental strike batch
 
 The [4F-F laboratory](CONTACT_ARCHITECTURE.md) separates the angular strike impulse from the normal torque limiter. It retains the authored separator and does not resolve sustained hull contact. Keep all historical references.
+
+## Stage 4F-J review
+
+In the frozen body basis use u=v+ω×r−vDeck−ωDeck×rDeck, outward n and closing u·n<0. K=1/m+(r×n)·I⁻¹(r×n). Sum both bodies for dynamic pairs. Apply J=n max(0,−(1+e)u·n/K) with ΔH=r×J. Multiple rows share generalized velocities. No independent full mass per contact.
+
+The A380 engine pod minimum is overwritten to 0.1 m. Excess is max(0,0.1−separator−gap). Historical 46.1333 s leaf 3 requested 18.879 MN m s net but received 0.556. Frozen unrestricted replay still opens at 1.43 m/s. The live fork starts at the same parent, two leaves before that peak. L2 predicts clearance crossings, keeps hull compliance and substitutes coupled wheel and stop impulses with continuous clipping. M2 L3 integrates continuous torque separately, removes arbitrary clipping in the guarded fixture and transports the angular impulse once. Pod excess falls from 110.79 to 1.71 mm, without resolving gear penetration or load convergence.
+
+Keep L3 restricted to calibration. Use --monitor-limits --math=M2 --study-spin=0 --stop-L3 --autothrust-contact OUT. Substitute --stop-L3R for reversed order. Add --impact-rate=360 before --study-spin for 180/360. Prescribed deck tests subtract surface point velocity. The live moving-provider contract remains unverified. See [gate](../next-stage/STAGE_4F_K_BRIEF.md).

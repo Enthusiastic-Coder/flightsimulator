@@ -73,6 +73,16 @@ static bool contact(GSRigidBody& body,SpringModel& s,V mount,double h){
                 row.n=n;row.v=v;row.r=arm;row.depth=x;
                 row.k=wheel?s.aircraftSpringStiffness():9e5;
                 row.c=s.aircraftDamping()+(bottom>0?14000.:0.);
+                if(joint->hardRoad){
+                    // Parallel unilateral end stop, normal only. The wheel
+                    // keeps its authored spring and finite tyre response.
+                    if(wheel && x-h*vn>=stroke){
+                        auto& stop=joint->add();
+                        stop.n=n;stop.v=v;stop.r=arm;
+                        stop.target=-std::max(0.,stroke-x)/h;
+                    }
+                    if(!wheel)row.k=row.c=0;
+                }
                 row.onset=stroke;row.bump=wheel?1.4e6/.05:0;
                 row.basis(QVRotate(MathSupport<double>::MakeQHeading(s.getSteeringAngle()),V(0,0,-1)));
                 if(wheel){

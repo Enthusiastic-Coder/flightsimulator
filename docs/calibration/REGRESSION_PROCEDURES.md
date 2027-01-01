@@ -58,3 +58,7 @@ Use --monitor-limits before --math=M0, M1 or M2 (include the --math= prefix each
 ## Stage 4F-I update
 
 Compare --joint-matrix against --spring-block and --spring-reverse. Use the [timing study](../physics/SUSPENSION_TIMING.md) command with --reverse-study. Match completed ticks and event times. Exclude timing columns only from deterministic comparisons.
+
+## Stage 4F-J review
+
+Preserve the 46.1333 s parent and distinguish the third leaf from the earlier branch point. Compare every rotation row before intervention. Match Stage I CSV hashes independently of runtime timings. Preserve eligibility, guard and iteration failures, solver order, actual h and work including bump storage. Use [handover](../SESSION_HANDOVER.md) for artifact provenance.

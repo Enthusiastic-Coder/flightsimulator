@@ -212,6 +212,35 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
         }
         if(policy.control && name.contains("Rebound"))lift+=.2*j;
         lift=lift/j+(car?.15:0)+(name=="touch"?1.:0.);
+        // Fit the initial height and pitch only. Predict normal and pitch balance
+        // on the incline assuming static traction. Never adjust a running state.
+        if(vehicle=="SR22" && name.startsWith("planeSlope") && name.contains("Fit_")){
+            double alpha=0;
+            const double weight=massTest*9.80665;
+            auto residual=[&](double y,double a){
+                auto rot=attitude*MathSupport<double>::MakeQPitch(RadiansToDegrees(a));
+                Vector3D result{-weight*n.y,0,0};
+                for(auto* wheel:wheels){
+                    auto& s=wheel->spring();
+                    auto r=QVRotate(rot,s.aircraftUnloadedPoint(wheel->getContactPoint())-body->cg());
+                    double d=-y-n*(r+body->cg()); // fixture plane already compensates the legacy bias
+                    double force=s.aircraftSpringStiffness()*d;
+                    result.x+=force;
+                    result.y+=force*((r+n*d)^Vector3D(0,1,0)).x/n.y;
+                }
+                return result;
+            };
+            for(int it=0;it<10;++it){
+                auto f=residual(lift,alpha);
+                if(f.Magnitude()<1e-5)break;
+                auto u=(residual(lift+.00001,alpha)-f)/.00001;
+                auto v=(residual(lift,alpha+.00001)-f)/.00001;
+                if(std::abs((u^v).z)<1e-6)break;
+                lift-=(f^v).z/(u^v).z;
+                alpha-=(u^f).z/(u^v).z;
+            }
+            attitude=attitude*MathSupport<double>::MakeQPitch(RadiansToDegrees(alpha));
+        }
         body->setWorldFrame();
         body->setPosition(GPSLocation(o.position()+QVRotate(q,p+n*lift-Vector3D(0,input.plane?o._height:0,0))));
         body->setOrientation(q*attitude);
@@ -559,6 +588,28 @@ QObject::connect(&timer,&QTimer::timeout,&sim,[&]{
     if(hold){
         const bool quick=recordings.contains("--static-quick");
         const double base=body->getMass();
+        if(vehicle=="Harrier" && recordings.contains("--strike-support")){
+            massTest=8000;
+            for(bool wheel:{false,true}){
+                ImpactExperiment::SlopeScope scope(false,wheel);
+                grade=0;crossGrade=5;
+                run(wheel?"planeSlopeWheel":"planeSlopeAll",60,6,1,0,12);
+                crossGrade=0;
+                run(wheel?"planeWheel":"planeAll",60,6,1,0,12);
+            }
+            supportLab.observe={};
+            trace.flush();ok=true;sim.close();return;
+        }
+        if(vehicle=="SR22" && recordings.contains("--strike-grade")){
+            for(double kg:{1250.,1400.,1600.,3600*.45359237})
+            for(int slope:{12,13,14,15})for(QString option:{"Base","Off","OffWheel","OffFit","Fit"}){
+                ImpactExperiment::SlopeScope scope(option.contains("Off"),option.contains("Wheel"));
+                massTest=kg;grade=slope;crossGrade=0;
+                run("planeSlope"+option+"_"+QString::number(kg,'f',1)+"_"+QString::number(slope),60,6,1,0,8);
+            }
+            supportLab.observe={};
+            trace.flush();ok=true;sim.close();return;
+        }
         if(vehicle=="SR22" && recordings.contains("--spring-grade")){
             for(double kg:{1250.,1400.,1600.,3600*.45359237}){
                 massTest=kg;grade=12;crossGrade=0;

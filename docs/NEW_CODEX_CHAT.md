@@ -34,3 +34,7 @@ Run the mandatory storage preflight. Read [maths policy](physics/PHYSICS_MATHEMA
 ## Stage 4F-I update
 
 Review [4F-I results](physics/SUSPENSION_TIMING.md) and the handover before 4F-J. Conditional 4F-K requires Comprehensive tests. Retain 4G-C before ILS.
+
+## Stage 4F-J review
+
+Run storage preflight and read [current handover](SESSION_HANDOVER.md). Compare Trajectories, IdenticalState, ContactClosure, Pitch and Audi in the managed Review ZIP. Use Verified for final-build claims. No automatic promotion. Wait for owner review before [4F-K](next-stage/STAGE_4F_K_BRIEF.md). Keep [4G-C](next-stage/STAGE_4G_C_BRIEF.md) before ILS and [release checks](next-stage/COMMERCIAL_RELEASE_AUDIT.md) before distribution.

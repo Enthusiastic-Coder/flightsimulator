@@ -54,3 +54,7 @@ R4, 150 Hz, 10 s, diag(.003,.004,.006). Legacy orientation error 155.334 degrees
 ## Stage 4F-I update
 
 Retain the H2-compatible M0/R0 reference, 180 Hz 61-second joint parking, normal and severe drops, the step discontinuity and the 65-second heavy takeoff ceiling. Fixed tick equivalence is limited to measured fixtures.
+
+## Stage 4F-J review
+
+Retain the Stage I production reference. The J platform and two-body checks establish isolated momentum and work controls only. Use the Verified directory for final runs and Trajectories.source to identify earlier single-rate sensitivity evidence. A comparison baseline is not a handling endorsement.

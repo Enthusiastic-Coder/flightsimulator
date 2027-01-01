@@ -200,3 +200,7 @@ FlightSimulator.AntiLock invokes --abs-test on the simulator. Checks reverse sig
 ## Stage 4F-I update
 
 40 CTests including SuspensionClock (six rates, frame patterns, pause, reset and midpoint conservation) and SuspensionBlock (finite brake coupling, contact order, 1 to 16 supports and lateral disturbances).
+
+## Stage 4F-J review
+
+41 permanent targets including FlightSimulator.PlatformImpulse (--platform-test). Nine dynamic pairs and 42 prescribed deck samples cover signs, angular momentum about a common origin, contact ordering, separation, work and grip. See --platform-cost for isolated timings.

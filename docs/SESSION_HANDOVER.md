@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4F-J • 2027-01-01 • Standard
+
+The [structural investigation](physics/STRUCTURAL_CONTACT.md) keeps production M0/R0/T0 and all legacy safeguards. Experimental coupled impulses can bypass torque clipping, but contact-order sensitivity, iteration exhaustion and the guarded 300 t trajectory block adoption. Historical A380 nose-first contact precedes the pod strike. SR22 initial support balance matters. Await owner review. [4F-K](next-stage/STAGE_4F_K_BRIEF.md) remains conditional and Comprehensive.
+
+RelWithDebInfo SHA-256 `da7ca33d39d6b8de552eb14d051c89966c2315a16aa38157d51325f4414fead0`. 41/41 CTests. Managed evidence in `D:\FlightSimulator\calibration-results\StructuralContactStage4FJ_20270101_174904_435\EngineeringReport.md` and adjacent archives. Use Verified for final executable results. Final contains the preceding build including the failed T2 audit. Run storage preflight before a new task.
+
 ## Stage 4F-I • 2027-01-01 • Standard
 
 The [suspension study](physics/SUSPENSION_TIMING.md) keeps production M0/R0 and nested subdivisions. The opt-in 180 Hz clock removes presentation dependence from the controlled Audi case. Pairing brake and rolling constraints ends persistent parking exhaustion in the prescribed rig. Drop residuals and surface discontinuities remain. Preserve the failed SR22, A380 and Audi fixtures.

@@ -17,14 +17,18 @@ Completed investigations include aerodynamic and ground calibration, Airbus FBW 
 | 4F-G | [Brake distribution and ABS](next-stage/STAGE_4F_G_BRIEF.md) • experimental, promotion blocked |
 | 4F-H | [Direct rotational integration audit](next-stage/STAGE_4F_H_BRIEF.md) |
 | 4F-I | [Suspension and fixed-step investigation completed](physics/SUSPENSION_TIMING.md). Experimental only. |
-| 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) |
+| 4F-J | [Aircraft structure and moving supports](next-stage/STAGE_4F_J_BRIEF.md) • investigated, promotion blocked |
 | 4F-K | [Conditional production mathematics and integrator integration](next-stage/STAGE_4F_K_BRIEF.md) after 4F-J |
 | 4G | Corrected Airbus Normal Law feedback migration |
 | 4G-B | Sustained longitudinal recovery and protection |
-| 4G-C | Airbus cruise and approach pitch-attitude calibration before Stage 5 ILS. Investigate nose-down approaches and nose-first touchdowns using virtual wind-tunnel analysis of wing incidence, zero-lift angle, high-lift aerodynamics and thrust equilibrium. Separate aerodynamic trim from control commands and contact response. |
+| 4G-C | [Aircraft longitudinal geometry, equilibrium and touchdown C1–C4](next-stage/STAGE_4G_C_BRIEF.md) for A320, A380 and SR22. Required before ILS. |
 | 4H | Rendering performance and intermittent presentation stalls |
 
 The stage numbering reflects the historical investigation order. Preserve these identifiers even though Stage 4F-A is scheduled after Stage 4F-C.
+
+### Pre-release milestone
+
+Complete the [commercial licensing and distribution audit](next-stage/COMMERCIAL_RELEASE_AUDIT.md) before commercial release. Require a third-party register, automated packaging and licence-notice checks.
 
 ### Worldwide terrain track
 
@@ -38,6 +42,7 @@ The stage numbering reflects the historical investigation order. Preserve these 
 |---|---|
 | 5 | ILS localiser and glideslope capture |
 | 5B | A320 and A380 thrust reversers |
+| 5C | Proposed aircraft anti-skid and autobraking |
 | 6 | Automatic landing, flare and rollout |
 | 7 | Integrated flight validation |
 | GC1–GC3 | [First playable challenges](gameplay/FLIGHT_CHALLENGES.md) with reproducible scenery, scoring and replay |
@@ -125,4 +130,4 @@ Keep separate work for dynamic tyres, ABS recalibration, explicit ESC, aircraft 
 
 ## 4F-H2 handoff and clipping removal
 
-Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. Next, [4F-J](next-stage/STAGE_4F_J_BRIEF.md) must account for coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then conditional 4F-K production integration, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.
+Retain M0/R0 while the [maths migration](physics/PHYSICS_MATHEMATICS.md) remains under review. The [4F-I](next-stage/STAGE_4F_I_BRIEF.md) investigation covered fixed steps. [4F-J](next-stage/STAGE_4F_J_BRIEF.md) investigated coupled structural impulse, moving supports, overlapping geometry, severe landing and whole-vehicle energy. Eliminate physically unjustified force, moment and rate clipping only after stable integration, compliant suspension and coupled impacts are demonstrated. Retain corruption guards. Then conditional 4F-K production integration, 4G Airbus load feedback, 4G-B sustained recovery, 4G-C attitude calibration, 4H performance and 5 ILS. All gameplay and longer-term plans stand.

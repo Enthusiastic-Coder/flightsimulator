@@ -11,3 +11,7 @@ The prescribed 4F-F rig uses backward Euler with a separate quadratic stop. At 1
 The opt-in rolling and finite brake pair eliminates one variable inside a sticking sweep. If the pair exceeds the finite brake or friction limits it falls back to projected sweeps. At 180 Hz parking went from 10,980 capped leaves to zero, median eight passes. Both drop tests still hit the cap once. This does not resolve the separate B7 48-pass issue.
 
 Carry T1 180 Hz and T2 180/360 Hz into [4F-J](../next-stage/STAGE_4F_J_BRIEF.md) as comparisons. Do not change production rates, inertia or guards on these results.
+
+## Stage 4F-J review
+
+The 4F-J observer predicts the requested fixed branch count for --impact-rate. The original split-rate observation failed before this correction. The matched 4F-I rig still produces drop, severe drop and step residuals near −448, −3343 and +285 J. SR22 initial pitch and height fit is diagnostic only.

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SuspensionClock.h"
+#include "ImpactExperiment.h"
 #include "QtSimulatorWindow.h"
 #include "FlightCalibration.h"
 #include "VirtualWindTunnelTests.h"
@@ -24,6 +25,7 @@
 #include "tests/MathPolicy.inl"
 #include "PhysicsKernel.h"
 #include "tests/IntegratedContactTest.inl"
+#include "tests/ContactPlatformTest.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
@@ -53,6 +55,24 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--rotation-test"))return RotationStudy::checks();
     if(argc==3 && (!std::strcmp(argv[1],"--rotation-plan") || !std::strcmp(argv[1],"--rotation-cost")))
         return RotationStudy::batch(argv[2],!std::strcmp(argv[1],"--rotation-cost"));
+    if(argc==6 && !std::strncmp(argv[1],"--impact-rate=",14) &&
+       !std::strncmp(argv[2],"--study-spin=",13) && !std::strncmp(argv[3],"--stop-",7) &&
+       !std::strcmp(argv[4],"--autothrust-contact")){
+        int hz=std::atoi(argv[1]+14);
+        if(hz!=180 && hz!=240 && hz!=360 && hz!=480 && hz!=960)return 2;
+        ImpactExperiment::rate=hz;
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
+    if(argc==6 && !std::strncmp(argv[1],"--impact-mass=",14) &&
+       !std::strncmp(argv[2],"--study-spin=",13) && !std::strncmp(argv[3],"--stop-",7) &&
+       !std::strcmp(argv[4],"--autothrust-contact")){
+        int kg=std::atoi(argv[1]+14);
+        if(kg!=300000 && kg!=500000 && kg!=62500)return 2;
+        ImpactExperiment::mass=kg;
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
     if(argc>=3 && !std::strncmp(argv[1],"--study-spin=",13)){
         const int id=argv[1][13]-'0';
         if(id<0 || id>7 || argv[1][14] || std::strncmp(argv[2],"--",2))return 2;
@@ -65,6 +85,10 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--abs-cost"))return ABSFixture::test(true);
     if(argc==2 && !std::strcmp(argv[1],"--abs-dyno"))return ABSFixture::dynamometer();
     if(argc==2 && !std::strcmp(argv[1],"--clock-test"))return SuspensionStudy::check();
+    if(argc==2 && (!std::strcmp(argv[1],"--platform-test") || !std::strcmp(argv[1],"--platform-cost"))){
+        try{return ContactLab::validation(!std::strcmp(argv[1],"--platform-cost"));}
+        catch(const std::exception& e){std::fprintf(stderr,"platform: %s\n",e.what());return 1;}
+    }
     if(argc==2 && !std::strcmp(argv[1],"--spring-test"))return JointFixture::parkingCheck();
     if(argc==2 && !std::strcmp(argv[1],"--spring-block"))return JointFixture::matrix(false,false,true);
     if(argc==2 && !std::strcmp(argv[1],"--spring-reverse"))return JointFixture::matrix(true,false,true);
@@ -85,6 +109,15 @@ int main(int argc, char *argv[])
     if (argc==4 && !std::strcmp(argv[2],"--autothrust-contact"))
     {
         using namespace StructuralContact;
+        if (!std::strcmp(argv[1],"--stop-fork") && RotationStudy::singleImpact){
+            study=Study::Audit;ImpactExperiment::mass=-1;
+        }
+        if (!std::strcmp(argv[1],"--stop-L2")){study=Study::Joint;ImpactExperiment::mode=2;}
+        if (!std::strcmp(argv[1],"--stop-L3") || !std::strcmp(argv[1],"--stop-L3R")){
+            if(PhysicsMath::active()!=PhysicsMath::Backend::GLM || !RotationStudy::singleImpact)return 2;
+            study=Study::Joint;ImpactExperiment::mode=3;
+            ImpactExperiment::reverse=argv[1][9]=='R';
+        }
         if (!std::strcmp(argv[1],"--stop-A")) study=Study::Reference;
         if (!std::strcmp(argv[1],"--stop-C")) study=Study::Effective;
         if (!std::strcmp(argv[1],"--stop-H")) study=Study::Relaxed;

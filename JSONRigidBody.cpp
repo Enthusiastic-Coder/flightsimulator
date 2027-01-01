@@ -3,6 +3,7 @@
 #include "JSONRigidBody.h"
 #include "StepImpulseAudit.h"
 #include "CoupledImpact.h"
+#include "ImpactExperiment.h"
 #include "IntegratedContact.h"
 #include "PhysicsKernel.h"
 #include "SuspensionClock.h"
@@ -255,6 +256,12 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     auto* audit=StepImpulseAudit::current;
     auto* support=audit ? dynamic_cast<SpringForceGenerator*>(&generator) : nullptr;
     const bool spring=support!=nullptr;
+    if(ImpactExperiment::noEngine){
+        auto group=aerodynamicGroup(generator);
+        if(group==ForceGroup::LeftEngine || group==ForceGroup::RightEngine)return;
+    }
+    if(ImpactExperiment::wheelsOnly && support && !support->spring().usesAircraftWheelContact()
+        && !support->spring().hasWheels())return;
     const bool track=audit && StructuralContact::laboratory();
     const auto incoming=track ? AerodynamicCapture::worldWrench(*this).moment : Vector3D{};
     auto tally=[&] {
@@ -378,17 +385,55 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                 applyForce(p.r,-p.previous);
             }
             auto dv=getForce()*(dt/mass);
-            auto dw=inv*(ImpactLab::limited(getTorque())-(w^(inertiaMatrix()*w)))*dt;
+            auto moment=ImpactExperiment::unrestricted()?getTorque():ImpactLab::limited(getTorque());
+            auto dw=inv*(moment-(w^(inertiaMatrix()*w)))*dt;
+            if(ImpactExperiment::coupled()){
+                batch->paired=true;
+                batch->reverse=ImpactExperiment::reverse;
+            }
             for(int i=0;i<batch->count;++i){
                 auto& p=batch->rows[i];
                 p.v+=dv+(dw^p.r);
+            }
+            if(ImpactExperiment::coupled() && batch->strike){
+                // Clone the complete free manifold before committing any impulses.
+                for(int variant=0;variant<4;++variant){
+                    auto trial=*batch;
+                    trial.reverse=variant==3;
+                    for(int i=0;i<trial.count;++i){
+                        auto& p=trial.rows[i];
+                        if(!p.spring){
+                            if(variant==0)p.target=0;
+                            if(variant==1){p.k=4*p.stopStiffness;p.c=std::sqrt(p.k*mass);}
+                        }
+                    }
+                    trial.solve(mass,inv,dt,w+dw);
+                    for(int i=0;i<trial.count;++i){
+                        const auto& p=trial.rows[i];
+                        auto j=p.impulse();
+                        std::fprintf(stderr,"ROW,%llu,%d,%d,%d",PhysicsMath::counts.steps,variant,i,int(p.spring!=nullptr));
+                        const auto& I=inertiaMatrix();
+                        const auto q=getOrientation();
+                        for(double value:{dt,p.depth,p.target,p.r.x,p.r.y,p.r.z,p.n.x,p.n.y,p.n.z,
+                            p.v.x,p.v.y,p.v.z,p.v*p.n,(p.v+trial.delta(p))*p.n,p.initial,p.spin,p.j,j.x,j.y,j.z,
+                            trial.angular.x,trial.angular.y,trial.angular.z,double(trial.iterations),
+                            trial.error,trial.work,trial.heat,trial.sliding,position().x,position().y,position().z,
+                            q.n,q.v.x,q.v.y,q.v.z,w.x,w.y,w.z,I.e11,I.e12,I.e13,I.e22,I.e23,I.e33,
+                            getForce().x,getForce().y,getForce().z,moment.x,moment.y,moment.z,
+                            p.mu,p.k,p.c,p.radius,p.inertia,p.brake,p.stopStiffness})
+                            std::fprintf(stderr,",%.17g",value);
+                        std::fputc('\n',stderr);
+                    }
+                }
             }
             batch->solve(mass,inv,dt,w+dw);
             auto& road=Proving::lab;
             for(int i=0;i<batch->count;++i){
                 auto& p=batch->rows[i];
                 const auto f=p.impulse()/dt;
-                if(!(f.Magnitude()<=8e8))throw std::runtime_error("joint force guard");
+                if(ImpactExperiment::unrestricted()){
+                    if(!ForceMeasurement::finiteVector(f))throw std::domain_error("invalid impulse");
+                }else if(!(f.Magnitude()<=8e8))throw std::runtime_error("joint force guard");
                 applyForce(p.r,f);
                 setTorque(getTorque()+p.reaction()/dt);
                 if(p.force){
@@ -419,9 +464,10 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                 impacts->iterations=batch->iterations;impacts->work=batch->work;impacts->residual=batch->error;
             }
         }
+        const bool hardRoad=batch->hardRoad;
         const bool road=batch->road;
         const double inertia=batch->roadInertia;
-        *batch={};batch->road=road;batch->roadInertia=inertia;
+        *batch={};batch->hardRoad=hardRoad;batch->road=road;batch->roadInertia=inertia;
     }else if (impacts && impacts->count) {
         setBodyFrame();
         const auto w=angularVelocity();
@@ -576,7 +622,11 @@ void JSONRigidBody::onUpdate(double dt)
     if (auto* audit=StepImpulseAudit::current) {
         double interval=dt;
         for (const auto& group:_cookedMapList) {
-            const int n=std::max(1.f,ceilf(group.first*interval));
+            int n=std::max(1.f,ceilf(group.first*interval));
+            if(ImpactExperiment::rate && SuspensionStudy::probe){
+                // The audit predicts leaves independently of the observed count.
+                n=SuspensionStudy::probe->mode==2 && &group==&*_cookedMapList.rbegin()?2:1;
+            }
             audit->expected*=n;
             interval/=n;
         }

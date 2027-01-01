@@ -61,3 +61,7 @@ M0 retains the absolute determinant defect. M1/M2 correct it inside selected sim
 ## Stage 4F-I update
 
 The 4F-I rig still caps once on each 180 Hz drop with paired constraints. Audi stop force scales with frequency. The SR22 nose unloads on positive grades before the initial geometry estimate. Preserve A380 torque saturation and guarded go-around cases.
+
+## Stage 4F-J review
+
+A380 300 t remains guarded. 350 t L3 has two capped solves, up to 1.528 m computed wheel depth versus 0.41 m authored stroke and strong schedule sensitivity. A320 62.5 t bounce increases from 21.17 to 55.75 g. SR22 placement affects tipping. Harrier hull support persists. The revised 48 m/s Audi landing still overturns. Do not remove production clipping.

@@ -4,6 +4,7 @@
 #include "SuspensionClock.h"
 #include "WorldSystem.h"
 #include "CoupledImpact.h"
+#include "ImpactExperiment.h"
 #include "WheelDynamics.h"
 #include "StaticSupport.h"
 #include "StuntRoad.h"
@@ -94,13 +95,21 @@ void SpringForceGenerator::onApplyForce(Particle *p, double dt)
         s.valid=true;
         // At a bottomed stop keep the compliant normal response. Replace
         // the hard stop and its friction once, after all wheel loads arrive.
-        if (auto* set=ImpactLab::active; set && spring().isGroundContact() && s.load.bodyStop>0) {
+        // Frozen normal sweep to full compression, without a separation bias.
+        const double clearance=s.gap+s.separator-(spring().unloadedLength()-spring().aircraftStroke());
+        const bool swept=ImpactExperiment::coupled() && dt>0 &&
+            clearance+dt*std::min(0.,s.normal*velocity)<=0;
+        if (auto* set=ImpactLab::active; set && spring().isGroundContact() && (s.load.bodyStop>0 || swept)) {
             if(auto* batch=JointLab::active){
                 batch->strike=true;
                 auto& p=batch->add();p.r=s.arm;p.n=s.normal;p.v=velocity;
                 p.force=&s.force;p.stop=&s.load.bodyStop;
                 p.mu=std::abs(spring().groundFrictionCoefficient());p.basis({0,0,-1});
                 p.depth=std::max(0.,spring().unloadedLength()-spring().aircraftStroke()-s.separator-s.gap);
+                if(ImpactExperiment::coupled()){
+                    p.target=-std::max(0.,clearance)/dt;
+                    p.deck=surface;p.stopStiffness=spring().aircraftSpringStiffness();
+                }
                 if(study==Study::Compliant){
                     p.k=4*spring().aircraftSpringStiffness();
                     p.c=std::sqrt(p.k*pBody->getMass());

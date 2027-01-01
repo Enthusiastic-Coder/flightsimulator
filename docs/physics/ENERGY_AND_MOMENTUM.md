@@ -75,3 +75,7 @@ For fixed state compare raw and delivered J. A principal-axis impulse changes en
 ## Stage 4F-I update
 
 See [discrete suspension work](SUSPENSION_TIMING.md). Compare both ends of a leaf at consistent geometry before assigning an energy residual.
+
+## Stage 4F-J review
+
+Impact energy requires cross terms through the total generalized kick and relative support velocity. At L3 step 7610 the kinetic gain of 319 kJ includes release of about 1.04 MJ in bump storage alone. ContactClosure.csv separates brake, friction and damping terms. The wheel depth exceeds physical travel. Frozen kinetic closure does not establish whole-trajectory passivity.

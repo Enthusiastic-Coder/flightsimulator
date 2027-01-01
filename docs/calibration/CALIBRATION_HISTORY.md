@@ -800,3 +800,7 @@ PhysicsGLMMigrationStage4FH2_20270101_162022_040 measured actual body updates wi
 ## Stage 4F-I update
 
 Standard job `SuspensionFixedTimestepStage4FI_20270101_171710_904` reproduced the 4F-F failures. The paired 180 Hz rig avoided all parking caps but left drop losses. See the [study](../physics/SUSPENSION_TIMING.md).
+
+## Stage 4F-J review
+
+Standard. Managed external job `StructuralContactStage4FJ_20270101_174904_435`, adjacent Full and Review ZIPs and verification receipt. 41/41 CTests. Matched 320 Stage I files with five timing differences. Preserve the 300 t and coarse-road failures. See [contact](../physics/STRUCTURAL_CONTACT.md).

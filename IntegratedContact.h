@@ -8,7 +8,7 @@ namespace JointLab {
 using V=Vector3D;
 struct Row {
     V r{},n{},v{},t{},side{},previous{},deck{};
-    double mu=0,depth=0,k=0,c=0,onset=0,bump=0,target=0;
+    double stopStiffness=0,mu=0,depth=0,k=0,c=0,onset=0,bump=0,target=0;
     double inertia=0,radius=0,spin=0,drive=0,brake=0;
     double j=0,x=0,y=0,b=0,initial=0;
     SpringModel* spring=nullptr;
@@ -36,7 +36,7 @@ struct Batch {
     int count=0,iterations=0;
     double roadInertia=1.6;
     // 4F-I opt-in pair solve. Leave finite-bound rows to projected sweeps.
-    bool paired=false;
+    bool paired=false,hardRoad=false;
     bool strike=false,reverse=false,road=false;
     V dv{},dw{},angular{};
     double error=0,work=0,heat=0,input=0,sliding=0,support=0,loss=0;

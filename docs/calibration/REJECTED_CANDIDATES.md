@@ -69,3 +69,7 @@ The small determinant fallback is unsuitable for scaled systems. Do not promote 
 ## Stage 4F-I update
 
 Reject interpreting low visible displacement as convergence, increasing the pass cap as a fix, and labelling a terrain teleport as support work. Do not promote the paired solver for impacts or 960 Hz solely on drop refinement.
+
+## Stage 4F-J review
+
+L1 unrestricted replay over-rebounds. L2 still clips continuous loads. L3 improves the A380 pod but fails physical wheel travel, order and convergence screens. S lowers peak g while reaching 152 mm pod excess. Audi 12 still fails the severe landing and increases unexplained loss. No production replacement.

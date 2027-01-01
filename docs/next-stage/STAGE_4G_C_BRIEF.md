@@ -1,0 +1,19 @@
+# Stage 4G-C • Longitudinal geometry and attitude
+
+Planned after [sustained recovery](STAGE_4G_B_BRIEF.md) and before Stage 5 ILS. Audit A320, A380 and SR22 separately. Coordinate the SR22 with Stage 3 propeller slipstream, P-factor and tail interaction.
+
+## C1 • Mesh
+
+Trace the original model alignment and fuselage reference axis into physics coordinates at each relevant exterior LOD. Tabulate left and right leading and trailing edges, local chord vectors, wing incidence at root, mid-span and tip, twist, washout, symmetry and stabiliser incidence. Compare visible and aerodynamic geometry.
+
+## C2 • Aerodynamics
+
+Check neutral panel normals, section incidence and zero-lift angle against lift-curve slope and high-lift increments. Detect double-counted incidence. Measure wing-to-tail downwash, tail forces and pitching moments.
+
+## C3 • Equilibrium
+
+Compare cruise and stabilised three-degree approach across airspeeds, masses and CGs. Record body and wing angles of attack, pitch, drag, thrust required, trim, PFD attitude and exterior orientation. Use virtual wind-tunnel visualisation. Investigate the reported A320 nose-down approach without imposing a universal 2.5° nose-up target.
+
+## C4 • Touchdown
+
+Measure flare pitch and pitch rate, gear geometry, main-first margin and nose contact timing. Replay Heathrow A380 nose-first cases independently of later hull impacts. Separate pilot and control-law input from trim and geometry. Return to the [roadmap](../DEVELOPMENT_ROADMAP.md).

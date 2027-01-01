@@ -16,3 +16,7 @@ Reproduce H2 AngularImpulseDeficit and CommonImpact. Match pre-contact state inc
 ## Stage 4F-I update
 
 Replay the [4F-I failures](../physics/SUSPENSION_TIMING.md) including the 40 mm support switch, residual cap hits, SR22 nose unloading and A380 under-pod stop. Compare T0, T1 at 180 Hz and T2 at 180/360 Hz. Preserve paired and sequential paths. Eliminate unjustified MAX_FORCE clipping only after stable impulse routing, contact and energy validation. Require [4F-K](STAGE_4F_K_BRIEF.md) before production integration.
+
+## Stage 4F-J review
+
+Investigation completed with open failures. See [structural findings](../physics/STRUCTURAL_CONTACT.md). Do not promote on penetration alone.

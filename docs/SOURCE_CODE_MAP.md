@@ -313,3 +313,7 @@ PhysicsMath.h contains the GLM adapters, validation and solves. PhysicsKernel.h 
 ## Stage 4F-I update
 
 SuspensionClock.h defines tick accounting and scoped counters. tests/SuspensionRuntime.inl runs native cases, tests/IntegratedContactTest.inl exercises IntegratedContact.h brake pairing, tests/SuspensionReport.py reconstructs energy. AerodynamicDiagnosticsWindow.cpp owns the isolated F11 comparison.
+
+## Stage 4F-J review
+
+[ImpactExperiment.h](../ImpactExperiment.h) and QtMain.cpp select calibration-only branches. SpringForceGenerator predicts stop crossings. JSONRigidBody captures the free manifold and IntegratedContact solves joint rows. RigidBody separates the L3 kick. [ContactPlatform.h](../ContactPlatform.h) and [tests](../tests/ContactPlatformTest.inl) isolate moving supports and dynamic pairs. [Reduction](../tests/StructuralReport.py) reads closed evidence. RuntimeCircle and RuntimeStunt own the fitted placement and hard-road diagnostics.
