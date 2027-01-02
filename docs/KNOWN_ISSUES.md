@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## Stage 4G experimental review
+
+F4 improves banked tracking but fails sustained A320 withdrawal. F5 adds delay without curing the primary guard. A380 300 s F4 ends 0.645 kt below VLS. Flight control can lose measurement eligibility around contact. Investigate recovery separately from [contact transitions and MAX_FORCE](next-stage/STAGE_4F_K3B_BRIEF.md).
+
 ## 4F-K3A experimental review
 
 [Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Whole-flight energy remains open. First common pod solve already exceeds the provisional domain. SR22 near-null modes, Harrier body interference, asymmetric bump exhaustion and wrong-road contact remain unresolved. Do not infer safety from scripted completion.

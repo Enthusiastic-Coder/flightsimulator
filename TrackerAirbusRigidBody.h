@@ -64,6 +64,18 @@ public:
     void setFlightControlPilot(const AirbusFBW::Pilot& pilot) { _fbwPilot=pilot; }
     const AirbusFBW::Pilot& flightControlPilot() const { return _fbwPilot; }
     const AirbusFBW::Diagnostic& flightControlDiagnostic() const { return _fbw.diagnostics(); }
+    ForceMeasurement::Feedback feedbackMode() const {
+        return ForceMeasurement::trace ? ForceMeasurement::comparison : _feedback;
+    }
+    void selectFeedback(ForceMeasurement::Feedback mode) {
+        _feedback=mode;
+        _observeSources=mode!=ForceMeasurement::Feedback::Legacy;
+        _lastInput=forceSample().step;
+    }
+private:
+    ForceMeasurement::Feedback _feedback=ForceMeasurement::Feedback::Legacy;
+    std::uint64_t _lastInput=0;
+public:
     const AirbusFBW::State& flightControlMeasurements() const { return _fbwMeasurements; }
     const AirbusFBW::Parameters& flightControlParameters() const;
     const AirbusAutoTrim::Parameters& automaticTrimParameters() const;

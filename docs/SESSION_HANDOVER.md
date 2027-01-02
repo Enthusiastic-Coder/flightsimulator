@@ -1,5 +1,11 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4G experimental review
+
+Decision C. Read [Stage 4G](physics/FORCE_MEASUREMENT.md) before continuing. Production stays K2 M2 corrected simulator inverse, R0/T0, historical contact safeguards, Direct manual F0, AP and autothrust off. No gain or geometry changes. F4 improves 25° turns but terminates the A320 300 s withdrawal at 102.67 s. Preserve the 30 m guard. Keep F5 experimental.
+
+RelWithDebInfo 07ae4089491f4f4af196d0267e5a39e816dad02489fc27ba3e34bda1cc2d8af9 passed 57/57. SDK-M1 remains pinned at 21df28312e653a528f9aac5ddda1678b914eb5f9. See `D:\FlightSimulator\calibration-results\AirbusPhysicalFeedbackStage4G_20270102_085243_256\EngineeringReport.md` and sibling archives. Start future work with storage preflight. Compare the 4G-B withdrawal against both F0 and F4 with automatic trim and actual physical moments. Retain 4G-C, 4H and [4F-K3B](next-stage/STAGE_4F_K3B_BRIEF.md) before 5. SDK-M2 remains diagnostic only.
+
 ## 4F-K3A experimental review
 
 Decision C. [Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Production remains K2 M2 corrected local inverse, R0/T0 and legacy guards. SDK-M1 checkout and gitlink 21df28312e653a528f9aac5ddda1678b914eb5f9. Windows RelWithDebInfo 14c3a7b68134491e02f31fef5211645a1f18911402e81c4e51304fb43738ce16 passed 56/56 (baseline 54/54). Evidence in `D:\FlightSimulator\calibration-results\MechanicalContactCorrectionStage4FK3A_20270101_233107_577` and sibling Full and Review archives. Read EngineeringReport.md and the failed domain checks before resuming. Airborne 4G may proceed separately on the preserved baseline. Keep landing calibration gated. No automatic promotion or new stage. [SDK-M2](next-stage/SDK_M2_BRIEF.md) remains diagnostic only.

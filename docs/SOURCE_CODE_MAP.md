@@ -1,5 +1,9 @@
 # Searchable source map
 
+## Stage 4G experimental review
+
+ForceMeasurement.h accumulates leaf readings. JSONRigidBody.cpp observes source contributions. TrackerAirbusRigidBody selects feedback before the existing Normal Law update. AerodynamicDiagnosticsWindow.cpp owns the F11 selector. tests/ForceMeasurementTest.inl, tests/FeedbackShadow.h, tests/ForceMeasurementTrace.inl and tests/AirbusAutothrustCalibration.inl supply analytical, identical-state and flight comparisons.
+
 ## 4F-K3A experimental review
 
 IntegratedContact.h handles the diagnostic block and discrete work. StaticSupport.h captures prescribed-load iteration failures. QtMain.cpp dispatches lab switches. AirbusTrimPhaseCalibration.inl forks after a deterministic prefix. JSONRigidBody.cpp records the manifold and domain exit. tests/CorrectionFixture.inl and tests/IntegratedContactTest.inl exercise the candidates.

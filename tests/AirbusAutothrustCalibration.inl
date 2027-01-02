@@ -161,7 +161,8 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     }
     if (suite=="fcu-check") return checkFcu();
     const bool cockpit=suite=="fcu";
-    const bool probe=suite=="probe", perf=suite=="perf";
+    const bool sensor=suite=="feedback";
+    const bool probe=sensor || suite=="probe", perf=suite=="perf";
     const bool devices=suite=="devices";
     const bool bankTest=suite=="bank";
     const bool contact=suite=="contact" || suite=="impact";
@@ -339,7 +340,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
             }
             for (int i=0;i<int(refs.size());++i)
             {
-                if (i==4 || (perf && i!=0) || (probe && i!=0 && i!=3)) continue;
+                if (i==4 || (perf && i!=0) || (probe && !sensor && i!=0 && i!=3)) continue;
                 auto ref=refs[i];
                 if (extended4 && i!=2) continue;
                 if (matched)
@@ -497,6 +498,33 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     };
                     flyFBWTest(raw,cases,ref,result,t,true);
                 };
+                if (sensor) {
+                    if (i==0 || i==2 || i==3) {
+                        for (int k=0;k<10;++k) {
+                            FBWTest t{QString("Pilot%1").arg(k)};
+                            t.pulse=k==4 ? 7 : 2;
+                            t.input.pitch=k==4 ? .2 : k<=2 ? (k==0 ? 0 : k==1 ? -.1 : .1) : k==3 ? -.35 : 0;
+                            t.trimTelemetry=t.detailed=true;
+                            t.automaticTrim=k!=6;
+                            if (k==4) t.exercise=FBWExercise::AftRamp;
+                            if (k==5) {t.input.roll=.35;t.exercise=FBWExercise::Reversal;}
+                            if (k==6 || k==7) t.throttleStep=10;
+                            if (k>=8) {t.cgShift=k==8 ? -.2 : .2;t.pitch=2;}
+                            flyFBWTest(raw,cases,ref,result,t,true);
+                            if (k==1) flyFBWTest(raw,cases,ref,result,t,false);
+                        }
+                    }
+                    if (i==0) {
+                        fly("Turn",25);
+                        fly("Gust");
+                        fly("Transfer");
+                        fly("DisconnectAT");
+                        for (int rate:{30,60,120,180,240})
+                            fly("HoldHz"+QString::number(rate),0,0,0,rate,15);
+                    }
+                    if (i==2) fly("TailDrop");
+                    continue;
+                }
                 if (study4)
                 {
                     if (extended4)

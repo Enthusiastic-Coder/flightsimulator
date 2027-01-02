@@ -1,5 +1,9 @@
 # REJECTED CANDIDATES
 
+## Stage 4G experimental review
+
+Reject treating aerodynamic gear drag as wheel contact. F4 and F5 fail the A320 sustained clearance screen at 102.67 s and 102.97 s. F3 fails at 102.67 s. Reject promoting these signals with present control calibration.
+
 ## 4F-K3A experimental review
 
 Reject unrestricted B3/B4 recovery and isolated removal of clipping. Do not promote the combined revision. Unverified material travel, discontinuous support work and incomplete coupled convergence gate impact calibration.

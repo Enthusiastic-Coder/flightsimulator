@@ -1,5 +1,9 @@
 # 4G • Feedback migration
 
+## Stage 4G experimental review
+
+Experimental results are in [Force measurement](../physics/FORCE_MEASUREMENT.md). Retain F0. Continue with [4G-B](STAGE_4G_B_BRIEF.md) before any production migration.
+
 ## 4F-K3A experimental review
 
 Use the unchanged K2 M2/R0/T0 baseline for airborne feedback. Separate gear contact, touchdown and landing-dependent calibration until mechanical gates pass.

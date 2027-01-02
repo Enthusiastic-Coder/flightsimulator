@@ -340,7 +340,7 @@ QString keyText(Qt::Key key, Qt::KeyboardModifiers modifiers = {})
     return QKeySequence(QKeyCombination(modifiers, key)).toString(QKeySequence::NativeText);
 }
 
-enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, GroundPhysicsTab, FlightControlTab, CalibrationTab, AtmosphereTab };
+enum Tab { Overview, Forces, Engines, Recordings, Controls, MouseControls, Performance, Spoilers, MassPropertyTab, RotationTab, GroundPhysicsTab, FlightControlTab, CalibrationTab, AtmosphereTab };
 }
 
 class MouseResponsePlot final : public QWidget
@@ -1738,6 +1738,7 @@ void AerodynamicDiagnosticsWindow::refreshActiveTab()
     case Performance: refreshPerformance(); break;
     case Spoilers: refreshSpoilers(); break;
     case MassPropertyTab: refreshMassProperties(); break;
+    case RotationTab: break; // The rotation page has its own visible-only timer.
     case GroundPhysicsTab: refreshGroundPhysics(); break;
     case FlightControlTab: refreshFlightControl(); break;
     case AtmosphereTab: refreshAtmosphere(); break;
@@ -3678,6 +3679,15 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
     _atStatus=new QLabel;
     _atStatus->setWordWrap(true);
     root->addWidget(_atStatus);
+    _feedbackMode=new QComboBox;
+    _feedbackMode->setObjectName("airbusFeedback");
+    _feedbackMode->addItems({"F0 legacy feedback","Experimental F1 branch","Experimental F3 end",
+                             "Experimental F2 start","Experimental F4 leaf mean","Experimental F5 filtered"});
+    root->addWidget(_feedbackMode);
+    connect(_feedbackMode,qOverload<int>(&QComboBox::activated),this,[this](int i) {
+        if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
+            jet->selectFeedback(static_cast<ForceMeasurement::Feedback>(i));
+    });
     _forceMeasurement=new QLabel;
     _forceMeasurement->setObjectName("forceMeasurement");
     _forceMeasurement->setWordWrap(true);
@@ -3774,6 +3784,9 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
 void AerodynamicDiagnosticsWindow::refreshFlightControl()
 {
     auto* body=_focusedBody();
+    auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(body);
+    _feedbackMode->setEnabled(jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK);
+    _feedbackMode->setCurrentIndex(jet ? int(jet->feedbackMode()) : 0);
     auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(body);
     if (!body || body->getState()==JSONRigidBody::STATE::PLAYBACK || !body->forceSample().valid)
         _forceMeasurement->setText(tr("CG force sample unavailable"));
@@ -3792,10 +3805,19 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
         if (aircraft)
         {
             const auto& m=aircraft->flightControlMeasurements();
-            text+=tr("\nPrevious interval feedback · %1 · raw %2 / filtered %3 g · loaded %4")
-                .arg(QString::fromLatin1(ForceMeasurement::label(ForceMeasurement::comparison)))
-                .arg(m.loadMeasured ? QString::number(m.nz,'f',4) : tr("N/A"))
-                .arg(aircraft->flightControlDiagnostic().nzFiltered,0,'f',4).arg(m.wow);
+            const bool normal=aircraft->flightControlSettings().law==AirbusFBW::Law::Normal;
+            text+=tr("\nPrevious interval feedback · %1 · raw %2 / filtered %3 g")
+                .arg(QString::fromLatin1(ForceMeasurement::label(aircraft->feedbackMode())))
+                .arg(normal && m.loadMeasured ? QString::number(m.nz,'f',4) : tr("N/A"))
+                .arg(normal ? QString::number(aircraft->flightControlDiagnostic().nzFiltered,'f',4) : tr("N/A"));
+            text+=tr("\nCompleted F4 %1 g / F5 %2 g, midpoint age %3 ms, %4 Hz, support detected %5")
+                .arg(s.leafMean.y/ForceMeasurement::g0).arg(s.filtered.y/ForceMeasurement::g0)
+                .arg(500*s.dt).arg(1/s.dt).arg(s.contributions.contact);
+            if (aircraft->feedbackMode()!=ForceMeasurement::Feedback::Legacy)
+                text+=tr("\nM%1 T%2 · body specific %3 m/s² · aero / engine / support Y %4 / %5 / %6 m/s² · %7")
+                    .arg(int(PhysicsMath::backend)).arg(SimulationTiming::config.mode).arg(xyz(s.leafMean))
+                    .arg(s.contributions.aero.y).arg(s.contributions.propulsion.y).arg(s.contributions.support.y)
+                    .arg(!normal ? tr("Direct control") : m.loadMeasured ? tr("input accepted") : tr("no eligible Normal Law input"));
         }
         _forceMeasurement->setText(text);
     }

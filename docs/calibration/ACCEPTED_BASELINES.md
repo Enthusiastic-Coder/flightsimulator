@@ -1,5 +1,9 @@
 # Baseline selection
 
+## Stage 4G experimental review
+
+Retain production F0. F4 analytical results and deterministic repeats are diagnostic references. The improved turns do not establish sustained recovery. Use the [force measurement reference](../physics/FORCE_MEASUREMENT.md).
+
 ## 4F-K3A experimental review
 
 Keep K2 M2/R0/T0. Accept K3A discrete elastic work and frozen disk optimality as analytical regressions only. Preserve the SDK-M1 compatibility comparator.

@@ -1,5 +1,9 @@
 # 4F-F • Experimental contact architecture
 
+## Stage 4G experimental review
+
+[4F-K3B](../next-stage/STAGE_4F_K3B_BRIEF.md) must resolve contact transitions and rank deficiency before conditional limiter retirement. 4G excludes loaded intervals from primary F4 measurements. A smaller controller reading cannot validate mechanical impacts.
+
 ## 4F-K3A experimental review
 
 Diagnostic only. JointLab::TangentBlock eliminates the finite brake impulse, solves the two tangent coordinates with a common disk multiplier and tests brake bounds. It couples rows by existing body updates. No extra sweep budget. On the fixed Audi rig at 180 Hz six-axis exhaustion fell from 540/540 to zero. Asymmetric bumps still exhaust. Midpoint work is tested on this rig only. Use --rig-block, --rig-mid, --rig-reverse and --rig-shuffle (cyclic permutation). K3A Airbus --k3a-block is end-step B3 with the block. --k3a-limit rejects outside-domain trials instead. No change to ordinary startup. At 46.133333 s leaf 3, the X60/X65 identical incoming B3 impulse gives angular balance error 383.27 versus 4.82e-9 N m s for R0/R5. This does not validate structural demand. See [energy](ENERGY_AND_MOMENTUM.md) and [travel](MECHANICAL_TRAVEL.md).

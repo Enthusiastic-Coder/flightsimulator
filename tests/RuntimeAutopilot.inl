@@ -126,6 +126,14 @@ if (recordings.contains("--live-recovery"))
 if (phase==100)
 {
     camera(true);
+    if (recordings.contains("--leaf")) {
+        auto* mode=f11.findChild<QComboBox*>("airbusFeedback");
+        if (mode) {
+            mode->setCurrentIndex(4);
+            mode->activated(4);
+        }
+        report("F4 selection",jet->feedbackMode()==ForceMeasurement::Feedback::LeafMean);
+    }
     jet->setUsingMouse(false);
     auto settings=jet->flightControlSettings();
     settings.law=AirbusFBW::Law::Direct;

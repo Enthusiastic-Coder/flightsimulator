@@ -1,5 +1,9 @@
 # Stage 4G-C • Longitudinal geometry and attitude
 
+## Stage 4G experimental review
+
+Preserve both measured and commanded load in pitch investigations. Treat the negative cruise pitch in the 4G clean holding fixtures as a lead for wind-tunnel and mesh work. Do not infer incidence from attitude alone. Gate landing contact claims on [K3B](STAGE_4F_K3B_BRIEF.md).
+
 Planned after [sustained recovery](STAGE_4G_B_BRIEF.md) and before Stage 5 ILS. Audit A320, A380 and SR22 separately. Coordinate the SR22 with Stage 3 propeller slipstream, P-factor and tail interaction.
 
 ## C1 • Mesh

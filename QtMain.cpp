@@ -212,13 +212,17 @@ int main(int argc, char *argv[])
         if (!std::strcmp(argv[1],"--stop-P")) study=Study::Recovery;
         if (study!=Study::Off) { --argc; argv[1]=argv[2]; argv[2]=argv[3]; argv[3]=nullptr; }
     }
+    if (argc==2 && std::strcmp(argv[1],"--leaf-sensor-test")==0)
+        return testLeafSensor();
     if (argc==2 && std::strcmp(argv[1],"--force-measurement-test")==0)
         return testForceMeasurement();
     if (argc==4 && QString::fromLocal8Bit(argv[2]).startsWith("--autothrust-"))
     {
         using namespace ForceMeasurement;
         const auto mode=QString::fromLocal8Bit(argv[1]);
-        if (mode=="--measure-branch") comparison=Feedback::Branch;
+        if (mode=="--measure-leaf") comparison=Feedback::LeafMean;
+        else if (mode=="--measure-sensor") comparison=Feedback::Sensor;
+        else if (mode=="--measure-branch") comparison=Feedback::Branch;
         else if (mode=="--measure-end") comparison=Feedback::IntervalEnd;
         else if (mode=="--measure-start") comparison=Feedback::IntervalStart;
         else if (mode!="--measure-legacy") return 19;

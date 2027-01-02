@@ -1,5 +1,9 @@
 # Calibration history
 
+## Stage 4G experimental review
+
+[4G](../physics/FORCE_MEASUREMENT.md) · AirbusPhysicalFeedbackStage4G_20270102_085243_256. Baseline 56/56 and revised 57/57. Same-binary F0 and F4 repeats each matched 87 numerical files. Keep rejected withdrawals and the earlier gear-drag misclassification for diagnosis.
+
 ## 4F-K3A experimental review
 
 D:\FlightSimulator\calibration-results\MechanicalContactCorrectionStage4FK3A_20270101_233107_577 • Windows RelWithDebInfo 14c3a7b68134491e02f31fef5211645a1f18911402e81c4e51304fb43738ce16. 56/56. Matched post-SDK-M1 production and experimental baselines. See Results/Branches.csv and Results/Rig.csv. No default migration.

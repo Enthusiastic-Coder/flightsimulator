@@ -1,5 +1,9 @@
 # Physics mathematics after 4F-H2
 
+## Stage 4G experimental review
+
+Preserve M2 and SDK-M1. [4F-K3B](../next-stage/STAGE_4F_K3B_BRIEF.md) must retain the SR22 condition estimate near 1.21e15 and evaluate rank, net wrench and order sensitivity before removing guards. SDK-M2 remains diagnostic only.
+
 The published [SDK-M1](../next-stage/SDK_M1_BRIEF.md) changes legacy 3x3 inversion. [SDK-M2](../next-stage/SDK_M2_BRIEF.md) will separately assess 4x4 transforms and fast paths after Stage 4H.
 
 ## Current policy • 4F-K1

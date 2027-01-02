@@ -1,5 +1,9 @@
 # Decision register
 
+## Stage 4G experimental review
+
+Retain F0 and unchanged gains. Compare F4 as a CG sensor reference. The A320 clearance guard and A380 negative terminal speed margin veto controller promotion. Do not use withheld contact signals to infer reduced impact. Defer physical clipping retirement to [4F-K3B](next-stage/STAGE_4F_K3B_BRIEF.md).
+
 ## 4F-K3A experimental review
 
 [Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Keep the Schur tyre/brake block and midpoint discrete gradient opt-in. Accept isolated work identities. Reject extrapolating B3/B4 demand to structural capacity. An identical prefix, not avoidance on a different trajectory, is required for the pod comparison. Retain safeguards.

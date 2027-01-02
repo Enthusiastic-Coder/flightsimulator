@@ -1,5 +1,9 @@
 # Development order
 
+## Stage 4G experimental review
+
+4G feedback reviewed experimentally → [4G-B sustained recovery](next-stage/STAGE_4G_B_BRIEF.md) → [4G-C geometry and pitch](next-stage/STAGE_4G_C_BRIEF.md) → 4H rendering and presentation → [4F-K3B mechanical contact transitions, rank-aware constraints and MAX_FORCE retirement](next-stage/STAGE_4F_K3B_BRIEF.md) → 5 ILS → 5B thrust reversers → 5C anti-skid and autobraking → 6 autoland. Schedule K3B provisionally after 4H. Require it for contact-dependent landing and automatic landing validation. SDK-M1 complete. [SDK-M2](next-stage/SDK_M2_BRIEF.md) remains a separate diagnostic proposal without a confirmed application failure.
+
 ## 4F-K3A experimental review
 
 [Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Separate airborne [4G](next-stage/STAGE_4G_BRIEF.md) from contact-dependent landing work. Preserve 4G-B, then 4G-C geometry, wind tunnel and pitch investigation before ILS, 4H presentation including remaining Audi judder, 5 ILS, 5B reversers, 5C anti-skid/autobrake and 6 autoland. All other approved programmes remain scheduled as below. SDK-M1 complete. [SDK-M2](next-stage/SDK_M2_BRIEF.md) is a separate diagnostic proposal only.

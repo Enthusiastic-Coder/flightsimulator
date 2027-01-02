@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TrackerAirbusRigidBody.h"
+#include "tests/FeedbackShadow.h"
 #include "AeroForceGenerator.h"
 #include "AeroSectionElementForceGenerator.h"
 #include "AeroSectionSubElementForceGenerator.h"
@@ -225,11 +226,13 @@ void TrackerAirbusRigidBody::reset()
 {
     suspendAutomaticTrim();
     JSONRigidBody::reset();
+    selectFeedback(ForceMeasurement::Feedback::Legacy);
     resetFlightControl();
 }
 
 void TrackerAirbusRigidBody::playbackStateChanged()
 {
+    selectFeedback(ForceMeasurement::Feedback::Legacy);
     suspendAutomaticTrim();
     resetSpoilers();
     resetFlightControl();
@@ -483,9 +486,16 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         // update can provide the initial load for a Normal Law engagement.
         s.loadMeasured=hasCompletedForceStep() && std::isfinite(specific.y) && std::isfinite(specific.x);
         // Isolate longitudinal measurement migration from lateral feedback.
-        if (ForceMeasurement::comparison!=ForceMeasurement::Feedback::Legacy)
-            s.loadMeasured=s.loadMeasured && forceSample().valid;
-        s.nz=s.loadMeasured ? forceSample().normal(ForceMeasurement::comparison,specific.y) : 1.0;
+        const auto mode=feedbackMode();
+        const auto& input=forceSample();
+        if (mode!=ForceMeasurement::Feedback::Legacy)
+            s.loadMeasured=s.loadMeasured && input.valid;
+        if (mode==ForceMeasurement::Feedback::LeafMean || mode==ForceMeasurement::Feedback::Sensor) {
+            s.loadMeasured=hasCompletedForceStep() && input.clean && input.step>_lastInput &&
+                !s.wow && std::isfinite(specific.x) && input.mass==s.mass;
+            _lastInput=input.step;
+        }
+        s.nz=s.loadMeasured ? input.normal(mode,specific.y) : 1.0;
         s.lateralG=s.loadMeasured ? specific.x : 0.0;
         const FlightEnvelope::State envelope{s.mass,s.mach,s.pressure,density,sound,s.alpha,
             configuration.lever,configuration.detent,s.flap,s.slat,s.gearOut,!s.wow,false};
@@ -616,6 +626,21 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         }
     }
     s.vls=vls;
+    if (ForceMeasurement::trace && s.loadMeasured && forceSample().clean) {
+        auto& probe=FeedbackShadow::current;
+        const auto& sample=forceSample();
+        const auto legacy=(force/s.mass+gravityVector).y/ForceMeasurement::g0;
+        for (auto mode:{ForceMeasurement::Feedback::Legacy,ForceMeasurement::Feedback::LeafMean,
+                       ForceMeasurement::Feedback::Sensor}) {
+            auto copy=_fbw;
+            auto state=s;
+            state.nz=sample.normal(mode,legacy);
+            const auto out=copy.update(dt,pilot,state,params,_fbwSettings,_calibrationFlareParameters,guidance);
+            probe.pitch[mode==ForceMeasurement::Feedback::Legacy ? 0 :
+                        mode==ForceMeasurement::Feedback::LeafMean ? 1 : 2]=out.pitch;
+        }
+        probe.valid=true;
+    }
     const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
     setControlledAilerons(surfaces,static_cast<float>(command.roll));

@@ -1,5 +1,9 @@
 # Windows x64 build and reproduction
 
+## Stage 4G experimental review
+
+57 CTests including FlightSimulator.LeafSensor. Run FlightSimulator.exe --leaf-sensor-test and --force-measurement-test. Use [the calibration procedure](calibration/REGRESSION_PROCEDURES.md) for flight comparisons.
+
 ## 4F-K3A experimental review
 
 56 permanent CTests including --check-discrete (189 pairs and release probes plus domain checks) and --check-coupling (64 KKT probes and two redundant contact orders). --rig-mid writes the isolated matrix to stdout. Use the archived Commands.txt for exact full simulator arguments.

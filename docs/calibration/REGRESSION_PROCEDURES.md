@@ -1,5 +1,9 @@
 # Engineering validation protocol
 
+## Stage 4G experimental review
+
+Run --measure-legacy or --measure-leaf followed by --autothrust-feedback and a fresh output directory. Repeat with --autothrust-sustained-d, --autothrust-recovery and --autothrust-phases. Preserve Commands.txt, guards and validity. Compare only common telemetry fields and exclude invalid initialization samples from physical conclusions. Additional selectors are --measure-branch, --measure-start, --measure-end and --measure-sensor.
+
 ## 4F-K1 comparisons
 
 Start with K2 default, then --physics=K0 before the suite option, or after --monitor-limits. Use --production-test and --rotation-plan with archived Forward.txt and Reverse.txt. Compare per-key sample hashes. Replay Matched plans separately from trajectory comparisons. Check stored status and termination detail in addition to process exit. Never compare CPU columns as dynamics. Preserve fresh state and separate output folders. Historical --math=M2 is the H2 study path.

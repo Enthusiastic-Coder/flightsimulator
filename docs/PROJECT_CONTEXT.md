@@ -1,5 +1,9 @@
 # Project context
 
+## Stage 4G experimental review
+
+[4G measurement](physics/FORCE_MEASUREMENT.md) remains experimental. Use the current handover for the baseline. Preserve legacy feedback for production. Require [4F-K3B](next-stage/STAGE_4F_K3B_BRIEF.md) before contact-dependent landing validation.
+
 ## Production update • 4F-K1
 
 Use [K2 profile](physics/PHYSICS_MATHEMATICS.md) M2/R0/T0 by default. SDK types still own stored state. K0 is historical compatibility. The K2 timing stage is future work. No change to physical coefficients, contact, recording or control laws.

@@ -69,7 +69,12 @@ QObject::connect(&ticks,&QTimer::timeout,&sim,[&]{
             body->onUpdate(1./60.);
             body->onAfterUpdate(1./60.);
         }
-        else sim.setRunning(true);
+        else {
+            if (recordings.contains("--leaf"))
+                if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(body))
+                    jet->selectFeedback(ForceMeasurement::Feedback::LeafMean);
+            sim.setRunning(true);
+        }
         press(SimulatorShortcuts::diagnostics);
         for (auto* w:QApplication::topLevelWidgets())
             if (auto* p=dynamic_cast<AerodynamicDiagnosticsWindow*>(w);p && p->isVisible()) panel=p;
@@ -89,6 +94,11 @@ QObject::connect(&ticks,&QTimer::timeout,&sim,[&]{
     } else if (phase==5 && t>8500) {
         if (panel) panel->grab().save(output.filePath("Measurement.png"));
         ok=s.valid && panel;
+        if (recordings.contains("--leaf") && panel) {
+            const auto* mode=panel->findChild<QComboBox*>("airbusFeedback");
+            const auto* label=panel->findChild<QLabel*>("forceMeasurement");
+            ok=ok && mode && mode->currentIndex()==4 && label && label->text().contains("F4 leaf mean");
+        }
         if (strike && panel)
         {
             auto* label=panel->findChild<QLabel*>("structuralStatus");

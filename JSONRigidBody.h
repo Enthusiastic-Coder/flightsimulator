@@ -238,6 +238,9 @@ private:
     bool _bDrivingByMouse;
 	Type _typeFlags;
     bool _hasCompletedForceStep=false;
+    protected:
+    bool _observeSources=false;
+private:
     ForceMeasurement::Interval _integration;
     ForceMeasurement::Sample _published;
     Vector3D _legacyComponents{},_sampleGravity{};

@@ -1,5 +1,9 @@
 # FlightSimulator documentation
 
+## Stage 4G experimental review
+
+[Airbus feedback results](physics/FORCE_MEASUREMENT.md) · [Recovery](next-stage/STAGE_4G_B_BRIEF.md) · [Mechanical transitions and limiter retirement](next-stage/STAGE_4F_K3B_BRIEF.md).
+
 ## Stage 4F-K3 review
 
 [K3 mechanics](physics/CONTACT_ARCHITECTURE.md) and [K3A outstanding checks](next-stage/STAGE_4F_K3A_BRIEF.md).

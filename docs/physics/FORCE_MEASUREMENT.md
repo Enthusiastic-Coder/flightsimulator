@@ -1,5 +1,13 @@
 # Completed loads and feedback
 
+## Stage 4G experimental review
+
+Use F11 → Flight Controls to select per aircraft. F0 restores the legacy longitudinal cache. F1 is the last leaf. F2 and F3 express mean world specific acceleration in start and end axes. F4 sums h Rᵀ(F/m − g) over leaves, divides by the complete parent duration H and reports body +Y / 9.80665. This is CG load, dimensionless. F5 applies an extra 40 ms exponential filter to F4. The existing 150 ms Normal Law filter still follows. F4 and F5 leave lateral feedback unchanged.
+
+The next controller reads the completed interval. At 60 Hz, midpoint age is 8.33 ms. This describes the integration interval, not an exact time of force evaluation. Require fixed positive mass, finite wrench and gravity, unit rotations, positive durations and complete coverage. Invalid or loaded intervals interrupt filter history. A gear spring also supplies drag in flight. Partition its normal-loaded contact from drag before classifying the interval. The component ledger groups recognised generators and may leave other forces unassigned. Restrict use to the historical airborne solver.
+
+The A320 and A380 25° heading cases reduced peak absolute altitude displacement from 29.83 / 35.98 m to 13.89 / 14.52 m. The A320 withdrawal still reaches the clearance guard. Leave the experimental selector off by default. Reset and playback restore F0. A live mode change does not retrim the aircraft. Use a fresh start for a matched comparison.
+
 The historical final force components were retained after the body-frame switch in integration and interpreted downstream with an additional world-to-body transformation. Stack restoration further separates a generator's temporary accumulator from a completed measurement. Never recover a time-stamped world force by guessing the current accumulator frame.
 
 ForceMeasurement.h defines WorldWrench, BodyWrench, bodyAt, Interval and Sample. JSONRigidBody::onUpdateFinal retains the world wrench before integration, its branchQ, gravity, mass and branchDt. It retains legacy components separately. The interval accumulates impulse ΣFworld h and gravity integral, carries startQ and publishes after stack restoration. The branch torque is raw. Applied torque reflects limiting. Read the completed step number, end time, dt, branch count and valid flag together. Never treat a partial leaf as a new parent measurement.

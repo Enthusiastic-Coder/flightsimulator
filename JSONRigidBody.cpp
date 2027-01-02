@@ -263,9 +263,33 @@ void JSONRigidBody::applyObservedForce(GSForceGenerator& generator, double dt, A
     }
     if(ImpactExperiment::wheelsOnly && support && !support->spring().usesAircraftWheelContact()
         && !support->spring().hasWheels())return;
+    const bool observe=_observeSources || ForceMeasurement::trace;
+    const auto priorForce=observe ? AerodynamicCapture::worldWrench(*this).force : Vector3D{};
     const bool track=audit && StructuralContact::laboratory();
     const auto incoming=track ? AerodynamicCapture::worldWrench(*this).moment : Vector3D{};
     auto tally=[&] {
+        if (observe && &generator!=_gravitySource) {
+            auto& sources=_integration.active;
+            const auto delta=AerodynamicCapture::worldWrench(*this).force-priorForce;
+            const auto kind=aerodynamicGroup(generator);
+            if (auto* strut=dynamic_cast<SpringForceGenerator*>(&generator)) {
+                // AeroWheelSpringForceGenerator adds gear drag even in flight.
+                auto& model=strut->spring();
+                if (model.usesAircraftWheelContact()) {
+                    const bool loaded=model.aircraftContact().normal>0;
+                    const auto reaction=loaded ? toNonLocalFrame(model.getBodyForce()) : Vector3D{};
+                    sources.support+=reaction;
+                    sources.aero+=delta-reaction;
+                    sources.contact|=loaded;
+                } else {
+                    sources.support+=delta;
+                    sources.contact|=delta*delta>0;
+                }
+            } else if (kind==ForceGroup::LeftEngine || kind==ForceGroup::RightEngine)
+                sources.propulsion+=delta;
+            else if (kind!=ForceGroup::Other && kind!=ForceGroup::Gravity)
+                sources.aero+=delta;
+        }
         if (!track) return;
         const auto group=aerodynamicGroup(generator);
         int index=group==ForceGroup::LeftEngine || group==ForceGroup::RightEngine ? 1 : 0;
@@ -649,6 +673,7 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
         const auto parents=audit ? audit->torqueWorld : std::array<Vector3D,4>{};
         const int prefix=audit ? audit->nestedIndex : 0;
         if (audit) audit->nestedIndex=prefix*divides+i;
+        const auto parentSources=_integration.active;
         const auto parentSpring=audit ? audit->springWorld : Vector3D{};
 
         // The solver publishes its last branch, not a sum over every substep.
@@ -666,6 +691,7 @@ void JSONRigidBody::onUpdateHelper(const std::map<int, std::vector<GSForceGenera
             onUpdateHelper(currentit, dt, finalBranch);
 
 		pop();
+        _integration.active=parentSources;
         if (audit) {
             audit->springWorld=parentSpring;
             audit->torqueWorld=parents;
