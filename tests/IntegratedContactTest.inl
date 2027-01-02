@@ -110,7 +110,7 @@ inline int parkingCheck(){
 
 // Fixed-basis translational and small-angle rotational rig. Each mount
 // samples a prescribed road or deck. No orientation feedback or clamps.
-inline int matrix(bool reverse,bool timed,bool paired=false){
+inline int matrix(bool reverse,bool timed,bool paired=false,int correction=0){
     const double mass=1833.5,g=9.80665;
     const auto I=diagonal(3612.6822,4784.15374,1171.47155),inv=I.Inverse();
     const char* cases[]={"Park","Drop","Pitch","Roll","Single","Front","Rear","Alternating","Wave","Step",
@@ -120,6 +120,7 @@ inline int matrix(bool reverse,bool timed,bool paired=false){
     for(int index=0;index<22;++index)for(int hz:{150,180,240,480,960}){
         int id=reverse?21-index:index;
         if(paired && id!=0 && id!=1 && id!=9 && id!=10 && id!=19 && id!=4 && id!=5 && id!=11)continue;
+        if(correction && hz==150)continue;
         if(timed && (hz!=180 || (id!=1 && id!=16)))continue;
         double h=1./hz;
         const bool roof=id>=20;
@@ -137,6 +138,9 @@ inline int matrix(bool reverse,bool timed,bool paired=false){
             double before=kinetic(),spring=0,bump=0,spinE=0;
             v.y-=g*h;
             Batch b;b.reverse=reverse;b.paired=paired;
+            b.block=correction!=0;b.shuffled=correction==5;
+            b.midpoint=correction>=4;
+            if(b.midpoint)b.halfGravity=.5*g*h;
             const V omega=id==15?V(0,.08,0):id==16?V(.01*std::cos(t),.03,.01*std::cos(t)):V{};
             for(int i=0;i<4;++i){
                 auto& p=b.add();
@@ -161,6 +165,21 @@ inline int matrix(bool reverse,bool timed,bool paired=false){
                 if(id==11||id==16){offset=.05*std::sin(3*t);dy=.15*std::cos(3*t);}
                 if(id==16)offset+=(V(.01*std::sin(t),0,.01*std::sin(t))^p.r).y;
                 p.deck=V(id==12?6:id==13?t:id==14?5*t:id==16?t*.3:0,dy,id==16?t*.4:id==17?std::min(t,.8):0)+(omega^p.r);
+                if(b.midpoint){
+                    // Exact average vertical speed over a continuous prescribed interval.
+                    const double end=t+h;
+                    if(id==11 || id==16){
+                        double next=.05*std::sin(3*end);
+                        if(id==16)next+=(V(.01*std::sin(end),0,.01*std::sin(end))^p.r).y;
+                        p.deck.y=(next-offset)/h;
+                    }
+                    if(id>=4 && id<=8){
+                        const double a=end-(id==7?i*.2:0);
+                        const double next=((id!=4 || !i) && (id!=5 || i<2) && (id!=6 || i>=2) &&
+                            a>0 && (a<.2 || id==8))?.03*(1-std::cos(31.4159265359*a)):0.;
+                        p.deck.y=(next-offset)/h;
+                    }
+                }
                 p.depth=(roof?0:.06)-pos.y-(angle^p.r).y+offset;
                 p.v=v+(w^p.r)-p.deck;p.spin=spins[i];
                 if(id==19)p.j=prior[i];
@@ -171,7 +190,7 @@ inline int matrix(bool reverse,bool timed,bool paired=false){
             b.solve(mass,inv,h,w);
             if(timed)std::printf("%s,%d,%d,%lld,%d\n",cases[id],hz,step,
                 (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-begin).count(),b.iterations);
-            v+=b.dv;w+=b.dw;angle+=w*h;
+            v+=b.dv;w+=b.dw;angle+=(b.midpoint?(oldW+w)*.5:w)*h;
             double maxD=0,J=0,spinChange=0,grip=0,un=0,normalWork=0;
             V P{},H{};int loaded=0;
             for(int i=0;i<4;++i){
@@ -187,7 +206,7 @@ inline int matrix(bool reverse,bool timed,bool paired=false){
             double E=before+spinE-spinChange+mass*g*pos.y+spring+bump;
             double numerical=step?E-previous:0.;
             previous=E+b.support-b.sliding-b.heat-b.loss;
-            pos+=v*h;
+            pos+=(b.midpoint?(oldV+v)*.5:v)*h;
             duration+=(loaded>0)*h;
             double closure=kinetic()-before+spinChange-b.work-b.support+mass*g*h*(oldV.y-.5*g*h);
             if(!timed){

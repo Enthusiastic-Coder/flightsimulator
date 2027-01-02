@@ -12,6 +12,9 @@ class SpringModel;
 // Calibration only. SI, body basis, velocities after continuous forces.
 // Each patch owns one spin coordinate. Normal impulses are prescribed.
 namespace StaticSupport {
+// K3A opt-in sensitivity. Relax only feasible interior updates.
+inline thread_local bool accelerated=false, inspect=false, captured=false;
+inline thread_local int permutation=0;
 struct Patch {
     SpringModel* spring=nullptr;
     AircraftWheel::Contact* contact=nullptr;
@@ -49,10 +52,12 @@ struct Set {
         // Exact 2D block minimisation. Eliminate the bounded brake impulse
         // first, then solve the disk multiplier in the effective mass metric.
         iterations=0;
+        double history[48]{};
+        const int sweep=permutation?permutation:order;
         for(int pass=0;pass<limit;++pass){
             residual=0;
             for(int j=0;j<count;++j){
-                int i=order==1?count-1-j:order==2?(j+1)%count:j;
+                int i=sweep==1?count-1-j:sweep==2?(j+1)%count:j;
                 auto& p=points[i]; const auto& k=block[i];
                 const auto v=p.free+dv+(dw^p.arm);
                 const double u=v*p.t-k.xx*p.x-k.xy*p.y;
@@ -81,6 +86,10 @@ struct Set {
                     }
                     trial(hi);
                 }
+                if(accelerated && pass>0 && p.request<k.cap){
+                    const double a=x+.38*(x-p.x),b=y+.38*(y-p.y);
+                    if(std::hypot(a,b)<=k.cap){x=a;y=b;}
+                }
                 const double dx=x-p.x,dy=y-p.y;
                 dv+=(p.t*dx+p.s*dy)/mass;
                 dw+=inv*(k.a*dx+k.b*dy);
@@ -89,6 +98,7 @@ struct Set {
                 p.b=std::clamp(p.inertia*k.spin-p.radius*x,-k.budget,k.budget);
                 p.spin=k.spin-(p.radius*x+p.b)/p.inertia;
             }
+            if(inspect && pass<48)history[pass]=residual;
             ++iterations;
             if(residual<1e-11)break;
         }
@@ -100,6 +110,32 @@ struct Set {
             p.work=.5*(p.impulse()*(p.free+v)-p.x*p.radius*(block[i].spin+p.spin));
             p.heat=.5*p.b*(block[i].spin+p.spin);
             p.deck=p.impulse()*p.surface;
+        }
+        if(inspect && !captured && iterations==48){
+            captured=true;
+            std::fprintf(stderr,"STATIC,%.17g,%.17g",mass,h);
+            for(double d:{inv.e11,inv.e12,inv.e13,inv.e21,inv.e22,inv.e23,inv.e31,inv.e32,inv.e33})
+                std::fprintf(stderr,",%.17g",d);
+            for(double d:history)std::fprintf(stderr,",%.17g",d);
+            std::fputc('\n',stderr);
+            for(int i=0;i<count;++i){
+                const auto& p=points[i];
+                std::fprintf(stderr,"PATCH,%d",i);
+                for(auto v:{p.arm,p.t,p.s,p.free,p.surface})
+                    std::fprintf(stderr,",%.17g,%.17g,%.17g",v.x,v.y,v.z);
+                for(double d:{p.radius,p.inertia,p.omega,p.normal,p.mu,p.brake,p.drive,p.x,p.y,p.b,p.spin,p.ux,p.uy})
+                    std::fprintf(stderr,",%.17g",d);
+                std::fputc('\n',stderr);
+            }
+            for(int variant=0;variant<6;++variant){
+                auto copy=*this;copy.observe={};
+                const int prior=permutation;const bool old=accelerated;
+                permutation=0;copy.order=variant%3;accelerated=variant>=3;
+                copy.solve(mass,inv,h);
+                permutation=prior;accelerated=old;
+                std::fprintf(stderr,"STATICREPLAY,%d,%d,%.17g,%.17g,%.17g\n",variant,copy.iterations,
+                    copy.residual,(copy.dv-dv).Magnitude(),(copy.dw-dw).Magnitude());
+            }
         }
         if(observe)observe(*this,h);
     }

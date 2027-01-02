@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## 4F-K3A experimental review
+
+[Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Whole-flight energy remains open. First common pod solve already exceeds the provisional domain. SR22 near-null modes, Harrier body interference, asymmetric bump exhaustion and wrong-road contact remain unresolved. Do not infer safety from scripted completion.
+
 ## SDK-M1 review
 
 FlightSimulator pins the published 3x3 correction. Older tracker gitlinks retain the original method. Singular fallback changes, poorly conditioned results can lose precision, [SDK-M2](next-stage/SDK_M2_BRIEF.md) will investigate the separate 4x4 absolute cutoff. No visual defect has been attributed to it. Android rollout unverified.

@@ -1,5 +1,9 @@
 # Decision register
 
+## 4F-K3A experimental review
+
+[Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Keep the Schur tyre/brake block and midpoint discrete gradient opt-in. Accept isolated work identities. Reject extrapolating B3/B4 demand to structural capacity. An identical prefix, not avoidance on a different trajectory, is required for the pod comparison. Retain safeguards.
+
 ## SDK-M1 review
 
 Reject the absolute determinant cutoff. Use scaled pivoting, TryInverse and unchanged-on-failure output. Inverse returns zero on failure. Keep physical validity rules in the simulator. Adopt the published [SDK-M1](next-stage/SDK_M1_BRIEF.md) in FlightSimulator only. Review [SDK-M2](next-stage/SDK_M2_BRIEF.md) separately after 4H because rendering consumers use 4x4 inverses.

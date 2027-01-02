@@ -1,5 +1,9 @@
 # Windows x64 build and reproduction
 
+## 4F-K3A experimental review
+
+56 permanent CTests including --check-discrete (189 pairs and release probes plus domain checks) and --check-coupling (64 KKT probes and two redundant contact orders). --rig-mid writes the isolated matrix to stdout. Use the archived Commands.txt for exact full simulator arguments.
+
 For Codex build or test work first follow [storage preflight](calibration/CODEX_STORAGE_WORKFLOW.md).
 
 Use an x64 Visual Studio Developer PowerShell. Installed VS 18 Community has Common7\Tools\VsDevCmd.bat for a developer command prompt. The handover cache records MSVC 14.52.37025 x64, C++17, Qt 6.11.3 msvc2022_64, Ninja and RelWithDebInfo. Check local CMakeCache.txt rather than assuming another kit is compatible. Preserve the baseline executable and deployed assets before rebuilding. Run from the repository root.

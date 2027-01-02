@@ -1,5 +1,9 @@
 # STRUCTURAL CONTACT
 
+## 4F-K3A experimental review
+
+MAX_FORCE remains in production. Do not bypass torque clipping alone. Require a valid simultaneous incoming manifold, external angular impulse exactly once, verified geometry and energy across release and contact changes. Monitor the distinct 800 MN force, 100 MN m torque, 1e8 rad/s and joint validity paths separately.
+
 ## Stage 4F-K3 review
 
 The historical 350 t pod strike remains a clipping reference. Do not score absence of that strike on a different flight path as a fix. See [K3](CONTACT_ARCHITECTURE.md).

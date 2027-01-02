@@ -1,5 +1,9 @@
 # 4F-F • Experimental contact architecture
 
+## 4F-K3A experimental review
+
+Diagnostic only. JointLab::TangentBlock eliminates the finite brake impulse, solves the two tangent coordinates with a common disk multiplier and tests brake bounds. It couples rows by existing body updates. No extra sweep budget. On the fixed Audi rig at 180 Hz six-axis exhaustion fell from 540/540 to zero. Asymmetric bumps still exhaust. Midpoint work is tested on this rig only. Use --rig-block, --rig-mid, --rig-reverse and --rig-shuffle (cyclic permutation). K3A Airbus --k3a-block is end-step B3 with the block. --k3a-limit rejects outside-domain trials instead. No change to ordinary startup. At 46.133333 s leaf 3, the X60/X65 identical incoming B3 impulse gives angular balance error 383.27 versus 4.82e-9 N m s for R0/R5. This does not validate structural demand. See [energy](ENERGY_AND_MOMENTUM.md) and [travel](MECHANICAL_TRAVEL.md).
+
 ## Stage 4F-K3 review
 
 Start normally for K2 M2/R0/T0. For an isolated A320 replay use a new output folder with `--monitor-limits --leaf-hz=180 --impact-mass=62500 --study-spin=0 --stop-B3 --autothrust-contact OUTPUT`. Omit the mass option for 350 t. B2 is the rigid control. B3 and B4 add 4x and 16x incremental backing stiffness beyond stroke with continuous preload. B3R reverses sweeps. B0K freezes the first predicted bottom and hull batches under B0 and compares B0 through B4. They are different incoming states from the production pod strike. Ground Physics has an isolated single-patch probe only.

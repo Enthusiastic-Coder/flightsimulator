@@ -1,5 +1,9 @@
 # SDK-M2 — Shared Matrix4x4 Inversion, Numerical Robustness and Consumer Compatibility
 
+## 4F-K3A experimental review
+
+Diagnostic only. Ordinary observed ADS-B aircraft and TfL bus rendering appears correct. No active failure from Matrix4x4 determinant policy has been established. First identify transformations actually affected, measure performance and test consumer compatibility. Do not automatically replace or modify Matrix4x4.
+
 Provisional independent investigation after Stage 4H and before Stage 5 and major rendering-dependent work, subject to review. [SDK-M1](SDK_M1_BRIEF.md) corrected Matrix3x3 only. Keep this task independent of [GLM-M1](GLM_M1_BRIEF.md).
 
 ## Establish the baseline

@@ -1,5 +1,9 @@
 # Baseline selection
 
+## 4F-K3A experimental review
+
+Keep K2 M2/R0/T0. Accept K3A discrete elastic work and frozen disk optimality as analytical regressions only. Preserve the SDK-M1 compatibility comparator.
+
 ## SDK-M1 review
 
 Retain archived K0 against original SDK only. Historical H2 matrix probe SHA-256 remains identical in the corrected build. K2 production settings unchanged.

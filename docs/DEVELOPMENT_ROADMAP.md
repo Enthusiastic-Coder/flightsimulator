@@ -1,5 +1,9 @@
 # Development order
 
+## 4F-K3A experimental review
+
+[Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Separate airborne [4G](next-stage/STAGE_4G_BRIEF.md) from contact-dependent landing work. Preserve 4G-B, then 4G-C geometry, wind tunnel and pitch investigation before ILS, 4H presentation including remaining Audi judder, 5 ILS, 5B reversers, 5C anti-skid/autobrake and 6 autoland. All other approved programmes remain scheduled as below. SDK-M1 complete. [SDK-M2](next-stage/SDK_M2_BRIEF.md) is a separate diagnostic proposal only.
+
 ## SDK-M1 review
 
 [Shared inverse audit](next-stage/SDK_M1_BRIEF.md) completed and published as `21df28312e653a528f9aac5ddda1678b914eb5f9`. FlightSimulator adopted this revision. Next targeted mechanics is [K3A](next-stage/STAGE_4F_K3A_BRIEF.md). GLM-M1 remains separate.

@@ -1,5 +1,9 @@
 # ENERGY AND MOMENTUM
 
+## 4F-K3A experimental review
+
+In the fixed-basis rig use average elastic force ΔU/Δx with analytic polynomial limits. Pair with midpoint velocity and displacement, unilateral damping and support work. At 180 Hz normal/severe drop residuals change from −448/−3343 J to below 2e−11 J. The instantaneous 40 mm replacement injects 286.52 J, separate from smooth support motion. Do not extend this closure to a changing aircraft manifold.
+
 ## Stage 4F-K3 review
 
 Beyond normal travel L, additional potential is F(L) z + K z²/2 for z=max(0,d−L). The strut stays at U(L). Backward Euler loses energy even without damping. Do not classify that loss as heat. The 40 mm support jump inserts 286.649 J at its switch, versus +284.757 J net. R5 reduces peak world angular error to 2.71e−8 N m s for B3 350 t at 180 Hz. Neither validates whole-trajectory energy.

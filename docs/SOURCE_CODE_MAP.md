@@ -1,5 +1,9 @@
 # Searchable source map
 
+## 4F-K3A experimental review
+
+IntegratedContact.h handles the diagnostic block and discrete work. StaticSupport.h captures prescribed-load iteration failures. QtMain.cpp dispatches lab switches. AirbusTrimPhaseCalibration.inl forks after a deterministic prefix. JSONRigidBody.cpp records the manifold and domain exit. tests/CorrectionFixture.inl and tests/IntegratedContactTest.inl exercise the candidates.
+
 ## SDK-M1 review
 
 SDK include/jibbs/matrix/Matrix3x3.h provides TryInverse. tests/MathPolicy.inl owns the historical comparator. See [consumer map](next-stage/SDK_M1_BRIEF.md).

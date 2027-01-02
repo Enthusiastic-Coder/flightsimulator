@@ -1,5 +1,9 @@
 # Mechanical travel • Stage 4F-J2
 
+## 4F-K3A experimental review
+
+Retain ordinary authored stroke. Probes at 10/25/50 mm extra are sensitivity only. The opt-in 50 mm domain guard records the trial and terminates before accepting the state. At the A380 shared strike one main row predicts 634 mm excess. Do not infer material strength or usable stroke.
+
 ## Stage 4F-K3 review
 
 See [K3](CONTACT_ARCHITECTURE.md). B3/B4 explicitly separate post-travel elastic demand from bounded strut storage. Sensitivity ratios are uncalibrated. Reject excess as evidence of safe deformation.

@@ -1,5 +1,9 @@
 # FlightSimulator • current engineering handover
 
+## 4F-K3A experimental review
+
+Decision C. [Mechanical findings](physics/CONTACT_ARCHITECTURE.md). Production remains K2 M2 corrected local inverse, R0/T0 and legacy guards. SDK-M1 checkout and gitlink 21df28312e653a528f9aac5ddda1678b914eb5f9. Windows RelWithDebInfo 14c3a7b68134491e02f31fef5211645a1f18911402e81c4e51304fb43738ce16 passed 56/56 (baseline 54/54). Evidence in `D:\FlightSimulator\calibration-results\MechanicalContactCorrectionStage4FK3A_20270101_233107_577` and sibling Full and Review archives. Read EngineeringReport.md and the failed domain checks before resuming. Airborne 4G may proceed separately on the preserved baseline. Keep landing calibration gated. No automatic promotion or new stage. [SDK-M2](next-stage/SDK_M2_BRIEF.md) remains diagnostic only.
+
 ## SDK-M1 review
 
 SDK-M1 published on SDK origin/master. FlightSimulator now pins `21df28312e653a528f9aac5ddda1678b914eb5f9`. [Consumer locations and deployment](next-stage/SDK_M1_BRIEF.md). The previous intentional SDK mismatch is resolved. Both tracker pointers remain unchanged. K2 M2/R0/T0 unchanged. K0 now follows the compiled SDK. The historical H2 column remains test-only. Final Windows RelWithDebInfo f2dee4036cd526592dcb7da6050491e2b331b1c2157fef34bcd880c9c8e81fe5 passed 54/54 after updating two defect-dependent tests. Standalone tests passed 4112/4112. Evidence in `D:\FlightSimulator\calibration-results\SDKMatrixInverseM1_20270101_230620_170` with sibling Review ZIP. [SDK-M2](next-stage/SDK_M2_BRIEF.md) is provisional after 4H. [K3A](next-stage/STAGE_4F_K3A_BRIEF.md) remains the next mechanical task.

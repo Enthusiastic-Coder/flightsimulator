@@ -1,5 +1,9 @@
 # Calibration history
 
+## 4F-K3A experimental review
+
+D:\FlightSimulator\calibration-results\MechanicalContactCorrectionStage4FK3A_20270101_233107_577 • Windows RelWithDebInfo 14c3a7b68134491e02f31fef5211645a1f18911402e81c4e51304fb43738ce16. 56/56. Matched post-SDK-M1 production and experimental baselines. See Results/Branches.csv and Results/Rig.csv. No default migration.
+
 ## SDK-M1 review
 
 Initial ProfileK0 and MatrixPolicy failures expected the historical defect. Final 54/54, 12207 unchanged H2 rows and 75 rotation comparisons with changes confined to inverseDelta and customResidual. See SDKMatrixInverseM1_20270101_230620_170.

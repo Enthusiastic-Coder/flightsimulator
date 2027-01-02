@@ -458,7 +458,41 @@ void JSONRigidBody::onUpdateFinal(double dt, AerodynamicCapture* capture)
                     }
                 }
             }
+            batch->block=ImpactExperiment::block;
+            batch->shuffled=ImpactExperiment::shuffle;
             batch->solve(mass,inv,dt,w+dw);
+            if(ImpactExperiment::forkMethod || batch->block || ImpactExperiment::bounded){
+                bool outside=false;
+                const bool fork=ImpactExperiment::forkMethod && ImpactExperiment::parentTime<46.15;
+                for(int i=0;i<batch->count;++i){
+                    const auto& p=batch->rows[i];
+                    const double end=p.depth-dt*((p.v+batch->delta(p))*p.n);
+                    if(ImpactExperiment::bounded && p.outside(end,.05))outside=true;
+                    if(fork){
+                        std::fprintf(stderr,"MANIFOLD,%llu,%d",PhysicsMath::counts.steps,i);
+                        for(auto v:{p.r,p.n,p.t,p.side,p.v,p.deck,p.previous,dv,dw,batch->dv,batch->dw,batch->angular})
+                            std::fprintf(stderr,",%.17g,%.17g,%.17g",v.x,v.y,v.z);
+                        for(double x:{p.depth,end,p.j,p.x,p.y,p.b,p.mu,p.radius,p.initial,p.spin,p.brake,p.inertia,p.k,p.c,p.backing,
+                                     double(batch->iterations),batch->error,batch->work})
+                            std::fprintf(stderr,",%.17g",x);
+                        std::fputc('\n',stderr);
+                    }
+                }
+                if(fork || (!ImpactExperiment::reported && (outside || batch->iterations==128))){
+                    std::fprintf(stderr,"SWEEP,%llu,%d,%d",PhysicsMath::counts.steps,int(outside),batch->iterations);
+                    for(int i=0;i<batch->iterations;++i)std::fprintf(stderr,",%.17g",batch->history[i]);
+                    std::fputc('\n',stderr);
+                    ImpactExperiment::reported=true;
+                }
+                // C1 is a strict domain check. C3 can be run separately
+                // without it to retain full out-of-domain sensitivity traces.
+                if(outside){
+                    TravelLab::trace(*batch,dt,mass,inv,method,0);
+                    std::fprintf(stderr,"OUTSIDE,%.17g,%llu,%.17g\n",ImpactExperiment::parentTime,PhysicsMath::counts.steps,dt);
+                    std::fflush(stderr);
+                    throw std::domain_error("K3A beyond provisional deformation domain");
+                }
+            }
             if(method>=0)TravelLab::trace(*batch,dt,mass,inv,method,0);
             auto& road=Proving::lab;
             for(int i=0;i<batch->count;++i){

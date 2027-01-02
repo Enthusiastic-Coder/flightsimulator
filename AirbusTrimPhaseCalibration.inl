@@ -509,6 +509,39 @@ void phaseRun(const QDir& output, const QDir& raw, const PhaseScenario& test,
                 if (lab) stream<<','<<s.normal*(QVRotate(~q,body.velocity())+(body.angularVelocity()^s.arm));
                 stream<<'\n';
             }
+            // K3A deterministic prefix replay. Switch only after historical
+            // leaf 2 has committed, so the third leaf retains all hidden state.
+            if(ImpactExperiment::forkMethod && tick==2768 && test.hz==60 && audit.branches==2){
+                const int route=ImpactExperiment::forkMethod;
+                const auto I=body.inertiaMatrix();
+                const auto pose=body.getOrientation();
+                std::fprintf(stderr,"INCOMING,%d,%.17g,%.17g,%.17g",route,t,b.dt,body.getMass());
+                for(auto v:{body.position(),body.velocity(),body.angularVelocity(),body.cg(),body.getForce(),body.getTorque(),priorForce})
+                    std::fprintf(stderr,",%.17g,%.17g,%.17g",v.x,v.y,v.z);
+                for(double x:{pose.n,pose.v.x,pose.v.y,pose.v.z,I.e11,I.e12,I.e13,I.e22,I.e23,I.e33,
+                              double(throttle),double(pitch),double(brake)})
+                    std::fprintf(stderr,",%.17g",x);
+                std::fputc('\n',stderr);
+                for(const auto& [name,gen]:wheels){
+                    auto& s=gen->spring();
+                    std::fprintf(stderr,"GEAR,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
+                        s.getWheelSpeed(),s.wheelAnglePosition(),s.aircraftContact().normal,
+                        s.aircraftContact().brakeRequest,s.displacementDistance(),s.getWheelRadius(),
+                        s.aircraftStroke(),s.getHeightData().Height());
+                }
+                RotationStudy::method=ImpactExperiment::forkSpin;
+                if(route==2)ImpactExperiment::mode=3; // unrestricted historical force
+                if(route==3)StructuralContact::study=StructuralContact::Study::Effective;
+                if(route>=4){
+                    StructuralContact::study=StructuralContact::Study::Joint;
+                    ImpactExperiment::mode=3;
+                    ImpactExperiment::bottom=route==4?0:route==5?2:route==7?4:3;
+                    ImpactExperiment::block=route==8;
+                    ImpactExperiment::bounded=route==8;
+                    ImpactLab::active=&constraints.emplace();
+                    JointLab::active=&joint.emplace();
+                }
+            }
         };
         if (lab || ForceMeasurement::trace) measurement.before(airbus);
         if(ImpactExperiment::rate){

@@ -1,5 +1,9 @@
 # REJECTED CANDIDATES
 
+## 4F-K3A experimental review
+
+Reject unrestricted B3/B4 recovery and isolated removal of clipping. Do not promote the combined revision. Unverified material travel, discontinuous support work and incomplete coupled convergence gate impact calibration.
+
 ## SDK-M1 review
 
 Absolute float epsilon rejects valid scaled matrices even in double. Historical adjugate retained only in the engineering comparator.

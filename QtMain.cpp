@@ -31,10 +31,26 @@
 #include "tests/ContactPlatformTest.inl"
 #include "tests/MechanicalTravelTest.inl"
 #include "tests/TimingFixture.inl"
+#include "tests/CorrectionFixture.inl"
 int testStuntRoad();
 
 int main(int argc, char *argv[])
 {
+    if(argc>2 && !std::strncmp(argv[1],"--k3a-",6)){
+        const std::string option(argv[1]+6);
+        if(!std::strcmp(argv[argc-2],"--autothrust-contact") && !std::strcmp(argv[argc-3],"--stop-B3")){
+            ImpactExperiment::block=option=="block" || option=="shuffle";
+            ImpactExperiment::shuffle=option=="shuffle";
+            ImpactExperiment::bounded=option=="limit";
+            if(!ImpactExperiment::block && !ImpactExperiment::bounded)return 2;
+        }else if(!std::strcmp(argv[argc-1],"--tick-park")){
+            StaticSupport::inspect=true;
+            StaticSupport::accelerated=option=="relax";
+            if(!StaticSupport::accelerated && option!="capture")return 2;
+        }else return 2;
+        for(int i=1;i<argc;++i)argv[i]=argv[i+1];
+        --argc;
+    }
     if(argc>=3 && !std::strcmp(argv[1],"--monitor-limits")){
         PhysicsMath::monitor=true;
         std::atexit(PhysicsMath::summary);
@@ -134,6 +150,13 @@ int main(int argc, char *argv[])
     if(argc==2 && !std::strcmp(argv[1],"--spring-test"))return JointFixture::parkingCheck();
     if(argc==2 && !std::strcmp(argv[1],"--spring-block"))return JointFixture::matrix(false,false,true);
     if(argc==2 && !std::strcmp(argv[1],"--spring-reverse"))return JointFixture::matrix(true,false,true);
+    if(argc==2 && !std::strcmp(argv[1],"--check-discrete"))return CorrectionFixture::check();
+    if(argc==2 && !std::strcmp(argv[1],"--check-coupling"))return CorrectionFixture::coupling();
+    if(argc==2 && !std::strcmp(argv[1],"--rig-block"))return JointFixture::matrix(false,false,false,3);
+    if(argc==2 && !std::strcmp(argv[1],"--rig-mid"))return JointFixture::matrix(false,false,false,4);
+    if(argc==2 && !std::strcmp(argv[1],"--rig-reverse"))return JointFixture::matrix(true,false,false,4);
+    if(argc==2 && !std::strcmp(argv[1],"--rig-shuffle"))return JointFixture::matrix(false,false,false,5);
+    if(argc==2 && !std::strcmp(argv[1],"--rig-cost"))return JointFixture::matrix(false,true,false,4);
     if(argc==2 && !std::strcmp(argv[1],"--joint-test"))return JointFixture::check();
     if(argc==2 && !std::strcmp(argv[1],"--joint-matrix"))return JointFixture::matrix(false,false);
     if(argc==2 && !std::strcmp(argv[1],"--joint-reverse"))return JointFixture::matrix(true,false);
@@ -151,6 +174,14 @@ int main(int argc, char *argv[])
     if (argc==4 && !std::strcmp(argv[2],"--autothrust-contact"))
     {
         using namespace StructuralContact;
+        if(!std::strncmp(argv[1],"--stop-X",8)){
+            if(!RotationStudy::singleImpact || PhysicsMath::active()!=PhysicsMath::Backend::GLM ||
+               std::strlen(argv[1])!=10 || argv[1][8]<'1' || argv[1][8]>'8' ||
+               !std::strchr("0345",argv[1][9]))return 2;
+            ImpactExperiment::forkMethod=argv[1][8]-'0';
+            ImpactExperiment::forkSpin=argv[1][9]-'0';
+            study=Study::Reference;
+        }
         if (!std::strcmp(argv[1],"--stop-fork") && RotationStudy::singleImpact){
             study=Study::Audit;ImpactExperiment::mass=-1;
         }
