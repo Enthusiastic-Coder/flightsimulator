@@ -545,12 +545,20 @@ void BAAirbus320JSONRigidBody::updatePitchControls(double dt)
     _pitchGeometryDirty = false;
 }
 
+void BAAirbus320JSONRigidBody::selectAeroStudy(AeroStudy study)
+{
+    TrackerAirbusRigidBody::selectAeroStudy(study);
+    _left_wing.incidenceStudyDeg=_right_wing.incidenceStudyDeg=
+        study==AeroStudy::WingMinusTwo || study==AeroStudy::Combined ? -2. : 0.;
+}
+
 void BAAirbus320JSONRigidBody::reset()
 {
     _parkingBrake = false;
     _diagnosticRequested = false;
     _diagnosticReady = false;
     TrackerAirbusRigidBody::reset();
+    selectAeroStudy(AeroStudy::Original);
     resetSpoilers();
     _landingGear.reset();
     _highLift = {};
@@ -1157,7 +1165,8 @@ void BAAirbus320JSONRigidBody::configureAerodynamics(bool exactSymmetricPolar)
 
             const auto [flapCoverage, slatCoverage] = deviceCoverage(panel);
             const auto effect = HighLift::evaluate(aoa, _highLift.flap, _highLift.slat,
-                flapCoverage, slatCoverage, attachedSlope(model, 0), dragAreaScale);
+                flapCoverage, slatCoverage, attachedSlope(model, 0), dragAreaScale,
+                aeroStudy()==AeroStudy::FlapProjection || aeroStudy()==AeroStudy::Combined);
             if (effect.cleanLookupAoA != aoa)
             {
                 double shiftedCl, unusedCd, unusedCm;

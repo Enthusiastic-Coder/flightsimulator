@@ -1001,10 +1001,18 @@ void BAAirbus380JSONRigidBody::advanceHighLiftActuators(double dt)
     _highLift.slat = advanceHighLiftSurface(_highLift.slat, targetSlat(_highLift.configuration), 2.5 * dt);
 }
 
+void BAAirbus380JSONRigidBody::selectAeroStudy(AeroStudy study)
+{
+    TrackerAirbusRigidBody::selectAeroStudy(study);
+    _left_wing.incidenceStudyDeg=_right_wing.incidenceStudyDeg=
+        study==AeroStudy::WingMinusTwo || study==AeroStudy::Combined ? -2. : 0.;
+}
+
 void BAAirbus380JSONRigidBody::reset()
 {
     _parkingBrake = false;
     TrackerAirbusRigidBody::reset();
+    selectAeroStudy(AeroStudy::Original);
     resetSpoilers();
     _landingGear.reset();
     _highLift = {};

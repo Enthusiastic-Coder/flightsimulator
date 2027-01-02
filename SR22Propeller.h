@@ -148,7 +148,7 @@ inline Loads advance(State& state,double throttle,double axial,double density,En
 
 // The fixed-state solver starts at a reproducible shaft equilibrium instead
 // of advancing many seconds of physical time for each residual evaluation.
-inline Loads settle(State& state,double throttle,double axial,double density,EngineMode mode)
+inline Loads settle(State& state,double throttle,double axial,double density,EngineMode mode, bool precise=false)
 {
     state={governorOmega(throttle),pitchLow,mode==EngineMode::Running ? powerCommand(throttle) : 0.};
     if (mode==EngineMode::Locked)
@@ -157,7 +157,7 @@ inline Loads settle(State& state,double throttle,double axial,double density,Eng
         return evaluate(state,axial,density,mode);
     }
     auto bisect=[&](double& coordinate,double low,double high) {
-        for (int i=0;i<18;++i)
+        for (int i=0;i<(precise?36:18);++i)
         {
             coordinate=(low+high)*.5;
             if (netTorque(evaluate(state,axial,density,mode))>0)

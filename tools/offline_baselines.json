@@ -2385,5 +2385,96 @@
     "member": "LastFlow/PanelDiagnosticComparison.csv",
     "size": 1439,
     "sha256": "147eeb6294ed13a6f3102dbab0080e93741213170726549875ab34c6bc6f9ca8"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Release0/Forces.csv",
+    "size": 5273,
+    "sha256": "8b6eae77281137a3aa03cfdb1e8219cf530eb01779e623da23495710a7d95b4f"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Release0/Balance.csv",
+    "size": 2392,
+    "sha256": "2f2be498a9ea2b2227bd7ae3e62aa1d42afcf6e7cc5c62425662eeca2faef9ba"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "ReleaseDynamics.csv",
+    "size": 9181,
+    "sha256": "791906e71c209deade95cdd24ceee5fad7abbb538e162bf4d6593f1b39a3c7ff"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "ReleaseDeterminism.csv",
+    "size": 14981,
+    "sha256": "c4b232d6bc8a00079401b9c75f5d602225d2fde6ab451aff4734e68d6dd6c526"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "PolarSummary.csv",
+    "size": 4617,
+    "sha256": "ae8bab897d993eba7b96355089a67906a6ae8b2b6b6c08e1d401761ba0914e8f"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Turns.csv",
+    "size": 308,
+    "sha256": "5c9d0c9454eed49433be170b64e12c54c589988d9028152a6a53207ea045d95b"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Withdrawal.csv",
+    "size": 5383,
+    "sha256": "dc8529f104856bebec0bbea83fc5ade372432f05677d3af723d61f8b28e60f64"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Mass.csv",
+    "size": 20731,
+    "sha256": "2a21b5b018e88bbae4293fc49f2016338c3ca058a9c3531639f2004972fe2bfc"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Eigenvalues.csv",
+    "size": 32358,
+    "sha256": "34af9e88bfd7e9747869d90342a0640748cd2a01eba0710cbab479337dc9ff30"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "ImpactOnset.csv",
+    "size": 8667,
+    "sha256": "ac2f4ad22031f4e576c5dde5b05007d5e98e1d3707c6ce48c3ab3ac95f4ccd4c"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Performance.csv",
+    "size": 15955,
+    "sha256": "5743ff998cffeeab07a25cca6741878da3901f7dbed2958ed7b8348e3dfafd0e"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "Neutral/Fit.csv",
+    "size": 65551,
+    "sha256": "96b507b646000c9069dc374200cadd443e8b918342184400f397e7c0c6c2818c"
+  },
+  {
+    "archive": "AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007_Review.zip",
+    "revision": "90ee8e07792e0c5c90696ad78d134adde3847aa49bc856bebd661fe0e996835c",
+    "member": "TunnelUI/VisualVerification.csv",
+    "size": 1847,
+    "sha256": "83a06711f216af85329aeb514e589c6996cc38876a5367f8a493bac15d9afab7"
   }
 ]

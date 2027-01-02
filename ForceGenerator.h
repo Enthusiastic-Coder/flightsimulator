@@ -5,6 +5,7 @@
 class ForceGenerator
 {
 public:
+    bool studyThroughCG=false;
 	ForceGenerator();
 
 	virtual void reset();

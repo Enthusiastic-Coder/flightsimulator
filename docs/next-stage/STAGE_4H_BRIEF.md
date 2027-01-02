@@ -1,5 +1,9 @@
 # 4H • Rendering and presentation
 
+## Stage 4G-C2 • 2027-01-02
+
+Keep the 4G-C2 lab opt-in. Use the original aerodynamic profile for ordinary performance baselines. Isolate timer-driven presentation from framebuffer capture, test long stalls and preserve the Audi presentation correction. Keep K3B after 4H. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 See [4G-C results](../physics/GEOMETRY_STUDY.md). Preserve the isolated preview and baseline. Separate moving FPS from tunnel sampling. No aerodynamic promotion.

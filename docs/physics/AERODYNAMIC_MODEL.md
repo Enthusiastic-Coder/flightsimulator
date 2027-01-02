@@ -1,5 +1,9 @@
 # Aerodynamic force path
 
+## Stage 4G-C2 • 2027-01-02
+
+The optional main wing normal shift leaves boundaries and application points fixed. The A320 flap projection changes the attached increment and its moment together. The historical source already bypasses legacy flap ratio and hinge drag. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 See [4G-C results](../physics/GEOMETRY_STUDY.md). Preserve the isolated preview and baseline. Separate moving FPS from tunnel sampling. No aerodynamic promotion.

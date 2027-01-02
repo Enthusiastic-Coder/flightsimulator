@@ -60,6 +60,8 @@ struct Frame
 
 struct Condition
 {
+    int aeroStudy=0;
+    bool balance=false;
     Aircraft aircraft=Aircraft::A320;
     double wingOffset=0, tailOffset=0, pathDeg=0;
     double speed=95, height=1000, alpha=4, beta=0, mass=0, heading=0;
@@ -84,6 +86,9 @@ struct Options
     double lifetime=4, particleSpeed=1, arrowScale=1;
     bool automaticScale=true, aggregate=false, estimated=false, animateTunnel=false, grid=true;
     unsigned momentAxes=7;
+    int meshMode=0;
+    double meshOpacity=.35;
+    bool orthographic=false;
 };
 
 struct Statistics

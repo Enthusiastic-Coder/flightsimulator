@@ -68,7 +68,19 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
     if (test.startHeight) condition.altitudeM=*test.startHeight;
     condition.flightPathDeg+=test.gammaOffset;
     GPSLocation origin(testOrigin,static_cast<float>(condition.altitudeM));
+    const auto profileBeforeReset=tracker.aeroStudy();
     body.reset();
+    if (profileBeforeReset!=TrackerAirbusRigidBody::AeroStudy::Original)
+        tracker.selectAeroStudy(profileBeforeReset);
+    else if (test.name.contains("TailDropStudy"))
+    {
+        const auto surfaces=aircraft->geometry();
+        for (int i=0;i<2;++i)
+        {
+            double angle=qEnvironmentVariable("FS_4GC_WING").toDouble();
+            if (std::abs(angle)<=4) const_cast<AeroForceGenerator*>(surfaces[i])->incidenceStudyDeg=angle;
+        }
+    }
     setPose(body,condition,trim,origin,0,{},{test.beta,{test.pitchRate*radians,0,0}});
     if (!aircraft->configure(condition,std::max(0.,trim.throttlePercent+test.powerOffset)))
     {

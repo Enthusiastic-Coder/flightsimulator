@@ -514,6 +514,18 @@ struct FlightCalibrationAccess
         b._propeller.mode=mode;
         b._propeller.isolated=isolated;
     }
+    static void precisionStudy(JSONRigidBody& body,bool enabled)
+    {
+        if (auto* sr=dynamic_cast<SR22RigidBody*>(&body))
+            sr->_propeller.precisionBalance=enabled;
+    }
+    static void engineStudy(JSONRigidBody& body)
+    {
+        if (auto* a=dynamic_cast<BAAirbus320JSONRigidBody*>(&body))
+            a->_left_engine.studyThroughCG=a->_right_engine.studyThroughCG=true;
+        if (auto* b=dynamic_cast<BAAirbus380JSONRigidBody*>(&body))
+            for (auto& engine:b->_engine) engine.studyThroughCG=true;
+    }
     static void sr22PropellerAudit(SR22RigidBody& body, bool thrust, bool torque, bool wash)
     {
         body._propeller.isolated=!thrust;
@@ -683,8 +695,18 @@ private:
 std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage stage = A380CleanAerodynamics::Stage::Final,
                                     A380CleanAerodynamics::AirframeEffects effects = A380CleanAerodynamics::productionEffects)
 {
+    auto study=[](std::unique_ptr<TestAirframe> a){
+        if (a && a->ready())
+        {
+            auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(&a->body());
+            int n=qEnvironmentVariableIntValue("FS_4GC2_RETRIM");
+            if (jet && n>=1 && n<=3)
+                jet->selectAeroStudy(static_cast<TrackerAirbusRigidBody::AeroStudy>(n));
+        }
+        return a;
+    };
     if (type == Aircraft::A320)
-        return std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim");
+        return study(std::make_unique<IsolatedAircraft<BAAirbus320JSONRigidBody>>("BAA320:A320_Trim"));
     if (type == Aircraft::SR22)
         return std::make_unique<IsolatedAircraft<SR22RigidBody>>(Airport::EGLL);
     for (const auto* name : {"Models/BAA380/BAAirbusA380.body", "Models/BAA380/A380.afl",
@@ -698,7 +720,7 @@ std::unique_ptr<TestAirframe> create(Aircraft type, A380CleanAerodynamics::Stage
             FlightCalibrationAccess::configureA380Wing(aircraft->body(), stage);
         FlightCalibrationAccess::configureA380Effects(aircraft->body(),effects);
     }
-    return aircraft;
+    return study(std::move(aircraft));
 }
 
 void configureCondition(A320TrimCondition& c, Aircraft type, int index)

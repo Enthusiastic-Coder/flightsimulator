@@ -675,6 +675,11 @@ void QtSimulatorWindow::mousePressEvent(QMouseEvent* e)
     if (_flowMode==AeroFlow::Mode::Tunnel)
     {
         _flowDrag=e->position();
+        if (e->button()==Qt::LeftButton && _flowPreview.frame && width() && height())
+        {
+            _panelHit=_flowView.pick(*_flowPreview.frame,_flowDrag.x()/width(),_flowDrag.y()/height());
+            if (_panelHit>=0) selectFlowPanel(_panelHit);
+        }
         e->accept();
         return;
     }
@@ -5040,6 +5045,16 @@ void QtSimulatorWindow::setFlowMode(AeroFlow::Mode mode)
     update();
 }
 
+bool QtSimulatorWindow::selectStudyFlight(int aircraft,int profile)
+{
+    auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_WorldSystem.focusedRigidBody());
+    auto state=copyFlowCondition();
+    if (!jet || !state || int(state->aircraft)!=aircraft || profile<0 || profile>3 ||
+        jet->getState()==JSONRigidBody::STATE::PLAYBACK || (aircraft==1 && profile>1)) return false;
+    jet->selectAeroStudy(static_cast<TrackerAirbusRigidBody::AeroStudy>(profile));
+    return true;
+}
+
 void QtSimulatorWindow::setFlowOptions(const AeroFlow::Options& options)
 {
     _flowOptions=options;
@@ -5050,6 +5065,7 @@ void QtSimulatorWindow::setFlowOptions(const AeroFlow::Options& options)
 void QtSimulatorWindow::setTunnelPreview(AeroFlow::Aircraft aircraft,const AeroFlow::TunnelResult& result)
 {
     _flowAircraft=aircraft;
+    _panelHit=-1;
     _flowPreview=result;
     _flowView.reset();
     update();

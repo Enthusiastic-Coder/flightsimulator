@@ -68,6 +68,7 @@ public:
     void clearManualPitchInput();
     void update(double dt) override;
     void reset() override;
+    void selectAeroStudy(AeroStudy study) override;
 
     A320EngineState engineState(bool left, bool playback = false) const;
     bool initialiseTrimState(const A320TrimCondition& condition, const A320TrimPoint& point,

@@ -1,5 +1,9 @@
 # REJECTED CANDIDATES
 
+## Stage 4G-C2 • 2027-01-02
+
+Combined −2° and projected flap gives 15 terminations versus 13 over 163 cases. Four new failures and two newly completed. Through-CG and disabled propeller effects are diagnostic only. Preserve the failed 18-pass governor solve and stale framebuffer capture. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Both signs of 2° wing or tail change shortened the A320 F4 withdrawal. Preserve failures and decline promotion. See [study](../physics/GEOMETRY_STUDY.md).

@@ -59,6 +59,7 @@ public:
     void onBeforeUpdate(double dt) override;
     void update(double dt) override;
     void reset() override;
+    void selectAeroStudy(AeroStudy study) override;
     void airFlapIncr(int increment) override;
     const HighLiftPosition& highLiftState() const { return _highLift; }
     static double targetFlap(int configuration);

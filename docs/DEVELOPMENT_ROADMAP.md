@@ -1,5 +1,9 @@
 # Development order
 
+## Stage 4G-C2 • 2027-01-02
+
+4H presentation and Audi judder can proceed independently, then 4F-K3B contact and energy closure. Keep Stage 5 ILS behind validated approach and recovery gates. No new aerodynamic stage scheduled. Preserve SDK-M1 and diagnostic-only SDK-M2. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. Keep 4H and K3B in sequence. Before ILS validate clean and high-lift zero lift and tail balance against independent references. Revisit controller tuning only with confirmed equilibria.

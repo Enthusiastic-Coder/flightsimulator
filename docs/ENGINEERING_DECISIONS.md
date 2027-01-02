@@ -1,5 +1,9 @@
 # Decision register
 
+## Stage 4G-C2 • 2027-01-02
+
+C overall. Accept isolated six-axis diagnostics with limitations. Reject production promotion of the combined profile. Two methods reproduce an A320 registration gap, but neither establishes a real wing angle. No visual mesh edits. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. B for frozen diagnostics. C for physical calibration. D for permanent offsets based on pitch alone.

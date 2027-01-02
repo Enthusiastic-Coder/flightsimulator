@@ -568,6 +568,40 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
     pipeline.GetModel().Pop();
 }
 
+// Project actual corners with the last presented matrix. Normalised window
+// coordinates keep the hit test invariant under device pixel scaling.
+int Display::pick(const Frame& frame,double u,double v) const
+{
+    int hit=-1;
+    double depth=2;
+    for (int index=0;index<int(frame.panels.size());++index)
+    {
+        const auto& p=frame.panels[index];
+        Vector3D t[4];
+        bool visible=true;
+        for (int i=0;i<4;++i)
+        {
+            auto c=p.corners[i];
+            auto h=_clip*Vector4D(c.x,c.y,c.z,1);
+            if (!(h.w>0)) { visible=false; break; }
+            t[i]={.5+.5*h.x/h.w,.5-.5*h.y/h.w,h.z/h.w};
+        }
+        if (!visible) continue;
+        for (int j=1;j<=2;++j)
+        {
+            auto a=t[j]-t[0], b=t[j+1]-t[0];
+            double det=a.x*b.y-a.y*b.x;
+            if (std::abs(det)<1.e-14) continue;
+            double x=u-t[0].x,y=v-t[0].y;
+            double s=(x*b.y-y*b.x)/det,r=(a.x*y-a.y*x)/det;
+            double z=t[0].z+s*a.z+r*b.z;
+            if (s>=0 && r>=0 && s+r<=1 && z>=-1 && z<=1 && z<depth)
+            { depth=z; hit=index; }
+        }
+    }
+    return hit;
+}
+
 void Display::preview(Renderer& renderer,const Frame& frame,Aircraft type,const AircraftExteriorPose& pose,
                       const Options& options,int width,int height)
 {
@@ -587,7 +621,12 @@ void Display::preview(Renderer& renderer,const Frame& frame,Aircraft type,const 
     const Vector3D offset(std::sin(yaw)*std::cos(pitch),std::sin(pitch),-std::cos(yaw)*std::cos(pitch));
     const auto target=frame.cg+_pan*ref.length;
     pipeline.GetView().LookAt(target+offset*dist,target);
-    pipeline.GetProjection().SetPerspective(40.,double(width)/std::max(1,height),.1,ref.length*20);
+    const double aspect=double(width)/std::max(1,height);
+    const double half=dist*std::tan(DegreesToRadians(20.));
+    if (options.orthographic)
+        pipeline.GetProjection().SetOrthographic(-half*aspect,half*aspect,half,-half,.1,ref.length*20);
+    else pipeline.GetProjection().SetPerspective(40.,aspect,.1,ref.length*20);
+    _clip=pipeline.GetMVP();
     renderer.camID=0;
     auto& s=*_state;
     if (s.meshType!=type)
@@ -608,19 +647,37 @@ void Display::preview(Renderer& renderer,const Frame& frame,Aircraft type,const 
                 gl_Position=modelViewProjectionMatrix*vec4(vertexIn,1.); })") &&
             s.meshShader.addShaderFromSourceCode(QOpenGLShader::Fragment,R"(
             uniform sampler2D texUnit; uniform int useTex;
+            uniform float coverage;
             varying vec3 tint,normal; varying vec2 uv;
-            void main(){ vec3 c=useTex==1?texture2D(texUnit,uv).rgb:tint;
+            void main(){
+                // Screen-door transparency retains nearest-fragment depth at
+                // covered samples independent of object submission order.
+                vec2 cell=mod(floor(gl_FragCoord.xy),4.);
+                float rank=mod(5.*cell.x+3.*cell.y,16.);
+                if (coverage<1. && rank+.5>16.*coverage) discard;
+                vec3 c=useTex==1?texture2D(texUnit,uv).rgb:tint;
                 float light=.37+.63*max(0.,dot(normalize(normal),normalize(vec3(.4,.85,.45))));
                 gl_FragColor=vec4(c*light,1.); })") && s.meshShader.link();
-    if (s.meshReady)
+    if (s.meshReady && options.meshMode!=3)
     {
         renderer.useProgram(s.meshShader);
         s.meshShader.setUniformValue("texUnit",0);
         pipeline.bindMatrices(s.meshShader);
+        s.meshShader.setUniformValue("coverage",options.meshMode==1?float(options.meshOpacity):1.f);
+        GLint polygon[2]{};
+        if (options.meshMode==2)
+        {
+            gl->glGetIntegerv(GL_POLYGON_MODE,polygon);
+            glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
+        }
         s.mesh->render(renderer,pose);
+        if (options.meshMode==2) glPolygonMode(GL_FRONT_AND_BACK,polygon[0]);
         renderer.releaseProgram();
     }
+    const bool depth=gl->glIsEnabled(GL_DEPTH_TEST);
+    if (options.meshMode==4) gl->glDisable(GL_DEPTH_TEST);
     draw(renderer,frame,type,options,true);
+    if (depth) gl->glEnable(GL_DEPTH_TEST);
     pipeline.Pop();
 }
 }

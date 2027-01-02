@@ -40,6 +40,8 @@ private:
     AeroFlow::TunnelResult _result;
     AeroFlow::Options _options;
     QFormLayout* _stateFields=nullptr;
+    QComboBox *_study=nullptr;
+    QCheckBox *_balance=nullptr;
     QComboBox *_mode=nullptr,*_aircraft=nullptr,*_configuration=nullptr,*_quality=nullptr,*_colour=nullptr,*_cg=nullptr;
     QComboBox *_sweepType=nullptr,*_sweepPoints=nullptr,*_spanMetric=nullptr,*_plotMetric=nullptr,*_spanGroup=nullptr;
     QDoubleSpinBox *_wingOffset, *_tailOffset, *_path;

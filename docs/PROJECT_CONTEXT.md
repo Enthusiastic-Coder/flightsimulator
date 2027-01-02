@@ -1,5 +1,9 @@
 # Project context
 
+## Stage 4G-C2 • 2027-01-02
+
+The simulator has isolated six-axis trim and optional Airbus sensitivity profiles. Solver balance and physical validation remain separate. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G experimental review
 
 [4G measurement](physics/FORCE_MEASUREMENT.md) remains experimental. Use the current handover for the baseline. Preserve legacy feedback for production. Require [4F-K3B](next-stage/STAGE_4F_K3B_BRIEF.md) before contact-dependent landing validation.

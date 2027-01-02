@@ -289,6 +289,7 @@ if(BUILD_TESTING)
     add_executable(FlightSimulatorAirbusFlightControlTest tests/AirbusFlightControlTest.cpp
         FlightEnvelopeSpeeds.cpp A320FlightEnvelope.cpp A380FlightEnvelope.cpp)
     target_include_directories(FlightSimulatorAirbusFlightControlTest PRIVATE "${FLIGHTSIM_ROOT}")
+    add_test(NAME FlightSimulator.SixAxisTrim COMMAND "$<TARGET_FILE:FlightSimulator>" --geometry-study sixaxis)
     add_test(NAME FlightSimulator.GeometryTrim COMMAND "$<TARGET_FILE:FlightSimulator>" --geometry-study selftest)
     add_test(NAME FlightSimulator.AirbusFCU COMMAND "$<TARGET_FILE:FlightSimulator>" --autothrust-fcu-check unused)
     add_test(NAME FlightSimulator.TyreStudy COMMAND "$<TARGET_FILE:FlightSimulator>" --tyre-test)

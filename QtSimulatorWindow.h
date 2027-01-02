@@ -75,6 +75,8 @@ public:
     void setFlowOptions(const AeroFlow::Options& options);
     void setTunnelPreview(AeroFlow::Aircraft aircraft,const AeroFlow::TunnelResult& result);
     void flowView(int view) { _flowView.setView(view); update(); }
+    bool selectStudyFlight(int aircraft,int profile);
+    int consumePanelHit() { int i=_panelHit; _panelHit=-1; return i; }
     void selectFlowPanel(int index) { _flowView.selectPanel(index); update(); }
     const AeroFlow::Statistics& flowStatistics() const { return _flowView.statistics(); }
     std::optional<AeroFlow::Condition> copyFlowCondition();
@@ -291,6 +293,7 @@ private:
     void renderLiveFlow(JSONRigidBody*);
     AeroFlow::Mode _flowMode=AeroFlow::Mode::Off;
     AeroFlow::Options _flowOptions;
+    int _panelHit=-1;
     AeroFlow::Display _flowView;
     AeroFlow::TunnelResult _flowPreview;
     AeroFlow::Aircraft _flowAircraft=AeroFlow::Aircraft::A320;

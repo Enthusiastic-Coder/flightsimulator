@@ -1,5 +1,9 @@
 # Calibration history
 
+## Stage 4G-C2 • 2027-01-02
+
+Verified 4G-C Review and executable hashes, replayed mesh and historical geometry, compared component loadings, balanced free response, two 163-case matrices and retrimmed withdrawal. Use the job Commands.txt for exact executable and environment per run. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Five integration rates, 720 polar probes, 144 derivative probes, 594 validation requests. Retain the initial test errors separately. See AircraftAerodynamicGeometryStage4GC_20270102_112146_986. See [study](../physics/GEOMETRY_STUDY.md).

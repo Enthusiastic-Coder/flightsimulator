@@ -1,5 +1,9 @@
 # FlightSimulator documentation
 
+## Stage 4G-C2 • 2027-01-02
+
+Use the new guide for profile selection, section inspection, batch switches and rollback. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Open [geometry and wind tunnel](physics/GEOMETRY_STUDY.md) for F11 instructions and batch format.

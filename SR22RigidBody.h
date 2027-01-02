@@ -72,6 +72,7 @@ private:
         SR22Propeller::EngineMode mode=SR22Propeller::EngineMode::Running;
         bool legacy=false, isolated=false;
         bool auditHousingTorque=true;
+        bool precisionBalance=false;
         float throttle = 0.0f;
         float rpm = SR22Reference::idleRpm;
         double powerFraction = SR22Reference::idlePowerFraction;

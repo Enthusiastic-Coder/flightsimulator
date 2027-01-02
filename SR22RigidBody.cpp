@@ -322,7 +322,7 @@ void SR22RigidBody::Propeller::settle(GSRigidBody& body)
     else
     {
         loads=isolated ? SR22Propeller::Loads{} : SR22Propeller::settle(state,throttle*.01,axialAirflow(body),
-            AirProperties::Density(body.Height()),mode);
+            AirProperties::Density(body.Height()),mode,precisionBalance);
         publish();
     }
 }

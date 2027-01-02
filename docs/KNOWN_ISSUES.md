@@ -1,5 +1,9 @@
 # Open issues by investigation order
 
+## Stage 4G-C2 • 2027-01-02
+
+A320 open trailing contour, A380 tail registration, unvalidated load distributions, SR22 slow spiral sensitivity and Airbus withdrawal failures remain. The section tab samples neutral geometry. Picking covers physical quads only. Selecting a live profile requires explicit rollback before ordinary flight. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 See [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). A320 mesh chord sign differs from the physics. A380 registration differs by metres locally. SR22 reached nearly 60° bank and crossed the clearance guard in an open-loop cruise perturbation.

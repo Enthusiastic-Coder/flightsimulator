@@ -31,7 +31,7 @@ struct Effect
 
 inline Effect evaluate(double aoa, double flapDeg, double slatDeg,
                        double flapCoverage, double slatCoverage,
-                       double attachedSlopePerDeg, double dragAreaScale)
+                       double attachedSlopePerDeg, double dragAreaScale, bool projected=false)
 {
     using namespace A320HighLiftReference;
     const double flap = flapCoverage * std::clamp(flapDeg, 0.0, configurations.back().flapDeg);
@@ -61,7 +61,8 @@ inline Effect evaluate(double aoa, double flapDeg, double slatDeg,
     const double effectiveness = (3.14159265358979323846 - hinge + sinHinge) / 3.14159265358979323846;
     const double momentArm = sinHinge * (1.0 - std::cos(hinge)) /
         (4.0 * (3.14159265358979323846 - hinge + sinHinge));
-    const double flapLift = attached * attachedSlopePerDeg * effectiveness * flap;
+    const double flapLift = attached * attachedSlopePerDeg * effectiveness *
+        (projected ? flapCoverage * std::sin(std::clamp(flapDeg,0.,full.flapDeg)*radians)/radians : flap);
     const double slatLift = attached * (slat / slatsOnly.slatDeg) *
         (attachedSlopePerDeg * (clean.zeroLiftDeg - slatsOnly.zeroLiftDeg) +
          (slatsOnly.clMax - clean.clMax) * smooth(mappedAoA / cleanSectionPeakAoA));

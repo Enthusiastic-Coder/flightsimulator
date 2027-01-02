@@ -1,5 +1,9 @@
 # Baseline selection
 
+## Stage 4G-C2 • 2027-01-02
+
+Unmodified F0 handover matched all 163 historical telemetry files on the comparison build, including 13 guard terminations. This is compatibility evidence. Original F4 A320 withdrawal terminates at 102.67 s. SR22 1400 kg, 2400 m, 85 m/s, −0.01 rad/s, 180 Hz from six-axis equilibrium ends at −0.0587 degrees bank after 300 s. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 59/59 CTests. 163/163 historical handover traces exact including 13 terminations. Archive defines regression evidence only. See [study](../physics/GEOMETRY_STUDY.md).

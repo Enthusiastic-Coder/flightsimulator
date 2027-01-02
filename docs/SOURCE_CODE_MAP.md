@@ -1,5 +1,9 @@
 # Searchable source map
 
+## Stage 4G-C2 • 2027-01-02
+
+AeroFlowPanel and AeroFlowDisplay handle sections, coverage, projection and picking. TunnelSections.h derives from tools/section_fit.py measurements. VirtualWindTunnel.inl implements balanceFlight. GeometryStudy.inl exports residuals, derivative probes and isolated ablations. TrackerAirbusRigidBody owns profile identity. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 GeometryStudy.inl uses FlightCalibration.cpp and VirtualWindTunnel.inl. AeroFlowPanel.cpp and AeroFlowDisplay.cpp control the F11 preview. tools/measure_sections.py measures OBJ stations. See [geometry and wind tunnel](physics/GEOMETRY_STUDY.md).

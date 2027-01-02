@@ -7,6 +7,8 @@
 #include <cmath>
 
 #include <QCheckBox>
+#include <QSlider>
+#include "TunnelSections.h"
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -177,6 +179,64 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _aircraft->setObjectName("aeroFlowAircraft");
     for (const auto* name:aircraftNames) _aircraft->addItem(QString::fromLatin1(name));
     _stateFields->addRow(tr("Aircraft"),_aircraft);
+    _study=new QComboBox;
+    _study->setObjectName("tunnelStudy");
+    _stateFields->addRow(tr("Experimental profile"),_study);
+    auto* applyFlight=button(state,tr("Apply profile to matching live Airbus"));
+    connect(applyFlight,&QPushButton::clicked,this,[this]{
+        const bool applied=_sim.selectStudyFlight(_aircraft->currentIndex(),_study->currentIndex());
+        _notice->setText(applied?tr("Applied %1 to live aircraft. F5 restores Original.").arg(_study->currentText()):
+                                  tr("Select the same live Airbus outside replay."));
+    });
+    auto* visual=section(data,tr("Section inspection · click a physical panel in the 3D view"));
+    auto* layout=new QFormLayout;
+    visual->addLayout(layout);
+    auto* mesh=new QComboBox;
+    mesh->setObjectName("tunnelMesh");
+    mesh->addItems({tr("Solid"),tr("Transparent"),tr("Wireframe"),tr("Physical only"),tr("X-ray")});
+    layout->addRow(tr("Aircraft mesh"),mesh);
+    auto* opacity=value(layout,tr("Transparent coverage"),0,1,.35);
+    auto* ortho=new QCheckBox(tr("Orthographic projection"));
+    layout->addRow(ortho);
+    auto redraw=[this,mesh,opacity,ortho]{
+        _options.meshMode=mesh->currentIndex(); _options.meshOpacity=opacity->value();
+        _options.orthographic=ortho->isChecked(); pushOptions();
+    };
+    connect(mesh,&QComboBox::currentIndexChanged,this,redraw);
+    connect(opacity,&QDoubleSpinBox::valueChanged,this,redraw);
+    connect(ortho,&QCheckBox::toggled,this,redraw);
+    auto* station=new QSlider(Qt::Horizontal);
+    station->setRange(0,8); station->setValue(4); station->setObjectName("tunnelStation");
+    auto* tail=new QCheckBox(tr("Horizontal tail"));
+    layout->addRow(tail,station);
+    auto* diagram=new QLabel;
+    visual->addWidget(diagram);
+    auto sectionPlot=[this,station,tail,diagram]{
+        int m=_aircraft->currentIndex();
+        if (m<0 || m>2) { diagram->clear(); return; }
+        const auto& s=TunnelSections::samples[m][int(tail->isChecked())][station->value()];
+        QPixmap pix(440,142); pix.fill(QColor("#0b1926"));
+        QPainter painter(&pix); painter.setRenderHint(QPainter::Antialiasing);
+        double a=(s.lower[0]+s.upper[0])/2, b=(s.lower[10]+s.upper[10])/2;
+        double scale=350/(s.z1-s.z0), inc=std::atan2(a-b,s.z1-s.z0)*180/3.141592653589793;
+        auto y=[=](double v){return 70+scale*((a+b)/2-v);};
+        painter.setPen(QPen(Qt::gray,1,Qt::DashLine));
+        painter.drawLine(QLineF(40,y(a),390,y(a)));
+        painter.setPen(QPen(Qt::white,1.5));
+        for (auto values:{s.lower,s.upper})
+            for (int j=0;j<10;++j)
+                painter.drawLine(QLineF(40+35*j,y(values[j]),75+35*j,y(values[j+1])));
+        painter.setPen(QPen(Qt::cyan,2));
+        painter.drawLine(QLineF(40,y(a),390,y(b)));
+        painter.drawArc(QRectF(-35,y(a)-75,150,150),0,int(-inc*16));
+        painter.drawText(12,18,tr("Neutral LOD0   X %1 m   sampled chord %2°").arg(s.x,0,'f',2).arg(inc,0,'f',2));
+        painter.drawText(12,133,tr("LE    →    aft     |     dashed horizontal body datum"));
+        painter.end(); diagram->setPixmap(pix);
+    };
+    connect(station,&QSlider::valueChanged,this,sectionPlot);
+    connect(tail,&QCheckBox::toggled,this,sectionPlot);
+    connect(_aircraft,&QComboBox::currentIndexChanged,this,sectionPlot);
+    sectionPlot();
     _speed=value(_stateFields,tr("True airspeed (m/s)"),0,310,95);
     _speed->setObjectName("aeroFlowSpeed");
     _height=value(_stateFields,tr("Altitude (m MSL)"),100,15000,1000,0);
@@ -189,16 +249,34 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _wingOffset->setObjectName("studyWing");
     _tailOffset=value(_stateFields,tr("Tail offset (°)"),-4,4,0);
     _path=value(_stateFields,tr("Air path (°)"),-10,10,0);
+    _balance=new QCheckBox(tr("Solve six axes · free sideslip"));
+    _balance->setObjectName("tunnelBalance");
+    mode->addWidget(_balance);
     auto* solveButton=button(mode,tr("Solve trim · still air"));
     solveButton->setObjectName("aeroSolveTrim");
     connect(solveButton,&QPushButton::clicked,this,[this]{
         auto c=readCondition();
+        c.balance=_balance->isChecked();
+        if (!c.balance && (c.beta || c.rudder || c.aileron))
+        {
+            _notice->setText(tr("Set sideslip, rudder and aileron to zero, or select the six-axis solve."));
+            return;
+        }
+        if (c.balance) c.aileron=c.rudder=c.beta=0;
         const auto issue=_tunnel.solveCondition(c);
         if (!issue.isEmpty()) { _notice->setText(issue); return; }
         applyCondition(c);
         evaluate();
         _notice->setText(tr("Trim root · pitch %1° · throttle %2% · preview rounded to field precision")
                          .arg(c.alpha+c.pathDeg,0,'f',3).arg(c.throttle,0,'f',2));
+    });
+    auto* back=button(mode,tr("Restore original live Airbus"));
+    connect(back,&QPushButton::clicked,this,[this]{
+        if (_sim.selectStudyFlight(_aircraft->currentIndex(),0))
+        {
+            _study->setCurrentIndex(0);
+            _notice->setText(tr("Live Airbus restored to original aerodynamics."));
+        }
     });
     _aoa=value(_stateFields,tr("Body AoA (°)"),-45,45,4);
     _aoa->setObjectName("aeroFlowAlpha");
@@ -405,7 +483,15 @@ void AeroFlowPanel::chooseAircraft(bool reset)
     _aoa->setDecimals(harrier ? 6 : 2);
     _aoa->setRange(harrier ? -180 : -45, harrier ? 180 : 45);
     _speed->setDecimals(harrier ? 6 : 2);
-    _beta->setDecimals(harrier ? 6 : 2);
+    _beta->setDecimals(6);
+    if (reset || !_study->count())
+    {
+        _balance->setChecked(false);
+        _study->clear();
+        _study->addItem(tr("Original"));
+        if (airbus) _study->addItem(tr("Wing −2°"));
+        if (type==Aircraft::A320) _study->addItems({tr("Projected flap"),tr("Wing −2° + projected flap")});
+    }
     const auto previous=_configuration->currentIndex();
     {
         const QSignalBlocker block(_configuration);
@@ -473,6 +559,8 @@ AeroFlow::Condition AeroFlowPanel::readCondition() const
     c.speed=_speed->value(); c.height=_height->value(); c.mass=_mass->value();
     c.alpha=_aoa->value(); c.beta=_beta->value(); c.heading=_heading->value();
     c.rates={_wx->value(),_wy->value(),_wz->value()};
+    c.aeroStudy=_study->currentIndex();
+    c.balance=_balance->isChecked();
     c.wingOffset=_wingOffset->value(); c.tailOffset=_tailOffset->value(); c.pathDeg=_path->value();
     c.cgPreset=_cg->currentIndex()==1?-1:_cg->currentIndex()==2?1:0;
     c.configuration=_configuration->currentIndex(); c.gearDown=_down->isChecked();
@@ -495,6 +583,7 @@ void AeroFlowPanel::applyCondition(const AeroFlow::Condition& c)
     _customAngles->setChecked(c.overrideSurfaces); _independent->setChecked(c.independentAilerons);
     _harrierReaction->setChecked(c.harrierReaction);
     chooseAircraft(false);
+    _study->setCurrentIndex(c.aeroStudy);
     _wingOffset->setValue(c.wingOffset); _tailOffset->setValue(c.tailOffset); _path->setValue(c.pathDeg);
     _speed->setValue(c.speed); _height->setValue(c.height); _mass->setValue(c.mass);
     _aoa->setValue(c.alpha); _beta->setValue(c.beta); _heading->setValue(c.heading);
@@ -553,6 +642,11 @@ void AeroFlowPanel::pushOptions()
 void AeroFlowPanel::refresh()
 {
     const auto mode=_sim.flowMode();
+    if (mode==Mode::Tunnel)
+    {
+        int hit=_sim.consumePanelHit();
+        if (hit>=0) _panelId->setValue(hit);
+    }
     const QSignalBlocker lock(_mode);
     _mode->setCurrentIndex(int(mode));
     const auto frame=mode==Mode::Live ? _sim.displayedFlowFrame() : _result.frame;

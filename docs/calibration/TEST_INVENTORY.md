@@ -1,5 +1,9 @@
 # Test inventory
 
+## Stage 4G-C2 • 2027-01-02
+
+FlightSimulator.SixAxisTrim checks the A320, A380 and SR22, profile restoration and resultant wrench. Total 60 permanent tests. --runtime-flow-test DIR --ui-only --geometry --orbit --heathrow --daylight adds scripted live orbit, readback and picking. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 FlightSimulator.GeometryTrim tests three roots, positive wing offset and reset. Run --wind-tunnel-test for visual isolation. See [study](../physics/GEOMETRY_STUDY.md).

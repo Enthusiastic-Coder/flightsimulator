@@ -101,6 +101,9 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
     QTimer timer;
     QElapsedTimer elapsed;
     elapsed.start();
+    int orbitIndex=0;
+    bool orbitSaved=true;
+    quint64 orbitFrame=0;
     qint64 phaseStart=0;
     int aircraft=harrierStage1 || harrierBenchmark || stage7LiveBenchmark || harrierParking ? 3 : 0;
     int phase=0, variant=0, videoIndex=0, legacy=4;
@@ -463,6 +466,8 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 auto* speed=f11.findChild<QDoubleSpinBox*>("aeroFlowSpeed");
                 if (wing && solve && speed)
                 {
+                    if (auto* resetBalance=f11.findChild<QCheckBox*>("tunnelBalance"))
+                        resetBalance->setChecked(false);
                     speed->setValue(aircraft==2?65:150);
                     wing->setValue(-2);
                     solve->click();
@@ -472,9 +477,21 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                     const auto after=sim._flowPreview.frame;
                     report("F11_trim_and_rollback",before && after && before!=after &&
                            after->totalForce.Magnitude()<(aircraft==2?100:5000));
+                    auto* study=f11.findChild<QComboBox*>("tunnelStudy");
+                    auto* six=f11.findChild<QCheckBox*>("tunnelBalance");
+                    auto* mesh=f11.findChild<QComboBox*>("tunnelMesh");
+                    if (study && six && mesh)
+                    {
+                        study->setCurrentIndex(study->count()-1);
+                        mesh->setCurrentIndex(1);
+                        six->setChecked(true);
+                        solve->click();
+                        report("six_axis_ui",sim._flowPreview.frame && after!=sim._flowPreview.frame);
+                    }
                     f11.grab().save(output.filePath(QString::fromLatin1(names[aircraft])+"_Controls.png"));
                 }
                 else report("F11_trim_widgets",false);
+                options.meshMode=1;
                 options.layers=Panels|Normals|Lift|Drag|Wake|Thrust|Axes|Particles;
                 sim.flowView(0);
             }
@@ -506,9 +523,41 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
             f11.hide();
             next(1);
         }
-        else if (phase==1 && age>3500)
+        else if (phase==171)
         {
-            if (harrierStage1)
+            if (orbitIndex%18==0)
+            {
+                auto display=sim._flowOptions;
+                display.meshMode=1+orbitIndex/18;
+                display.orthographic=orbitIndex>=36;
+                sim.setFlowOptions(display);
+            }
+            sim._flowView.orbit(2.,.12);
+            orbitFrame=sim.performanceSample().id;
+            next(172);
+        }
+        else if (phase==172)
+        {
+            if (sim.performanceSample().id==orbitFrame) { sim.update(); return; }
+            const auto image=sim.grabFramebuffer();
+            orbitSaved &= image.save(output.filePath(QString::fromLatin1(names[aircraft])+
+                QString("_orbit%1.jpg").arg(orbitIndex,3,10,QChar('0'))),"JPG",90);
+            if (orbitIndex%18==0)
+            {
+                int hit=-1;
+                for (int y=20;y<80 && hit<0;++y)
+                    for (int x=10;x<90 && hit<0;++x)
+                        hit=sim._flowView.pick(*sim._flowPreview.frame,x*.01,y*.01);
+                report("projected_panel_hit",hit>=0);
+                sim.selectFlowPanel(hit);
+            }
+            if (++orbitIndex<72) next(171);
+            else { report("orbit_capture",orbitSaved); next(173); }
+        }
+        else if ((phase==1 && age>3500) || phase==173)
+        {
+            if (phase==173) { /* continue with the reference condition */ }
+            else if (harrierStage1)
             {
                 const char* probe=harrierStage4?propulsionProbes[harrierProbe]:harrierProbes[harrierProbe];
                 report(probe,sim.flowStatistics().vertices>30 && shot("_"+QString::fromLatin1(probe)));
@@ -516,6 +565,13 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                                     harrierStage3?int(std::size(harrierProbes)):harrierStage2?13:9)) { next(0); return; }
             }
             else report("tunnel_layers_rendered",sim.flowStatistics().vertices>30 && shot("_Tunnel"));
+            if (recordings.contains("--orbit") && sim._flowPreview.frame && orbitIndex<72)
+            {
+                orbitSaved=true;
+                next(171);
+                return;
+            }
+            orbitIndex=0;
             if (screenshotsOnly)
             {
                 Condition baseline;

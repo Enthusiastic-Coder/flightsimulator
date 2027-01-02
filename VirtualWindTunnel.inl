@@ -88,9 +88,92 @@ Tunnel::~Tunnel() = default;
 
 static void installAngles(TestAirframe& frame, const Condition& c)
 {
+    if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(&frame.body()))
+        jet->selectAeroStudy(static_cast<TrackerAirbusRigidBody::AeroStudy>(std::clamp(c.aeroStudy,0,3)));
+    // Only isolated six-axis samples refine the static governor bisection.
+    FlightCalibrationAccess::precisionStudy(frame.body(),c.balance);
     const auto surfaces=frame.geometry();
+    const bool shifted=(c.aeroStudy==1 || c.aeroStudy==3) && c.aircraft!=Aircraft::SR22;
     for (int i=0;i<4;++i)
-        const_cast<AeroForceGenerator*>(surfaces[i])->incidenceStudyDeg=i<2?c.wingOffset:c.tailOffset;
+        const_cast<AeroForceGenerator*>(surfaces[i])->incidenceStudyDeg=
+            i<2 ? c.wingOffset-(shifted?2.:0.) : c.tailOffset;
+}
+
+// Wings level, heading free. Beta is the velocity azimuth in the path frame.
+// Use the actual actuator and spool setup for every Jacobian column.
+struct BalancedFlight
+{
+    using State=std::array<double,6>;
+    State x{},residual{};
+    double peak=1.e30, pivotRatio=0;
+    int passes=0;
+    bool valid=false;
+};
+
+static BalancedFlight balanceFlight(Evaluation& eval,const A320TrimCondition& c,
+    const A320TrimPoint& seed,double span,double chord,bool cirrus)
+{
+    using State=BalancedFlight::State;
+    BalancedFlight out;
+    out.x={seed.aoaDeg,seed.trimDeg,seed.throttlePercent,0,0,0};
+    const State low{-8,cirrus?-double(SR22RigidBody::trimDown):-10.,0,-12,-12, -19};
+    const State high{23,cirrus?double(SR22RigidBody::trimUp):10.,100,12,12,19};
+    const State step{.015,.015,.08,.015,.02,.02};
+    auto sample=[&](State x,State& r){
+        for (int i=0;i<6;++i)
+            if (!(low[i]<x[i] && x[i]<high[i])) return 1.e30;
+        Controls u{x[1],0,x[4],x[5]};
+        auto s=eval.sample(c,pointFor(c,{x[0],x[1],x[2]},u),u,{x[3],{}});
+        if (!s) return 1.e30;
+        auto& w=s->loads.total;
+        r={w.force.x,w.force.y,w.force.z,w.moment.x/chord,w.moment.y/span,w.moment.z/span};
+        double peak=0;
+        for (double& v:r) { v/=gravity*c.massKg; peak=std::max(peak,std::abs(v)); }
+        return peak;
+    };
+    for (;out.passes<14;++out.passes)
+    {
+        out.peak=sample(out.x,out.residual);
+        if (out.peak<2.e-6) { out.valid=true; break; }
+        if (out.peak>=1.e30) break;
+        double a[6][7]{};
+        for (int j=0;j<6;++j)
+        {
+            State plus=out.x,minus=out.x,p{},m{};
+            plus[j]+=step[j]; minus[j]-=step[j];
+            if (sample(plus,p)>=1.e30 || sample(minus,m)>=1.e30) return out;
+            for (int i=0;i<6;++i) a[i][j]=(p[i]-m[i])/(2*step[j]);
+            a[j][6]=-out.residual[j];
+        }
+        double largest=0,smallest=1.e30;
+        for (int i=0;i<6;++i)
+        {
+            int pick=i;
+            for (int j=i+1;j<6;++j) if (std::abs(a[j][i])>std::abs(a[pick][i])) pick=j;
+            if (pick!=i) std::swap(a[pick],a[i]);
+            double pivot=a[i][i];
+            if (std::abs(pivot)<1.e-11) return out;
+            largest=std::max(largest,std::abs(pivot));
+            smallest=std::min(smallest,std::abs(pivot));
+            for (int k=i;k<=6;++k) a[i][k]/=pivot;
+            for (int j=0;j<6;++j) if (j!=i)
+            {
+                double factor=a[j][i];
+                for (int k=i;k<=6;++k) a[j][k]-=factor*a[i][k];
+            }
+        }
+        out.pivotRatio=largest/smallest;
+        bool improved=false;
+        for (double scale=1;scale>=1./64;scale*=.5)
+        {
+            State trial=out.x,r{};
+            for (int i=0;i<6;++i) trial[i]+=scale*a[i][6];
+            if (sample(trial,r)<out.peak) { out.x=trial; improved=true; break; }
+        }
+        if (!improved) break;
+    }
+    out.valid=out.valid && !eval.limiterEvents;
+    return out;
 }
 
 QString Tunnel::solveCondition(Condition& c)
@@ -115,6 +198,15 @@ QString Tunnel::solveCondition(Condition& c)
     if (!result.point || !result.converged || result.saturated)
         return QStringLiteral("No interior equilibrium found.");
     auto& p=*result.point;
+    if (c.balance)
+    {
+        auto ref=references(c.aircraft);
+        auto b=balanceFlight(eval,t,p,ref.span,ref.chord,c.aircraft==Aircraft::SR22);
+        if (!b.valid) return QStringLiteral("No interior six-axis solution.");
+        c.alpha=b.x[0]; c.trim=b.x[1]; c.throttle=b.x[2];
+        c.beta=b.x[3]; c.aileron=b.x[4]; c.rudder=b.x[5]; c.elevator=0;
+        return {};
+    }
     c.alpha=p.aoaDeg; c.trim=p.trimDeg; c.elevator=p.elevatorDeg; c.throttle=p.throttlePercent;
     return {};
 }

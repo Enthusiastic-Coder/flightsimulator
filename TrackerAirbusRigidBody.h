@@ -16,6 +16,12 @@ class IWeather;
 class TrackerAirbusRigidBody : public JSONRigidBody
 {
 public:
+    enum class AeroStudy { Original, WingMinusTwo, FlapProjection, Combined };
+    AeroStudy aeroStudy() const { return _aeroStudy; }
+    virtual void selectAeroStudy(AeroStudy study) { _aeroStudy=study; }
+private:
+    AeroStudy _aeroStudy=AeroStudy::Original;
+public:
     TrackerAircraftExterior& exterior() { return _exterior; }
     virtual AircraftExteriorPose exteriorPose() = 0;
     virtual bool toggleLandingGear() = 0;

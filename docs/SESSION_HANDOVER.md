@@ -1,5 +1,9 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4G-C2 • 2027-01-02
+
+Keep K2/M2, R0/T0/F0 and manual defaults. No geometry or coefficient promotion. SR22 six-axis cruise bounded for 300 s. A320 revised F0 hit the guard at 131.73 s. A380 retrimmed G8 still climbed 6.87 m/s at 600 s. Start 4H independently after review. Final build fcfb184f19bf90bd98e216a4bf2d197e02f27f7eec7abb71441e65cbc07d15ce passed 60/60. Evidence in D:\FlightSimulator\calibration-results\AircraftAerodynamicCalibrationStage4GC2_20270102_121613_007 and sibling archives. See [equilibrium and laboratory guide](physics/GEOMETRY_C2.md).
+
 ## Stage 4G-C • 2027-01-02
 
 Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. Final RelWithDebInfo b909335c7e5e6f32d80485185aa11f25ce284be0f67bd7f45da79c2ebb812232 passed 59/59. Read D:\FlightSimulator\calibration-results\AircraftAerodynamicGeometryStage4GC_20270102_112146_986 / EngineeringReport.md and sibling Review and Full archives. A320 F4 clearance at 102.67 s became 91.05 s with −2° wing. A380 nose first reproduced. SR22 bank departure unresolved. Preserve Stage 4H then K3B. No guidance calibration on unvalidated landing geometry.

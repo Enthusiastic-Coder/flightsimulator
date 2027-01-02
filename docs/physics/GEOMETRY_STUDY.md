@@ -1,5 +1,9 @@
 # Aircraft geometry and 3D wind tunnel • 4G-C
 
+## Stage 4G-C2 • 2027-01-02
+
+The 4G-C operating notes below describe the previous version. Use the linked guide for the additional six-axis modes, opt-in flight profiles and selection behaviour. See [equilibrium and laboratory guide](../physics/GEOMETRY_C2.md).
+
 ## Using the laboratory
 
 Open F11 → Wind Tunnel. Select Tunnel and A320, A380 or SR22. Use Reset for a fresh condition. The aircraft in this view is isolated from ordinary flight. Set mass in kg, altitude in metres, true speed in m/s, configuration, gear and air path in degrees. Keep lateral inputs, rates, wind, spoilers and custom devices neutral for trim. Evaluate condition samples a frozen state. Solve trim finds alpha, throttle and stabiliser (SR22 manual trim). The preview uses rounded fields. Check residuals before interpreting a root. The side camera stays body aligned even for a descent. Use pitch = air path + body alpha for still-air wings-level comparison.
