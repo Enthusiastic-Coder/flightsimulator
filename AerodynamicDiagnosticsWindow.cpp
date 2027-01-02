@@ -3688,6 +3688,20 @@ void AerodynamicDiagnosticsWindow::buildFlightControl()
         if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody()))
             jet->selectFeedback(static_cast<ForceMeasurement::Feedback>(i));
     });
+    _recoveryStudy=new QComboBox;
+    _recoveryStudy->setObjectName("recoveryStudy");
+    _recoveryStudy->addItems({"Original controller","G2 conditional integral","G3 trim gate",
+                              "G4 combined","G5 combined + reserve","G6 reserve only",
+                              "G7 trim transfer","G8 transfer + reserve"});
+    _recoveryStudy->setToolTip(tr("Experimental 4G-B requires Normal, F4 and 4D handover. Select Original to revert."));
+    root->addWidget(_recoveryStudy);
+    connect(_recoveryStudy,qOverload<int>(&QComboBox::activated),this,[this](int index) {
+        if (auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(_focusedBody())) {
+            auto config=jet->flightControlSettings();
+            config.study=static_cast<AirbusFBW::RecoveryStudy>(index>=6 ? index+4 : index);
+            jet->setFlightControlSettings(config);
+        }
+    });
     _forceMeasurement=new QLabel;
     _forceMeasurement->setObjectName("forceMeasurement");
     _forceMeasurement->setWordWrap(true);
@@ -3786,6 +3800,10 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     auto* body=_focusedBody();
     auto* jet=dynamic_cast<TrackerAirbusRigidBody*>(body);
     _feedbackMode->setEnabled(jet && jet->getState()!=JSONRigidBody::STATE::PLAYBACK);
+    _recoveryStudy->setEnabled(jet && _feedbackMode->isEnabled() && jet->flightControlSettings().law==AirbusFBW::Law::Normal &&
+        jet->flightControlSettings().handover && jet->feedbackMode()==ForceMeasurement::Feedback::LeafMean);
+    const int study=jet ? int(jet->flightControlSettings().study) : 0;
+    _recoveryStudy->setCurrentIndex(study>=10 ? study-4 : study);
     _feedbackMode->setCurrentIndex(jet ? int(jet->feedbackMode()) : 0);
     auto* aircraft=dynamic_cast<TrackerAirbusRigidBody*>(body);
     if (!body || body->getState()==JSONRigidBody::STATE::PLAYBACK || !body->forceSample().valid)
@@ -4066,6 +4084,9 @@ void AerodynamicDiagnosticsWindow::refreshFlightControl()
     const auto& engine=aircraft->thrustSample();
     if (settings.handover)
     {
+        rows<<tr("4G-B %1 | integral correction %2 deg/update")
+              .arg(_recoveryStudy->isEnabled() ? _recoveryStudy->currentText() : tr("inactive"))
+              .arg(aircraft->flightControlDiagnostic().integralCorrection,0,'f',5);
         const auto& at=aircraft->autothrust();
         const auto reason=s.wow ? tr("Loaded") : d.contactLock ? tr("Rebound inhibited") :
             d.flare.holdTrim ? tr("Flare hold") : s.recoveryClearance<=45 ? tr("Low or unknown clearance") :

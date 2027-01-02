@@ -1,5 +1,10 @@
 # Baseline selection
 
+## Stage 4G-B • 2027-01-02
+
+No controller migration. Stage 4G F0/F4/F5 baseline reproduced exactly across 270 numerical flight CSVs. Final F4 25° turns reached 13.890625 and 14.5224609375 m peak excursions. See [4G-B](../systems/LONGITUDINAL_RECOVERY.md).
+
+
 ## Stage 4G experimental review
 
 Retain production F0. F4 analytical results and deterministic repeats are diagnostic references. The improved turns do not establish sustained recovery. Use the [force measurement reference](../physics/FORCE_MEASUREMENT.md).

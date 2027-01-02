@@ -1,5 +1,10 @@
 # Calibration history
 
+## Stage 4G-B • 2027-01-02
+
+[4G-B](../systems/LONGITUDINAL_RECOVERY.md) compared full deterministic prefixes, controller ablations, matched moment scans and 600 s extensions. Historical F4 at 102.667 s and experimental G8 at 150.167 s both terminated on the A320. Retain failures as baselines.
+
+
 ## Stage 4G experimental review
 
 [4G](../physics/FORCE_MEASUREMENT.md) · AirbusPhysicalFeedbackStage4G_20270102_085243_256. Baseline 56/56 and revised 57/57. Same-binary F0 and F4 repeats each matched 87 numerical files. Keep rejected withdrawals and the earlier gear-drag misclassification for diagnosis.

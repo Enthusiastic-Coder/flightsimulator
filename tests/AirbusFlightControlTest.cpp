@@ -6,12 +6,34 @@
 #include "MouseJoystickInput.h"
 
 #include <cstdio>
+#include <string_view>
 #include <chrono>
 #include <limits>
 
-int main(int argc,char**)
+int main(int argc,char** argv)
 {
     using namespace AirbusFBW;
+    if (argc==2 && std::string_view(argv[1])=="--recovery")
+    {
+        using R=RecoveryStudy;
+        if (transferBias(2,.5)!=.5 || transferBias(-2,-.5)!=-.5 ||
+            transferBias(1,1)!=0 || transferBias(1,-1)!=1) return 3;
+        for (auto mode:{R::Conditional,R::Combined,R::Reserve})
+        {
+            for (int hz:{30,60,120,240})
+            {
+                double bias=-1.;
+                for (int i=0;i<hz;++i)
+                    bias=recoveryIntegral(mode,bias,bias+2./hz,.05);
+                if (bias!=0 || recoveryIntegral(mode,1,.9,.05)!=.9 ||
+                    recoveryIntegral(mode,1,1.1,0)!=1.1) return 1;
+            }
+        }
+        if (coordinateTrim(R::Original,.1,1) || !coordinateTrim(R::TrimGate,.1,0) ||
+            coordinateTrim(R::Combined,0,0) || !coordinateTrim(R::Reserve,0,-1) ||
+            recoveryIntegral(R::Original,1,2,.1)!=2) return 2;
+        return 0;
+    }
     if (argc==2)
     {
         std::puts("aircraft,samples,median_us,p95_us,p99_us,checksum");

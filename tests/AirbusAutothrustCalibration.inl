@@ -168,8 +168,9 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
     const bool contact=suite=="contact" || suite=="impact";
     const bool phasesD=suite=="phases-d";
     const bool matched=suite=="match-a" || suite=="match-c" || suite=="match-d";
-    const bool stageD=suite=="handover" || suite=="sustained-d" || suite=="match-d";
-    const bool extended4=matched || suite=="sustained-d" || suite=="sustained-a" || suite=="sustained-b" || suite=="sustained-c";
+    const bool replayStudy=suite=="withdrawal";
+    const bool stageD=replayStudy || suite=="handover" || suite=="sustained-d" || suite=="match-d";
+    const bool extended4=replayStudy || matched || suite=="sustained-d" || suite=="sustained-a" || suite=="sustained-b" || suite=="sustained-c";
     const bool stageC=stageD || suite=="match-c" || suite=="recovery" || suite=="sustained-c";
     const bool study4=stageC || extended4 || suite=="protection-on" || suite=="protection-off";
     const bool candidate=suite=="candidate", comparison=suite=="sensitivity", robust=study4 || suite=="robust";
@@ -322,9 +323,11 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
         if (combined)
             moments=std::make_unique<ValidationTable>(out,"StaticPitch","reference,lever_pct,elevator_deg,engine1_Mx,engine2_Mx,engine3_Mx,engine4_Mx,wing_Mx,tail_Mx,total_Mx");
         ValidationTable costs(out,"StepPerformance","test,t_s,physics_us");
-        for (auto type:{Aircraft::A320,Aircraft::A380})
+        const bool reverse=replayStudy && qEnvironmentVariableIsSet("FS_4GB_REVERSE");
+        for (auto type:{reverse ? Aircraft::A380 : Aircraft::A320,reverse ? Aircraft::A320 : Aircraft::A380})
         {
             const bool wide=type==Aircraft::A380;
+            if (replayStudy && qEnvironmentVariableIntValue("FS_4GB_ONE")==(wide ? 320 : 380)) continue;
             auto refs=lateralReferences(type);
             auto up=refs[2];
             up.id=wide?"A380_GearUp":"A320_GearUp";
@@ -434,7 +437,8 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                         if (stageD) t.protectionStudy=3;
                         if (id=="TailDropBias") t.initialTrimOffset=1.;
                         if (id=="TailDropPower") t.powerOffset=5.;
-                        t.record=(t.name=="TailDrop" || t.name=="TailDrop300") && i==2;
+                        t.record=(t.name=="TailDropStudy" && qEnvironmentVariableIsSet("FS_4GB_RECORD")) ||
+                            (t.name=="TailDrop" || t.name=="TailDrop300") && i==2;
                         if (id=="Alpha") t.initialAlpha=12.;
                         if (id=="AlphaHigh") t.initialAlpha=16.;
                         if (id=="TailDropHigh") t.startHeight=1500.;
@@ -452,7 +456,7 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                     if (id.startsWith("Gust")) t.gust={0,14,0};
                     if (id=="Accel") t.throttleStep=12;
                     if (id=="Decel") t.throttleStep=-12;
-                    if (perf) t.stepTimes=&costs;
+                    if (perf || replayStudy) t.stepTimes=&costs;
                     const bool autoPower=!id.startsWith("Fixed") && !id.startsWith("Manual_") &&
                         !id.startsWith("Stage") && !id.startsWith("Response");
                     if (id.startsWith("Response")) t.throttleStep=id.endsWith("Up")?15:-15;
@@ -537,6 +541,15 @@ int FlightCalibration::runAutothrust(const QString& directory,QString suite)
                                 fly("TailDropStickForward");
                                 fly("TailDropBias");
                                 fly("TailDropPower");
+                                continue;
+                            }
+                            if (replayStudy)
+                            {
+                                const int hz=qEnvironmentVariableIntValue("FS_4GB_HZ");
+                                const int duration=qEnvironmentVariableIntValue("FS_4GB_SECONDS");
+                                const auto fixture=qEnvironmentVariable("FS_4GB_FIXTURE","TailDropStudy");
+                                fly(fixture,0,0,0,hz==30 || hz==120 ? hz : 60,
+                                    duration>0 && duration<=600 ? duration : 300);
                                 continue;
                             }
                             fly("TailDrop300",0,0,0,60,300);

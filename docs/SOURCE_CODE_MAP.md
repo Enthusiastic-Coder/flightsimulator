@@ -1,5 +1,10 @@
 # Searchable source map
 
+## Stage 4G-B • 2027-01-02
+
+[Longitudinal recovery](systems/LONGITUDINAL_RECOVERY.md) maps the AirbusFlightControl.h study, TrackerAirbusRigidBody.cpp trim arbitration, AirbusAutothrust.h floor, F11 selector and AirbusFlightControlCalibration.inl branches.
+
+
 ## Stage 4G experimental review
 
 ForceMeasurement.h accumulates leaf readings. JSONRigidBody.cpp observes source contributions. TrackerAirbusRigidBody selects feedback before the existing Normal Law update. AerodynamicDiagnosticsWindow.cpp owns the F11 selector. tests/ForceMeasurementTest.inl, tests/FeedbackShadow.h, tests/ForceMeasurementTrace.inl and tests/AirbusAutothrustCalibration.inl supply analytical, identical-state and flight comparisons.

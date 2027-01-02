@@ -1,5 +1,10 @@
 # Development order
 
+## Stage 4G-B • 2027-01-02
+
+[4G-B investigation](systems/LONGITUDINAL_RECOVERY.md) completed with production promotion withheld. Next review [4G-C](next-stage/STAGE_4G_C_BRIEF.md) for the original A320, A380 and SR22 geometry. Keep 4H presentation stalls and Audi judder, then 4F-K3B contact transitions before Stage 5. Keep SDK-M2 diagnostic only. All established programmes below remain scheduled.
+
+
 ## Stage 4G experimental review
 
 4G feedback reviewed experimentally → [4G-B sustained recovery](next-stage/STAGE_4G_B_BRIEF.md) → [4G-C geometry and pitch](next-stage/STAGE_4G_C_BRIEF.md) → 4H rendering and presentation → [4F-K3B mechanical contact transitions, rank-aware constraints and MAX_FORCE retirement](next-stage/STAGE_4F_K3B_BRIEF.md) → 5 ILS → 5B thrust reversers → 5C anti-skid and autobraking → 6 autoland. Schedule K3B provisionally after 4H. Require it for contact-dependent landing and automatic landing validation. SDK-M1 complete. [SDK-M2](next-stage/SDK_M2_BRIEF.md) remains a separate diagnostic proposal without a confirmed application failure.

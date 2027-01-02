@@ -1,5 +1,10 @@
 # Decision register
 
+## Stage 4G-B • 2027-01-02
+
+Withhold F4 controller promotion. Preserving every existing protection and a positive final VLS margin did not prevent large vertical excursions. Retain [G2–G8](systems/LONGITUDINAL_RECOVERY.md) for opt-in comparison. Require an extended holdout alongside the historical 30 s terminal band.
+
+
 ## Stage 4G experimental review
 
 Retain F0 and unchanged gains. Compare F4 as a CG sensor reference. The A320 clearance guard and A380 negative terminal speed margin veto controller promotion. Do not use withheld contact signals to infer reduced impact. Defer physical clipping retirement to [4F-K3B](next-stage/STAGE_4F_K3B_BRIEF.md).

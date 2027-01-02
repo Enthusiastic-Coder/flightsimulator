@@ -330,6 +330,7 @@ void TrackerAirbusRigidBody::setFlightControlSettings(const AirbusFBW::Settings&
         _trimClearanceSampleIn=0;
     }
     _fbwSettings=settings;
+    if (!settings.handover) _fbwSettings.study=AirbusFBW::RecoveryStudy::Original;
     if (settings.handover) _fbwSettings.sustained=false;
     if (settings.handover || settings.sustained) _fbwSettings.recovery=false;
 }
@@ -596,6 +597,10 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
             const auto& last=_fbw.diagnostics();
             a.recovery=!guidance && last.energyEligible && s.loadMeasured && a.valid && _fbwSettings.alpha;
             a.unload=last.unload;
+            a.reserveStudy=feedbackMode()==ForceMeasurement::Feedback::LeafMean &&
+                (_fbwSettings.study==AirbusFBW::RecoveryStudy::Reserve ||
+                 _fbwSettings.study==AirbusFBW::RecoveryStudy::TransferReserve ||
+                 _fbwSettings.study==AirbusFBW::RecoveryStudy::ReserveOnly);
         }
         for (int i=0;i<engineCountAT();++i)
         {
@@ -641,7 +646,11 @@ void TrackerAirbusRigidBody::onBeforeUpdate(double dt)
         }
         probe.valid=true;
     }
-    const auto command=_fbw.update(dt,pilot,s,params,_fbwSettings,_calibrationFlareParameters,guidance);
+    auto activeSettings=_fbwSettings;
+    if (_manualTrimOverride) activeSettings.automaticTrim=false;
+    if (feedbackMode()!=ForceMeasurement::Feedback::LeafMean)
+        activeSettings.study=AirbusFBW::RecoveryStudy::Original;
+    const auto command=_fbw.update(dt,pilot,s,params,activeSettings,_calibrationFlareParameters,guidance);
     setControlledElevator(surfaces,static_cast<float>(command.pitch));
     setControlledAilerons(surfaces,static_cast<float>(command.roll));
     hydraulics().setDeflection(surfaces.rudder,static_cast<float>(command.yaw),0);
@@ -720,6 +729,9 @@ void TrackerAirbusRigidBody::updateAutomaticTrim(double dt,const FlightControlSu
     else if (fast.pitchPriority==AirbusFBW::Load || fast.pitchPriority==AirbusFBW::Pitch ||
              s.nz<.35 || s.nz>1.8)
         input.inhibit=Status::Protection;
+    else if (fast.energyEligible && _fbwSettings.handover && feedbackMode()==ForceMeasurement::Feedback::LeafMean &&
+             AirbusFBW::coordinateTrim(_fbwSettings.study,fast.unload,s.pitchRate))
+        input.inhibit=Status::Manoeuvre;
     else if (std::abs(s.pitchRate)>3 || std::abs(s.rollRate)>8 || std::abs(s.bank)>35)
         input.inhibit=Status::Manoeuvre;
 

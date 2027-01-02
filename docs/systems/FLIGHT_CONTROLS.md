@@ -1,5 +1,10 @@
 # Shared Airbus controls
 
+## Stage 4G-B • 2027-01-02
+
+See [longitudinal control, trim and recovery candidates](LONGITUDINAL_RECOVERY.md). F0 remains the production feedback path.
+
+
 Use AirbusFlightControl.h in namespace AirbusFBW as the canonical executable specification. Settings defaults are **Direct**, alpha/load/pitch/bank/yaw/coordination options true, automaticTrim, flare, independentAilerons, recovery, sustained and handover false. Saved preferences can differ. Inspect actual loaded settings and diagnostic phase. A true protection setting alone does not establish control authority in Direct.
 
 Processed stick and pedals enter aircraft input handling. In Direct inspect the requested deflection and hydraulic response. In Normal the stick requests load and roll response. AP supplies deltaNz and bankTarget through arbitration. The law filters measured load, applies protected reference and bounded pitch P/I with rate damping, limits control authority and avoids integrating further into saturation. Roll-rate feedback and bank hold operate with bank limits. Yaw damping and turn coordination retain rudder allocation. Check activation blend, required sensors, ground contact, flare, trim eligibility, pressure and replay before interpreting a demand. Overspeed is advisory.

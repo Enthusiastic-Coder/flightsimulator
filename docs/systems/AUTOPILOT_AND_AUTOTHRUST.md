@@ -1,5 +1,10 @@
 # Shared guidance and energy control
 
+## Stage 4G-B • 2027-01-02
+
+See [longitudinal control, trim and recovery candidates](LONGITUDINAL_RECOVERY.md). F0 remains the production feedback path.
+
+
 Stage 4 is the accepted ordinary configuration. Each Airbus owns its state. Factory Direct, AP off, A/THR off. Explicitly select Normal for guidance. Flight director advice, AP path control and thrust ownership are separate. FCU and F11 use the same commands. A staged target or armed altitude is not active guidance. Verify actual modes after every action.
 
 1. AirbusAutopilot.h captures attitude and existing demand and blends through Normal Law. Off, Requested, Engaging, Engaged and Inhibited describe channel status. Manual takeover or invalid data releases references. Preserve trim, throttle and actuator state. Re-engagement must be deliberate.

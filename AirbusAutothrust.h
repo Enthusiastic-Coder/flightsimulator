@@ -17,7 +17,7 @@ struct Sample
     std::optional<double> pathSpeed;
     double pathBound=24; // selected V/S magnitude or altitude-loop bound, m/s
     const char* invalidReason=nullptr;
-    bool recovery=false;
+    bool recovery=false, reserveStudy=false;
     double unload=0;
     const char* inhibition() const
     {
@@ -129,7 +129,16 @@ public:
         }
         d.pressureBound=d.target>bounded;
         d.envelopeTarget=d.target;
-        if (s.recovery && !useMach && wide)
+        if (s.recovery && !useMach && s.reserveStudy)
+        {
+            // A test floor on bounded CAS only. Preserve the selected reference.
+            d.marginHold=false;
+            d.floorSeconds=d.stableTime=0;
+            const double reserve=std::clamp(s.vls+6.-d.envelopeTarget,0.,6.);
+            d.extraMargin+=std::clamp(reserve-d.extraMargin,-.15*dt,.6*dt);
+            d.target=std::clamp(d.envelopeTarget+d.extraMargin,d.envelopeTarget,s.vmax);
+        }
+        else if (s.recovery && !useMach && wide)
         {
             if (s.cas<s.vls-1. && s.unload>.001 && !d.extraMargin) d.marginHold=true;
             d.floorSeconds=d.marginHold ? d.floorSeconds+dt : 0.;

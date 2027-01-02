@@ -1,5 +1,10 @@
 # REJECTED CANDIDATES
 
+## Stage 4G-B • 2027-01-02
+
+[4G-B](../systems/LONGITUDINAL_RECOVERY.md) rejects positive integral blocking during energy unloading, trim gating alone, a permanent eligible CAS reserve and 3:1 transfer for general adoption. Prolonged A380 climb invalidates a favourable 300 s endpoint.
+
+
 ## Stage 4G experimental review
 
 Reject treating aerodynamic gear drag as wheel contact. F4 and F5 fail the A320 sustained clearance screen at 102.67 s and 102.97 s. F3 fails at 102.67 s. Reject promoting these signals with present control calibration.

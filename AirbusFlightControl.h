@@ -11,6 +11,31 @@ enum class Phase { Direct, Ground, Transition, Flight, Unavailable, Replay };
 enum Limiter : unsigned { Alpha=1, Load=2, Pitch=4, Bank=8, OverspeedAdvisory=16,
     Position=32, Rate=64, LowAuthority=128 };
 
+// Nonpersistent, per-aircraft experiments. Diagnostic ablations are calibration-only.
+enum class RecoveryStudy { Original, Conditional, TrimGate, Combined, Reserve, ReserveOnly,
+                           FreezeIntegral, NoIntegral, HalfGain, FreezeTrim, Transfer, TransferReserve };
+inline double transferBias(double prior,double stabiliserDelta)
+{
+    // Only transfer the like-signed stored component. Do not reverse it.
+    return prior-std::clamp(3.*stabiliserDelta,std::min(0.,prior),std::max(0.,prior));
+}
+inline bool coordinateTrim(RecoveryStudy mode,double unload,double pitchRate)
+{
+    return mode==RecoveryStudy::FreezeTrim ||
+        ((mode==RecoveryStudy::TrimGate || mode==RecoveryStudy::Combined || mode==RecoveryStudy::Reserve) &&
+         (unload>.001 || std::abs(pitchRate)>.5));
+}
+inline double recoveryIntegral(RecoveryStudy mode,double prior,double proposed,double unload)
+{
+    if (mode==RecoveryStudy::NoIntegral) return 0;
+    if (mode==RecoveryStudy::FreezeIntegral) return prior;
+    // Do not charge a positive unloading bias from a transient energy ceiling.
+    // Preserve unwinding of a negative bias and the existing stop back-out.
+    if ((mode==RecoveryStudy::Conditional || mode==RecoveryStudy::Combined || mode==RecoveryStudy::Reserve)
+        && unload>.001 && proposed>prior)
+        return std::min(proposed,std::max(0.,prior));
+    return proposed;
+}
 struct Settings
 {
     Law law=Law::Direct;
@@ -21,6 +46,7 @@ struct Settings
     bool recovery=false;
     bool sustained=false;
     bool handover=false;
+    RecoveryStudy study=RecoveryStudy::Original;
 };
 
 struct Axes { double pitch=0, roll=0, yaw=0; };
@@ -80,7 +106,7 @@ struct Diagnostic
     bool antiWindup=false, inputLimited=false, wow=false, alphaAvailable=false, loadMeasured=false;
     AirbusFlare::Diagnostic flare;
     double normalElevatorDemand=0;
-    double alphaRate=0, recovery=0, unload=0;
+    double alphaRate=0, recovery=0, unload=0, integralCorrection=0;
     bool energyEligible=false, contactLock=false;
     double clearTime=0, authority=0;
 };
@@ -146,6 +172,7 @@ public:
             _reference=std::clamp(_d.nzFiltered,-1.,2.5);
             _lastLoadMeasured=s.loadMeasured && s.valid;
         }
+        _d.integralCorrection=0;
         _d.normalElevatorDemand=_d.recovery=_d.unload=0;
         _d.energyEligible=false;
         _d.alphaRate=alphaAvailable && _hadAlpha ? (s.alpha-_previousAlpha)/dt : 0.;
@@ -195,6 +222,9 @@ public:
             if (_d.clearTime>=2.) _d.contactLock=false;
         }
         _d.authority=clear && !_d.contactLock ? std::min(1.,_d.authority+dt) : 0.;
+        const double trimMotion=_transferReady ? s.stabiliser-_lastTrim : 0.;
+        _lastTrim=s.stabiliser;
+        _transferReady=false;
         if (_d.blend==0 || !available)
         {
             _risk=0;
@@ -386,8 +416,18 @@ public:
             return std::clamp(previous+gain*error*dt,-limit,limit);
         };
         if (flareBlend<.5)
-            _trimmedLoop.pitch=integrate(-nError,p.pitchI*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch+_d.recovery,
+        {
+            const auto mode=settings.handover && _d.energyEligible ? settings.study : RecoveryStudy::Original;
+            const double gain=mode==RecoveryStudy::HalfGain ? .5*p.pitchI : p.pitchI;
+            const double proposed=integrate(-nError,gain*_d.pitchScale,_d.proportional.pitch+_d.damping.pitch+_d.recovery,
                                       _trimmedLoop.pitch,s.actual.pitch,8,p.elevatorTravel,Diagnostic::Elevator,_d.loadMeasured);
+            _trimmedLoop.pitch=recoveryIntegral(mode,_trimmedLoop.pitch,proposed,_d.unload);
+            _transferReady=settings.automaticTrim && (mode==RecoveryStudy::Transfer ||
+                mode==RecoveryStudy::TransferReserve) && std::isfinite(s.stabiliser);
+            if (_transferReady && std::isfinite(trimMotion))
+                _trimmedLoop.pitch=transferBias(_trimmedLoop.pitch,trimMotion);
+            _d.integralCorrection=_trimmedLoop.pitch-proposed;
+        }
         _trimmedLoop.roll=integrate(rError,p.rollI*_d.rollScale,_d.proportional.roll+_d.damping.roll,
                                  _trimmedLoop.roll,s.actual.roll,5,rollTravel,Diagnostic::Aileron,true);
         _d.integral=_trimmedLoop;
@@ -471,6 +511,8 @@ private:
     AirbusFlare::Computer _flare;
     Axes _trimmedLoop;
     double _risk=0;
+    double _lastTrim=0;
+    bool _transferReady=false;
     bool _hadAlpha=false;
     double _previousAlpha=0;
     double _contactTime=0,_reference=1;

@@ -64,6 +64,13 @@ if (recordings.contains("--live-recovery"))
         settings.handover=recordings.contains("--handover");
         settings.sustained=!settings.handover;
         jet->setFlightControlSettings(settings);
+        if (recordings.contains("--study-reserve"))
+        {
+            jet->selectFeedback(ForceMeasurement::Feedback::LeafMean);
+            auto* study=f11.findChild<QComboBox*>("recoveryStudy");
+            if (study) study->activated(7);
+            report("G8 reserve",jet->flightControlSettings().study==AirbusFBW::RecoveryStudy::TransferReserve);
+        }
         // One isolated initial condition before the first integrated step.
         auto v=QVRotate(~body->getQGps(),body->velocity())*(settings.handover && recordings.contains("--ap-a380") ? .84 : .87);
         v.y=4.;

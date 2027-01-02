@@ -178,6 +178,7 @@ private:
     QPushButton* _apEngage=nullptr;
     QPushButton* _apDisconnect=nullptr;
     QComboBox* _feedbackMode=nullptr;
+    QComboBox* _recoveryStudy=nullptr;
     QLabel* _forceMeasurement=nullptr;
     QLabel* _fbwStatus=nullptr;
     QLabel* _fbwTelemetry=nullptr;

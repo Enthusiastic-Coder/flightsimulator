@@ -1,5 +1,10 @@
 # Test inventory
 
+## Stage 4G-B • 2027-01-02
+
+58 tests including FlightSimulator.RecoveryCoordination covering unwind, charging limits, sign-preserving trim transfer and transient inhibition. See the [withdrawal protocol](../systems/LONGITUDINAL_RECOVERY.md) for nonlinear screens.
+
+
 ## Stage 4G experimental review
 
 FlightSimulator.LeafSensor runs --leaf-sensor-test with unequal branch durations, rotating frames, ballistic support, acquisition, filtering, release and invalid input. Total 57 permanent tests. See [regressions](REGRESSION_PROCEDURES.md).

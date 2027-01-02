@@ -1,5 +1,10 @@
 # Stage 4G-C • Longitudinal geometry and attitude
 
+## Stage 4G-B • 2027-01-02
+
+Use [4G-B evidence](../systems/LONGITUDINAL_RECOVERY.md) to compare measured engine pitch arms, elevator and stabiliser finite differences and truly trimmed states before touching coefficients. Compare original mesh chord references with physical wing-element coordinates, twist, body alignment, aerodynamic zero lift, tail incidence, downwash and flap/slat effects separately. Investigate cruise and approach pitch and nose-first contact via virtual wind tunnel. Retain Direct and F0 comparators. Neither a negative attitude nor a sustained controller departure establishes faulty incidence.
+
+
 ## Stage 4G experimental review
 
 Preserve both measured and commanded load in pitch investigations. Treat the negative cruise pitch in the 4G clean holding fixtures as a lead for wind-tunnel and mesh work. Do not infer incidence from attitude alone. Gate landing contact claims on [K3B](STAGE_4F_K3B_BRIEF.md).

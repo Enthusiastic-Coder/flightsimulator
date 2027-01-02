@@ -1,5 +1,10 @@
 # Open issues by investigation order
 
+## Stage 4G-B • 2027-01-02
+
+A320 meets clearance guard after recovery. A380 G6 can pass the final band then climb outside it. A commanded T1 rate does not establish independent leaves in the standalone 60 Hz withdrawal runner. Inspect actual last_dt and leaves. See [4G-B](systems/LONGITUDINAL_RECOVERY.md).
+
+
 ## Stage 4G experimental review
 
 F4 improves banked tracking but fails sustained A320 withdrawal. F5 adds delay without curing the primary guard. A380 300 s F4 ends 0.645 kt below VLS. Flight control can lose measurement eligibility around contact. Investigate recovery separately from [contact transitions and MAX_FORCE](next-stage/STAGE_4F_K3B_BRIEF.md).

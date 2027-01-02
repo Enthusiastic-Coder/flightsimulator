@@ -1,5 +1,12 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4G-B • 2027-01-02
+
+**Decision C.** Keep K2, M2, simulator inversion, R0, T0, F0, Direct and manual startup with existing contact guards. No experimental recovery selection persists to preferences. Airbus F4 remains a measurement reference. The A320 G8 trial still hit the 30 m clearance guard at 150.17 s. The A380 G6 result passed at 300 s but failed at 600 s with +11.48 m/s climb. Do not promote either.
+
+Read [controller evidence](systems/LONGITUDINAL_RECOVERY.md) and [4G-C](next-stage/STAGE_4G_C_BRIEF.md) before further work. Review original geometry independently before more recovery tuning. Preserve SDK-M1. SDK-M2 remains diagnostic only. Validation used master 7b6e1040 plus uncommitted 4G-B, SDK 21df2831 and RelWithDebInfo SHA-256 f69951d7caa36bdec6edceb1f6877d6c5a0f2fbf1a840028d5558dc85bd90f2b. All 58 CTests passed. Evidence root D:\FlightSimulator\calibration-results\AirbusLongitudinalRecoveryStage4GB_20270102_100259_263 with sibling Full, Review and verification files. Older handovers follow.
+
+
 ## Stage 4G experimental review
 
 Decision C. Read [Stage 4G](physics/FORCE_MEASUREMENT.md) before continuing. Production stays K2 M2 corrected simulator inverse, R0/T0, historical contact safeguards, Direct manual F0, AP and autothrust off. No gain or geometry changes. F4 improves 25° turns but terminates the A320 300 s withdrawal at 102.67 s. Preserve the 30 m guard. Keep F5 experimental.

@@ -1,5 +1,10 @@
 # Engineering validation protocol
 
+## Stage 4G-B • 2027-01-02
+
+Follow [4G-B](../systems/LONGITUDINAL_RECOVERY.md). Compare full input prefixes before branching. Apply tests/report_airbus_recovery.py and check guard, duration and achieved leaf rate separately. Always repeat 300 s successes to at least 600 s.
+
+
 ## Stage 4G experimental review
 
 Run --measure-legacy or --measure-leaf followed by --autothrust-feedback and a fresh output directory. Repeat with --autothrust-sustained-d, --autothrust-recovery and --autothrust-phases. Preserve Commands.txt, guards and validity. Compare only common telemetry fields and exclude invalid initialization samples from physical conclusions. Additional selectors are --measure-branch, --measure-start, --measure-end and --measure-sensor.

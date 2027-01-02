@@ -1,5 +1,10 @@
 # FlightSimulator documentation
 
+## Stage 4G-B • 2027-01-02
+
+[Longitudinal recovery](systems/LONGITUDINAL_RECOVERY.md) maps the AirbusFlightControl.h study, TrackerAirbusRigidBody.cpp trim arbitration, AirbusAutothrust.h floor, F11 selector and AirbusFlightControlCalibration.inl branches.
+
+
 ## Stage 4G experimental review
 
 [Airbus feedback results](physics/FORCE_MEASUREMENT.md) · [Recovery](next-stage/STAGE_4G_B_BRIEF.md) · [Mechanical transitions and limiter retirement](next-stage/STAGE_4F_K3B_BRIEF.md).

@@ -191,14 +191,25 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         header+=",alpha_rate_degps,recovery_deg,before_limit_deg,down_remaining_deg,up_remaining_deg";
     if (settings.handover) header+=",unload_g,energy_eligible,contact_lock,extra_margin_kt,bounded_kt,damping";
     if (settings.sustained) header+=",unload_g,energy_eligible";
+    // Deterministic prefix replay keeps controller, engine, weather and sensor caches intact.
+    const bool replayBranch=ForceMeasurement::trace && settings.handover && qEnvironmentVariableIsSet("FS_4GB_MODE");
+    const auto incoming=ForceMeasurement::comparison;
+    const int variant=qEnvironmentVariableIntValue("FS_4GB_MODE");
+    const double branchTime=qEnvironmentVariable("FS_4GB_AT","12").toDouble();
+    const bool swapSensor=qEnvironmentVariableIsSet("FS_4GB_SWAP");
     ForceMeasurementTrace measurement;
     if (ForceMeasurement::trace) measurement.header(header,false);
+    if (replayBranch) header+=",study,delta_I_deg";
     ValidationTable telemetry(raw,name,header.toLatin1().constData());
     double peakP=0,peakQ=0,peakR=0,peakBank=0,maxBeta=0,lastTime=0,peakNz=0,peakAlpha=0;
 
     if (test.detailed)
         peakAlpha=-std::numeric_limits<double>::infinity();
     double previousElevator=base.elevator, maxElevatorStep=0;
+    struct RestoreComparison {
+        ForceMeasurement::Feedback saved;
+        ~RestoreComparison() { ForceMeasurement::comparison=saved; }
+    } restoreComparison{incoming};
     unsigned flags=0, guards=0;
     const double dt=1.0/test.hz;
     QString status="Completed", detail;
@@ -324,6 +335,15 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         {
             processed.roll=time<4 ? .002 : time<8 ? .04 : time<9 ? .22 : 0;
             input.roll=processed.roll;
+        }
+        if (replayBranch && frame==std::lround(branchTime*test.hz))
+        {
+            auto config=tracker.flightControlSettings();
+            config.study=static_cast<RecoveryStudy>(std::clamp(variant,0,11));
+            tracker.setFlightControlSettings(config);
+            if (swapSensor)
+                ForceMeasurement::comparison=incoming==ForceMeasurement::Feedback::Legacy ?
+                    ForceMeasurement::Feedback::LeafMean : ForceMeasurement::Feedback::Legacy;
         }
         if (test.guidanceScript && frame%test.hz==0)
             test.guidanceScript(tracker,time);
@@ -512,6 +532,7 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         }
         if (test.protectionStudy==2) numbers(row,{d.unload,double(d.energyEligible)});
         if (ForceMeasurement::trace) measurement.append(row,tracker,nullptr);
+        if (replayBranch) numbers(row,{double(tracker.flightControlSettings().study),d.integralCorrection});
         telemetry.row(row);
     }
     telemetry.finish();
