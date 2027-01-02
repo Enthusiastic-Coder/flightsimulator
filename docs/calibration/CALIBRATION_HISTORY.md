@@ -1,5 +1,10 @@
 # Calibration history
 
+## Stage 4G-C • 2027-01-02
+
+Five integration rates, 720 polar probes, 144 derivative probes, 594 validation requests. Retain the initial test errors separately. See AircraftAerodynamicGeometryStage4GC_20270102_112146_986. See [study](../physics/GEOMETRY_STUDY.md).
+
+
 ## Stage 4G-B • 2027-01-02
 
 [4G-B](../systems/LONGITUDINAL_RECOVERY.md) compared full deterministic prefixes, controller ablations, matched moment scans and 600 s extensions. Historical F4 at 102.667 s and experimental G8 at 150.167 s both terminated on the A320. Retain failures as baselines.

@@ -1,5 +1,10 @@
 # Open issues by investigation order
 
+## Stage 4G-C • 2027-01-02
+
+See [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). A320 mesh chord sign differs from the physics. A380 registration differs by metres locally. SR22 reached nearly 60° bank and crossed the clearance guard in an open-loop cruise perturbation.
+
+
 ## Stage 4G-B • 2027-01-02
 
 A320 meets clearance guard after recovery. A380 G6 can pass the final band then climb outside it. A commanded T1 rate does not establish independent leaves in the standalone 60 Hz withdrawal runner. Inspect actual last_dt and leaves. See [4G-B](systems/LONGITUDINAL_RECOVERY.md).

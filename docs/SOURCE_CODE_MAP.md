@@ -1,5 +1,10 @@
 # Searchable source map
 
+## Stage 4G-C • 2027-01-02
+
+GeometryStudy.inl uses FlightCalibration.cpp and VirtualWindTunnel.inl. AeroFlowPanel.cpp and AeroFlowDisplay.cpp control the F11 preview. tools/measure_sections.py measures OBJ stations. See [geometry and wind tunnel](physics/GEOMETRY_STUDY.md).
+
+
 ## Stage 4G-B • 2027-01-02
 
 [Longitudinal recovery](systems/LONGITUDINAL_RECOVERY.md) maps the AirbusFlightControl.h study, TrackerAirbusRigidBody.cpp trim arbitration, AirbusAutothrust.h floor, F11 selector and AirbusFlightControlCalibration.inl branches.

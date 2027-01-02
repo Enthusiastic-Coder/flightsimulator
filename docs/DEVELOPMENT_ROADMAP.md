@@ -1,5 +1,10 @@
 # Development order
 
+## Stage 4G-C • 2027-01-02
+
+Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. Keep 4H and K3B in sequence. Before ILS validate clean and high-lift zero lift and tail balance against independent references. Revisit controller tuning only with confirmed equilibria.
+
+
 ## Stage 4G-B • 2027-01-02
 
 [4G-B investigation](systems/LONGITUDINAL_RECOVERY.md) completed with production promotion withheld. Next review [4G-C](next-stage/STAGE_4G_C_BRIEF.md) for the original A320, A380 and SR22 geometry. Keep 4H presentation stalls and Audi judder, then 4F-K3B contact transitions before Stage 5. Keep SDK-M2 diagnostic only. All established programmes below remain scheduled.

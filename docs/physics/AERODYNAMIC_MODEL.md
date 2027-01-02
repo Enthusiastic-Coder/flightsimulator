@@ -1,5 +1,10 @@
 # Aerodynamic force path
 
+## Stage 4G-C • 2027-01-02
+
+See [4G-C results](../physics/GEOMETRY_STUDY.md). Preserve the isolated preview and baseline. Separate moving FPS from tunnel sampling. No aerodynamic promotion.
+
+
 Trace AeroForceGenerator through AeroSectionElementForceGenerator and AeroSectionSubElementForceGenerator. Sections, strips and subelements resolve loads at local points. For body offset r use vpoint = vCG + R(ωbody × r). Subtract sampled world wind once. Transform to body and then section, include the generator's actual induced airflow once and account for hinge deflection. Air travelling past the vehicle points opposite its relative velocity. For forward body flight use alpha = atan2(−vy,−vz), beta = asin(clamp(vx/TAS,−1,1)). Guard rearward flow and near-zero speeds. Panel-local angles need not match CG.
 
 ```text

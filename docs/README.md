@@ -1,5 +1,10 @@
 # FlightSimulator documentation
 
+## Stage 4G-C • 2027-01-02
+
+Open [geometry and wind tunnel](physics/GEOMETRY_STUDY.md) for F11 instructions and batch format.
+
+
 ## Stage 4G-B • 2027-01-02
 
 [Longitudinal recovery](systems/LONGITUDINAL_RECOVERY.md) maps the AirbusFlightControl.h study, TrackerAirbusRigidBody.cpp trim arbitration, AirbusAutothrust.h floor, F11 selector and AirbusFlightControlCalibration.inl branches.

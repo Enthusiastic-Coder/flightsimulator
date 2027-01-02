@@ -23,6 +23,7 @@ class Tunnel
 public:
     Tunnel();
     ~Tunnel();
+    QString solveCondition(Condition&);
     TunnelResult evaluate(const Condition&);
     std::vector<double> diagnosticTrajectory(const Condition&,unsigned visualLayers);
 private:

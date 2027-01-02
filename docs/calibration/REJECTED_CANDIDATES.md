@@ -1,5 +1,10 @@
 # REJECTED CANDIDATES
 
+## Stage 4G-C • 2027-01-02
+
+Both signs of 2° wing or tail change shortened the A320 F4 withdrawal. Preserve failures and decline promotion. See [study](../physics/GEOMETRY_STUDY.md).
+
+
 ## Stage 4G-B • 2027-01-02
 
 [4G-B](../systems/LONGITUDINAL_RECOVERY.md) rejects positive integral blocking during energy unloading, trim gating alone, a permanent eligible CAS reserve and 3:1 transfer for general adoption. Prolonged A380 climb invalidates a favourable 300 s endpoint.

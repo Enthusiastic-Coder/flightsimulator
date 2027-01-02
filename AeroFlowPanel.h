@@ -42,6 +42,7 @@ private:
     QFormLayout* _stateFields=nullptr;
     QComboBox *_mode=nullptr,*_aircraft=nullptr,*_configuration=nullptr,*_quality=nullptr,*_colour=nullptr,*_cg=nullptr;
     QComboBox *_sweepType=nullptr,*_sweepPoints=nullptr,*_spanMetric=nullptr,*_plotMetric=nullptr,*_spanGroup=nullptr;
+    QDoubleSpinBox *_wingOffset, *_tailOffset, *_path;
     QDoubleSpinBox *_speed=nullptr,*_height=nullptr,*_aoa=nullptr,*_beta=nullptr,*_mass=nullptr,*_heading=nullptr;
     QDoubleSpinBox *_wx=nullptr,*_wy=nullptr,*_wz=nullptr,*_throttle=nullptr,*_elevator=nullptr,*_trim=nullptr,
         *_aileron=nullptr,*_rudder=nullptr,*_nozzle=nullptr,*_spoilerL=nullptr,*_spoilerR=nullptr,*_flap=nullptr,*_slat=nullptr;

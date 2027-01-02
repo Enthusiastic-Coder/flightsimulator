@@ -90,7 +90,14 @@ void AeroSectionSubElementForceGenerator::onApplyForce( Particle *p, double dt )
 {
 	GSRigidBody *pBody = static_cast<GSRigidBody *>(p);
 
-	const Vector3D normal = getNormal().toDouble();
+	auto* surface = parent()->parent()->parent();
+    Vector3D normal = getNormal().toDouble();
+    if (surface->incidenceStudyDeg != 0)
+    {
+        const double a = surface->incidenceStudyDeg * (3.141592653589793 / 180.);
+        normal = {normal.x,normal.y*std::cos(a)-normal.z*std::sin(a),
+                  normal.y*std::sin(a)+normal.z*std::cos(a)};
+    }
     const double dArea = getArea();
     if (!(dArea > 0 && normal * normal > 0))
     {

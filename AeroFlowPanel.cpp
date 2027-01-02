@@ -167,7 +167,7 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     auto* camera=new QComboBox;
     camera->addItems({tr("Isometric"),tr("Front"),tr("Rear"),tr("Side"),tr("Above")});
     mode->addWidget(camera);
-    auto* instructions=new QLabel(tr("Isolated view: drag to orbit, right-drag to pan, scroll to zoom. Ctrl+Shift+W toggles the tunnel."));
+    auto* instructions=new QLabel(tr("Chords with normals: cyan authored, yellow effective. Isolated view: drag to orbit, right-drag to pan, scroll to zoom. Ctrl+Shift+W toggles the tunnel."));
     instructions->setWordWrap(true);
     mode->addWidget(instructions);
     auto* state=section(controls,tr("Isolated test condition"));
@@ -185,6 +185,21 @@ AeroFlowPanel::AeroFlowPanel(QtSimulatorWindow& sim,QWidget* parent) : QWidget(p
     _cg=new QComboBox; _cg->addItems({tr("Authored CG"),tr("Forward diagnostic preset"),tr("Aft diagnostic preset")});
     _cg->setObjectName("aeroFlowCg");
     _stateFields->addRow(tr("CG"),_cg);
+    _wingOffset=value(_stateFields,tr("Wing offset (°)"),-4,4,0);
+    _wingOffset->setObjectName("studyWing");
+    _tailOffset=value(_stateFields,tr("Tail offset (°)"),-4,4,0);
+    _path=value(_stateFields,tr("Air path (°)"),-10,10,0);
+    auto* solveButton=button(mode,tr("Solve trim · still air"));
+    solveButton->setObjectName("aeroSolveTrim");
+    connect(solveButton,&QPushButton::clicked,this,[this]{
+        auto c=readCondition();
+        const auto issue=_tunnel.solveCondition(c);
+        if (!issue.isEmpty()) { _notice->setText(issue); return; }
+        applyCondition(c);
+        evaluate();
+        _notice->setText(tr("Trim root · pitch %1° · throttle %2% · preview rounded to field precision")
+                         .arg(c.alpha+c.pathDeg,0,'f',3).arg(c.throttle,0,'f',2));
+    });
     _aoa=value(_stateFields,tr("Body AoA (°)"),-45,45,4);
     _aoa->setObjectName("aeroFlowAlpha");
     _beta=value(_stateFields,tr("Sideslip (°)"),-40,40,0);
@@ -386,6 +401,7 @@ void AeroFlowPanel::chooseAircraft(bool reset)
 {
     const auto type=static_cast<Aircraft>(_aircraft->currentIndex());
     const bool harrier=type==Aircraft::Harrier, airbus=type==Aircraft::A320||type==Aircraft::A380;
+    for (auto* field:{_wingOffset,_tailOffset,_path}) visibleRow(field,!harrier);
     _aoa->setDecimals(harrier ? 6 : 2);
     _aoa->setRange(harrier ? -180 : -45, harrier ? 180 : 45);
     _speed->setDecimals(harrier ? 6 : 2);
@@ -457,6 +473,7 @@ AeroFlow::Condition AeroFlowPanel::readCondition() const
     c.speed=_speed->value(); c.height=_height->value(); c.mass=_mass->value();
     c.alpha=_aoa->value(); c.beta=_beta->value(); c.heading=_heading->value();
     c.rates={_wx->value(),_wy->value(),_wz->value()};
+    c.wingOffset=_wingOffset->value(); c.tailOffset=_tailOffset->value(); c.pathDeg=_path->value();
     c.cgPreset=_cg->currentIndex()==1?-1:_cg->currentIndex()==2?1:0;
     c.configuration=_configuration->currentIndex(); c.gearDown=_down->isChecked();
     c.elevator=_elevator->value(); c.rudder=_rudder->value(); c.aileron=_aileron->value();
@@ -478,6 +495,7 @@ void AeroFlowPanel::applyCondition(const AeroFlow::Condition& c)
     _customAngles->setChecked(c.overrideSurfaces); _independent->setChecked(c.independentAilerons);
     _harrierReaction->setChecked(c.harrierReaction);
     chooseAircraft(false);
+    _wingOffset->setValue(c.wingOffset); _tailOffset->setValue(c.tailOffset); _path->setValue(c.pathDeg);
     _speed->setValue(c.speed); _height->setValue(c.height); _mass->setValue(c.mass);
     _aoa->setValue(c.alpha); _beta->setValue(c.beta); _heading->setValue(c.heading);
     _wx->setValue(c.rates.x); _wy->setValue(c.rates.y); _wz->setValue(c.rates.z);
@@ -582,6 +600,9 @@ void AeroFlowPanel::refresh()
                 .arg(p.cl,0,'f',3).arg(p.cd,0,'f',3).arg(p.cm,0,'f',3)
                 .arg(vec(p.relative),vec(p.ambient),vec(p.lift),vec(p.drag),vec(p.intrinsic),vec(p.armMoment),
                      vec(p.downwash),vec(p.slipstream)).arg(p.spoilerLiftLoss,0,'f',3)
+                +tr("\nEffective chord incidence %1° · CG arm %2 m")
+                     .arg(std::atan2(p.chord.y,-p.chord.z)*57.295779513,0,'f',3)
+                     .arg((p.position-frame->cg).Magnitude(),0,'f',2)
                 +tr("\nProfile drag %1 N · air-relative power %2 W")
                      .arg(vec(p.profileDrag)).arg(p.profileDrag*p.relative,0,'f',3));
             QString totals=tr("Pre-limiter force %1 N · moment %2 N m\nDiagnostic reconciliation residual %3 N / %4 N m")

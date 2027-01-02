@@ -49,6 +49,15 @@ void flyFBWTest(const QDir& raw, ValidationTable& summary, const ValidationCase&
         summary.row({name,"Skipped","No converged trim or isolated geometry"});
         return;
     }
+    if (test.name.contains("TailDropStudy"))
+    {
+        const auto wings=aircraft->geometry();
+        for (int i=0;i<4;++i)
+        {
+            const double angle=qEnvironmentVariable(i<2?"FS_4GC_WING":"FS_4GC_TAIL").toDouble();
+            if (std::abs(angle)<=4) const_cast<AeroForceGenerator*>(wings[i])->incidenceStudyDeg=angle;
+        }
+    }
     auto& body=aircraft->body();
     auto& tracker=dynamic_cast<TrackerAirbusRigidBody&>(body);
     if (test.aileronTelemetry)

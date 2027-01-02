@@ -28,6 +28,8 @@ public:
 	AoaClData *getClCdCm();
 	void calcAspectRatio();
 	double getAspectRatio();
+    // Prescribed diagnostic rotation about the section application point.
+    double incidenceStudyDeg = 0;
 	bool isWashing();
 
     using InducedAirflow = std::function<Vector3D()>;

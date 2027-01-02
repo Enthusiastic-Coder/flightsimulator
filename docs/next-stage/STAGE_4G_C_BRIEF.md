@@ -1,5 +1,10 @@
 # Stage 4G-C • Longitudinal geometry and attitude
 
+## Stage 4G-C • 2027-01-02
+
+See [4G-C results](../physics/GEOMETRY_STUDY.md). Preserve the isolated preview and baseline. Separate moving FPS from tunnel sampling. No aerodynamic promotion.
+
+
 ## Stage 4G-B • 2027-01-02
 
 Use [4G-B evidence](../systems/LONGITUDINAL_RECOVERY.md) to compare measured engine pitch arms, elevator and stabiliser finite differences and truly trimmed states before touching coefficients. Compare original mesh chord references with physical wing-element coordinates, twist, body alignment, aerodynamic zero lift, tail incidence, downwash and flap/slat effects separately. Investigate cruise and approach pitch and nose-first contact via virtual wind tunnel. Retain Direct and F0 comparators. Neither a negative attitude nor a sustained controller departure establishes faulty incidence.

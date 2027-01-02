@@ -61,6 +61,7 @@ struct Frame
 struct Condition
 {
     Aircraft aircraft=Aircraft::A320;
+    double wingOffset=0, tailOffset=0, pathDeg=0;
     double speed=95, height=1000, alpha=4, beta=0, mass=0, heading=0;
     Vector3D rates;
     int configuration=0, cgPreset=0;

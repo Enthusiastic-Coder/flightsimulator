@@ -1,5 +1,10 @@
 # Decision register
 
+## Stage 4G-C • 2027-01-02
+
+Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. B for frozen diagnostics. C for physical calibration. D for permanent offsets based on pitch alone.
+
+
 ## Stage 4G-B • 2027-01-02
 
 Withhold F4 controller promotion. Preserving every existing protection and a positive final VLS margin did not prevent large vertical excursions. Retain [G2–G8](systems/LONGITUDINAL_RECOVERY.md) for opt-in comparison. Require an extended holdout alongside the historical 30 s terminal band.

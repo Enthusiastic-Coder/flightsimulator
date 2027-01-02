@@ -408,6 +408,15 @@ void Display::draw(Renderer& renderer,const Frame& frame,Aircraft type,const Opt
             if (selected || (options.layers&Panels))
                 for (unsigned j=0;j<4;++j)
                     segment(s.lines,p.corners[j],p.corners[(j+1)%4],selected ? yellow : p.moving ? violet : tint,alpha);
+            if (tunnel && (selected || (options.layers&Normals)) && p.group<4)
+            {
+                const auto leading=(p.corners[2]+p.corners[3])*.5;
+                const auto trailing=(p.corners[0]+p.corners[1])*.5;
+                const auto quarter=leading*.75+trailing*.25;
+                segment(s.lines,trailing,leading,cyan,alpha);
+                const auto chord=p.chord*(leading-trailing).Magnitude();
+                segment(s.lines,quarter-chord*.75,quarter+chord*.25,yellow,alpha);
+            }
             if (options.layers&Normals)
             {
                 arrow(s.lines,p.position,p.normal*(ref.length*.025),cyan,alpha);

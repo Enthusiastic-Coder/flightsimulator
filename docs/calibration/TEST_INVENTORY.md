@@ -1,5 +1,10 @@
 # Test inventory
 
+## Stage 4G-C • 2027-01-02
+
+FlightSimulator.GeometryTrim tests three roots, positive wing offset and reset. Run --wind-tunnel-test for visual isolation. See [study](../physics/GEOMETRY_STUDY.md).
+
+
 ## Stage 4G-B • 2027-01-02
 
 58 tests including FlightSimulator.RecoveryCoordination covering unwind, charging limits, sign-preserving trim transfer and transient inhibition. See the [withdrawal protocol](../systems/LONGITUDINAL_RECOVERY.md) for nonlinear screens.

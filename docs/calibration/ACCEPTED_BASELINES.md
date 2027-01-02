@@ -1,5 +1,10 @@
 # Baseline selection
 
+## Stage 4G-C • 2027-01-02
+
+59/59 CTests. 163/163 historical handover traces exact including 13 terminations. Archive defines regression evidence only. See [study](../physics/GEOMETRY_STUDY.md).
+
+
 ## Stage 4G-B • 2027-01-02
 
 No controller migration. Stage 4G F0/F4/F5 baseline reproduced exactly across 270 numerical flight CSVs. Final F4 25° turns reached 13.890625 and 14.5224609375 m peak excursions. See [4G-B](../systems/LONGITUDINAL_RECOVERY.md).

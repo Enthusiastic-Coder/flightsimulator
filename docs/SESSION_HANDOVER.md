@@ -1,5 +1,10 @@
 # FlightSimulator • current engineering handover
 
+## Stage 4G-C • 2027-01-02
+
+Review [geometry and wind tunnel](physics/GEOMETRY_STUDY.md). Production remains K2/M2, simulator inversion, R0/T0/F0, Direct and manual engagement with existing guards. No offsets promoted. SDK-M1 retained, SDK-M2 diagnostic only. Final RelWithDebInfo b909335c7e5e6f32d80485185aa11f25ce284be0f67bd7f45da79c2ebb812232 passed 59/59. Read D:\FlightSimulator\calibration-results\AircraftAerodynamicGeometryStage4GC_20270102_112146_986 / EngineeringReport.md and sibling Review and Full archives. A320 F4 clearance at 102.67 s became 91.05 s with −2° wing. A380 nose first reproduced. SR22 bank departure unresolved. Preserve Stage 4H then K3B. No guidance calibration on unvalidated landing geometry.
+
+
 ## Stage 4G-B • 2027-01-02
 
 **Decision C.** Keep K2, M2, simulator inversion, R0, T0, F0, Direct and manual startup with existing contact guards. No experimental recovery selection persists to preferences. Airbus F4 remains a measurement reference. The A320 G8 trial still hit the 30 m clearance guard at 150.17 s. The A380 G6 result passed at 300 s but failed at 600 s with +11.48 m/s climb. Do not promote either.

@@ -2294,5 +2294,96 @@
     "member": "Matched/States.csv",
     "size": 3444,
     "sha256": "9661b8e4c0fcd62ab8e7a86640f051d73e42be6aaf8ba1c7093cacc956c129f8"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Turns.csv",
+    "size": 334,
+    "sha256": "65646f2b7acc0b218e45ffdf7eb1faefee6d43f61f1c80b44adf2f3314cba7e6"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "WithdrawalValid.csv",
+    "size": 2513,
+    "sha256": "6cb91707aefe4a8eb62102e4b3d1419d2e4c7228a660c51a4ed16c8e60d995a2"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "HighLift.csv",
+    "size": 1444,
+    "sha256": "7997627a3efa7a5cc677193c5ee6f1f0e3a741c4880ba0d4d13b3bf2e829188c"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "FiniteWing.csv",
+    "size": 888,
+    "sha256": "69419127b83b7c0eba86256d4597187bed0653d2243f70142dc17ac78c380134"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Registration.csv",
+    "size": 22327,
+    "sha256": "f1ae1ac25978ff2a58355db0c460b610c3236d10e996b8589154536fa94da78c"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Modes.csv",
+    "size": 8286,
+    "sha256": "c2e49ea515943a5f82266f2b95081f70613c07b7ad5ec3e08e82b71049e1443e"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Gear.csv",
+    "size": 699,
+    "sha256": "154c6e6deb9b2f41dfec86d8cc7f1205503978e244920ba5b557b21ca24e0cc8"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Closure.csv",
+    "size": 724,
+    "sha256": "967a8a5b7a0e2e28484dbdb4d5184f8c9f891c0f46f0a6d751fa54aa9545d50b"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Jacobian.csv",
+    "size": 10208,
+    "sha256": "f2cb0f0ef2dfb0d9d6e502cc7dd5a097fefb2861b497d2766a1dd6cb4b9fef26"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "TimeChecks.csv",
+    "size": 5485,
+    "sha256": "babb3cbcd3a0bc5be47f712efa91dc64062166b9f109295f5ef886ec105dea23"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "Final/Forces.csv",
+    "size": 70525,
+    "sha256": "993c994149bf8f8edfc5fb6de4b4c708a9b716dc1612727fea416c3128a6b098"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "LastFlow/PhysicsNonInterference.csv",
+    "size": 319,
+    "sha256": "ccf7588a94b9ba2e10df80953b1e1343b5d25fa6d1b32e450c6dd5caa1ece4e2"
+  },
+  {
+    "archive": "AircraftAerodynamicGeometryStage4GC_20270102_112146_986_Review.zip",
+    "revision": "019e1aa623a9aaa00570fd08c6c8bdf89f5f4ebce63e9bf5fd726151dd27537b",
+    "member": "LastFlow/PanelDiagnosticComparison.csv",
+    "size": 1439,
+    "sha256": "147eeb6294ed13a6f3102dbab0080e93741213170726549875ab34c6bc6f9ca8"
   }
 ]

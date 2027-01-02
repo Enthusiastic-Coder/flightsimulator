@@ -456,6 +456,28 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                         std::abs(result.frame->panels[21].aoa-expected[harrierProbe-2])<1.e-5);
                 }
             }
+            if (recordings.contains("--geometry") && aircraft<3)
+            {
+                auto* wing=f11.findChild<QDoubleSpinBox*>("studyWing");
+                auto* solve=f11.findChild<QPushButton*>("aeroSolveTrim");
+                auto* speed=f11.findChild<QDoubleSpinBox*>("aeroFlowSpeed");
+                if (wing && solve && speed)
+                {
+                    speed->setValue(aircraft==2?65:150);
+                    wing->setValue(-2);
+                    solve->click();
+                    const auto before=sim._flowPreview.frame;
+                    wing->setValue(0);
+                    solve->click();
+                    const auto after=sim._flowPreview.frame;
+                    report("F11_trim_and_rollback",before && after && before!=after &&
+                           after->totalForce.Magnitude()<(aircraft==2?100:5000));
+                    f11.grab().save(output.filePath(QString::fromLatin1(names[aircraft])+"_Controls.png"));
+                }
+                else report("F11_trim_widgets",false);
+                options.layers=Panels|Normals|Lift|Drag|Wake|Thrust|Axes|Particles;
+                sim.flowView(0);
+            }
             options.animateTunnel=!harrierStage1;
             sim.setFlowOptions(options);
             report("F11_isolated_mode_and_configured_frame",sim.flowMode()==Mode::Tunnel && bool(result.frame));
@@ -502,6 +524,19 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
                 baseline.alpha=5;
                 baseline.throttle=aircraft==2?0:25;
                 Tunnel tunnel;
+                if (recordings.contains("--geometry") && aircraft<3)
+                {
+                    baseline.configuration=aircraft==2?2:5;
+                    baseline.gearDown=true;
+                    baseline.height=500;
+                    baseline.speed=aircraft==2?46:aircraft==1?76:72;
+                    baseline.mass=aircraft==2?1400:aircraft==1?350000:55000;
+                    baseline.pathDeg=-3;
+                    report("approach_trim",tunnel.solveCondition(baseline).isEmpty());
+                    options.layers=Panels|Normals|Axes|Thrust;
+                    sim.setFlowOptions(options);
+                    sim.flowView(3);
+                }
                 const auto result=tunnel.evaluate(baseline);
                 sim.setTunnelPreview(baseline.aircraft,result);
                 report("reference_condition_frame",bool(result.frame));
@@ -592,7 +627,7 @@ inline int runRuntimeFlowSmoke(QtSimulatorWindow& sim,const QString& directory,c
         {
             report("reference_condition_screenshot",shot("_TunnelReference"));
             sim.setFlowMode(Mode::Off);
-            if (++aircraft<4) next(0);
+            if (++aircraft<(recordings.contains("--geometry")?3:4)) next(0);
             else { ended=true; timer.stop(); sim.close(); }
             return;
         }

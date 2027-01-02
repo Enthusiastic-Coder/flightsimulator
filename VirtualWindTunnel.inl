@@ -86,10 +86,44 @@ struct Tunnel::State
 Tunnel::Tunnel() : _state(std::make_unique<State>()) {}
 Tunnel::~Tunnel() = default;
 
+static void installAngles(TestAirframe& frame, const Condition& c)
+{
+    const auto surfaces=frame.geometry();
+    for (int i=0;i<4;++i)
+        const_cast<AeroForceGenerator*>(surfaces[i])->incidenceStudyDeg=i<2?c.wingOffset:c.tailOffset;
+}
+
+QString Tunnel::solveCondition(Condition& c)
+{
+    if (c.aircraft==Aircraft::Harrier || c.overrideSurfaces || c.beta || c.rates.Magnitude() ||
+        c.wind || c.vertical || c.turbulence || c.gust || c.spoilerLeft || c.spoilerRight ||
+        c.aileron || c.rudder || c.independentAilerons || c.speed<1)
+        return QStringLiteral("Use calm, straight flight with standard detents and neutral lateral controls.");
+    Condition seed=c;
+    seed.alpha=2; seed.trim=seed.elevator=0;
+    const auto check=evaluate(seed);
+    if (!check.frame) return check.issue;
+    auto type=calibrationAircraft(c.aircraft);
+    auto& aircraft=*_state->standard;
+    Evaluation eval(type,aircraft);
+    A320TrimCondition t;
+    t.massKg=c.mass?c.mass:profile(type).runtimeMass;
+    t.altitudeM=c.height; t.tasMps=c.speed; t.flightPathDeg=c.pathDeg;
+    t.gearDown=c.gearDown || c.aircraft==Aircraft::SR22;
+    configureCondition(t,type,c.configuration);
+    const auto result=solve(eval,t);
+    if (!result.point || !result.converged || result.saturated)
+        return QStringLiteral("No interior equilibrium found.");
+    auto& p=*result.point;
+    c.alpha=p.aoaDeg; c.trim=p.trimDeg; c.elevator=p.elevatorDeg; c.throttle=p.throttlePercent;
+    return {};
+}
+
 TunnelResult Tunnel::evaluate(const Condition& input)
 {
     TunnelResult result;
-    if (!supported(input))
+    if (!supported(input) || !(std::abs(input.wingOffset)<=4 && std::abs(input.tailOffset)<=4 &&
+                              std::abs(input.pathDeg)<=10))
     {
         result.issue=QStringLiteral("Condition outside the supported diagnostic range.");
         return result;
@@ -153,7 +187,7 @@ TunnelResult Tunnel::evaluate(const Condition& input)
     condition.massKg=mass; condition.altitudeM=input.height; condition.tasMps=input.speed;
     condition.gearDown=input.gearDown || input.aircraft==Aircraft::SR22 || isHarrier;
     A320TrimPoint point;
-    point.aoaDeg=input.alpha; point.pitchDeg=input.alpha; point.throttlePercent=input.throttle;
+    point.aoaDeg=input.alpha; condition.flightPathDeg=input.pathDeg; point.pitchDeg=input.alpha+input.pathDeg; point.throttlePercent=input.throttle;
     // Wind velocity is included once, so the requested TAS and angles describe
     // the air-relative condition at the CG, independently of the wind setting.
     setPose(body,condition,point,position,input.heading,atmosphere.windVelocityWorld(position.position()),
@@ -162,6 +196,7 @@ TunnelResult Tunnel::evaluate(const Condition& input)
         state.harrier->configure(input);
     else
     {
+        installAngles(*state.standard,input);
         configureCondition(condition,type,input.configuration);
         if (input.overrideSurfaces)
         {

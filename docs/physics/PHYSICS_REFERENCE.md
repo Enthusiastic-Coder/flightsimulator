@@ -1,5 +1,10 @@
 # Physical conventions and reading order
 
+## Stage 4G-C • 2027-01-02
+
+See [4G-C results](../physics/GEOMETRY_STUDY.md). Preserve the isolated preview and baseline. Separate moving FPS from tunnel sampling. No aerodynamic promotion.
+
+
 Use SI for forces (N), moment about CG (N m), time (s), position (m), mass (kg), inertia (kg m²), acceleration (m/s²), pressure (Pa) and angular rates (rad/s unless marked degrees). Validate the interface at each boundary. Public aircraft configuration, controls, GPS and cockpit frequently use degrees, knots, feet and ft/min. A force sample has a frame, origin, interval and validity.
 
 1. [Frames](COORDINATE_SYSTEMS.md), [mass properties](MASS_CG_INERTIA.md) and [integrator](RIGID_BODY_DYNAMICS.md) determine signs, arms and timing.
